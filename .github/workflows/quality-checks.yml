@@ -33,11 +33,6 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Show formatter output (temporary)
-        run: |
-          dart format lib
-          git diff -- lib/main.dart lib/app_settings.dart
-
       - name: Check Dart formatting
         run: dart format --set-exit-if-changed lib
 
