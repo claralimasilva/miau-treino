@@ -11,12 +11,10 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'miau_icon.dart';
 import 'models.dart';
 import 'training_store.dart';
+import 'training_theme.dart';
 import 'reports_screen.dart';
 
 const _pink = Color(0xFFD84678);
-const _ink = Color(0xFF302630);
-const _paper = Color(0xFFFFF8FA);
-const _softPink = Color(0xFFFFE8EF);
 const _appInfoChannel = MethodChannel('miau_treino/app_info');
 const _restNotificationChannel = MethodChannel(
   'com.clara.miautreino/workout_notifications',
@@ -49,33 +47,9 @@ class _MiauTreinoAppState extends State<MiauTreinoApp> {
   Widget build(BuildContext context) => MaterialApp(
     title: 'Miau Treino',
     debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      useMaterial3: true,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: _pink,
-        primary: _pink,
-        surface: _paper,
-      ),
-      scaffoldBackgroundColor: _paper,
-      textTheme: const TextTheme(
-        headlineSmall: TextStyle(
-          color: _ink,
-          fontWeight: FontWeight.w800,
-          letterSpacing: -0.4,
-        ),
-        titleLarge: TextStyle(color: _ink, fontWeight: FontWeight.w800),
-        titleMedium: TextStyle(color: _ink, fontWeight: FontWeight.w700),
-        bodyMedium: TextStyle(color: _ink),
-      ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: _paper,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide.none,
-        ),
-      ),
-    ),
+    theme: trainingTheme(Brightness.light),
+    darkTheme: trainingTheme(Brightness.dark),
+    themeMode: ThemeMode.system,
     // ignore: deprecated_member_use
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     supportedLocales: const [Locale('pt', 'BR')],
@@ -84,7 +58,7 @@ class _MiauTreinoAppState extends State<MiauTreinoApp> {
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
           return const Scaffold(
-            body: Center(child: CircularProgressIndicator(color: _pink)),
+            body: Center(child: CircularProgressIndicator()),
           );
         }
         return HomeShell(store: _store);
@@ -128,7 +102,7 @@ class _HomeShellState extends State<HomeShell> {
     final reduceMotion = MediaQuery.of(context).disableAnimations;
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: _pink,
+        backgroundColor: context.workoutHeader,
         foregroundColor: Colors.white,
         titleSpacing: 20,
         title: Row(
@@ -190,8 +164,6 @@ class _HomeShellState extends State<HomeShell> {
         labelBehavior: MediaQuery.textScalerOf(context).scale(12) > 18
             ? NavigationDestinationLabelBehavior.onlyShowSelected
             : NavigationDestinationLabelBehavior.alwaysShow,
-        backgroundColor: Colors.white,
-        indicatorColor: _softPink,
         destinations: const [
           NavigationDestination(
             icon: MiauIcon(Icons.pets_rounded),
@@ -244,7 +216,7 @@ class _TodayScreen extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             DateFormat("EEEE, d 'de' MMMM", 'pt_BR').format(DateTime.now()),
-            style: TextStyle(color: _ink.withValues(alpha: 0.62)),
+            style: TextStyle(color: context.workoutInk.withValues(alpha: 0.62)),
           ),
           const SizedBox(height: 18),
           _HeroWorkoutCard(
@@ -269,7 +241,7 @@ class _TodayScreen extends StatelessWidget {
                   icon: Icons.sports_gymnastics_rounded,
                   title: '${data.history.length}',
                   subtitle: 'treinos feitos',
-                  color: _pink,
+                  color: context.workoutPrimary,
                 ),
               ),
             ],
@@ -338,14 +310,14 @@ class _HeroWorkoutCard extends StatelessWidget {
     padding: const EdgeInsets.all(18),
     decoration: BoxDecoration(
       gradient: const LinearGradient(
-        colors: [_pink, Color(0xFFB93366)],
+        colors: [trainingPink, Color(0xFFB93366)],
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
       ),
       borderRadius: BorderRadius.circular(26),
       boxShadow: [
         BoxShadow(
-          color: _pink.withValues(alpha: 0.2),
+          color: trainingPink.withValues(alpha: 0.2),
           blurRadius: 18,
           offset: const Offset(0, 8),
         ),
@@ -424,7 +396,7 @@ class _HeroWorkoutCard extends StatelessWidget {
                 label: const Text('Começar treino'),
                 style: FilledButton.styleFrom(
                   backgroundColor: Colors.white,
-                  foregroundColor: _pink,
+                  foregroundColor: trainingPink,
                   padding: const EdgeInsets.symmetric(vertical: 13),
                 ),
               ),
@@ -462,9 +434,9 @@ class _MetricCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(15),
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: context.workoutCard,
       borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: _softPink),
+      border: Border.all(color: context.workoutTint),
     ),
     child: Row(
       children: [
@@ -493,7 +465,7 @@ class _MetricCard extends StatelessWidget {
                 subtitle,
                 style: TextStyle(
                   fontSize: 11,
-                  color: _ink.withValues(alpha: 0.62),
+                  color: context.workoutInk.withValues(alpha: 0.62),
                 ),
               ),
             ],
@@ -525,12 +497,12 @@ class _AppAboutCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(17),
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: context.workoutCard,
       borderRadius: BorderRadius.circular(20),
     ),
     child: Row(
       children: [
-        const Icon(Icons.favorite_rounded, color: _pink),
+        Icon(Icons.favorite_rounded, color: context.workoutPrimary),
         const SizedBox(width: 11),
         const Expanded(
           child: Text(
@@ -544,7 +516,7 @@ class _AppAboutCard extends StatelessWidget {
             snapshot.data ?? 'Versão…',
             style: TextStyle(
               fontSize: 12,
-              color: _ink.withValues(alpha: 0.62),
+              color: context.workoutInk.withValues(alpha: 0.62),
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -566,15 +538,14 @@ class _PaymentCard extends StatelessWidget {
       return _InfoCard(
         icon: Icons.notifications_active_outlined,
         title: 'Configure o vencimento',
-        message:
-            'Assim o Miau Treino lembra você de levar o dinheiro da mensalidade.',
+        message: 'Assim o Miau Treino lembra você de levar o dinheiro da mensalidade.',
         action: 'Adicionar lembrete',
         onTap: onEdit,
       );
     }
-    final days = DateUtils.dateOnly(
-      due,
-    ).difference(DateUtils.dateOnly(DateTime.now())).inDays;
+    final days = DateUtils.dateOnly(due)
+        .difference(DateUtils.dateOnly(DateTime.now()))
+        .inDays;
     final message = days < 0
         ? 'A mensalidade venceu há ${days.abs()} ${days.abs() == 1 ? 'dia' : 'dias'}.'
         : days == 0
@@ -612,7 +583,7 @@ class _InfoCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: highlight ? const Color(0xFFFFF0E4) : Colors.white,
+    color: highlight ? context.workoutAttention : context.workoutCard,
     borderRadius: BorderRadius.circular(20),
     child: InkWell(
       borderRadius: BorderRadius.circular(20),
@@ -625,11 +596,11 @@ class _InfoCard extends StatelessWidget {
             Container(
               width: 42,
               height: 42,
-              decoration: const BoxDecoration(
-                color: _softPink,
+              decoration: BoxDecoration(
+                color: context.workoutTint,
                 shape: BoxShape.circle,
               ),
-              child: Icon(icon, color: _pink),
+              child: Icon(icon, color: context.workoutPrimary),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -645,15 +616,15 @@ class _InfoCard extends StatelessWidget {
                     message,
                     style: TextStyle(
                       fontSize: 13,
-                      color: _ink.withValues(alpha: 0.7),
+                      color: context.workoutInk.withValues(alpha: 0.7),
                       height: 1.35,
                     ),
                   ),
                   const SizedBox(height: 8),
                   Text(
                     action,
-                    style: const TextStyle(
-                      color: _pink,
+                    style: TextStyle(
+                      color: context.workoutPrimary,
                       fontWeight: FontWeight.w800,
                       fontSize: 12,
                     ),
@@ -661,7 +632,7 @@ class _InfoCard extends StatelessWidget {
                 ],
               ),
             ),
-            const Icon(Icons.chevron_right_rounded, color: _pink),
+            Icon(Icons.chevron_right_rounded, color: context.workoutPrimary),
           ],
         ),
       ),
@@ -686,7 +657,10 @@ class _SectionTitle extends StatelessWidget {
         const SizedBox(height: 2),
         Text(
           caption!,
-          style: TextStyle(fontSize: 12, color: _ink.withValues(alpha: 0.58)),
+          style: TextStyle(
+            fontSize: 12,
+            color: context.workoutInk.withValues(alpha: 0.58),
+          ),
         ),
       ],
     ],
@@ -721,8 +695,8 @@ class _TrainingsScreen extends StatelessWidget {
           icon: const Icon(Icons.add_rounded),
           label: const Text('Criar treino'),
           style: OutlinedButton.styleFrom(
-            foregroundColor: _pink,
-            side: const BorderSide(color: _pink),
+            foregroundColor: context.workoutPrimary,
+            side: BorderSide(color: context.workoutPrimary),
             padding: const EdgeInsets.symmetric(vertical: 14),
           ),
         ),
@@ -745,9 +719,9 @@ class _WorkoutRow extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     margin: const EdgeInsets.only(bottom: 12),
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: context.workoutCard,
       borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: _softPink),
+      border: Border.all(color: context.workoutTint),
     ),
     child: Padding(
       padding: const EdgeInsets.all(15),
@@ -759,13 +733,13 @@ class _WorkoutRow extends StatelessWidget {
               Container(
                 width: 43,
                 height: 43,
-                decoration: const BoxDecoration(
-                  color: _softPink,
+                decoration: BoxDecoration(
+                  color: context.workoutTint,
                   shape: BoxShape.circle,
                 ),
-                child: const MiauIcon(
+                child: MiauIcon(
                   Icons.fitness_center_rounded,
-                  color: _pink,
+                  color: context.workoutPrimary,
                 ),
               ),
               const SizedBox(width: 12),
@@ -784,7 +758,7 @@ class _WorkoutRow extends StatelessWidget {
                       '${workout.exercises.length} exercícios',
                       style: TextStyle(
                         fontSize: 12,
-                        color: _ink.withValues(alpha: 0.62),
+                        color: context.workoutInk.withValues(alpha: 0.62),
                       ),
                     ),
                   ],
@@ -793,7 +767,7 @@ class _WorkoutRow extends StatelessWidget {
               IconButton(
                 onPressed: onEdit,
                 tooltip: 'Editar exercícios',
-                icon: const Icon(Icons.edit_outlined, color: _pink),
+                icon: Icon(Icons.edit_outlined, color: context.workoutPrimary),
               ),
             ],
           ),
@@ -802,7 +776,10 @@ class _WorkoutRow extends StatelessWidget {
             workout.exercises.map((exercise) => exercise.name).join('  ·  '),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 12, color: _ink.withValues(alpha: 0.72)),
+            style: TextStyle(
+              fontSize: 12,
+              color: context.workoutInk.withValues(alpha: 0.72),
+            ),
           ),
           const SizedBox(height: 12),
           SizedBox(
@@ -845,8 +822,8 @@ class _HistoryScreen extends StatelessWidget {
             icon: const Icon(Icons.insights_rounded),
             label: const Text('Ver relatórios'),
             style: OutlinedButton.styleFrom(
-              foregroundColor: _pink,
-              side: const BorderSide(color: _pink),
+              foregroundColor: context.workoutPrimary,
+              side: BorderSide(color: context.workoutPrimary),
               padding: const EdgeInsets.symmetric(vertical: 13),
             ),
           ),
@@ -855,8 +832,7 @@ class _HistoryScreen extends StatelessWidget {
             const _InfoCard(
               icon: Icons.event_note_rounded,
               title: 'Seu primeiro treino está esperando',
-              message:
-                  'Quando terminar um treino, ele aparece aqui para você acompanhar sua constância.',
+              message: 'Quando terminar um treino, ele aparece aqui para você acompanhar sua constância.',
               action: 'Vamos começar?',
             )
           else
@@ -865,7 +841,7 @@ class _HistoryScreen extends StatelessWidget {
                 margin: const EdgeInsets.only(bottom: 10),
                 padding: const EdgeInsets.all(15),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: context.workoutCard,
                   borderRadius: BorderRadius.circular(18),
                 ),
                 child: Row(
@@ -873,11 +849,14 @@ class _HistoryScreen extends StatelessWidget {
                     Container(
                       width: 42,
                       height: 42,
-                      decoration: const BoxDecoration(
-                        color: _softPink,
+                      decoration: BoxDecoration(
+                        color: context.workoutTint,
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(Icons.check_rounded, color: _pink),
+                      child: Icon(
+                        Icons.check_rounded,
+                        color: context.workoutPrimary,
+                      ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -895,7 +874,7 @@ class _HistoryScreen extends StatelessWidget {
                             ).format(item.date),
                             style: TextStyle(
                               fontSize: 12,
-                              color: _ink.withValues(alpha: 0.62),
+                              color: context.workoutInk.withValues(alpha: 0.62),
                             ),
                           ),
                         ],
@@ -903,8 +882,8 @@ class _HistoryScreen extends StatelessWidget {
                     ),
                     Text(
                       '${item.minutes} min',
-                      style: const TextStyle(
-                        color: _pink,
+                      style: TextStyle(
+                        color: context.workoutPrimary,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
@@ -943,7 +922,7 @@ class _SettingsScreen extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(17),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: context.workoutCard,
             borderRadius: BorderRadius.circular(20),
           ),
           child: const Column(
@@ -974,15 +953,15 @@ class _UserNameCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
-    color: Colors.white,
+    color: context.workoutCard,
     child: ListTile(
-      leading: const CircleAvatar(
-        backgroundColor: _softPink,
-        child: Icon(Icons.person_rounded, color: _pink),
+      leading: CircleAvatar(
+        backgroundColor: context.workoutTint,
+        child: Icon(Icons.person_rounded, color: context.workoutPrimary),
       ),
       title: const Text('Seu nome'),
       subtitle: Text(store.userName ?? 'Toque para adicionar'),
-      trailing: const Icon(Icons.edit_rounded, color: _pink),
+      trailing: Icon(Icons.edit_rounded, color: context.workoutPrimary),
       onTap: () => _showUserNameEditor(context, store),
     ),
   );
@@ -1070,7 +1049,7 @@ Future<void> _showWorkoutEditor(
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: _paper,
+    backgroundColor: context.workoutPaper,
     builder: (sheetContext) => ListenableBuilder(
       listenable: store,
       builder: (context, _) {
@@ -1104,7 +1083,7 @@ class _WorkoutEditor extends StatelessWidget {
               width: 42,
               height: 4,
               decoration: BoxDecoration(
-                color: _ink.withValues(alpha: 0.2),
+                color: context.workoutInk.withValues(alpha: 0.2),
                 borderRadius: BorderRadius.circular(4),
               ),
             ),
@@ -1114,7 +1093,10 @@ class _WorkoutEditor extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             'Toque em um exercício para ajustar séries, repetições, carga e descanso.',
-            style: TextStyle(fontSize: 13, color: _ink.withValues(alpha: 0.65)),
+            style: TextStyle(
+              fontSize: 13,
+              color: context.workoutInk.withValues(alpha: 0.65),
+            ),
           ),
           const SizedBox(height: 12),
           Flexible(
@@ -1124,9 +1106,12 @@ class _WorkoutEditor extends StatelessWidget {
                 ...workout.exercises.map(
                   (exercise) => ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: const CircleAvatar(
-                      backgroundColor: _softPink,
-                      child: Icon(Icons.fitness_center_rounded, color: _pink),
+                    leading: CircleAvatar(
+                      backgroundColor: context.workoutTint,
+                      child: Icon(
+                        Icons.fitness_center_rounded,
+                        color: context.workoutPrimary,
+                      ),
                     ),
                     title: Text(
                       exercise.name,
@@ -1135,7 +1120,10 @@ class _WorkoutEditor extends StatelessWidget {
                     subtitle: Text(
                       '${exercise.sets} séries · ${exercise.reps} rep · ${_weightText(exercise.weight)} · ${exercise.restSeconds}s descanso',
                     ),
-                    trailing: const Icon(Icons.tune_rounded, color: _pink),
+                    trailing: Icon(
+                      Icons.tune_rounded,
+                      color: context.workoutPrimary,
+                    ),
                     onTap: () async {
                       final changed = await _editExercise(context, exercise);
                       if (changed != null) {
@@ -1224,7 +1212,6 @@ class _ExerciseDialogState extends State<_ExerciseDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    backgroundColor: Colors.white,
     title: const Text('Ajustar exercício'),
     content: SingleChildScrollView(
       child: Column(
@@ -1346,7 +1333,6 @@ Future<void> _showPaymentEditor(
     context: context,
     builder: (dialogContext) => StatefulBuilder(
       builder: (dialogContext, setDialogState) => AlertDialog(
-        backgroundColor: Colors.white,
         title: const Text('Lembrete da mensalidade'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1473,13 +1459,17 @@ class _SessionScreenState extends State<_SessionScreen> {
 
   Color _setIndicatorColor(int index) {
     if (_restRemaining > 0 && index == _done - 1) {
-      return const Color(0xFF8E66CF);
+      return context.workoutRest;
     }
-    if (index < _done) return const Color(0xFF72D47D);
-    return _softPink;
+    return index < _done ? context.workoutCompleted : context.workoutTint;
   }
 
-  Color _setNumberColor(int index) => index < _done ? Colors.white : _pink;
+  Color _setNumberColor(int index) {
+    if (_restRemaining > 0 && index == _done - 1) {
+      return context.workoutRestInk;
+    }
+    return index < _done ? context.workoutCompletedInk : context.workoutPrimary;
+  }
 
   String get _primaryActionLabel {
     if (_restRemaining > 0) return 'Pular descanso';
@@ -1580,7 +1570,6 @@ class _SessionScreenState extends State<_SessionScreen> {
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: Colors.white,
         title: const Text('Treino concluído! 🎉'),
         content: Text(
           'Você concluiu ${_workout.name} em $_durationMinutes min. Mandou bem!',
@@ -1617,7 +1606,7 @@ class _SessionScreenState extends State<_SessionScreen> {
     final reps = exercise.reps;
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: _pink,
+        backgroundColor: context.workoutHeader,
         foregroundColor: Colors.white,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1649,7 +1638,7 @@ class _SessionScreenState extends State<_SessionScreen> {
                   child: Text(
                     'Exercício ${_exerciseIndex + 1} de ${_workout.exercises.length}',
                     style: TextStyle(
-                      color: _ink.withValues(alpha: 0.6),
+                      color: context.workoutInk.withValues(alpha: 0.6),
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -1659,8 +1648,8 @@ class _SessionScreenState extends State<_SessionScreen> {
                   child: Text(
                     '${(_completed.fold<int>(0, (a, b) => a + b))} séries feitas',
                     textAlign: TextAlign.end,
-                    style: const TextStyle(
-                      color: _pink,
+                    style: TextStyle(
+                      color: context.workoutPrimary,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
@@ -1675,17 +1664,17 @@ class _SessionScreenState extends State<_SessionScreen> {
                     (_exerciseIndex + _done / exercise.sets) /
                     _workout.exercises.length,
                 minHeight: 8,
-                color: _pink,
-                backgroundColor: _softPink,
+                color: context.workoutPrimary,
+                backgroundColor: context.workoutTint,
               ),
             ),
             const SizedBox(height: 16),
             Container(
               padding: const EdgeInsets.fromLTRB(19, 22, 19, 19),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: context.workoutCard,
                 borderRadius: BorderRadius.circular(26),
-                border: Border.all(color: _softPink),
+                border: Border.all(color: context.workoutTint),
               ),
               child: Column(
                 children: [
@@ -1700,21 +1689,23 @@ class _SessionScreenState extends State<_SessionScreen> {
                   const SizedBox(height: 5),
                   Text(
                     exercise.focus,
-                    style: TextStyle(color: _ink.withValues(alpha: 0.6)),
+                    style: TextStyle(
+                      color: context.workoutInk.withValues(alpha: 0.6),
+                    ),
                   ),
                   const SizedBox(height: 18),
                   Container(
                     width: 132,
                     height: 132,
-                    decoration: const BoxDecoration(
-                      color: _softPink,
+                    decoration: BoxDecoration(
+                      color: context.workoutTint,
                       shape: BoxShape.circle,
                     ),
-                    child: const Center(
+                    child: Center(
                       child: MiauIcon(
                         Icons.fitness_center_rounded,
                         size: 72,
-                        color: _pink,
+                        color: context.workoutPrimary,
                       ),
                     ),
                   ),
@@ -1756,7 +1747,11 @@ class _SessionScreenState extends State<_SessionScreen> {
                           onPlus: () => _updateCurrentExercise(reps: reps + 1),
                         ),
                       ),
-                      Container(width: 1, height: 54, color: _softPink),
+                      Container(
+                        width: 1,
+                        height: 54,
+                        color: context.workoutTint,
+                      ),
                       Expanded(
                         child: _SessionValue(
                           label: 'Carga',
@@ -1775,7 +1770,7 @@ class _SessionScreenState extends State<_SessionScreen> {
                   Text(
                     'Descanso: ${exercise.restSeconds}s',
                     style: TextStyle(
-                      color: _ink.withValues(alpha: 0.65),
+                      color: context.workoutInk.withValues(alpha: 0.65),
                       fontSize: 13,
                     ),
                   ),
@@ -1787,19 +1782,19 @@ class _SessionScreenState extends State<_SessionScreen> {
               Container(
                 padding: const EdgeInsets.all(17),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEAF8ED),
+                  color: context.workoutRest,
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.timer_outlined, color: Color(0xFF42A85A)),
+                    Icon(Icons.timer_outlined, color: context.workoutRestInk),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         'Respira. Próxima série em $_restRemaining s',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF28743A),
+                          color: context.workoutRestInk,
                         ),
                       ),
                     ),
@@ -1895,7 +1890,10 @@ class _SessionValue extends StatelessWidget {
       Text(
         label,
         textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 12, color: _ink.withValues(alpha: 0.62)),
+        style: TextStyle(
+          fontSize: 12,
+          color: context.workoutInk.withValues(alpha: 0.62),
+        ),
       ),
       Wrap(
         alignment: WrapAlignment.center,
@@ -1904,13 +1902,13 @@ class _SessionValue extends StatelessWidget {
             tooltip: 'Diminuir $label',
             onPressed: onMinus,
             icon: const Icon(Icons.remove_circle_outline_rounded),
-            color: _pink,
+            color: context.workoutPrimary,
           ),
           IconButton(
             tooltip: 'Aumentar $label',
             onPressed: onPlus,
             icon: const Icon(Icons.add_circle_outline_rounded),
-            color: _pink,
+            color: context.workoutPrimary,
           ),
         ],
       ),
