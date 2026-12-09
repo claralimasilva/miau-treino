@@ -5,10 +5,6 @@ import 'package:intl/intl.dart';
 import 'models.dart';
 import 'training_store.dart';
 
-const _reportPink = Color(0xFFD84678);
-const _reportInk = Color(0xFF302630);
-const _reportSoft = Color(0xFFFFE8EF);
-
 class ReportsScreen extends StatelessWidget {
   const ReportsScreen({required this.store, super.key});
 
@@ -48,16 +44,16 @@ class ReportsScreen extends StatelessWidget {
       return Scaffold(
         appBar: AppBar(
           title: const Text('Relatórios'),
-          backgroundColor: _reportPink,
-          foregroundColor: Colors.white,
+          backgroundColor: context._reportScheme.primary,
+          foregroundColor: context._reportScheme.onPrimary,
         ),
         body: ListView(
           padding: const EdgeInsets.fromLTRB(18, 18, 18, 28),
           children: [
-            const Text(
+            Text(
               'Sua evolução',
               style: TextStyle(
-                color: _reportInk,
+                color: context._reportScheme.onSurface,
                 fontSize: 25,
                 fontWeight: FontWeight.w800,
               ),
@@ -65,60 +61,87 @@ class ReportsScreen extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               'Um retrato da sua consistência e das fichas que você montou.',
-              style: TextStyle(color: _reportInk.withValues(alpha: 0.65)),
+              style: TextStyle(
+                color: context._reportScheme.onSurface.withValues(alpha: 0.65),
+              ),
             ),
             const SizedBox(height: 18),
             if (records.isEmpty) ...[
               Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: context._reportScheme.surfaceContainerHigh,
                   borderRadius: BorderRadius.circular(22),
-                  border: Border.all(color: _reportSoft),
+                  border: Border.all(
+                    color: context._reportScheme.primaryContainer,
+                  ),
                 ),
-                child: const Column(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.insights_rounded, color: _reportPink, size: 28),
-                    SizedBox(height: 10),
+                    Icon(
+                      Icons.insights_rounded,
+                      color: context._reportScheme.primary,
+                      size: 28,
+                    ),
+                    const SizedBox(height: 10),
                     Text(
                       'Seus relatórios começam no primeiro treino',
                       style: TextStyle(
-                        color: _reportInk,
+                        color: context._reportScheme.onSurface,
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
-                    SizedBox(height: 6),
+                    const SizedBox(height: 6),
                     Text(
                       'Conclua uma sessão para acompanhar quantos treinos fez e quanto tempo dedicou.',
-                      style: TextStyle(color: _reportInk, height: 1.4),
+                      style: TextStyle(
+                        color: context._reportScheme.onSurface,
+                        height: 1.4,
+                      ),
                     ),
                   ],
                 ),
               ),
             ] else ...[
-              Row(
-                children: [
-                  Expanded(
-                    child: _ReportMetric(
-                      icon: Icons.fitness_center_rounded,
-                      label: 'Este mês',
-                      value: '${monthRecords.length}',
-                      detail: monthRecords.length == 1 ? 'treino' : 'treinos',
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _ReportMetric(
-                      icon: Icons.timer_outlined,
-                      label: 'Tempo total',
-                      value: _formatMinutes(totalMinutes),
-                      detail:
-                          'média ${_formatMinutes(averageMinutes)} por treino',
-                    ),
-                  ),
-                ],
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final minimumCardWidth = MediaQuery.textScalerOf(
+                    context,
+                  ).scale(160);
+                  final cardWidth =
+                      constraints.maxWidth < minimumCardWidth * 2 + 10
+                      ? constraints.maxWidth
+                      : (constraints.maxWidth - 10) / 2;
+                  return Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      SizedBox(
+                        width: cardWidth,
+                        child: _ReportMetric(
+                          icon: Icons.fitness_center_rounded,
+                          label: 'Este mês',
+                          value: '${monthRecords.length}',
+                          detail: monthRecords.length == 1
+                              ? 'treino'
+                              : 'treinos',
+                        ),
+                      ),
+                      SizedBox(
+                        width: cardWidth,
+                        child: _ReportMetric(
+                          icon: Icons.timer_outlined,
+                          label: 'Tempo total',
+                          value: _formatMinutes(totalMinutes),
+                          detail:
+                              'média ${_formatMinutes(averageMinutes)} por treino',
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
               const SizedBox(height: 14),
               _ReportPanel(
@@ -133,9 +156,12 @@ class ReportsScreen extends StatelessWidget {
               title: 'Grupos musculares',
               caption: 'Com base nos exercícios das suas fichas salvas.',
               child: muscles.isEmpty
-                  ? const Text(
+                  ? Text(
                       'Adicione grupos musculares aos seus exercícios para ver essa análise.',
-                      style: TextStyle(color: _reportInk, height: 1.4),
+                      style: TextStyle(
+                        color: context._reportScheme.onSurface,
+                        height: 1.4,
+                      ),
                     )
                   : Column(
                       children: muscles.entries
@@ -161,7 +187,7 @@ class ReportsScreen extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 12,
-                color: _reportInk.withValues(alpha: 0.56),
+                color: context._reportScheme.onSurface.withValues(alpha: 0.56),
               ),
             ),
           ],
@@ -210,22 +236,21 @@ class _ReportMetric extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    height: 132,
     padding: const EdgeInsets.all(15),
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: context._reportScheme.surfaceContainerHigh,
       borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: _reportSoft),
+      border: Border.all(color: context._reportScheme.primaryContainer),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, color: _reportPink, size: 20),
-        const Spacer(),
+        Icon(icon, color: context._reportScheme.primary, size: 20),
+        const SizedBox(height: 12),
         Text(
           label,
           style: TextStyle(
-            color: _reportInk.withValues(alpha: 0.64),
+            color: context._reportScheme.onSurface.withValues(alpha: 0.64),
             fontSize: 12,
           ),
         ),
@@ -233,8 +258,8 @@ class _ReportMetric extends StatelessWidget {
           value,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: _reportInk,
+          style: TextStyle(
+            color: context._reportScheme.onSurface,
             fontSize: 22,
             fontWeight: FontWeight.w800,
           ),
@@ -244,7 +269,7 @@ class _ReportMetric extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            color: _reportInk.withValues(alpha: 0.58),
+            color: context._reportScheme.onSurface.withValues(alpha: 0.58),
             fontSize: 10,
           ),
         ),
@@ -268,17 +293,17 @@ class _ReportPanel extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(17),
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: context._reportScheme.surfaceContainerHigh,
       borderRadius: BorderRadius.circular(22),
-      border: Border.all(color: _reportSoft),
+      border: Border.all(color: context._reportScheme.primaryContainer),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           title,
-          style: const TextStyle(
-            color: _reportInk,
+          style: TextStyle(
+            color: context._reportScheme.onSurface,
             fontSize: 16,
             fontWeight: FontWeight.w800,
           ),
@@ -287,7 +312,7 @@ class _ReportPanel extends StatelessWidget {
         Text(
           caption,
           style: TextStyle(
-            color: _reportInk.withValues(alpha: 0.58),
+            color: context._reportScheme.onSurface.withValues(alpha: 0.58),
             fontSize: 12,
           ),
         ),
@@ -305,56 +330,90 @@ class _WeeklyBars extends StatelessWidget {
   final DateTime start;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final minimumColumnWidth = MediaQuery.textScalerOf(context).scale(40);
+      if (constraints.maxWidth < values.length * minimumColumnWidth) {
+        return Column(
+          children: List.generate(values.length, (index) {
+            final date = start.add(Duration(days: index));
+            final count = values[index];
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  Expanded(child: Text(DateFormat.E('pt_BR').format(date))),
+                  const SizedBox(width: 8),
+                  Text(
+                    '$count',
+                    style: TextStyle(
+                      color: context._reportScheme.primary,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
+        );
+      }
+      return _chart(context);
+    },
+  );
+
+  Widget _chart(BuildContext context) {
     final maxValue = values.fold<int>(
       0,
       (max, value) => value > max ? value : max,
     );
-    return SizedBox(
-      height: 128,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: List.generate(values.length, (index) {
-          final date = start.add(Duration(days: index));
-          final count = values[index];
-          final barHeight = maxValue == 0
-              ? 4.0
-              : (count / maxValue * 76).clamp(4.0, 76.0).toDouble();
-          return Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                Text(
-                  '$count',
-                  style: const TextStyle(
-                    color: _reportPink,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                  ),
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: List.generate(values.length, (index) {
+        final date = start.add(Duration(days: index));
+        final count = values[index];
+        final barHeight = maxValue == 0
+            ? 4.0
+            : (count / maxValue * 76).clamp(4.0, 76.0).toDouble();
+        return Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '$count',
+                style: TextStyle(
+                  color: context._reportScheme.primary,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
                 ),
-                const SizedBox(height: 5),
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 240),
-                  height: barHeight,
-                  width: 20,
-                  decoration: BoxDecoration(
-                    color: count == 0 ? _reportSoft : _reportPink,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
+              ),
+              const SizedBox(height: 5),
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 240),
+                height: barHeight,
+                width: 20,
+                decoration: BoxDecoration(
+                  color: count == 0
+                      ? context._reportScheme.primaryContainer
+                      : context._reportScheme.primary,
+                  borderRadius: BorderRadius.circular(8),
                 ),
-                const SizedBox(height: 7),
-                Text(
-                  DateFormat.E('pt_BR').format(date),
-                  style: TextStyle(
-                    color: _reportInk.withValues(alpha: 0.58),
-                    fontSize: 10,
+              ),
+              const SizedBox(height: 7),
+              Text(
+                DateFormat.E('pt_BR').format(date),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: context._reportScheme.onSurface.withValues(
+                    alpha: 0.58,
                   ),
+                  fontSize: 10,
                 ),
-              ],
-            ),
-          );
-        }),
-      ),
+              ),
+            ],
+          ),
+        );
+      }),
     );
   }
 }
@@ -379,8 +438,8 @@ class _MuscleRow extends StatelessWidget {
           name,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: _reportInk,
+          style: TextStyle(
+            color: context._reportScheme.onSurface,
             fontSize: 12,
             fontWeight: FontWeight.w700,
           ),
@@ -393,20 +452,24 @@ class _MuscleRow extends StatelessWidget {
           child: LinearProgressIndicator(
             value: count / maximum,
             minHeight: 8,
-            color: _reportPink,
-            backgroundColor: _reportSoft,
+            color: context._reportScheme.primary,
+            backgroundColor: context._reportScheme.primaryContainer,
           ),
         ),
       ),
       const SizedBox(width: 8),
       Text(
         '$count',
-        style: const TextStyle(
-          color: _reportInk,
+        style: TextStyle(
+          color: context._reportScheme.onSurface,
           fontSize: 12,
           fontWeight: FontWeight.w800,
         ),
       ),
     ],
   );
+}
+
+extension on BuildContext {
+  ColorScheme get _reportScheme => Theme.of(this).colorScheme;
 }
