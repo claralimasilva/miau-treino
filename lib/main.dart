@@ -557,15 +557,14 @@ class _PaymentCard extends StatelessWidget {
       return _InfoCard(
         icon: Icons.notifications_active_outlined,
         title: 'Configure o vencimento',
-        message:
-            'Assim o Miau Treino lembra você de levar o dinheiro da mensalidade.',
+        message: 'Assim o Miau Treino lembra você de levar o dinheiro da mensalidade.',
         action: 'Adicionar lembrete',
         onTap: onEdit,
       );
     }
-    final days = DateUtils.dateOnly(
-      due,
-    ).difference(DateUtils.dateOnly(DateTime.now())).inDays;
+    final days = DateUtils.dateOnly(due)
+        .difference(DateUtils.dateOnly(DateTime.now()))
+        .inDays;
     final message = days < 0
         ? 'A mensalidade venceu há ${days.abs()} ${days.abs() == 1 ? 'dia' : 'dias'}.'
         : days == 0
@@ -869,8 +868,7 @@ class _HistoryScreen extends StatelessWidget {
             const _InfoCard(
               icon: Icons.event_note_rounded,
               title: 'Seu primeiro treino está esperando',
-              message:
-                  'Quando terminar um treino, ele aparece aqui para você acompanhar sua constância.',
+              message: 'Quando terminar um treino, ele aparece aqui para você acompanhar sua constância.',
               action: 'Vamos começar?',
             )
           else
@@ -1008,10 +1006,12 @@ class _SettingsScreen extends StatefulWidget {
   State<_SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends State<_SettingsScreen> {
+class _SettingsScreenState extends State<_SettingsScreen>
+    with WidgetsBindingObserver {
   final _settings = AppSettings();
   bool _loading = true;
   bool _notificationsEnabled = false;
+  bool _needsRestAlarmPermission = false;
   bool _automaticUpdatesEnabled = false;
   bool _busy = false;
   String? _updateMessage;
@@ -1020,14 +1020,47 @@ class _SettingsScreenState extends State<_SettingsScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadSettings();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_refreshRestAlarmPermission());
+    }
+  }
+
+  Future<void> _refreshRestAlarmPermission() async {
+    final needsPermission = await _settings.needsRestAlarmPermission();
+    if (mounted) setState(() => _needsRestAlarmPermission = needsPermission);
+  }
+
+  Future<void> _openRestAlarmSettings() async {
+    try {
+      await _settings.openRestAlarmSettings();
+      await _refreshRestAlarmPermission();
+    } on PlatformException {
+      if (!mounted) return;
+      setState(() {
+        _updateMessage = 'Não foi possível abrir as configurações de alarmes.';
+      });
+    }
   }
 
   Future<void> _loadSettings() async {
     final values = await _settings.load();
+    final needsPermission = await _settings.needsRestAlarmPermission();
     if (!mounted) return;
     setState(() {
       _notificationsEnabled = values.notificationsEnabled;
+      _needsRestAlarmPermission = needsPermission;
       _automaticUpdatesEnabled = values.automaticUpdatesEnabled;
       _loading = false;
     });
@@ -1093,8 +1126,7 @@ class _SettingsScreenState extends State<_SettingsScreen> {
           await _settings.rememberDownloadedTag(tag);
           if (mounted) {
             setState(
-              () => _updateMessage =
-                  'Download iniciado. O Android mostrará a confirmação para instalar.',
+              () => _updateMessage = 'Download iniciado. O Android mostrará a confirmação para instalar.',
             );
           }
         }
@@ -1109,8 +1141,7 @@ class _SettingsScreenState extends State<_SettingsScreen> {
     } catch (_) {
       if (mounted) {
         setState(
-          () => _updateMessage =
-              'Não foi possível verificar a atualização. Confira sua conexão e tente novamente.',
+          () => _updateMessage = 'Não foi possível verificar a atualização. Confira sua conexão e tente novamente.',
         );
       }
     } finally {
@@ -1178,6 +1209,16 @@ class _SettingsScreenState extends State<_SettingsScreen> {
                   subtitle: const Text('Para avisos e lembretes do app.'),
                   activeTrackColor: _pink,
                 ),
+                if (_notificationsEnabled && _needsRestAlarmPermission)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Permitir alarmes exatos'),
+                    subtitle: const Text(
+                      'Sem essa permissão, o aviso de descanso pode atrasar em segundo plano.',
+                    ),
+                    trailing: const Icon(Icons.open_in_new),
+                    onTap: _openRestAlarmSettings,
+                  ),
                 const Divider(height: 1),
                 SwitchListTile.adaptive(
                   contentPadding: EdgeInsets.zero,
@@ -1730,7 +1771,10 @@ class _SessionScreenState extends State<_SessionScreen>
   final _now = clock.now;
   late final DateTime _started;
   Timer? _clock;
+  static int _nextRestId = 0;
   DateTime? _restEndsAt;
+  String? _restNotificationId;
+  bool _restNotificationScheduled = false;
   int _restRemaining = 0;
   int _exerciseIndex = 0;
   bool _finished = false;
@@ -1770,7 +1814,7 @@ class _SessionScreenState extends State<_SessionScreen>
       }
     });
     if (restEndsAt != null && _restEndsAt == null) {
-      unawaited(_notifyRestFinished());
+      _endRestNotification('deliverRestFinished');
       if (_finished) unawaited(_finish(endedAt: restEndsAt));
     }
   }
@@ -1790,6 +1834,7 @@ class _SessionScreenState extends State<_SessionScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _clock?.cancel();
+    _endRestNotification('cancelRestFinished');
     super.dispose();
   }
 
@@ -1876,11 +1921,18 @@ class _SessionScreenState extends State<_SessionScreen>
         _advanceAfterRest();
       }
     });
+    final deadline = _restEndsAt;
+    if (deadline != null) {
+      final id = '${deadline.microsecondsSinceEpoch}-${++_nextRestId}';
+      _restNotificationId = id;
+      unawaited(_scheduleRestNotification(id, deadline));
+    }
     if (_finished) unawaited(_finish());
   }
 
   void _skipRest() {
     if (_finished || _restRemaining == 0) return;
+    _endRestNotification('cancelRestFinished');
     setState(() {
       _restEndsAt = null;
       _restRemaining = 0;
@@ -1889,17 +1941,38 @@ class _SessionScreenState extends State<_SessionScreen>
     if (_finished) unawaited(_finish());
   }
 
-  Future<void> _notifyRestFinished() async {
+  Future<void> _scheduleRestNotification(String id, DateTime deadline) async {
+    final preferences = await SharedPreferences.getInstance();
+    if (_restNotificationId != id ||
+        !(preferences.getBool('miau_notifications_enabled') ?? false)) {
+      return;
+    }
+    _restNotificationScheduled = true;
+    await _sendRestCommand('scheduleRestFinished', {
+      'id': id,
+      'deadline': deadline.millisecondsSinceEpoch,
+    });
+  }
+
+  void _endRestNotification(String method) {
+    final id = _restNotificationId;
+    _restNotificationId = null;
+    if (id != null && _restNotificationScheduled) {
+      _restNotificationScheduled = false;
+      unawaited(_sendRestCommand(method, {'id': id}));
+    }
+  }
+
+  Future<void> _sendRestCommand(
+    String method,
+    Map<String, Object> arguments,
+  ) async {
     try {
-      final preferences = await SharedPreferences.getInstance();
-      if (!(preferences.getBool('miau_notifications_enabled') ?? false)) {
-        return;
-      }
-      await _restNotificationChannel.invokeMethod<void>('showRestFinished');
+      await _restNotificationChannel.invokeMethod<void>(method, arguments);
     } on PlatformException {
       // Notification failure must not interrupt the workout.
     } on MissingPluginException {
-      // Keep workout progression working if native notification support is absent.
+      // Native notification support is optional on other platforms.
     }
   }
 
@@ -2273,6 +2346,7 @@ class _SessionScreenState extends State<_SessionScreen>
     if (finish == true && mounted && !_finishing) {
       _finishing = true;
       _clock?.cancel();
+      _endRestNotification('cancelRestFinished');
       await widget.store.addRecord(
         WorkoutRecord(
           name: _workout.name,
