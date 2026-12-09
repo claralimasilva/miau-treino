@@ -36,6 +36,18 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(start);
     await tester.pumpAndSettle();
+    final series = find.ancestor(
+      of: find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics &&
+            widget.properties.label == 'Série 1 em andamento',
+      ),
+      matching: find.byType(Wrap),
+    );
+    final wrap = tester.widget<Wrap>(series);
+    expect(wrap.alignment, WrapAlignment.center);
+    expect(tester.getCenter(series).dx, closeTo(160, 0.1));
+    expect(tester.getCenter(find.text('Séries')).dx, closeTo(160, 0.1));
     final increase = find.byTooltip('Aumentar Repetições');
     await tester.scrollUntilVisible(increase, 120);
     await tester.pumpAndSettle();
