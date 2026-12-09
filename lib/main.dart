@@ -1160,8 +1160,10 @@ class _UserNameCard extends StatelessWidget {
   final TrainingStore store;
 
   @override
-  Widget build(BuildContext context) => Card(
+  Widget build(BuildContext context) => Material(
     color: Colors.white,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+    clipBehavior: Clip.antiAlias,
     child: ListTile(
       leading: const CircleAvatar(
         backgroundColor: _softPink,
@@ -1309,7 +1311,11 @@ class _WorkoutEditor extends StatelessWidget {
               shrinkWrap: true,
               children: [
                 ...workout.exercises.map(
-                  (exercise) => ListTile(
+                  (exercise) => Material(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    clipBehavior: Clip.antiAlias,
+                    child: ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: const CircleAvatar(
                       backgroundColor: _softPink,
@@ -1336,6 +1342,7 @@ class _WorkoutEditor extends StatelessWidget {
                         );
                       }
                     },
+                    ),
                   ),
                 ),
                 TextButton.icon(
