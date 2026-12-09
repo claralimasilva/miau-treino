@@ -1451,9 +1451,8 @@ class _SessionScreenState extends State<_SessionScreen> {
         if (restEndsAt == null) return;
         final remaining = restEndsAt.difference(now);
         if (remaining > Duration.zero) {
-          _restRemaining =
-              (remaining.inMicroseconds / Duration.microsecondsPerSecond)
-                  .ceil();
+          final micros = remaining.inMicroseconds;
+          _restRemaining = (micros / Duration.microsecondsPerSecond).ceil();
         } else {
           _restEndsAt = null;
           _restRemaining = 0;
