@@ -17,8 +17,7 @@ class TrainingStore extends ChangeNotifier {
     final saved = preferences.getString(_storageKey);
     if (saved != null) {
       try {
-        final restored = TrainingData.decode(saved);
-        if (restored.workouts.isNotEmpty) _data = restored;
+        _data = TrainingData.decode(saved);
       } on FormatException {
         // An invalid local save should not prevent the app from opening.
       } on TypeError {
@@ -42,6 +41,20 @@ class TrainingStore extends ChangeNotifier {
     } else {
       workouts[index] = updated;
     }
+    _data = TrainingData(
+      workouts: workouts,
+      history: _data.history,
+      paymentDue: _data.paymentDue,
+      monthlyAmount: _data.monthlyAmount,
+    );
+    await _save();
+  }
+
+  Future<void> deleteWorkout(String id) async {
+    final workouts = _data.workouts
+        .where((workout) => workout.id != id)
+        .toList();
+    if (workouts.length == _data.workouts.length) return;
     _data = TrainingData(
       workouts: workouts,
       history: _data.history,
