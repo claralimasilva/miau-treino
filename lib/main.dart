@@ -1262,6 +1262,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
                 onPressed: resetting
                     ? null
                     : () async {
+                        if (resetting) return;
                         setDialogState(() {
                           resetting = true;
                           error = null;

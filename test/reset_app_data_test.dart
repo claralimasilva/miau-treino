@@ -83,7 +83,7 @@ void main() {
       expect(restoredStore.data.workouts, starterWorkouts());
       expect(restoredStore.data.history, isEmpty);
       expect(restoredStore.data.paymentDue, isNull);
-      expect(restoredStore.data.monthlyAmount, isNull);
+      expect(restoredStore.data.monthlyAmount, 0);
       final settings = AppSettings();
       final values = await settings.load();
       expect(values.notificationsEnabled, isFalse);
