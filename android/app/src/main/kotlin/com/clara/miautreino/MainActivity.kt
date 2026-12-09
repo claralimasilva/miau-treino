@@ -113,6 +113,14 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "clearLocalAppData" -> {
+                        try {
+                            clearLocalAppData()
+                            result.success(null)
+                        } catch (error: Exception) {
+                            result.error("clear_data_failed", error.message, null)
+                        }
+                    }
                     "supportsWorkoutNotifications" -> result.success(true)
                     "requestNotificationsPermission" -> requestNotificationsPermission(result)
                     "needsRestAlarmPermission" -> result.success(!RestAlarm.canScheduleExactly(this))
@@ -217,6 +225,17 @@ class MainActivity : FlutterActivity() {
                 connection?.disconnect()
             }
         }
+    }
+
+    private fun clearLocalAppData() {
+        RestAlarm.clear(this)
+        val downloads = getSharedPreferences("miau_updates", Context.MODE_PRIVATE)
+        val downloadId = downloads.getLong("download_id", -1L)
+        if (downloadId > 0) {
+            val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            manager.remove(downloadId)
+        }
+        downloads.edit().clear().apply()
     }
 
     private fun enqueueUpdateDownload(downloadUrl: String, result: MethodChannel.Result) {

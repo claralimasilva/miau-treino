@@ -138,6 +138,13 @@ class _HomeShellState extends State<HomeShell> {
     if (mounted) unawaited(settings.checkForUpdatesIfEnabled());
   }
 
+  void _restartAfterReset() {
+    setState(() => _tab = 0);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_runStartup());
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final pages = [
@@ -147,7 +154,7 @@ class _HomeShellState extends State<HomeShell> {
       ),
       _TrainingsScreen(store: widget.store),
       _HistoryScreen(store: widget.store),
-      _SettingsScreen(store: widget.store),
+      _SettingsScreen(store: widget.store, onReset: _restartAfterReset),
     ];
     final reduceMotion = MediaQuery.of(context).disableAnimations;
     return Scaffold(
@@ -1055,8 +1062,9 @@ Future<void> _confirmDeleteRecord(
 }
 
 class _SettingsScreen extends StatefulWidget {
-  const _SettingsScreen({required this.store});
+  const _SettingsScreen({required this.store, required this.onReset});
   final TrainingStore store;
+  final VoidCallback onReset;
 
   @override
   State<_SettingsScreen> createState() => _SettingsScreenState();
@@ -1211,6 +1219,82 @@ class _SettingsScreenState extends State<_SettingsScreen>
     }
   }
 
+  Future<void> _confirmReset() async {
+    var resetting = false;
+    String? error;
+    final didReset = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => PopScope(
+          canPop: !resetting,
+          child: AlertDialog(
+            scrollable: true,
+            title: const Text('Apagar todos os dados?'),
+            content: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Seu nome, fichas, histórico, lembretes e preferências '
+                  'serão apagados do aparelho. O app voltará ao primeiro uso.',
+                ),
+                if (resetting) ...[
+                  const SizedBox(height: 12),
+                  const LinearProgressIndicator(),
+                ],
+                if (error != null) ...[
+                  const SizedBox(height: 12),
+                  Text(error!),
+                ],
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: resetting
+                    ? null
+                    : () => Navigator.pop(dialogContext, false),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Theme.of(context).colorScheme.error,
+                  foregroundColor: Theme.of(context).colorScheme.onError,
+                ),
+                onPressed: resetting
+                    ? null
+                    : () async {
+                        if (resetting) return;
+                        setDialogState(() {
+                          resetting = true;
+                          error = null;
+                        });
+                        try {
+                          await _settings.clearNativeAppData();
+                          await widget.store.reset();
+                          if (dialogContext.mounted) {
+                            Navigator.pop(dialogContext, true);
+                          }
+                        } catch (_) {
+                          if (dialogContext.mounted) {
+                            setDialogState(() {
+                              resetting = false;
+                              error =
+                                  'Não foi possível apagar os dados. '
+                                  'Tente novamente.';
+                            });
+                          }
+                        }
+                      },
+                child: const Text('Apagar dados'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (mounted && didReset == true) widget.onReset();
+  }
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: widget.store,
@@ -1348,6 +1432,19 @@ class _SettingsScreenState extends State<_SettingsScreen>
                 style: TextStyle(fontSize: 13, height: 1.4),
               ),
             ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        Card(
+          child: ListTile(
+            leading: Icon(
+              Icons.delete_forever_rounded,
+              color: Theme.of(context).colorScheme.error,
+            ),
+            title: const Text('Apagar todos os dados'),
+            subtitle: const Text('Voltar ao primeiro uso do app'),
+            enabled: !_loading && !_busy,
+            onTap: _confirmReset,
           ),
         ),
         const SizedBox(height: 14),

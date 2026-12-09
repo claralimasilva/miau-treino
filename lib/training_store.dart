@@ -39,6 +39,22 @@ class TrainingStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> reset() async {
+    final preferences = await SharedPreferences.getInstance();
+    try {
+      if (!await preferences.clear()) {
+        throw StateError('Não foi possível apagar os dados locais.');
+      }
+    } catch (_) {
+      await preferences.reload();
+      rethrow;
+    }
+    _userName = null;
+    _namePrompted = false;
+    _data = TrainingData(workouts: starterWorkouts(), history: const []);
+    notifyListeners();
+  }
+
   Future<void> _save() async {
     final preferences = await SharedPreferences.getInstance();
     await preferences.setString(_storageKey, _data.encode());
