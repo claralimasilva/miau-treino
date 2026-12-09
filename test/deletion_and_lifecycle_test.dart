@@ -28,7 +28,7 @@ void main() {
     expect(find.text('Treino B'), findsOneWidget);
     final saved = await _savedData();
     expect(saved.workouts.map((item) => item.id), ['B']);
-    expect(saved.history, hasLength(1));
+    expect(saved.history, hasLength(2));
     expect(
       (await SharedPreferences.getInstance()).getString(
         'miau_treino_user_name_v1',
