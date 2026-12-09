@@ -986,9 +986,7 @@ class _SettingsScreenState extends State<_SettingsScreen> {
                 Text(
                   _currentVersion == null
                       ? _updateMessage!
-                      : _updateMessage! +
-                            '\nVersão instalada: ' +
-                            _currentVersion!,
+                      : '$_updateMessage\nVersão instalada: $_currentVersion',
                   style: TextStyle(
                     fontSize: 12,
                     height: 1.4,
