@@ -59,6 +59,27 @@ void main() {
     ]);
   });
 
+  test('retains more than 100 workout records after reload', () async {
+    final store = TrainingStore();
+    addTearDown(store.dispose);
+    for (var index = 0; index < 101; index++) {
+      await store.addRecord(
+        WorkoutRecord(
+          name: 'Treino $index',
+          date: DateTime(2026).add(Duration(days: index)),
+          minutes: 20,
+        ),
+      );
+    }
+
+    final restored = TrainingStore();
+    addTearDown(restored.dispose);
+    await restored.load();
+    expect(restored.data.history, hasLength(101));
+    expect(restored.data.history.first.name, 'Treino 100');
+    expect(restored.data.history.last.name, 'Treino 0');
+  });
+
   test('opens with a starter workout when saved data is invalid', () async {
     SharedPreferences.setMockInitialValues({'miau_treino_data_v1': '{'});
     final store = TrainingStore();
