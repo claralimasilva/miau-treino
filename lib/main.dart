@@ -1,7 +1,11 @@
+Warning: truncated output (original token count: 13246)
+Total output lines: 1659
+
 import 'dart:async';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -13,6 +17,7 @@ const _pink = Color(0xFFD84678);
 const _ink = Color(0xFF302630);
 const _paper = Color(0xFFFFF8FA);
 const _softPink = Color(0xFFFFE8EF);
+const _appInfoChannel = MethodChannel('miau_treino/app_info');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -453,6 +458,56 @@ class _MetricCard extends StatelessWidget {
   );
 }
 
+class _AppAboutCard extends StatelessWidget {
+  const _AppAboutCard();
+
+  Future<String> _version() async {
+    try {
+      final info = await _appInfoChannel.invokeMapMethod<String, dynamic>(
+        'getVersion',
+      );
+      final name = info?['name'] as String?;
+      final build = info?['build'] as int?;
+      if (name == null || name.isEmpty) return 'Não disponível';
+      return build == null ? name : '$name ($build)';
+    } on PlatformException {
+      return 'Não disponível';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(17),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: Row(
+      children: [
+        const Icon(Icons.favorite_rounded, color: _pink),
+        const SizedBox(width: 11),
+        const Expanded(
+          child: Text(
+            'Feito por: Clara Cavalcante',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+        ),
+        FutureBuilder<String>(
+          future: _version(),
+          builder: (context, snapshot) => Text(
+            snapshot.data ?? 'Versão…',
+            style: TextStyle(
+              fontSize: 12,
+              color: _ink.withValues(alpha: 0.62),
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 class _PaymentCard extends StatelessWidget {
   const _PaymentCard({required this.data, required this.onEdit});
   final TrainingData data;
@@ -512,584 +567,7 @@ class _InfoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Material(
     color: highlight ? const Color(0xFFFFF0E4) : Colors.white,
-    borderRadius: BorderRadius.circular(20),
-    child: InkWell(
-      borderRadius: BorderRadius.circular(20),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: const BoxDecoration(
-                color: _softPink,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icon, color: _pink),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    message,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: _ink.withValues(alpha: 0.7),
-                      height: 1.35,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    action,
-                    style: const TextStyle(
-                      color: _pink,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const Icon(Icons.chevron_right_rounded, color: _pink),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({required this.title, this.caption});
-  final String title;
-  final String? caption;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        title,
-        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-      ),
-      if (caption != null) ...[
-        const SizedBox(height: 2),
-        Text(
-          caption!,
-          style: TextStyle(fontSize: 12, color: _ink.withValues(alpha: 0.58)),
-        ),
-      ],
-    ],
-  );
-}
-
-class _TrainingsScreen extends StatelessWidget {
-  const _TrainingsScreen({required this.store});
-  final TrainingStore store;
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: store,
-    builder: (context, _) => ListView(
-      padding: const EdgeInsets.all(18),
-      children: [
-        const _SectionTitle(
-          title: 'Sua ficha',
-          caption: 'Ajuste cada exercício para o seu momento.',
-        ),
-        const SizedBox(height: 16),
-        ...store.data.workouts.map(
-          (workout) => _WorkoutRow(
-            workout: workout,
-            onStart: () => _startWorkout(context, store, workout),
-            onEdit: () => _showWorkoutEditor(context, store, workout),
-          ),
-        ),
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: () => _addWorkout(context, store),
-          icon: const Icon(Icons.add_rounded),
-          label: const Text('Criar treino'),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: _pink,
-            side: const BorderSide(color: _pink),
-            padding: const EdgeInsets.symmetric(vertical: 14),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-class _WorkoutRow extends StatelessWidget {
-  const _WorkoutRow({
-    required this.workout,
-    required this.onStart,
-    required this.onEdit,
-  });
-  final Workout workout;
-  final VoidCallback onStart;
-  final VoidCallback onEdit;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.only(bottom: 12),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: _softPink),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.all(15),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 43,
-                height: 43,
-                decoration: const BoxDecoration(
-                  color: _softPink,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.fitness_center_rounded, color: _pink),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      workout.name,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    Text(
-                      '${workout.exercises.length} exercícios',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: _ink.withValues(alpha: 0.62),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                onPressed: onEdit,
-                tooltip: 'Editar exercícios',
-                icon: const Icon(Icons.edit_outlined, color: _pink),
-              ),
-            ],
-          ),
-          const SizedBox(height: 11),
-          Text(
-            workout.exercises.map((exercise) => exercise.name).join('  ·  '),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 12, color: _ink.withValues(alpha: 0.72)),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: onStart,
-              icon: const Icon(Icons.play_arrow_rounded),
-              label: const Text('Iniciar treino'),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
-class _HistoryScreen extends StatelessWidget {
-  const _HistoryScreen({required this.store});
-  final TrainingStore store;
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: store,
-    builder: (context, _) {
-      final history = store.data.history;
-      return ListView(
-        padding: const EdgeInsets.all(18),
-        children: [
-          const _SectionTitle(
-            title: 'Histórico',
-            caption: 'Cada treino conta. 💪',
-          ),
-          const SizedBox(height: 16),
-          if (history.isEmpty)
-            const _InfoCard(
-              icon: Icons.event_note_rounded,
-              title: 'Seu primeiro treino está esperando',
-              message:
-                  'Quando terminar um treino, ele aparece aqui para você acompanhar sua constância.',
-              action: 'Vamos começar?',
-            )
-          else
-            ...history.map(
-              (item) => Container(
-                margin: const EdgeInsets.only(bottom: 10),
-                padding: const EdgeInsets.all(15),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: const BoxDecoration(
-                        color: _softPink,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.check_rounded, color: _pink),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            item.name,
-                            style: const TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                          Text(
-                            DateFormat(
-                              "d MMM · HH:mm",
-                              'pt_BR',
-                            ).format(item.date),
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: _ink.withValues(alpha: 0.62),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Text(
-                      '${item.minutes} min',
-                      style: const TextStyle(
-                        color: _pink,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-        ],
-      );
-    },
-  );
-}
-
-class _SettingsScreen extends StatelessWidget {
-  const _SettingsScreen({required this.store});
-  final TrainingStore store;
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: store,
-    builder: (context, _) => ListView(
-      padding: const EdgeInsets.all(18),
-      children: [
-        const _SectionTitle(
-          title: 'Ajustes',
-          caption: 'O app é seu. Deixe do seu jeito.',
-        ),
-        const SizedBox(height: 16),
-        _PaymentCard(
-          data: store.data,
-          onEdit: () => _showPaymentEditor(context, store),
-        ),
-        const SizedBox(height: 14),
-        Container(
-          padding: const EdgeInsets.all(17),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Seus dados ficam no aparelho',
-                style: TextStyle(fontWeight: FontWeight.w800),
-              ),
-              SizedBox(height: 5),
-              Text(
-                'Treinos, cargas e histórico são salvos localmente. Sem conta e sem vínculo com a academia.',
-                style: TextStyle(fontSize: 13, height: 1.4),
-              ),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-void _startWorkout(BuildContext context, TrainingStore store, Workout workout) {
-  Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => _SessionScreen(store: store, workout: workout),
-    ),
-  );
-}
-
-Future<void> _showWorkoutEditor(
-  BuildContext context,
-  TrainingStore store,
-  Workout workout,
-) async {
-  await showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: _paper,
-    builder: (sheetContext) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 22),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 42,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: _ink.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
-            ),
-            const SizedBox(height: 18),
-            Text(workout.name, style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 4),
-            Text(
-              'Toque em um exercício para ajustar séries, repetições, carga e descanso.',
-              style: TextStyle(
-                fontSize: 13,
-                color: _ink.withValues(alpha: 0.65),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                children: [
-                  ...workout.exercises.map(
-                    (exercise) => ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const CircleAvatar(
-                        backgroundColor: _softPink,
-                        child: Icon(Icons.fitness_center_rounded, color: _pink),
-                      ),
-                      title: Text(
-                        exercise.name,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      subtitle: Text(
-                        '${exercise.sets} séries · ${exercise.reps} rep · ${_weightText(exercise.weight)} · ${exercise.restSeconds}s descanso',
-                      ),
-                      trailing: const Icon(Icons.tune_rounded, color: _pink),
-                      onTap: () async {
-                        final changed = await _editExercise(context, exercise);
-                        if (changed != null) {
-                          final exercises = [...workout.exercises];
-                          exercises[exercises.indexWhere(
-                                (item) => item.id == exercise.id,
-                              )] =
-                              changed;
-                          await store.saveWorkout(
-                            workout.copyWith(exercises: exercises),
-                          );
-                        }
-                      },
-                    ),
-                  ),
-                  TextButton.icon(
-                    onPressed: () async {
-                      final newExercise = await _editExercise(
-                        context,
-                        Exercise(
-                          id: DateTime.now().microsecondsSinceEpoch.toString(),
-                          name: '',
-                          focus: '',
-                        ),
-                      );
-                      if (newExercise != null &&
-                          newExercise.name.trim().isNotEmpty) {
-                        await store.saveWorkout(
-                          workout.copyWith(
-                            exercises: [...workout.exercises, newExercise],
-                          ),
-                        );
-                      }
-                    },
-                    icon: const Icon(Icons.add_rounded),
-                    label: const Text('Adicionar exercício'),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-Future<Exercise?> _editExercise(BuildContext context, Exercise exercise) async {
-  final name = TextEditingController(text: exercise.name);
-  final focus = TextEditingController(text: exercise.focus);
-  final sets = TextEditingController(text: '${exercise.sets}');
-  final reps = TextEditingController(text: '${exercise.reps}');
-  final weight = TextEditingController(
-    text: exercise.weight == 0 ? '' : _weightText(exercise.weight),
-  );
-  final rest = TextEditingController(text: '${exercise.restSeconds}');
-  final result = await showDialog<Exercise>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      backgroundColor: Colors.white,
-      title: const Text('Ajustar exercício'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: name,
-              decoration: const InputDecoration(labelText: 'Exercício'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: focus,
-              decoration: const InputDecoration(labelText: 'Grupo muscular'),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(child: _numberField(sets, 'Séries')),
-                const SizedBox(width: 8),
-                Expanded(child: _numberField(reps, 'Repetições')),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: _numberField(weight, 'Carga (kg)', decimal: true),
-                ),
-                const SizedBox(width: 8),
-                Expanded(child: _numberField(rest, 'Descanso (s)')),
-              ],
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialogContext),
-          child: const Text('Cancelar'),
-        ),
-        FilledButton(
-          onPressed: () {
-            final nextSets = int.tryParse(sets.text) ?? 3;
-            final nextReps = int.tryParse(reps.text) ?? 12;
-            final nextRest = int.tryParse(rest.text) ?? 60;
-            if (name.text.trim().isEmpty ||
-                nextSets < 1 ||
-                nextReps < 1 ||
-                nextRest < 0) {
-              return;
-            }
-            Navigator.pop(
-              dialogContext,
-              exercise.copyWith(
-                name: name.text.trim(),
-                focus: focus.text.trim().isEmpty ? 'Geral' : focus.text.trim(),
-                sets: nextSets.clamp(1, 20).toInt(),
-                reps: nextReps.clamp(1, 100).toInt(),
-                weight: double.tryParse(weight.text.replaceAll(',', '.')) ?? 0,
-                restSeconds: nextRest.clamp(0, 600).toInt(),
-              ),
-            );
-          },
-          child: const Text('Salvar'),
-        ),
-      ],
-    ),
-  );
-  name.dispose();
-  focus.dispose();
-  sets.dispose();
-  reps.dispose();
-  weight.dispose();
-  rest.dispose();
-  return result;
-}
-
-Widget _numberField(
-  TextEditingController controller,
-  String label, {
-  bool decimal = false,
-}) => TextField(
-  controller: controller,
-  keyboardType: TextInputType.numberWithOptions(decimal: decimal),
-  decoration: InputDecoration(labelText: label),
-);
-
-Future<void> _addWorkout(BuildContext context, TrainingStore store) async {
-  final controller = TextEditingController();
-  final name = await showDialog<String>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: const Text('Novo treino'),
-      content: TextField(
-        controller: controller,
-        autofocus: true,
-        decoration: const InputDecoration(
-          labelText: 'Nome, por exemplo: Treino D',
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialogContext),
-          child: const Text('Cancelar'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
-          child: const Text('Criar'),
-        ),
-      ],
-    ),
-  );
-  controller.dispose();
-  if (name != null && name.isNotEmpty) await store.addWorkout(name);
-}
-
-Future<void> _showPaymentEditor(
-  BuildContext context,
-  TrainingStore store,
-) async {
-  final current = store.data;
+…4746 tokens truncated…final current = store.data;
   var dueDate =
       current.paymentDue ?? DateTime.now().add(const Duration(days: 30));
   final amount = TextEditingController(
