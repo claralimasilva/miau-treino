@@ -43,6 +43,10 @@ jobs:
       - name: Run Flutter tests
         run: flutter test --no-pub
 
+      - name: Run Android unit tests
+        working-directory: android
+        run: ./gradlew :app:testDebugUnitTest
+
       - name: Build Android debug APK
         run: |
           flutter build apk --debug --no-pub
