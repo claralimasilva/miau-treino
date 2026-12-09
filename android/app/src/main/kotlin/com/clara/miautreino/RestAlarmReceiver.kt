@@ -55,6 +55,12 @@ internal object RestAlarm {
         consume(context, id)
     }
 
+    fun clear(context: Context) {
+        preferences(context).getString(PENDING_REST, null)?.let { cancel(context, it) }
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.cancel(NOTIFICATION_ID)
+    }
+
     fun deliver(context: Context, id: String) {
         if (!consume(context, id)) return
         if (

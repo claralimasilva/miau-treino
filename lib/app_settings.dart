@@ -26,6 +26,16 @@ class AppSettings {
     );
   }
 
+  Future<void> clearNativeAppData() async {
+    _resetGeneration++;
+    _automaticCheck = null;
+    try {
+      await _channel.invokeMethod<void>('clearLocalAppData');
+    } on MissingPluginException {
+      // Other platforms have no native alarms or update downloads.
+    }
+  }
+
   Future<bool> shouldOfferNotifications() async {
     final preferences = await SharedPreferences.getInstance();
     if (preferences.containsKey(_notificationsKey)) return false;
@@ -69,12 +79,13 @@ class AppSettings {
       _channel.invokeMethod<void>('openRestAlarmSettings');
 
   static Future<void>? _automaticCheck;
+  static int _resetGeneration = 0;
 
   Future<void> checkForUpdatesIfEnabled() {
-    return _automaticCheck ??= _checkForUpdatesIfEnabled();
+    return _automaticCheck ??= _checkForUpdatesIfEnabled(_resetGeneration);
   }
 
-  Future<void> _checkForUpdatesIfEnabled() async {
+  Future<void> _checkForUpdatesIfEnabled(int generation) async {
     try {
       final values = await load();
       if (!values.automaticUpdatesEnabled) return;
@@ -82,8 +93,11 @@ class AppSettings {
       if (release['available'] != true) return;
       final tag = release['tag'] as String? ?? '';
       if (tag.isEmpty || !await shouldDownloadTag(tag)) return;
+      if (generation != _resetGeneration) return;
       await downloadAndInstall(release['downloadUrl'] as String);
-      await rememberDownloadedTag(tag);
+      final preferences = await SharedPreferences.getInstance();
+      if (generation != _resetGeneration) return;
+      await preferences.setString(_downloadedTagKey, tag);
     } catch (_) {
       // A failed background check should never prevent the app from opening.
     }
