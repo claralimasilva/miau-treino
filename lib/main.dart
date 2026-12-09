@@ -107,6 +107,7 @@ class _HomeShellState extends State<HomeShell> {
       _HistoryScreen(store: widget.store),
       _SettingsScreen(store: widget.store),
     ];
+    final reduceMotion = MediaQuery.of(context).disableAnimations;
     return Scaffold(
       appBar: AppBar(
         backgroundColor: _pink,
@@ -152,7 +153,7 @@ class _HomeShellState extends State<HomeShell> {
       body: SafeArea(
         top: false,
         child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 220),
+          duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 220),
           switchInCurve: Curves.easeOutCubic,
           switchOutCurve: Curves.easeInCubic,
           transitionBuilder: (child, animation) => FadeTransition(
@@ -864,12 +865,17 @@ class _SettingsScreen extends StatelessWidget {
 }
 
 void _startWorkout(BuildContext context, TrainingStore store, Workout workout) {
+  final reduceMotion = MediaQuery.of(context).disableAnimations;
   Navigator.of(context).push(
     PageRouteBuilder<void>(
       pageBuilder: (_, animation, secondaryAnimation) =>
           _SessionScreen(store: store, workout: workout),
-      transitionDuration: const Duration(milliseconds: 260),
-      reverseTransitionDuration: const Duration(milliseconds: 220),
+      transitionDuration: reduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 260),
+      reverseTransitionDuration: reduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 220),
       transitionsBuilder: (_, animation, secondaryAnimation, child) {
         final curved = CurvedAnimation(
           parent: animation,
