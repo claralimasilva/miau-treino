@@ -1057,13 +1057,13 @@ Widget _numberField(
 );
 
 Future<void> _addWorkout(BuildContext context, TrainingStore store) async {
-  final controller = TextEditingController();
+  var draftName = '';
   final name = await showDialog<String>(
     context: context,
     builder: (dialogContext) => AlertDialog(
       title: const Text('Novo treino'),
-      content: TextField(
-        controller: controller,
+      content: TextFormField(
+        onChanged: (value) => draftName = value,
         autofocus: true,
         decoration: const InputDecoration(
           labelText: 'Nome, por exemplo: Treino D',
@@ -1075,13 +1075,12 @@ Future<void> _addWorkout(BuildContext context, TrainingStore store) async {
           child: const Text('Cancelar'),
         ),
         FilledButton(
-          onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
+          onPressed: () => Navigator.pop(dialogContext, draftName.trim()),
           child: const Text('Criar'),
         ),
       ],
     ),
   );
-  controller.dispose();
   if (name != null && name.isNotEmpty) await store.addWorkout(name);
 }
 
@@ -1092,9 +1091,9 @@ Future<void> _showPaymentEditor(
   final current = store.data;
   var dueDate =
       current.paymentDue ?? DateTime.now().add(const Duration(days: 30));
-  final amount = TextEditingController(
-    text: current.monthlyAmount > 0 ? _weightText(current.monthlyAmount) : '',
-  );
+  var amount = current.monthlyAmount > 0
+      ? _weightText(current.monthlyAmount)
+      : '';
   await showDialog<void>(
     context: context,
     builder: (dialogContext) => StatefulBuilder(
@@ -1134,8 +1133,9 @@ Future<void> _showPaymentEditor(
               ),
             ),
             const SizedBox(height: 8),
-            TextField(
-              controller: amount,
+            TextFormField(
+              initialValue: amount,
+              onChanged: (value) => amount = value,
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
@@ -1153,8 +1153,7 @@ Future<void> _showPaymentEditor(
           ),
           FilledButton(
             onPressed: () async {
-              final value =
-                  double.tryParse(amount.text.replaceAll(',', '.')) ?? 0;
+              final value = double.tryParse(amount.replaceAll(',', '.')) ?? 0;
               await store.savePayment(
                 dueDate: dueDate,
                 amount: value < 0 ? 0 : value,
@@ -1167,7 +1166,6 @@ Future<void> _showPaymentEditor(
       ),
     ),
   );
-  amount.dispose();
 }
 
 class _SessionScreen extends StatefulWidget {
