@@ -82,12 +82,23 @@ internal object RestAlarm {
             @Suppress("DEPRECATION")
             Notification.Builder(context)
         }
+        val openApp = Intent(context, MainActivity::class.java)
+            .setAction(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_LAUNCHER)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val openAppOnTap = PendingIntent.getActivity(
+            context,
+            NOTIFICATION_ID,
+            openApp,
+            PendingIntent.FLAG_IMMUTABLE,
+        )
         manager.notify(
             NOTIFICATION_ID,
             builder
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle("Descanso concluído")
                 .setContentText("Hora de continuar o treino!")
+                .setContentIntent(openAppOnTap)
                 .setAutoCancel(true)
                 .setCategory(Notification.CATEGORY_STATUS)
                 .build(),
