@@ -32,7 +32,6 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('pt_BR');
   runApp(const MiauTreinoApp());
-  unawaited(AppSettings().checkForUpdatesIfEnabled());
 }
 
 class MiauTreinoApp extends StatefulWidget {
@@ -91,10 +90,51 @@ class _HomeShellState extends State<HomeShell> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && widget.store.shouldAskForName) {
-        _showUserNameEditor(context, widget.store, firstUse: true);
-      }
+      if (mounted) unawaited(_runStartup());
     });
+  }
+
+  Future<void> _runStartup() async {
+    final settings = AppSettings();
+    if (widget.store.shouldAskForName) {
+      await _showUserNameEditor(context, widget.store, firstUse: true);
+    }
+    if (!mounted) return;
+    if (await settings.shouldOfferNotifications() && mounted) {
+      final enabled = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          icon: const MiauIcon(Icons.notifications_active_rounded, size: 46),
+          title: const Text('Ativar notificações?'),
+          content: const Text(
+            'Receba um aviso quando o descanso terminar, mesmo com outro app aberto.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Agora não'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Ativar notificações'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted) return;
+      try {
+        await settings.setNotificationsEnabled(enabled ?? false);
+      } on PlatformException {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Ative as notificações nos Ajustes do app.'),
+            ),
+          );
+        }
+      }
+    }
+    if (mounted) unawaited(settings.checkForUpdatesIfEnabled());
   }
 
   @override
@@ -505,43 +545,56 @@ class _AppAboutCard extends StatelessWidget {
       );
       final name = info?['name'] as String?;
       final build = info?['build'] as int?;
-      if (name == null || name.isEmpty) return 'Não disponível';
+      if (name == null || name.isEmpty) return '—';
       return build == null ? name : '$name ($build)';
     } on PlatformException {
-      return 'Não disponível';
+      return '—';
+    } on MissingPluginException {
+      return '—';
     }
   }
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(17),
-    decoration: BoxDecoration(
-      color: context.workoutCard,
-      borderRadius: BorderRadius.circular(20),
-    ),
-    child: Row(
-      children: [
-        Icon(Icons.favorite_rounded, color: context.workoutPrimary),
-        const SizedBox(width: 11),
-        const Expanded(
-          child: Text(
-            'Feito por: Clara Cavalcante',
-            style: TextStyle(fontWeight: FontWeight.w700),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text('Sobre', style: Theme.of(context).textTheme.titleLarge),
+      const SizedBox(height: 10),
+      Card(
+        color: context.workoutCard,
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            children: [
+              MiauIcon(
+                Icons.pets_rounded,
+                color: context.workoutPrimary,
+                size: 38,
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Miau Treino',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Feito por: Clara Cavalcante',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 4),
+              FutureBuilder<String>(
+                future: _version(),
+                builder: (context, snapshot) => Text(
+                  'Versão ${snapshot.data ?? '—'}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+            ],
           ),
         ),
-        FutureBuilder<String>(
-          future: _version(),
-          builder: (context, snapshot) => Text(
-            snapshot.data ?? 'Versão…',
-            style: TextStyle(
-              fontSize: 12,
-              color: context.workoutInk.withValues(alpha: 0.62),
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-      ],
-    ),
+      ),
+    ],
   );
 }
 
@@ -1172,7 +1225,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
         const SizedBox(height: 12),
         Card(
           child: ListTile(
-            leading: const Icon(Icons.auto_awesome_rounded),
+            leading: const MiauIcon(Icons.new_releases_rounded),
             title: const Text('Novidades'),
             subtitle: const Text('Veja o que mudou no Miau Treino'),
             trailing: const Icon(Icons.chevron_right_rounded),
@@ -1333,14 +1386,21 @@ Future<void> _showUserNameEditor(
     context: context,
     barrierDismissible: !firstUse,
     builder: (dialogContext) => AlertDialog(
+      scrollable: true,
+      icon: MiauIcon(
+        firstUse ? Icons.pets_rounded : Icons.person_rounded,
+        size: 48,
+      ),
       title: Text(firstUse ? 'Boas-vindas ao Miau Treino!' : 'Seu nome'),
       content: TextFormField(
         initialValue: editedName,
         onChanged: (value) => editedName = value,
-        autofocus: true,
+        textInputAction: TextInputAction.done,
         textCapitalization: TextCapitalization.words,
+        onFieldSubmitted: (value) => Navigator.pop(dialogContext, value),
         decoration: const InputDecoration(
-          labelText: 'Como podemos chamar você?',
+          labelText: 'Nome',
+          prefixIcon: Icon(Icons.person_rounded),
         ),
       ),
       actions: [
@@ -1848,6 +1908,20 @@ class _SessionScreenState extends State<_SessionScreen>
 
   Exercise get _exercise => _workout.exercises[_exerciseIndex];
   int get _done => _completed[_exerciseIndex];
+  int get _currentSetIndex => (_restRemaining > 0 ? _done - 1 : _done)
+      .clamp(0, _exercise.sets - 1)
+      .toInt();
+
+  String get _restMessage {
+    if (_done < _exercise.sets) {
+      return 'Série ${_done + 1} em $_restRemaining s';
+    }
+    if (_exerciseIndex + 1 < _workout.exercises.length) {
+      return 'Próximo exercício em $_restRemaining s';
+    }
+    return 'Fim do treino em $_restRemaining s';
+  }
+
   int _durationMinutes(DateTime endedAt) {
     final elapsed = endedAt.difference(_started);
     if (elapsed <= Duration.zero) return 1;
@@ -2206,6 +2280,11 @@ class _SessionScreenState extends State<_SessionScreen>
                     ),
                   ),
                   const SizedBox(height: 19),
+                  Text(
+                    'Série ${_currentSetIndex + 1} de ${exercise.sets}',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 8),
                   Wrap(
                     spacing: 9,
                     runSpacing: 8,
@@ -2219,6 +2298,12 @@ class _SessionScreenState extends State<_SessionScreen>
                         decoration: BoxDecoration(
                           color: _setIndicatorColor(index),
                           shape: BoxShape.circle,
+                          border: index == _currentSetIndex
+                              ? Border.all(
+                                  color: _setNumberColor(index),
+                                  width: 2,
+                                )
+                              : null,
                         ),
                         child: Text(
                           '${index + 1}',
@@ -2287,7 +2372,7 @@ class _SessionScreenState extends State<_SessionScreen>
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'Respira. Próxima série em $_restRemaining s',
+                        _restMessage,
                         style: TextStyle(
                           fontWeight: FontWeight.w700,
                           color: context.workoutRestInk,

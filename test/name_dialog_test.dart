@@ -1,7 +1,9 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:miau_treino/app_settings.dart';
 import 'package:miau_treino/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -29,5 +31,51 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.text('Clara Lima'), findsOneWidget);
+  });
+
+  testWidgets('oferece notificações após o nome e salva a escolha', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await initializeDateFormatting('pt_BR');
+    const channel = MethodChannel('com.clara.miautreino/app_settings');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final permissionCalls = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case 'supportsWorkoutNotifications':
+          return true;
+        case 'requestNotificationsPermission':
+          permissionCalls.add(call.method);
+          return true;
+        default:
+          return null;
+      }
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    await tester.pumpWidget(const MiauTreinoApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Agora não'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ativar notificações?'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Ativar notificações'));
+    await tester.pumpAndSettle();
+    expect(permissionCalls, ['requestNotificationsPermission']);
+    expect((await AppSettings().load()).notificationsEnabled, isTrue);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(const MiauTreinoApp());
+    await tester.pumpAndSettle();
+    expect(find.text('Ativar notificações?'), findsNothing);
+  });
+
+  test('atualizações são ativadas por padrão e podem ser desligadas', () async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = AppSettings();
+    expect((await settings.load()).automaticUpdatesEnabled, isTrue);
+    await settings.setAutomaticUpdatesEnabled(false);
+    expect((await settings.load()).automaticUpdatesEnabled, isFalse);
   });
 }
