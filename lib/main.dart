@@ -11,6 +11,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'miau_icon.dart';
 import 'models.dart';
 import 'training_store.dart';
+import 'whats_new.dart';
 import 'reports_screen.dart';
 
 const _pink = Color(0xFFD84678);
@@ -935,6 +936,18 @@ class _SettingsScreen extends StatelessWidget {
         const SizedBox(height: 16),
         _UserNameCard(store: store),
         const SizedBox(height: 12),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.auto_awesome_rounded),
+            title: const Text('Novidades'),
+            subtitle: const Text('Veja o que mudou no Miau Treino'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const WhatsNewScreen()),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
         _PaymentCard(
           data: store.data,
           onEdit: () => _showPaymentEditor(context, store),
