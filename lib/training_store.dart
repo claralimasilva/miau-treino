@@ -5,6 +5,13 @@ import 'models.dart';
 
 class TrainingStore extends ChangeNotifier {
   static const _storageKey = 'miau_treino_data_v1';
+  static const _userNameKey = 'miau_treino_user_name_v1';
+  static const _namePromptedKey = 'miau_treino_name_prompted_v1';
+
+  String? _userName;
+  bool _namePrompted = false;
+  String? get userName => _userName;
+  bool get shouldAskForName => !_namePrompted;
 
   TrainingData _data = TrainingData(
     workouts: starterWorkouts(),
@@ -14,6 +21,9 @@ class TrainingStore extends ChangeNotifier {
 
   Future<void> load() async {
     final preferences = await SharedPreferences.getInstance();
+    _userName = preferences.getString(_userNameKey)?.trim();
+    if (_userName?.isEmpty ?? false) _userName = null;
+    _namePrompted = preferences.getBool(_namePromptedKey) ?? false;
     final saved = preferences.getString(_storageKey);
     if (saved != null) {
       try {
@@ -31,6 +41,15 @@ class TrainingStore extends ChangeNotifier {
   Future<void> _save() async {
     final preferences = await SharedPreferences.getInstance();
     await preferences.setString(_storageKey, _data.encode());
+    notifyListeners();
+  }
+
+  Future<void> saveUserName(String value) async {
+    final preferences = await SharedPreferences.getInstance();
+    _userName = value.trim().isEmpty ? null : value.trim();
+    _namePrompted = true;
+    await preferences.setString(_userNameKey, _userName ?? '');
+    await preferences.setBool(_namePromptedKey, true);
     notifyListeners();
   }
 
