@@ -27,10 +27,12 @@ Uint8List buildReportCsv(TrainingReport report) {
       '$name;${_date.format(date)};${_time.format(date)};${record.minutes}\r\n',
     );
   }
-  csv.write(
-    '\r\nGrupos musculares treinados no período;'
-    '${report.trainedMuscleGroupSummary}\r\n',
-  );
+  if (report.records.isNotEmpty) {
+    csv.write(
+      '\r\nGrupos musculares treinados no período;'
+      '${report.trainedMuscleGroupSummary};;\r\n',
+    );
+  }
   return Uint8List.fromList(utf8.encode(csv.toString()));
 }
 
