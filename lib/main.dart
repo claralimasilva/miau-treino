@@ -12,7 +12,6 @@ import 'models.dart';
 import 'training_store.dart';
 import 'app_settings.dart';
 import 'reports_screen.dart';
-import 'reports_screen.dart';
 
 const _pink = Color(0xFFD84678);
 const _ink = Color(0xFF302630);
