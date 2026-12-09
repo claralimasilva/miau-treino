@@ -35,6 +35,11 @@ jobs:
 
       - name: Check Dart formatting
         run: dart format --set-exit-if-changed lib
+      - name: Show exact Flutter formatter diff
+        if: failure()
+        run: |
+          dart format lib
+          git diff -- lib/main.dart lib/reports_screen.dart lib/share_workout_card.dart
 
       - name: Analyze Dart code
         run: flutter analyze --no-pub
