@@ -11,6 +11,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'miau_icon.dart';
 import 'models.dart';
 import 'training_store.dart';
+import 'whats_new.dart';
 import 'reports_screen.dart';
 
 const _pink = Color(0xFFD84678);
@@ -566,15 +567,14 @@ class _PaymentCard extends StatelessWidget {
       return _InfoCard(
         icon: Icons.notifications_active_outlined,
         title: 'Configure o vencimento',
-        message:
-            'Assim o Miau Treino lembra você de levar o dinheiro da mensalidade.',
+        message: 'Assim o Miau Treino lembra você de levar o dinheiro da mensalidade.',
         action: 'Adicionar lembrete',
         onTap: onEdit,
       );
     }
-    final days = DateUtils.dateOnly(
-      due,
-    ).difference(DateUtils.dateOnly(DateTime.now())).inDays;
+    final days = DateUtils.dateOnly(due)
+        .difference(DateUtils.dateOnly(DateTime.now()))
+        .inDays;
     final message = days < 0
         ? 'A mensalidade venceu há ${days.abs()} ${days.abs() == 1 ? 'dia' : 'dias'}.'
         : days == 0
@@ -855,8 +855,7 @@ class _HistoryScreen extends StatelessWidget {
             const _InfoCard(
               icon: Icons.event_note_rounded,
               title: 'Seu primeiro treino está esperando',
-              message:
-                  'Quando terminar um treino, ele aparece aqui para você acompanhar sua constância.',
+              message: 'Quando terminar um treino, ele aparece aqui para você acompanhar sua constância.',
               action: 'Vamos começar?',
             )
           else
@@ -935,6 +934,18 @@ class _SettingsScreen extends StatelessWidget {
         const SizedBox(height: 16),
         _UserNameCard(store: store),
         const SizedBox(height: 12),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.auto_awesome_rounded),
+            title: const Text('Novidades'),
+            subtitle: const Text('Veja o que mudou no Miau Treino'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const WhatsNewScreen()),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
         _PaymentCard(
           data: store.data,
           onEdit: () => _showPaymentEditor(context, store),
