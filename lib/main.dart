@@ -97,6 +97,16 @@ class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.store.shouldAskForName) {
+        _showUserNameEditor(context, widget.store, firstUse: true);
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final pages = [
       _TodayScreen(
@@ -197,7 +207,7 @@ class _TodayScreen extends StatelessWidget {
       return ListView(
         padding: const EdgeInsets.fromLTRB(18, 18, 18, 24),
         children: [
-          Text(_greeting(), style: Theme.of(context).textTheme.headlineSmall),
+          Text(_greeting(store.userName), style: Theme.of(context).textTheme.headlineSmall),
           const SizedBox(height: 4),
           Text(
             DateFormat("EEEE, d 'de' MMMM", 'pt_BR').format(DateTime.now()),
@@ -267,11 +277,17 @@ class _TodayScreen extends StatelessWidget {
   );
 }
 
-String _greeting() {
+String _greeting(String? name) {
   final hour = DateTime.now().hour;
-  if (hour < 12) return 'Bom dia! 🐱';
-  if (hour < 18) return 'Boa tarde! 🐱';
-  return 'Boa noite! 🐱';
+  final greeting = hour < 12
+      ? 'Bom dia'
+      : hour < 18
+      ? 'Boa tarde'
+      : 'Boa noite';
+  final trimmedName = name?.trim();
+  return trimmedName == null || trimmedName.isEmpty
+      ? '$greeting! 🐱'
+      : '$greeting, $trimmedName! 🐱';
 }
 
 class _HeroWorkoutCard extends StatelessWidget {
@@ -814,6 +830,8 @@ class _SettingsScreen extends StatelessWidget {
           caption: 'O app é seu. Deixe do seu jeito.',
         ),
         const SizedBox(height: 16),
+        _UserNameCard(store: store),
+        const SizedBox(height: 12),
         _PaymentCard(
           data: store.data,
           onEdit: () => _showPaymentEditor(context, store),
@@ -843,6 +861,65 @@ class _SettingsScreen extends StatelessWidget {
       ],
     ),
   );
+}
+
+class _UserNameCard extends StatelessWidget {
+  const _UserNameCard({required this.store});
+  final TrainingStore store;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    color: Colors.white,
+    child: ListTile(
+      leading: const CircleAvatar(
+        backgroundColor: _softPink,
+        child: Icon(Icons.person_rounded, color: _pink),
+      ),
+      title: const Text('Seu nome'),
+      subtitle: Text(store.userName ?? 'Toque para adicionar'),
+      trailing: const Icon(Icons.edit_rounded, color: _pink),
+      onTap: () => _showUserNameEditor(context, store),
+    ),
+  );
+}
+
+Future<void> _showUserNameEditor(
+  BuildContext context,
+  TrainingStore store, {
+  bool firstUse = false,
+}) async {
+  final controller = TextEditingController(text: store.userName ?? '');
+  final name = await showDialog<String>(
+    context: context,
+    barrierDismissible: !firstUse,
+    builder: (dialogContext) => AlertDialog(
+      title: Text(firstUse ? 'Boas-vindas ao Miau Treino!' : 'Seu nome'),
+      content: TextField(
+        controller: controller,
+        autofocus: true,
+        textCapitalization: TextCapitalization.words,
+        decoration: const InputDecoration(labelText: 'Como podemos chamar você?'),
+      ),
+      actions: [
+        if (firstUse)
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, ''),
+            child: const Text('Agora não'),
+          )
+        else
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancelar'),
+          ),
+        FilledButton(
+          onPressed: () => Navigator.pop(dialogContext, controller.text),
+          child: Text(firstUse ? 'Continuar' : 'Salvar'),
+        ),
+      ],
+    ),
+  );
+  controller.dispose();
+  if (name != null) await store.saveUserName(name);
 }
 
 void _startWorkout(BuildContext context, TrainingStore store, Workout workout) {
