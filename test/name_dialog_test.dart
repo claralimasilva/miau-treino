@@ -33,6 +33,43 @@ void main() {
     expect(find.text('Clara Lima'), findsOneWidget);
   });
 
+  testWidgets('mantém a pergunta acima do campo em tela estreita', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 600);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetViewInsets);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    SharedPreferences.setMockInitialValues({});
+    await initializeDateFormatting('pt_BR');
+    await tester.pumpWidget(const MiauTreinoApp());
+    await tester.pumpAndSettle();
+
+    final question = find.text('Como podemos chamar você?');
+    final nameField = find.byType(TextField);
+    expect(
+      tester.getRect(question).bottom,
+      lessThan(tester.getRect(nameField).top),
+    );
+
+    await tester.enterText(nameField, 'Clara');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Agora não').hitTestable(), findsOneWidget);
+    expect(find.text('Continuar').hitTestable(), findsOneWidget);
+
+    await tester.tap(find.text('Continuar'));
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Clara'), findsOneWidget);
+  });
+
   testWidgets('oferece notificações após o nome e salva a escolha', (
     tester,
   ) async {
