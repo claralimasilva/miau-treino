@@ -1584,11 +1584,7 @@ class _SessionScreenState extends State<_SessionScreen> {
     _clock?.cancel();
     final minutes = _durationMinutes(endedAt ?? DateTime.now());
     await widget.store.addRecord(
-      WorkoutRecord(
-        name: _workout.name,
-        date: _started,
-        minutes: minutes,
-      ),
+      WorkoutRecord(name: _workout.name, date: _started, minutes: minutes),
     );
     await _sessionOverlay;
     if (!mounted) return;
