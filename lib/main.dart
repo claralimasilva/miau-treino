@@ -190,7 +190,9 @@ class _TodayScreen extends StatelessWidget {
     animation: store,
     builder: (context, _) {
       final data = store.data;
-      final workout = _todayWorkout(data.workouts);
+      final workout = data.workouts.isEmpty
+          ? null
+          : _todayWorkout(data.workouts);
       final doneToday = data.history
           .where((item) => DateUtils.isSameDay(item.date, DateTime.now()))
           .length;
@@ -204,11 +206,18 @@ class _TodayScreen extends StatelessWidget {
             style: TextStyle(color: _ink.withValues(alpha: 0.62)),
           ),
           const SizedBox(height: 18),
-          _HeroWorkoutCard(
-            workout: workout,
-            onStart: () => _startWorkout(context, store, workout),
-            onAll: onTrainings,
-          ),
+          if (workout != null)
+            _HeroWorkoutCard(
+              workout: workout,
+              onStart: () => _startWorkout(context, store, workout),
+              onAll: onTrainings,
+            )
+          else
+            OutlinedButton.icon(
+              onPressed: onTrainings,
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Organizar meus treinos'),
+            ),
           const SizedBox(height: 17),
           Row(
             children: [
@@ -607,11 +616,14 @@ class _TrainingsScreen extends StatelessWidget {
           caption: 'Ajuste cada exercício para o seu momento.',
         ),
         const SizedBox(height: 16),
+        if (store.data.workouts.isEmpty)
+          const Text('Você ainda não tem treinos. Crie um para começar.'),
         ...store.data.workouts.map(
           (workout) => _WorkoutRow(
             workout: workout,
             onStart: () => _startWorkout(context, store, workout),
             onEdit: () => _showWorkoutEditor(context, store, workout),
+            onDelete: () => _confirmDeleteWorkout(context, store, workout),
           ),
         ),
         const SizedBox(height: 8),
@@ -635,10 +647,12 @@ class _WorkoutRow extends StatelessWidget {
     required this.workout,
     required this.onStart,
     required this.onEdit,
+    this.onDelete,
   });
   final Workout workout;
   final VoidCallback onStart;
   final VoidCallback onEdit;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -691,6 +705,12 @@ class _WorkoutRow extends StatelessWidget {
                 tooltip: 'Editar exercícios',
                 icon: const Icon(Icons.edit_outlined, color: _pink),
               ),
+              if (onDelete != null)
+                IconButton(
+                  onPressed: onDelete,
+                  tooltip: 'Apagar treino',
+                  icon: const Icon(Icons.delete_outline_rounded),
+                ),
             ],
           ),
           const SizedBox(height: 11),
@@ -843,6 +863,34 @@ class _SettingsScreen extends StatelessWidget {
       ],
     ),
   );
+}
+
+Future<void> _confirmDeleteWorkout(
+  BuildContext context,
+  TrainingStore store,
+  Workout workout,
+) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Apagar este treino?'),
+      content: Text(
+        'O treino “${workout.name}” será apagado. As sessões concluídas continuam no histórico.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('Apagar treino'),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true) return;
+  await store.deleteWorkout(workout.id);
 }
 
 void _startWorkout(BuildContext context, TrainingStore store, Workout workout) {
