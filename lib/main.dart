@@ -1435,6 +1435,7 @@ class _SessionScreenState extends State<_SessionScreen> {
   int _exerciseIndex = 0;
   bool _finished = false;
   bool _finishing = false;
+  Future<void>? _sessionOverlay;
 
   @override
   void initState() {
@@ -1498,8 +1499,11 @@ class _SessionScreenState extends State<_SessionScreen> {
   }
 
   Future<void> _editCurrentWorkout() async {
-    await _showWorkoutEditor(context, widget.store, _workout);
-    if (!mounted) return;
+    final editor = _showWorkoutEditor(context, widget.store, _workout);
+    _sessionOverlay = editor;
+    await editor;
+    _sessionOverlay = null;
+    if (!mounted || _finishing) return;
     final updated = widget.store.data.workouts.firstWhere(
       (workout) => workout.id == _workout.id,
       orElse: () => _workout,
@@ -1575,6 +1579,7 @@ class _SessionScreenState extends State<_SessionScreen> {
         minutes: _durationMinutes,
       ),
     );
+    await _sessionOverlay;
     if (!mounted) return;
     await showDialog<void>(
       context: context,
@@ -1587,15 +1592,13 @@ class _SessionScreenState extends State<_SessionScreen> {
         ),
         actions: [
           FilledButton(
-            onPressed: () {
-              Navigator.pop(dialogContext);
-              Navigator.pop(context);
-            },
+            onPressed: () => Navigator.pop(dialogContext),
             child: const Text('Feito'),
           ),
         ],
       ),
     );
+    if (mounted) Navigator.pop(context);
   }
 
   String get _time {
@@ -1837,7 +1840,8 @@ class _SessionScreenState extends State<_SessionScreen> {
   }
 
   Future<void> _confirmFinish(BuildContext context) async {
-    final finish = await showDialog<bool>(
+    if (_finishing) return;
+    final confirmation = showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Encerrar treino?'),
@@ -1856,7 +1860,12 @@ class _SessionScreenState extends State<_SessionScreen> {
         ],
       ),
     );
-    if (finish == true && mounted) {
+    _sessionOverlay = confirmation;
+    final finish = await confirmation;
+    _sessionOverlay = null;
+    if (finish == true && mounted && !_finishing) {
+      _finishing = true;
+      _clock?.cancel();
       await widget.store.addRecord(
         WorkoutRecord(
           name: _workout.name,
