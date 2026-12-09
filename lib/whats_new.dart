@@ -8,37 +8,44 @@ class WhatsNewScreen extends StatelessWidget {
     (
       icon: Icons.fitness_center_rounded,
       title: 'Deixe sua ficha do seu jeito',
-      description: 'Apague os treinos que você não usa mais. Se acabou de instalar o app, use o treino de exemplo como ponto de partida.',
+      description:
+          'Apague os treinos que você não usa mais. Se acabou de instalar o app, use o treino de exemplo como ponto de partida.',
     ),
     (
       icon: Icons.timer_outlined,
       title: 'Descanse no seu ritmo',
-      description: 'O descanso começa também depois da última série de cada exercício. Veja quanto falta, pule quando quiser ou ative o aviso de fim do descanso.',
+      description:
+          'O descanso começa também depois da última série de cada exercício. Veja quanto falta, pule quando quiser ou ative o aviso de fim do descanso.',
     ),
     (
       icon: Icons.insights_rounded,
       title: 'Acompanhe seus treinos',
-      description: 'Abra os relatórios no Histórico para ver com que frequência você treinou e quanto tempo passou treinando.',
+      description:
+          'Abra os relatórios no Histórico para ver com que frequência você treinou e quanto tempo passou treinando.',
     ),
     (
       icon: Icons.ios_share_rounded,
       title: 'Compartilhe sua conquista',
-      description: 'Ao terminar, gere um cartão com a duração do treino e os grupos musculares para compartilhar.',
+      description:
+          'Ao terminar, gere um cartão com a duração do treino e os grupos musculares para compartilhar.',
     ),
     (
       icon: Icons.dark_mode_outlined,
       title: 'Um visual novo para treinar',
-      description: 'O app acompanha o tema claro ou escuro do celular. Ícones, animações e telas foram ajustados para facilitar a leitura e a navegação.',
+      description:
+          'O app acompanha o tema claro ou escuro do celular. Ícones, animações e telas foram ajustados para facilitar a leitura e a navegação.',
     ),
     (
       icon: Icons.pets_rounded,
       title: 'Um oi com seu nome',
-      description: 'Diga como quer aparecer na saudação da tela inicial. Você pode mudar o nome nos Ajustes.',
+      description:
+          'Diga como quer aparecer na saudação da tela inicial. Você pode mudar o nome nos Ajustes.',
     ),
     (
       icon: Icons.system_update_alt_rounded,
       title: 'Atualizações nos Ajustes',
-      description: 'Ative o download automático das novas versões. Você confirma a instalação quando estiver pronta.',
+      description:
+          'Ative o download automático das novas versões. Você confirma a instalação quando estiver pronta.',
     ),
   ];
 
