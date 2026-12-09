@@ -38,7 +38,9 @@ class ReportsScreen extends StatelessWidget {
           : (totalMinutes / records.length).round();
       final dailyCounts = List.generate(7, (index) {
         final date = weekStart.add(Duration(days: index));
-        return records.where((record) => DateUtils.isSameDay(record.date, date)).length;
+        return records
+            .where((record) => DateUtils.isSameDay(record.date, date))
+            .length;
       });
       final muscles = _muscleCounts(workouts);
 
@@ -111,7 +113,8 @@ class ReportsScreen extends StatelessWidget {
                       icon: Icons.timer_outlined,
                       label: 'Tempo total',
                       value: _formatMinutes(totalMinutes),
-                      detail: 'média ${_formatMinutes(averageMinutes)} por treino',
+                      detail:
+                          'média ${_formatMinutes(averageMinutes)} por treino',
                     ),
                   ),
                 ],
@@ -119,7 +122,8 @@ class ReportsScreen extends StatelessWidget {
               const SizedBox(height: 14),
               _ReportPanel(
                 title: 'Últimos 7 dias',
-                caption: '${weekRecords.length} ${weekRecords.length == 1 ? 'treino' : 'treinos'} concluídos',
+                caption:
+                    '${weekRecords.length} ${weekRecords.length == 1 ? 'treino' : 'treinos'} concluídos',
                 child: _WeeklyBars(values: dailyCounts, start: weekStart),
               ),
             ],
@@ -301,7 +305,10 @@ class _WeeklyBars extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final maxValue = values.fold<int>(0, (max, value) => value > max ? value : max);
+    final maxValue = values.fold<int>(
+      0,
+      (max, value) => value > max ? value : max,
+    );
     return SizedBox(
       height: 128,
       child: Row(
@@ -309,7 +316,9 @@ class _WeeklyBars extends StatelessWidget {
         children: List.generate(values.length, (index) {
           final date = start.add(Duration(days: index));
           final count = values[index];
-          final barHeight = maxValue == 0 ? 4.0 : (count / maxValue * 76).clamp(4.0, 76.0).toDouble();
+          final barHeight = maxValue == 0
+              ? 4.0
+              : (count / maxValue * 76).clamp(4.0, 76.0).toDouble();
           return Expanded(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.end,
