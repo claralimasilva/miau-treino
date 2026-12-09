@@ -104,7 +104,7 @@ class TrainingStore extends ChangeNotifier {
     final history = [record, ..._data.history];
     _data = TrainingData(
       workouts: _data.workouts,
-      history: history.take(100).toList(),
+      history: history,
       paymentDue: _data.paymentDue,
       monthlyAmount: _data.monthlyAmount,
     );
