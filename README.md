@@ -58,4 +58,4 @@ Após cada push aprovado em `main`, o workflow [Automatic Android release](.gith
 
 ## Créditos
 
-Ícones das interfaces Rounded Regular e Rounded Bold. [UIcons by Flaticon](https://www.flaticon.com/uicons).
+Ícones da interface nas variantes Regular Rounded e Bold Rounded. [UIcons by Flaticon](https://www.flaticon.com/uicons).

@@ -23,7 +23,7 @@ class MiauIcon extends StatelessWidget {
     final regular = UIconsPro.regularRounded;
     final bold = UIconsPro.boldRounded;
     return switch (symbol) {
-      Icons.pets_rounded => _selected ? bold.paw : regular.paw,
+      Icons.pets_rounded when !_showBadge => _selected ? bold.paw : regular.paw,
       Icons.fitness_center_rounded =>
         _selected ? bold.dumbbell_horizontal : regular.dumbbell_horizontal,
       Icons.calendar_month_rounded =>
