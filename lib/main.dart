@@ -153,7 +153,9 @@ class _HomeShellState extends State<HomeShell> {
       body: SafeArea(
         top: false,
         child: AnimatedSwitcher(
-          duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 220),
+          duration: reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 220),
           switchInCurve: Curves.easeOutCubic,
           switchOutCurve: Curves.easeInCubic,
           transitionBuilder: (child, animation) => FadeTransition(
