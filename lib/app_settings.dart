@@ -17,6 +17,9 @@ class AppSettings {
   static const _automaticUpdatesKey = 'miau_automatic_updates_enabled';
   static const _downloadedTagKey = 'miau_last_downloaded_release_tag';
 
+  static const notificationsKey = _notificationsKey;
+  static const automaticUpdatesKey = _automaticUpdatesKey;
+
   Future<AppSettingsValues> load() async {
     final preferences = await SharedPreferences.getInstance();
     return AppSettingsValues(
