@@ -3,6 +3,7 @@ import 'dart:async';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -17,6 +18,9 @@ const _ink = Color(0xFF302630);
 const _paper = Color(0xFFFFF8FA);
 const _softPink = Color(0xFFFFE8EF);
 const _appInfoChannel = MethodChannel('miau_treino/app_info');
+const _restNotificationChannel = MethodChannel(
+  'com.clara.miautreino/workout_notifications',
+);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -1430,6 +1434,7 @@ class _SessionScreenState extends State<_SessionScreen> {
   int _restRemaining = 0;
   int _exerciseIndex = 0;
   bool _finished = false;
+  bool _finishing = false;
 
   @override
   void initState() {
@@ -1438,10 +1443,21 @@ class _SessionScreenState extends State<_SessionScreen> {
     _completed = _workout.exercises.map((_) => 0).toList();
     _clock = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
+      var restEnded = false;
       setState(() {
         _elapsed++;
-        if (_restRemaining > 0) _restRemaining--;
+        if (_restRemaining > 0) {
+          _restRemaining--;
+          if (_restRemaining == 0) {
+            restEnded = true;
+            _advanceAfterRest();
+          }
+        }
       });
+      if (restEnded) {
+        unawaited(_notifyRestFinished());
+        if (_finished) unawaited(_finish());
+      }
     });
   }
 
@@ -1483,23 +1499,55 @@ class _SessionScreenState extends State<_SessionScreen> {
     });
   }
 
+  void _advanceAfterRest() {
+    if (_completed[_exerciseIndex] < _exercise.sets) return;
+    if (_exerciseIndex < _workout.exercises.length - 1) {
+      _exerciseIndex++;
+    } else {
+      _finished = true;
+    }
+  }
+
   void _markSet() {
-    if (_finished) return;
+    if (_finished || _restRemaining > 0) return;
+    final restSeconds = _exercise.restSeconds;
     setState(() {
       if (_done < _exercise.sets) _completed[_exerciseIndex] = _done + 1;
-      if (_completed[_exerciseIndex] < _exercise.sets) {
-        _restRemaining = _exercise.restSeconds;
-      } else if (_exerciseIndex < _workout.exercises.length - 1) {
-        _exerciseIndex++;
-        _restRemaining = 0;
+      if (restSeconds > 0) {
+        _restRemaining = restSeconds;
       } else {
-        _finished = true;
+        _advanceAfterRest();
       }
     });
-    if (_finished) _finish();
+    if (_finished) unawaited(_finish());
+  }
+
+  void _skipRest() {
+    if (_finished || _restRemaining == 0) return;
+    setState(() {
+      _restRemaining = 0;
+      _advanceAfterRest();
+    });
+    if (_finished) unawaited(_finish());
+  }
+
+  Future<void> _notifyRestFinished() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      if (!(preferences.getBool('miau_notifications_enabled') ?? false)) {
+        return;
+      }
+      await _restNotificationChannel.invokeMethod<void>('showRestFinished');
+    } on PlatformException {
+      // Notification failure must not interrupt the workout.
+    } on MissingPluginException {
+      // Keep workout progression working if native notification support is absent.
+    }
   }
 
   Future<void> _finish() async {
+    if (_finishing) return;
+    _finishing = true;
     _clock?.cancel();
     await widget.store.addRecord(
       WorkoutRecord(
@@ -1739,7 +1787,7 @@ class _SessionScreenState extends State<_SessionScreen> {
                       ),
                     ),
                     TextButton(
-                      onPressed: () => setState(() => _restRemaining = 0),
+                      onPressed: _skipRest,
                       child: const Text('Pular'),
                     ),
                   ],
@@ -1750,7 +1798,7 @@ class _SessionScreenState extends State<_SessionScreen> {
             ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 54),
               child: FilledButton.icon(
-                onPressed: _markSet,
+                onPressed: _restRemaining > 0 ? null : _markSet,
                 icon: const Icon(Icons.check_rounded),
                 label: Text(
                   _done + 1 >= exercise.sets &&
