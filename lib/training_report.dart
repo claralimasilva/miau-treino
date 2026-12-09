@@ -2,15 +2,27 @@ import 'package:intl/intl.dart';
 
 import 'models.dart';
 
+enum TrainingPeriod {
+  all('Histórico completo'),
+  week('Últimos 7 dias'),
+  month('Este mês');
+
+  const TrainingPeriod(this.label);
+
+  final String label;
+}
+
 class TrainingReport {
-  TrainingReport(TrainingData data, {required DateTime now})
-    : records = List.unmodifiable(data.history),
-      today = _day(now),
-      muscleCounts = _muscleCounts(data.workouts);
+  TrainingReport(
+    TrainingData data, {
+    required DateTime now,
+    this.period = TrainingPeriod.all,
+  }) : today = _day(now),
+       records = List.unmodifiable(_recordsInPeriod(data.history, now, period));
 
   final List<WorkoutRecord> records;
   final DateTime today;
-  final Map<String, int> muscleCounts;
+  final TrainingPeriod period;
 
   late final weekStart = DateTime(today.year, today.month, today.day - 6);
   late final dailyCounts = List<int>.unmodifiable(_dailyCounts());
@@ -40,6 +52,15 @@ class TrainingReport {
       DateTime(weekStart.year, weekStart.month, weekStart.day + index);
 
   String _periodLabel() {
+    final format = DateFormat('dd/MM/yyyy');
+    final start = switch (period) {
+      TrainingPeriod.week => weekStart,
+      TrainingPeriod.month => DateTime(today.year, today.month),
+      TrainingPeriod.all => null,
+    };
+    if (start != null) {
+      return '${format.format(start)} a ${format.format(today)}';
+    }
     if (records.isEmpty) return 'Histórico completo (sem sessões)';
     var first = records.first.date;
     var last = first;
@@ -47,14 +68,49 @@ class TrainingReport {
       if (record.date.isBefore(first)) first = record.date;
       if (record.date.isAfter(last)) last = record.date;
     }
-    final format = DateFormat('dd/MM/yyyy');
     return '${format.format(first.toLocal())} a ${format.format(last.toLocal())}';
+  }
+
+  static Iterable<WorkoutRecord> _recordsInPeriod(
+    List<WorkoutRecord> history,
+    DateTime now,
+    TrainingPeriod period,
+  ) {
+    if (period == TrainingPeriod.all) return history;
+    final today = _day(now);
+    final start = period == TrainingPeriod.week
+        ? DateTime(today.year, today.month, today.day - 6)
+        : DateTime(today.year, today.month);
+    return history.where((record) {
+      final day = _day(record.date);
+      return !day.isBefore(start) && !day.isAfter(today);
+    });
   }
 
   static DateTime _day(DateTime value) {
     final date = value.toLocal();
     return DateTime(date.year, date.month, date.day);
   }
+}
+
+class WorkoutPlanReport {
+  WorkoutPlanReport(TrainingData data)
+    : workouts = List.unmodifiable(data.workouts),
+      muscleCounts = _muscleCounts(data.workouts);
+
+  final List<Workout> workouts;
+  final Map<String, int> muscleCounts;
+
+  late final int exerciseCount = workouts.fold(
+    0,
+    (total, workout) => total + workout.exercises.length,
+  );
+  late final int setCount = workouts.fold(
+    0,
+    (total, workout) =>
+        total +
+        workout.exercises.fold(0, (sum, exercise) => sum + exercise.sets),
+  );
 }
 
 Map<String, int> _muscleCounts(List<Workout> workouts) {

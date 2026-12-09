@@ -3,21 +3,34 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'models.dart';
 import 'report_exports.dart';
 import 'training_report.dart';
 import 'training_store.dart';
 
-class ReportsScreen extends StatelessWidget {
+class ReportsScreen extends StatefulWidget {
   const ReportsScreen({required this.store, super.key});
 
   final TrainingStore store;
 
   @override
+  State<ReportsScreen> createState() => _ReportsScreenState();
+}
+
+class _ReportsScreenState extends State<ReportsScreen> {
+  bool _showWorkouts = true;
+  TrainingPeriod _period = TrainingPeriod.all;
+
+  TrainingReport _workoutReport() =>
+      TrainingReport(widget.store.data, now: DateTime.now(), period: _period);
+
+  @override
   Widget build(BuildContext context) => AnimatedBuilder(
-    animation: store,
+    animation: widget.store,
     builder: (context, _) {
-      final report = TrainingReport(store.data, now: DateTime.now());
-      final muscles = report.muscleCounts;
+      final report = _workoutReport();
+      final plan = WorkoutPlanReport(widget.store.data);
+      final muscles = plan.muscleCounts;
 
       return Scaffold(
         appBar: AppBar(
@@ -28,7 +41,7 @@ class ReportsScreen extends StatelessWidget {
             PopupMenuButton<_ReportFile>(
               tooltip: 'Exportar relatório',
               icon: const Icon(Icons.ios_share_rounded),
-              onSelected: (file) => _export(context, file),
+              onSelected: (file) => _export(context, file, _showWorkouts),
               itemBuilder: (_) => const [
                 PopupMenuItem(
                   value: _ReportFile.csv,
@@ -45,164 +58,233 @@ class ReportsScreen extends StatelessWidget {
         body: ListView(
           padding: const EdgeInsets.fromLTRB(18, 18, 18, 28),
           children: [
-            Text(
-              'Sua evolução',
-              style: TextStyle(
-                color: context._reportScheme.onSurface,
-                fontSize: 25,
-                fontWeight: FontWeight.w800,
-              ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                ChoiceChip(
+                  label: const Text('Treinos realizados'),
+                  selected: _showWorkouts,
+                  onSelected: (_) => setState(() => _showWorkouts = true),
+                ),
+                ChoiceChip(
+                  label: const Text('Fichas de treino'),
+                  selected: !_showWorkouts,
+                  onSelected: (_) => setState(() => _showWorkouts = false),
+                ),
+              ],
             ),
-            const SizedBox(height: 4),
-            Text(
-              'Um retrato da sua consistência e das fichas que você montou.',
-              style: TextStyle(
-                color: context._reportScheme.onSurface.withValues(alpha: 0.65),
+            const SizedBox(height: 14),
+            if (_showWorkouts) ...[
+              Text(
+                'Sua evolução',
+                style: TextStyle(
+                  color: context._reportScheme.onSurface,
+                  fontSize: 25,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
-            ),
-            const SizedBox(height: 6),
-            Text('Período: ${report.periodLabel}'),
-            const SizedBox(height: 18),
-            if (report.records.isEmpty) ...[
-              Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: context._reportScheme.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(22),
-                  border: Border.all(
-                    color: context._reportScheme.primaryContainer,
+              const SizedBox(height: 4),
+              Text(
+                'Acompanhe as sessões registradas no Histórico.',
+                style: TextStyle(
+                  color: context._reportScheme.onSurface.withValues(
+                    alpha: 0.65,
                   ),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      Icons.insights_rounded,
-                      color: context._reportScheme.primary,
-                      size: 28,
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      'Seus relatórios começam no primeiro treino',
-                      style: TextStyle(
-                        color: context._reportScheme.onSurface,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Conclua uma sessão para acompanhar quantos treinos fez e quanto tempo dedicou.',
-                      style: TextStyle(
-                        color: context._reportScheme.onSurface,
-                        height: 1.4,
-                      ),
-                    ),
-                  ],
-                ),
               ),
-            ] else ...[
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final minimumCardWidth = MediaQuery.textScalerOf(
-                    context,
-                  ).scale(160);
-                  final cardWidth =
-                      constraints.maxWidth < minimumCardWidth * 2 + 10
-                      ? constraints.maxWidth
-                      : (constraints.maxWidth - 10) / 2;
-                  return Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
+              const SizedBox(height: 12),
+              DropdownButtonFormField<TrainingPeriod>(
+                initialValue: _period,
+                decoration: const InputDecoration(labelText: 'Período'),
+                isExpanded: true,
+                items: [
+                  for (final period in TrainingPeriod.values)
+                    DropdownMenuItem(value: period, child: Text(period.label)),
+                ],
+                onChanged: (period) {
+                  if (period != null) setState(() => _period = period);
+                },
+              ),
+              const SizedBox(height: 6),
+              Text(report.periodLabel),
+              const SizedBox(height: 18),
+              if (report.records.isEmpty) ...[
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: context._reportScheme.surfaceContainerHigh,
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(
+                      color: context._reportScheme.primaryContainer,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      SizedBox(
-                        width: cardWidth,
-                        child: _ReportMetric(
-                          icon: Icons.fitness_center_rounded,
-                          label: 'Este mês',
-                          value: '${report.monthCount}',
-                          detail: report.monthCount == 1 ? 'treino' : 'treinos',
+                      Icon(
+                        Icons.insights_rounded,
+                        color: context._reportScheme.primary,
+                        size: 28,
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        report.period == TrainingPeriod.all
+                            ? 'Seus relatórios começam no primeiro treino'
+                            : 'Nenhum treino neste período',
+                        style: TextStyle(
+                          color: context._reportScheme.onSurface,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
-                      SizedBox(
-                        width: cardWidth,
-                        child: _ReportMetric(
-                          icon: Icons.timer_outlined,
-                          label: 'Tempo total',
-                          value: formatReportMinutes(report.totalMinutes),
-                          detail:
-                              'média ${formatReportMinutes(report.averageMinutes)} por treino',
+                      const SizedBox(height: 6),
+                      Text(
+                        report.period == TrainingPeriod.all
+                            ? 'Conclua uma sessão para acompanhar quantos treinos fez e quanto tempo dedicou.'
+                            : 'Selecione outro período para ver mais sessões.',
+                        style: TextStyle(
+                          color: context._reportScheme.onSurface,
+                          height: 1.4,
                         ),
                       ),
                     ],
-                  );
-                },
+                  ),
+                ),
+              ] else ...[
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final minimumCardWidth = MediaQuery.textScalerOf(
+                      context,
+                    ).scale(160);
+                    final cardWidth =
+                        constraints.maxWidth < minimumCardWidth * 2 + 10
+                        ? constraints.maxWidth
+                        : (constraints.maxWidth - 10) / 2;
+                    return Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: [
+                        SizedBox(
+                          width: cardWidth,
+                          child: _ReportMetric(
+                            icon: Icons.fitness_center_rounded,
+                            label: 'Sessões',
+                            value: '${report.records.length}',
+                            detail: 'no período selecionado',
+                          ),
+                        ),
+                        SizedBox(
+                          width: cardWidth,
+                          child: _ReportMetric(
+                            icon: Icons.timer_outlined,
+                            label: 'Tempo total',
+                            value: formatReportMinutes(report.totalMinutes),
+                            detail:
+                                'média ${formatReportMinutes(report.averageMinutes)} por treino',
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(height: 14),
+                _ReportPanel(
+                  title: 'Últimos 7 dias',
+                  caption:
+                      '${report.weekCount} ${report.weekCount == 1 ? 'treino' : 'treinos'} concluídos',
+                  child: _WeeklyBars(
+                    values: report.dailyCounts,
+                    start: report.weekStart,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  'Sessões do histórico',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                for (final record in report.records)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(record.name),
+                    subtitle: Text(
+                      '${DateFormat('dd/MM/yyyy HH:mm').format(record.date.toLocal())}'
+                      ' · ${formatReportMinutes(record.minutes)}',
+                    ),
+                  ),
+              ],
+            ] else ...[
+              _ReportPanel(
+                title: 'Fichas cadastradas',
+                caption:
+                    '${plan.workouts.length} fichas · ${plan.exerciseCount} exercícios'
+                    ' · ${plan.setCount} séries planejadas',
+                child: plan.workouts.isEmpty
+                    ? const Text('Cadastre uma ficha para ver o planejamento.')
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final workout in plan.workouts)
+                            _PlanWorkout(workout: workout),
+                        ],
+                      ),
               ),
               const SizedBox(height: 14),
               _ReportPanel(
-                title: 'Últimos 7 dias',
-                caption:
-                    '${report.weekCount} ${report.weekCount == 1 ? 'treino' : 'treinos'} concluídos',
-                child: _WeeklyBars(
-                  values: report.dailyCounts,
-                  start: report.weekStart,
-                ),
-              ),
-            ],
-            const SizedBox(height: 14),
-            _ReportPanel(
-              title: 'Grupos musculares',
-              caption: 'Com base nos exercícios das suas fichas salvas.',
-              child: muscles.isEmpty
-                  ? Text(
-                      'Adicione grupos musculares aos seus exercícios para ver essa análise.',
-                      style: TextStyle(
-                        color: context._reportScheme.onSurface,
-                        height: 1.4,
-                      ),
-                    )
-                  : Column(
-                      children: muscles.entries
-                          .take(6)
-                          .map(
-                            (entry) => Padding(
-                              padding: const EdgeInsets.only(bottom: 10),
-                              child: _MuscleRow(
-                                name: entry.key,
-                                count: entry.value,
-                                maximum: muscles.values.reduce(
-                                  (a, b) => a > b ? a : b,
+                title: 'Grupos musculares',
+                caption: 'Com base nos exercícios das suas fichas salvas.',
+                child: muscles.isEmpty
+                    ? Text(
+                        'Adicione grupos musculares aos seus exercícios para ver essa análise.',
+                        style: TextStyle(
+                          color: context._reportScheme.onSurface,
+                          height: 1.4,
+                        ),
+                      )
+                    : Column(
+                        children: muscles.entries
+                            .take(6)
+                            .map(
+                              (entry) => Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: _MuscleRow(
+                                  name: entry.key,
+                                  count: entry.value,
+                                  maximum: muscles.values.reduce(
+                                    (a, b) => a > b ? a : b,
+                                  ),
                                 ),
                               ),
-                            ),
-                          )
-                          .toList(),
-                    ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Os relatórios usam o histórico e as fichas armazenados neste aparelho.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 12,
-                color: context._reportScheme.onSurface.withValues(alpha: 0.56),
+                            )
+                            .toList(),
+                      ),
               ),
-            ),
+            ],
           ],
         ),
       );
     },
   );
 
-  Future<void> _export(BuildContext context, _ReportFile file) async {
-    final report = TrainingReport(store.data, now: DateTime.now());
+  Future<void> _export(
+    BuildContext context,
+    _ReportFile file,
+    bool showWorkouts,
+  ) async {
     try {
-      final bytes = switch (file) {
-        _ReportFile.csv => buildReportCsv(report),
-        _ReportFile.pdf => await buildReportPdf(report),
+      final bytes = switch ((showWorkouts, file)) {
+        (true, _ReportFile.csv) => buildReportCsv(_workoutReport()),
+        (true, _ReportFile.pdf) => await buildReportPdf(_workoutReport()),
+        (false, _ReportFile.csv) => buildPlanCsv(
+          WorkoutPlanReport(widget.store.data),
+        ),
+        (false, _ReportFile.pdf) => await buildPlanPdf(
+          WorkoutPlanReport(widget.store.data),
+        ),
       };
       if (!context.mounted) return;
-      final name = 'miau-treino-relatorio.${file.name}';
+      final type = showWorkouts ? 'treinos-realizados' : 'fichas-de-treino';
+      final name = 'miau-treino-$type.${file.name}';
       await SharePlus.instance.share(
         ShareParams(
           files: [XFile.fromData(bytes, mimeType: file.mimeType)],
@@ -217,6 +299,32 @@ class ReportsScreen extends StatelessWidget {
       );
     }
   }
+}
+
+class _PlanWorkout extends StatelessWidget {
+  const _PlanWorkout({required this.workout});
+
+  final Workout workout;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 14),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(workout.name, style: Theme.of(context).textTheme.titleMedium),
+        if (workout.exercises.isEmpty) const Text('Sem exercícios'),
+        for (final exercise in workout.exercises)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              '${exercise.name} · ${exercise.sets} séries de ${exercise.reps}'
+              ' repetições · ${exercise.weight} kg · ${exercise.restSeconds} s de descanso',
+            ),
+          ),
+      ],
+    ),
+  );
 }
 
 enum _ReportFile {
