@@ -1471,6 +1471,25 @@ class _SessionScreenState extends State<_SessionScreen> {
   int get _done => _completed[_exerciseIndex];
   int get _durationMinutes => _elapsed == 0 ? 1 : (_elapsed + 59) ~/ 60;
 
+  Color _setIndicatorColor(int index) {
+    if (_restRemaining > 0 && index == _done - 1) {
+      return const Color(0xFF8E66CF);
+    }
+    if (index < _done) return const Color(0xFF72D47D);
+    return _softPink;
+  }
+
+  Color _setNumberColor(int index) => index < _done ? Colors.white : _pink;
+
+  String get _primaryActionLabel {
+    if (_restRemaining > 0) return 'Pular descanso';
+    if (_done + 1 >= _exercise.sets &&
+        _exerciseIndex == _workout.exercises.length - 1) {
+      return 'Concluir treino';
+    }
+    return 'Série concluída';
+  }
+
   void _updateCurrentExercise({double? weight, int? reps}) {
     final exercises = [..._workout.exercises];
     exercises[_exerciseIndex] = _exercise.copyWith(weight: weight, reps: reps);
@@ -1711,16 +1730,14 @@ class _SessionScreenState extends State<_SessionScreen> {
                         height: 38,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
-                          color: index < _done
-                              ? const Color(0xFF72D47D)
-                              : _softPink,
+                          color: _setIndicatorColor(index),
                           shape: BoxShape.circle,
                         ),
                         child: Text(
                           '${index + 1}',
                           style: TextStyle(
                             fontWeight: FontWeight.w800,
-                            color: index < _done ? Colors.white : _pink,
+                            color: _setNumberColor(index),
                           ),
                         ),
                       ),
@@ -1798,14 +1815,13 @@ class _SessionScreenState extends State<_SessionScreen> {
             ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 54),
               child: FilledButton.icon(
-                onPressed: _restRemaining > 0 ? null : _markSet,
-                icon: const Icon(Icons.check_rounded),
-                label: Text(
-                  _done + 1 >= exercise.sets &&
-                          _exerciseIndex == _workout.exercises.length - 1
-                      ? 'Concluir treino'
-                      : 'Série concluída',
+                onPressed: _restRemaining > 0 ? _skipRest : _markSet,
+                icon: Icon(
+                  _restRemaining > 0
+                      ? Icons.fast_forward_rounded
+                      : Icons.check_rounded,
                 ),
+                label: Text(_primaryActionLabel),
               ),
             ),
             const SizedBox(height: 12),
