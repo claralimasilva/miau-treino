@@ -41,24 +41,13 @@ flutter build apk --release
 cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/miau-treino.apk
 ```
 
-O APK local usa a assinatura de debug do projeto. Para distribuir atualizações pelo GitHub Releases, configure a assinatura estável descrita abaixo.
+O APK local usa a assinatura de debug do projeto. Para preparar releases assinadas no GitHub, consulte o [guia de release](docs/release.md).
 
 ## GitHub Actions e releases
 
 O workflow [Flutter quality checks](.github/workflows/quality-checks.yml) verifica a formatação, analisa o código e compila um APK debug em pushes e pull requests para `main`.
 
 Após cada push aprovado em `main`, o workflow [Automatic Android release](.github/workflows/automatic-android-release.yml) compila e publica `miau-treino.apk` e seu checksum SHA-256 em uma GitHub Release. A versão é calculada automaticamente a partir da última release; não é necessário criar tags manualmente.
-
-## Assinatura Android
-
-Para que o Android aceite uma atualização por cima do app instalado, todas as releases precisam usar a mesma chave. Configure estes secrets em **Settings → Secrets and variables → Actions**:
-
-- `ANDROID_KEYSTORE_BASE64`
-- `ANDROID_KEYSTORE_PASSWORD`
-- `ANDROID_KEY_ALIAS`
-- `ANDROID_KEY_PASSWORD`
-
-Guarde uma cópia segura e offline do keystore. Não envie o keystore, as senhas ou os valores dos secrets ao GitHub como arquivos ou no código-fonte.
 
 ## Estrutura do projeto
 

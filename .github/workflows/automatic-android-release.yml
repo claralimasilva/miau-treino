@@ -141,7 +141,7 @@ jobs:
         run: |
           if [[ -z "$ANDROID_KEYSTORE_BASE64" || -z "$ANDROID_KEYSTORE_PASSWORD" || -z "$ANDROID_KEY_ALIAS" || -z "$ANDROID_KEY_PASSWORD" ]]; then
             echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Release skipped. Add the four Android signing secrets documented in README.md."
+            echo "::warning::Release skipped. Add the four Android signing secrets documented in docs/release.md."
             exit 0
           fi
           echo "configured=true" >> "$GITHUB_OUTPUT"
