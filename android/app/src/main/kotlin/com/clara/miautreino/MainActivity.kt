@@ -2,9 +2,7 @@ package com.clara.miautreino
 
 import android.Manifest
 import android.app.DownloadManager
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
+import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -27,7 +25,6 @@ import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val notificationChannel = "com.clara.miautreino/workout_notifications"
-    private val restChannelId = "workout_rest"
 
     private val channelName = "com.clara.miautreino/app_settings"
     private val executor = Executors.newSingleThreadExecutor()
@@ -83,7 +80,24 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, notificationChannel)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "showRestFinished" -> result.success(showRestFinishedNotification())
+                    "scheduleRestFinished" -> {
+                        val id = call.argument<String>("id")
+                        val deadline = call.argument<Number>("deadline")?.toLong()
+                        if (id == null || deadline == null) {
+                            result.error("invalid_rest", "Descanso inválido.", null)
+                        } else {
+                            RestAlarm.schedule(this, id, deadline)
+                            result.success(null)
+                        }
+                    }
+                    "cancelRestFinished", "deliverRestFinished" -> {
+                        val id = call.argument<String>("id")
+                        if (id != null) {
+                            if (call.method == "cancelRestFinished") RestAlarm.cancel(this, id)
+                            else RestAlarm.deliver(this, id)
+                        }
+                        result.success(null)
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -91,6 +105,23 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "requestNotificationsPermission" -> requestNotificationsPermission(result)
+                    "needsRestAlarmPermission" -> result.success(!RestAlarm.canScheduleExactly(this))
+                    "openRestAlarmSettings" -> {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                            !RestAlarm.canScheduleExactly(this)
+                        ) {
+                            try {
+                                startActivity(
+                                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+                                        .setData(Uri.fromParts("package", packageName, null)),
+                                )
+                            } catch (_: ActivityNotFoundException) {
+                                result.error("settings_unavailable", "Configurações indisponíveis.", null)
+                                return@setMethodCallHandler
+                            }
+                        }
+                        result.success(null)
+                    }
                     "checkForUpdate" -> checkForUpdate(result)
                     "downloadAndInstallUpdate" -> {
                         val downloadUrl = call.argument<String>("url")
@@ -104,47 +135,6 @@ class MainActivity : FlutterActivity() {
                 }
             }
         registerDownloadReceiver()
-    }
-
-    private fun showRestFinishedNotification(): Boolean {
-        if (
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-                PackageManager.PERMISSION_GRANTED
-        ) {
-            return false
-        }
-
-        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.createNotificationChannel(
-                NotificationChannel(
-                    restChannelId,
-                    "Descanso do treino",
-                    NotificationManager.IMPORTANCE_DEFAULT,
-                ).apply {
-                    description = "Avisos quando o descanso entre séries terminar."
-                },
-            )
-        }
-
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, restChannelId)
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
-        }
-        manager.notify(
-            4101,
-            builder
-                .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle("Descanso concluído")
-                .setContentText("Hora de continuar o treino!")
-                .setAutoCancel(true)
-                .setCategory(Notification.CATEGORY_STATUS)
-                .build(),
-        )
-        return true
     }
 
     private fun requestNotificationsPermission(result: MethodChannel.Result) {

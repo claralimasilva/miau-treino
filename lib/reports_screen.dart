@@ -1,8 +1,10 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:share_plus/share_plus.dart';
 
-import 'models.dart';
+import 'report_exports.dart';
+import 'training_report.dart';
 import 'training_store.dart';
 
 class ReportsScreen extends StatelessWidget {
@@ -14,38 +16,31 @@ class ReportsScreen extends StatelessWidget {
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: store,
     builder: (context, _) {
-      final records = store.data.history;
-      final workouts = store.data.workouts;
-      final today = DateUtils.dateOnly(DateTime.now());
-      final weekStart = today.subtract(const Duration(days: 6));
-      final weekRecords = records.where((record) {
-        final date = DateUtils.dateOnly(record.date);
-        return !date.isBefore(weekStart) && !date.isAfter(today);
-      }).toList();
-      final monthRecords = records.where(
-        (record) =>
-            record.date.year == today.year && record.date.month == today.month,
-      );
-      final totalMinutes = records.fold<int>(
-        0,
-        (total, record) => total + record.minutes,
-      );
-      final averageMinutes = records.isEmpty
-          ? 0
-          : (totalMinutes / records.length).round();
-      final dailyCounts = List.generate(7, (index) {
-        final date = weekStart.add(Duration(days: index));
-        return records
-            .where((record) => DateUtils.isSameDay(record.date, date))
-            .length;
-      });
-      final muscles = _muscleCounts(workouts);
+      final report = TrainingReport(store.data, now: DateTime.now());
+      final muscles = report.muscleCounts;
 
       return Scaffold(
         appBar: AppBar(
           title: const Text('Relatórios'),
           backgroundColor: context._reportScheme.primary,
           foregroundColor: context._reportScheme.onPrimary,
+          actions: [
+            PopupMenuButton<_ReportFile>(
+              tooltip: 'Exportar relatório',
+              icon: const Icon(Icons.ios_share_rounded),
+              onSelected: (file) => _export(context, file),
+              itemBuilder: (_) => const [
+                PopupMenuItem(
+                  value: _ReportFile.csv,
+                  child: Text('Exportar CSV'),
+                ),
+                PopupMenuItem(
+                  value: _ReportFile.pdf,
+                  child: Text('Exportar PDF'),
+                ),
+              ],
+            ),
+          ],
         ),
         body: ListView(
           padding: const EdgeInsets.fromLTRB(18, 18, 18, 28),
@@ -65,8 +60,10 @@ class ReportsScreen extends StatelessWidget {
                 color: context._reportScheme.onSurface.withValues(alpha: 0.65),
               ),
             ),
+            const SizedBox(height: 6),
+            Text('Período: ${report.periodLabel}'),
             const SizedBox(height: 18),
-            if (records.isEmpty) ...[
+            if (report.records.isEmpty) ...[
               Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
@@ -123,10 +120,8 @@ class ReportsScreen extends StatelessWidget {
                         child: _ReportMetric(
                           icon: Icons.fitness_center_rounded,
                           label: 'Este mês',
-                          value: '${monthRecords.length}',
-                          detail: monthRecords.length == 1
-                              ? 'treino'
-                              : 'treinos',
+                          value: '${report.monthCount}',
+                          detail: report.monthCount == 1 ? 'treino' : 'treinos',
                         ),
                       ),
                       SizedBox(
@@ -134,9 +129,9 @@ class ReportsScreen extends StatelessWidget {
                         child: _ReportMetric(
                           icon: Icons.timer_outlined,
                           label: 'Tempo total',
-                          value: _formatMinutes(totalMinutes),
+                          value: formatReportMinutes(report.totalMinutes),
                           detail:
-                              'média ${_formatMinutes(averageMinutes)} por treino',
+                              'média ${formatReportMinutes(report.averageMinutes)} por treino',
                         ),
                       ),
                     ],
@@ -147,8 +142,11 @@ class ReportsScreen extends StatelessWidget {
               _ReportPanel(
                 title: 'Últimos 7 dias',
                 caption:
-                    '${weekRecords.length} ${weekRecords.length == 1 ? 'treino' : 'treinos'} concluídos',
-                child: _WeeklyBars(values: dailyCounts, start: weekStart),
+                    '${report.weekCount} ${report.weekCount == 1 ? 'treino' : 'treinos'} concluídos',
+                child: _WeeklyBars(
+                  values: report.dailyCounts,
+                  start: report.weekStart,
+                ),
               ),
             ],
             const SizedBox(height: 14),
@@ -195,30 +193,39 @@ class ReportsScreen extends StatelessWidget {
       );
     },
   );
-}
 
-Map<String, int> _muscleCounts(List<Workout> workouts) {
-  final counts = <String, int>{};
-  for (final workout in workouts) {
-    for (final exercise in workout.exercises) {
-      for (final raw in exercise.focus.split(RegExp(r'[·,/;]'))) {
-        final label = raw.trim();
-        if (label.isEmpty || label.toLowerCase() == 'geral') continue;
-        final normalized = label[0].toUpperCase() + label.substring(1);
-        counts.update(normalized, (count) => count + 1, ifAbsent: () => 1);
-      }
+  Future<void> _export(BuildContext context, _ReportFile file) async {
+    final report = TrainingReport(store.data, now: DateTime.now());
+    try {
+      final bytes = switch (file) {
+        _ReportFile.csv => buildReportCsv(report),
+        _ReportFile.pdf => await buildReportPdf(report),
+      };
+      if (!context.mounted) return;
+      final name = 'miau-treino-relatorio.${file.name}';
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile.fromData(bytes, mimeType: file.mimeType)],
+          fileNameOverrides: [name],
+          title: 'Exportar relatório',
+        ),
+      );
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Não foi possível exportar o relatório.')),
+      );
     }
   }
-  final entries = counts.entries.toList()
-    ..sort((a, b) => b.value.compareTo(a.value));
-  return {for (final entry in entries) entry.key: entry.value};
 }
 
-String _formatMinutes(int minutes) {
-  if (minutes < 60) return '${minutes}m';
-  final hours = minutes ~/ 60;
-  final remainder = minutes % 60;
-  return remainder == 0 ? '${hours}h' : '${hours}h ${remainder}m';
+enum _ReportFile {
+  csv('text/csv'),
+  pdf('application/pdf');
+
+  const _ReportFile(this.mimeType);
+
+  final String mimeType;
 }
 
 class _ReportMetric extends StatelessWidget {
@@ -336,7 +343,7 @@ class _WeeklyBars extends StatelessWidget {
       if (constraints.maxWidth < values.length * minimumColumnWidth) {
         return Column(
           children: List.generate(values.length, (index) {
-            final date = start.add(Duration(days: index));
+            final date = DateTime(start.year, start.month, start.day + index);
             final count = values[index];
             return Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
@@ -369,7 +376,7 @@ class _WeeklyBars extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: List.generate(values.length, (index) {
-        final date = start.add(Duration(days: index));
+        final date = DateTime(start.year, start.month, start.day + index);
         final count = values[index];
         final barHeight = maxValue == 0
             ? 4.0

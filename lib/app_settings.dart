@@ -39,6 +39,20 @@ class AppSettings {
     return false;
   }
 
+  Future<bool> needsRestAlarmPermission() async {
+    try {
+      return await _channel.invokeMethod<bool>('needsRestAlarmPermission') ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<void> openRestAlarmSettings() =>
+      _channel.invokeMethod<void>('openRestAlarmSettings');
+
   static Future<void>? _automaticCheck;
 
   Future<void> checkForUpdatesIfEnabled() {

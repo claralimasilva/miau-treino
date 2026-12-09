@@ -1,0 +1,124 @@
+package com.clara.miautreino
+
+import android.Manifest
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+
+class RestAlarmReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val id = intent.data?.schemeSpecificPart ?: return
+        RestAlarm.deliver(context, id)
+    }
+}
+
+internal object RestAlarm {
+    private const val CHANNEL_ID = "workout_rest"
+    private const val NOTIFICATION_ID = 4101
+    private const val PENDING_REST = "pending_rest"
+
+    fun canScheduleExactly(context: Context): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager(context).canScheduleExactAlarms()
+
+    fun schedule(context: Context, id: String, deadline: Long) {
+        val preferences = preferences(context)
+        preferences.getString(PENDING_REST, null)?.let { cancel(context, it) }
+
+        val alarm = alarmManager(context)
+        val pending = PendingIntent.getBroadcast(
+            context,
+            0,
+            intent(context, id),
+            PendingIntent.FLAG_IMMUTABLE,
+        ) ?: return
+        preferences.edit().putString(PENDING_REST, id).apply()
+        if (canScheduleExactly(context)) {
+            try {
+                alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, deadline, pending)
+                return
+            } catch (_: SecurityException) {
+                // Access can be revoked between checking and scheduling.
+            }
+        }
+        alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, deadline, pending)
+    }
+
+    fun cancel(context: Context, id: String) {
+        consume(context, id)
+    }
+
+    fun deliver(context: Context, id: String) {
+        if (!consume(context, id)) return
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
+        ) return
+
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID,
+                    "Descanso do treino",
+                    NotificationManager.IMPORTANCE_DEFAULT,
+                ).apply {
+                    description = "Avisos quando o descanso entre séries terminar."
+                },
+            )
+        }
+
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(context, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(context)
+        }
+        manager.notify(
+            NOTIFICATION_ID,
+            builder
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle("Descanso concluído")
+                .setContentText("Hora de continuar o treino!")
+                .setAutoCancel(true)
+                .setCategory(Notification.CATEGORY_STATUS)
+                .build(),
+        )
+    }
+
+    // Both callbacks run on the main thread. Clearing the matching token first
+    // lets only one deliver, including after the Flutter UI resumes.
+    private fun consume(context: Context, id: String): Boolean {
+        val preferences = preferences(context)
+        if (preferences.getString(PENDING_REST, null) != id) return false
+        preferences.edit().remove(PENDING_REST).apply()
+        val pending = PendingIntent.getBroadcast(
+            context,
+            0,
+            intent(context, id),
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+        )
+        if (pending != null) {
+            alarmManager(context).cancel(pending)
+            pending.cancel()
+        }
+        return true
+    }
+
+    private fun alarmManager(context: Context) =
+        context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+
+    private fun preferences(context: Context) =
+        context.getSharedPreferences("miau_rest_alarms", Context.MODE_PRIVATE)
+
+    private fun intent(context: Context, id: String) = Intent(context, RestAlarmReceiver::class.java)
+        .setData(Uri.fromParts("miau-treino-rest", id, null))
+}
