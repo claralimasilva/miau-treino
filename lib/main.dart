@@ -1,7 +1,11 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:ui' as ui;
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -12,6 +16,7 @@ import 'miau_icon.dart';
 import 'models.dart';
 import 'training_store.dart';
 import 'reports_screen.dart';
+import 'share_workout_card.dart';
 
 const _pink = Color(0xFFD84678);
 const _ink = Color(0xFF302630);
@@ -1435,6 +1440,7 @@ class _SessionScreenState extends State<_SessionScreen> {
   int _exerciseIndex = 0;
   bool _finished = false;
   bool _finishing = false;
+  final GlobalKey _shareCardKey = GlobalKey();
   Future<void>? _sessionOverlay;
 
   @override
@@ -1587,18 +1593,86 @@ class _SessionScreenState extends State<_SessionScreen> {
       builder: (dialogContext) => AlertDialog(
         backgroundColor: Colors.white,
         title: const Text('Treino concluído! 🎉'),
-        content: Text(
-          'Você concluiu ${_workout.name} em $_durationMinutes min. Mandou bem!',
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Você concluiu ${_workout.name} em $_durationMinutes min. Mandou bem!',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 14),
+              RepaintBoundary(
+                key: _shareCardKey,
+                child: ShareWorkoutCard(
+                  workoutName: _workout.name,
+                  muscleGroups: _workout.exercises
+                      .expand(
+                        (exercise) => exercise.focus.split(RegExp(r'[·,/;]')),
+                      )
+                      .map((group) => group.trim())
+                      .where(
+                        (group) =>
+                            group.isNotEmpty && group.toLowerCase() != 'geral',
+                      )
+                      .toSet()
+                      .toList(),
+                  durationMinutes: _durationMinutes,
+                ),
+              ),
+            ],
+          ),
         ),
         actions: [
-          FilledButton(
+          TextButton(
             onPressed: () => Navigator.pop(dialogContext),
             child: const Text('Feito'),
+          ),
+          FilledButton.icon(
+            onPressed: _shareWorkoutCard,
+            icon: const Icon(Icons.ios_share_rounded),
+            label: const Text('Compartilhar card'),
           ),
         ],
       ),
     );
     if (mounted) Navigator.pop(context);
+  }
+
+  Future<void> _shareWorkoutCard() async {
+    final renderObject = _shareCardKey.currentContext?.findRenderObject();
+    if (renderObject is! RenderRepaintBoundary) return;
+    try {
+      final image = await renderObject.toImage(pixelRatio: 3);
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      if (data == null) throw StateError('Não foi possível gerar a imagem.');
+      final path =
+          '${Directory.systemTemp.path}/miau-treino-${DateTime.now().microsecondsSinceEpoch}.png';
+      final file = File(path);
+      await file.writeAsBytes(
+        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+        flush: true,
+      );
+      try {
+        await SharePlus.instance.share(
+          ShareParams(
+            files: [XFile(path, mimeType: 'image/png')],
+            text: 'Treino concluído no Miau Treino 🐾',
+            title: 'Compartilhar treino',
+          ),
+        );
+      } finally {
+        if (await file.exists()) await file.delete();
+      }
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Não foi possível preparar o card agora.'),
+        ),
+      );
+    }
   }
 
   String get _time {
