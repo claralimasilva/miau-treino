@@ -149,6 +149,8 @@ class MainActivity : FlutterActivity() {
 
     private fun enqueueUpdateDownload(downloadUrl: String, result: MethodChannel.Result) {
         try {
+            val downloads = getSharedPreferences("miau_updates", Context.MODE_PRIVATE)
+            val previousId = downloads.getLong("download_id", -1L)
             val request = DownloadManager.Request(Uri.parse(downloadUrl))
                 .setTitle("Miau Treino")
                 .setDescription("Baixando atualização")
@@ -156,11 +158,18 @@ class MainActivity : FlutterActivity() {
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setAllowedOverMetered(true)
                 .setAllowedOverRoaming(false)
-                .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, APK_ASSET_NAME)
+                .setDestinationInExternalFilesDir(
+                    this,
+                    Environment.DIRECTORY_DOWNLOADS,
+                    newUpdateDownloadFilename(),
+                )
             val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             val id = manager.enqueue(request)
-            getSharedPreferences("miau_updates", Context.MODE_PRIVATE)
-                .edit().putLong("download_id", id).apply()
+            downloads.edit().putLong("download_id", id).apply()
+            if (previousId > 0 && previousId != id) {
+                // The previous ID belongs to this app's update download.
+                runCatching { manager.remove(previousId) }
+            }
             result.success(true)
         } catch (error: Exception) {
             result.error("download_failed", error.message ?: "Falha ao iniciar o download.", null)
