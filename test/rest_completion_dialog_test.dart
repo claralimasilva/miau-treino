@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:miau_treino/main.dart';
@@ -67,8 +68,10 @@ Future<void> _startLastRest(WidgetTester tester) async {
   await initializeDateFormatting('pt_BR');
   await tester.pumpWidget(const MiauTreinoApp());
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Começar treino'));
-  await tester.pumpAndSettle();
+  await withClock(tester.binding.clock, () async {
+    await tester.tap(find.text('Começar treino'));
+    await tester.pumpAndSettle();
+  });
   final finish = find.text('Concluir treino');
   await tester.scrollUntilVisible(finish, 100);
   await tester.pumpAndSettle();

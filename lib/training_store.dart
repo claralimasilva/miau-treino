@@ -28,7 +28,7 @@ class TrainingStore extends ChangeNotifier {
     if (saved != null) {
       try {
         final restored = TrainingData.decode(saved);
-        if (restored.workouts.isNotEmpty) _data = restored;
+        _data = restored;
       } on FormatException {
         // An invalid local save should not prevent the app from opening.
       } on TypeError {
@@ -87,6 +87,32 @@ class TrainingStore extends ChangeNotifier {
     );
   }
 
+  Future<void> deleteWorkout(String id) async {
+    final workouts = _data.workouts
+        .where((workout) => workout.id != id)
+        .toList();
+    if (workouts.length == _data.workouts.length) return;
+    _data = TrainingData(
+      workouts: workouts,
+      history: _data.history,
+      paymentDue: _data.paymentDue,
+      monthlyAmount: _data.monthlyAmount,
+    );
+    await _save();
+  }
+
+  Future<void> deleteRecordAt(int index) async {
+    if (index < 0 || index >= _data.history.length) return;
+    final history = [..._data.history]..removeAt(index);
+    _data = TrainingData(
+      workouts: _data.workouts,
+      history: history,
+      paymentDue: _data.paymentDue,
+      monthlyAmount: _data.monthlyAmount,
+    );
+    await _save();
+  }
+
   Future<void> savePayment({
     required DateTime dueDate,
     required double amount,
@@ -104,7 +130,7 @@ class TrainingStore extends ChangeNotifier {
     final history = [record, ..._data.history];
     _data = TrainingData(
       workouts: _data.workouts,
-      history: history.take(100).toList(),
+      history: history,
       paymentDue: _data.paymentDue,
       monthlyAmount: _data.monthlyAmount,
     );
