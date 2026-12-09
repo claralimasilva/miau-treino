@@ -989,14 +989,15 @@ Future<void> _showUserNameEditor(
   TrainingStore store, {
   bool firstUse = false,
 }) async {
-  final controller = TextEditingController(text: store.userName ?? '');
+  var editedName = store.userName ?? '';
   final name = await showDialog<String>(
     context: context,
     barrierDismissible: !firstUse,
     builder: (dialogContext) => AlertDialog(
       title: Text(firstUse ? 'Boas-vindas ao Miau Treino!' : 'Seu nome'),
-      content: TextField(
-        controller: controller,
+      content: TextFormField(
+        initialValue: editedName,
+        onChanged: (value) => editedName = value,
         autofocus: true,
         textCapitalization: TextCapitalization.words,
         decoration: const InputDecoration(
@@ -1015,13 +1016,12 @@ Future<void> _showUserNameEditor(
             child: const Text('Cancelar'),
           ),
         FilledButton(
-          onPressed: () => Navigator.pop(dialogContext, controller.text),
+          onPressed: () => Navigator.pop(dialogContext, editedName),
           child: Text(firstUse ? 'Continuar' : 'Salvar'),
         ),
       ],
     ),
   );
-  controller.dispose();
   if (name != null) await store.saveUserName(name);
 }
 
