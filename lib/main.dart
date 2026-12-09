@@ -1391,18 +1391,36 @@ Future<void> _showUserNameEditor(
         firstUse ? Icons.pets_rounded : Icons.person_rounded,
         size: 48,
       ),
-      title: Text(firstUse ? 'Boas-vindas ao Miau Treino!' : 'Seu nome'),
-      content: TextFormField(
-        initialValue: editedName,
-        onChanged: (value) => editedName = value,
-        textInputAction: TextInputAction.done,
-        textCapitalization: TextCapitalization.words,
-        onFieldSubmitted: (value) => Navigator.pop(dialogContext, value),
-        decoration: const InputDecoration(
-          labelText: 'Nome',
-          prefixIcon: Icon(Icons.person_rounded),
-        ),
+      title: Text(
+        firstUse ? 'Boas-vindas ao Miau Treino!' : 'Seu nome',
+        textAlign: TextAlign.center,
       ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (firstUse) ...[
+            Text(
+              'Como podemos chamar você?',
+              style: Theme.of(dialogContext).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 8),
+          ],
+          TextFormField(
+            initialValue: editedName,
+            onChanged: (value) => editedName = value,
+            textInputAction: TextInputAction.done,
+            textCapitalization: TextCapitalization.words,
+            onFieldSubmitted: (value) => Navigator.pop(dialogContext, value),
+            decoration: const InputDecoration(
+              labelText: 'Nome',
+              floatingLabelBehavior: FloatingLabelBehavior.never,
+              prefixIcon: Icon(Icons.person_rounded),
+            ),
+          ),
+        ],
+      ),
+      actionsOverflowButtonSpacing: 8,
       actions: [
         if (firstUse)
           TextButton(
