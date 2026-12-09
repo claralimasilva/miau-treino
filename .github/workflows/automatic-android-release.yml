@@ -41,6 +41,16 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Check whether app files changed
+        id: scope
+        run: |
+          if git diff --quiet HEAD^ HEAD -- lib android pubspec.yaml pubspec.lock; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No app or build files changed; skipping the APK release."
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Calculate release version
         id: release
         env:
@@ -89,10 +99,10 @@ jobs:
               patch += 1
           else:
               major, minor, patch = base_version
-          version = f"{major}.{minor}.{patch}"
 
           run_number = int(os.environ["SOURCE_RUN_NUMBER"])
           run_attempt = int(os.environ["SOURCE_RUN_ATTEMPT"])
+          version = f"{major}.{minor}.{patch}"
           build_number = 100000 + run_number * 100 + run_attempt
           if build_number > 2147483647:
               raise SystemExit("Android build number is too large.")
@@ -105,6 +115,7 @@ jobs:
 
       - name: Check Android signing secrets
         id: signing
+        if: steps.scope.outputs.publish == 'true'
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -119,7 +130,7 @@ jobs:
           echo "configured=true" >> "$GITHUB_OUTPUT"
 
       - name: Configure Android signing
-        if: steps.signing.outputs.configured == 'true'
+        if: steps.scope.outputs.publish == 'true' && steps.signing.outputs.configured == 'true'
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -132,7 +143,7 @@ jobs:
             -storepass:env ANDROID_KEYSTORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" >/dev/null
 
       - name: Build signed release APK
-        if: steps.signing.outputs.configured == 'true'
+        if: steps.scope.outputs.publish == 'true' && steps.signing.outputs.configured == 'true'
         env:
           ANDROID_KEYSTORE_PATH: ${{ github.workspace }}/android/app/upload-keystore.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -149,7 +160,7 @@ jobs:
             > build/app/outputs/flutter-apk/miau-treino.apk.sha256
 
       - name: Publish GitHub Release
-        if: steps.signing.outputs.configured == 'true'
+        if: steps.scope.outputs.publish == 'true' && steps.signing.outputs.configured == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.release.outputs.version }}
