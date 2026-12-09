@@ -8,6 +8,7 @@ import 'package:intl/date_symbol_data_local.dart';
 
 import 'models.dart';
 import 'training_store.dart';
+import 'reports_screen.dart';
 
 const _pink = Color(0xFFD84678);
 const _ink = Color(0xFF302630);
@@ -732,6 +733,21 @@ class _HistoryScreen extends StatelessWidget {
             caption: 'Cada treino conta. 💪',
           ),
           const SizedBox(height: 16),
+          OutlinedButton.icon(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => ReportsScreen(store: store),
+              ),
+            ),
+            icon: const Icon(Icons.insights_rounded),
+            label: const Text('Ver relatórios'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: _pink,
+              side: const BorderSide(color: _pink),
+              padding: const EdgeInsets.symmetric(vertical: 13),
+            ),
+          ),
+          const SizedBox(height: 12),
           if (history.isEmpty)
             const _InfoCard(
               icon: Icons.event_note_rounded,
