@@ -1,4 +1,7 @@
 import 'package:clock/clock.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:miau_treino/main.dart';
@@ -40,10 +43,90 @@ void main() {
     expect(find.text('Começar treino'), findsOneWidget);
     await _expectOneRecord();
   });
+
+  testWidgets('pular cancela o aviso e voltar só conclui o descanso atual', (
+    tester,
+  ) async {
+    final commands = _captureRestCommands(tester);
+    await _startRest(tester, sets: 2, notificationsEnabled: true);
+    final firstId = (commands.single.arguments as Map)['id'];
+    expect(commands.single.method, 'scheduleRestFinished');
+
+    final skip = find.text('Pular');
+    await tester.scrollUntilVisible(skip, 100);
+    await tester.tap(skip);
+    await tester.pump();
+    expect(commands.last.method, 'cancelRestFinished');
+    expect((commands.last.arguments as Map)['id'], firstId);
+
+    final lastSet = find.text('Concluir treino');
+    await tester.scrollUntilVisible(lastSet, 100);
+    await tester.pumpAndSettle();
+    await tester.tap(lastSet);
+    await tester.pump();
+    expect(commands.last.method, 'scheduleRestFinished');
+    final nextId = (commands.last.arguments as Map)['id'];
+    expect(nextId, isNot(firstId));
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(seconds: 3));
+    expect(commands, hasLength(3));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+
+    expect(commands.map((call) => call.method), [
+      'scheduleRestFinished',
+      'cancelRestFinished',
+      'scheduleRestFinished',
+      'deliverRestFinished',
+    ]);
+    expect((commands.last.arguments as Map)['id'], nextId);
+    expect(find.text('Treino concluído! 🎉'), findsOneWidget);
+  });
+
+  testWidgets('encerrar o treino cancela o aviso pendente', (tester) async {
+    final commands = _captureRestCommands(tester);
+    await _startRest(tester, sets: 1, notificationsEnabled: true);
+    await tester.tap(find.byTooltip('Finalizar treino'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Encerrar'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 3));
+
+    expect(commands.map((call) => call.method), [
+      'scheduleRestFinished',
+      'cancelRestFinished',
+    ]);
+    expect(
+      (commands.last.arguments as Map)['id'],
+      (commands.first.arguments as Map)['id'],
+    );
+    await _expectOneRecord();
+  });
 }
 
-Future<void> _startLastRest(WidgetTester tester) async {
-  const data = TrainingData(
+List<MethodCall> _captureRestCommands(WidgetTester tester) {
+  const channel = MethodChannel('com.clara.miautreino/workout_notifications');
+  final messenger = tester.binding.defaultBinaryMessenger;
+  final calls = <MethodCall>[];
+  messenger.setMockMethodCallHandler(channel, (call) async {
+    calls.add(call);
+    return null;
+  });
+  addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+  return calls;
+}
+
+Future<void> _startLastRest(WidgetTester tester) =>
+    _startRest(tester, sets: 1, notificationsEnabled: false);
+
+Future<void> _startRest(
+  WidgetTester tester, {
+  required int sets,
+  required bool notificationsEnabled,
+}) async {
+  final data = TrainingData(
     workouts: [
       Workout(
         id: 'test',
@@ -53,7 +136,7 @@ Future<void> _startLastRest(WidgetTester tester) async {
             id: 'exercise',
             name: 'Agachamento',
             focus: 'Glúteos',
-            sets: 1,
+            sets: sets,
             restSeconds: 2,
           ),
         ],
@@ -64,6 +147,7 @@ Future<void> _startLastRest(WidgetTester tester) async {
   SharedPreferences.setMockInitialValues({
     'miau_treino_data_v1': data.encode(),
     'miau_treino_name_prompted_v1': true,
+    'miau_notifications_enabled': notificationsEnabled,
   });
   await initializeDateFormatting('pt_BR');
   await tester.pumpWidget(const MiauTreinoApp());
@@ -72,7 +156,7 @@ Future<void> _startLastRest(WidgetTester tester) async {
     await tester.tap(find.text('Começar treino'));
     await tester.pumpAndSettle();
   });
-  final finish = find.text('Concluir treino');
+  final finish = find.text(sets == 1 ? 'Concluir treino' : 'Série concluída');
   await tester.scrollUntilVisible(finish, 100);
   await tester.pumpAndSettle();
   await tester.tap(finish);

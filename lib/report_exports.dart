@@ -1,0 +1,264 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:intl/intl.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+
+import 'training_report.dart';
+
+final _date = DateFormat('dd/MM/yyyy');
+final _time = DateFormat('HH:mm');
+final _shortDate = DateFormat('dd/MM');
+
+const _pink = PdfColor.fromInt(0xffb2255d);
+const _ink = PdfColor.fromInt(0xff2d1624);
+const _softPink = PdfColor.fromInt(0xfffce8f0);
+const _barTrack = PdfColor.fromInt(0xffefd2dd);
+
+// A BOM helps spreadsheet apps detect UTF-8 even with Brazilian CSV settings.
+Uint8List buildReportCsv(TrainingReport report) {
+  final csv = StringBuffer('\ufeffTreino;Data;Horário;Duração (minutos)\r\n');
+  for (final record in report.records) {
+    final date = record.date.toLocal();
+    final name = _csvName(record.name);
+    csv.write(
+      '$name;${_date.format(date)};${_time.format(date)};${record.minutes}\r\n',
+    );
+  }
+  return Uint8List.fromList(utf8.encode(csv.toString()));
+}
+
+String _csvName(String name) {
+  // Quoting alone does not stop spreadsheet apps from evaluating formulas.
+  final formula = RegExp(r'^(?:[\s\uFEFF]*[=+\-@＝＋－＠]|[\t\r\n])');
+  final value = formula.hasMatch(name) ? "'$name" : name;
+  return '"${value.replaceAll('"', '""')}"';
+}
+
+Future<Uint8List> buildReportPdf(TrainingReport report) {
+  final pdf = pw.Document(title: 'Relatório de treinos', author: 'Miau Treino');
+  final recent = [
+    for (var index = 0; index < report.dailyCounts.length; index++)
+      MapEntry(
+        _shortDate.format(report.weekDay(index)),
+        report.dailyCounts[index],
+      ),
+  ];
+  final muscles = report.muscleCounts.entries.take(6).toList();
+  pdf.addPage(
+    pw.MultiPage(
+      pageFormat: PdfPageFormat.a4,
+      margin: const pw.EdgeInsets.all(34),
+      // The table can span many pages because the history has no entry limit.
+      maxPages: report.records.length + 2,
+      footer: (context) => pw.Container(
+        padding: const pw.EdgeInsets.only(top: 8),
+        alignment: pw.Alignment.centerRight,
+        child: pw.Text(
+          'Miau Treino   |   ${context.pageNumber} / ${context.pagesCount}',
+          style: const pw.TextStyle(color: _pink, fontSize: 9),
+        ),
+      ),
+      build: (context) => [
+        pw.Container(
+          width: double.infinity,
+          padding: const pw.EdgeInsets.all(20),
+          decoration: pw.BoxDecoration(
+            color: _pink,
+            borderRadius: pw.BorderRadius.circular(14),
+          ),
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Text('MIAU TREINO', style: _bold(10, color: PdfColors.white)),
+              pw.SizedBox(height: 5),
+              pw.Text(
+                'Relatório de treinos',
+                style: _bold(26, color: PdfColors.white),
+              ),
+              pw.SizedBox(height: 6),
+              pw.Text(
+                'Período: ${report.periodLabel}',
+                style: const pw.TextStyle(color: PdfColors.white, fontSize: 11),
+              ),
+            ],
+          ),
+        ),
+        pw.SizedBox(height: 12),
+        pw.Row(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            _metric('Sessões', '${report.records.length}'),
+            pw.SizedBox(width: 8),
+            _metric('Este mês', '${report.monthCount}'),
+            pw.SizedBox(width: 8),
+            _metric('Tempo total', formatReportMinutes(report.totalMinutes)),
+            pw.SizedBox(width: 8),
+            _metric(
+              'Média por treino',
+              formatReportMinutes(report.averageMinutes),
+            ),
+          ],
+        ),
+        pw.SizedBox(height: 14),
+        pw.Row(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Expanded(
+              child: _chart(
+                'Últimos 7 dias',
+                'Sessões concluídas por dia',
+                recent,
+              ),
+            ),
+            pw.SizedBox(width: 12),
+            pw.Expanded(
+              child: _chart(
+                'Grupos musculares',
+                'Exercícios nas fichas salvas',
+                muscles,
+              ),
+            ),
+          ],
+        ),
+        pw.SizedBox(height: 16),
+        pw.Header(level: 1, text: 'Sessões do histórico', textStyle: _bold(16)),
+        if (report.records.isEmpty)
+          pw.Text('Nenhuma sessão neste período.')
+        else
+          pw.TableHelper.fromTextArray(
+            headers: const ['Treino', 'Data', 'Horário', 'Duração'],
+            data: [
+              for (final record in report.records)
+                [
+                  _pdfLabel(record.name, maxRunes: 140),
+                  _date.format(record.date.toLocal()),
+                  _time.format(record.date.toLocal()),
+                  '${record.minutes} min',
+                ],
+            ],
+            columnWidths: const {
+              0: pw.FlexColumnWidth(4),
+              1: pw.FlexColumnWidth(1.5),
+              2: pw.FlexColumnWidth(1.2),
+              3: pw.FlexColumnWidth(1.2),
+            },
+            headerDecoration: const pw.BoxDecoration(color: _pink),
+            headerStyle: _bold(10, color: PdfColors.white),
+            cellStyle: const pw.TextStyle(color: _ink, fontSize: 10),
+            cellPadding: const pw.EdgeInsets.symmetric(
+              horizontal: 8,
+              vertical: 7,
+            ),
+            oddRowDecoration: const pw.BoxDecoration(color: _softPink),
+            border: null,
+          ),
+      ],
+    ),
+  );
+  return pdf.save();
+}
+
+pw.Widget _metric(String label, String value) => pw.Expanded(
+  child: pw.Container(
+    padding: const pw.EdgeInsets.all(10),
+    decoration: pw.BoxDecoration(
+      color: _softPink,
+      borderRadius: pw.BorderRadius.circular(9),
+    ),
+    child: pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        pw.Text(label, style: const pw.TextStyle(color: _ink, fontSize: 9)),
+        pw.SizedBox(height: 4),
+        pw.Text(value, style: _bold(15, color: _pink)),
+      ],
+    ),
+  ),
+);
+
+pw.Widget _chart(
+  String title,
+  String caption,
+  List<MapEntry<String, int>> data,
+) {
+  final maxCount = data.fold(
+    1,
+    (max, entry) => entry.value > max ? entry.value : max,
+  );
+  return pw.Container(
+    padding: const pw.EdgeInsets.all(12),
+    decoration: pw.BoxDecoration(
+      border: pw.Border.all(color: _barTrack),
+      borderRadius: pw.BorderRadius.circular(10),
+    ),
+    child: pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        pw.Text(title, style: _bold(13)),
+        pw.SizedBox(height: 4),
+        pw.Text(caption, style: const pw.TextStyle(color: _ink, fontSize: 9)),
+        pw.SizedBox(height: 8),
+        if (data.isEmpty)
+          pw.Text(
+            'Sem grupos cadastrados.',
+            style: const pw.TextStyle(fontSize: 9),
+          ),
+        for (final entry in data)
+          pw.Padding(
+            padding: const pw.EdgeInsets.symmetric(vertical: 2),
+            child: pw.Row(
+              children: [
+                pw.SizedBox(
+                  width: 86,
+                  child: pw.Text(
+                    _pdfLabel(entry.key, maxRunes: 17),
+                    style: const pw.TextStyle(fontSize: 8),
+                  ),
+                ),
+                pw.Expanded(
+                  child: pw.LayoutBuilder(
+                    builder: (_, constraints) => pw.Container(
+                      width: constraints!.maxWidth,
+                      height: 6,
+                      color: _barTrack,
+                      alignment: pw.Alignment.centerLeft,
+                      child: pw.Container(
+                        width: constraints.maxWidth * entry.value / maxCount,
+                        height: 6,
+                        color: _pink,
+                      ),
+                    ),
+                  ),
+                ),
+                pw.SizedBox(width: 6),
+                pw.SizedBox(
+                  width: 23,
+                  child: pw.Text(
+                    '${entry.value}',
+                    textAlign: pw.TextAlign.right,
+                    style: const pw.TextStyle(fontSize: 8),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+pw.TextStyle _bold(double size, {PdfColor color = _ink}) =>
+    pw.TextStyle(color: color, fontSize: size, fontWeight: pw.FontWeight.bold);
+
+// The built-in PDF fonts work offline and cover Latin-1, including Portuguese.
+// The CSV preserves characters outside this repertoire.
+String _pdfLabel(String label, {required int maxRunes}) {
+  final clean = label.replaceAll(RegExp(r'\s+'), ' ').trim();
+  final runes = clean.runes.take(maxRunes + 1).toList();
+  final supported = String.fromCharCodes(
+    runes.take(maxRunes).map((rune) => rune >= 32 && rune <= 255 ? rune : 63),
+  );
+  return runes.length > maxRunes ? '$supported...' : supported;
+}
