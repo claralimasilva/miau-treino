@@ -21,6 +21,7 @@ import 'whats_new.dart';
 import 'reports_screen.dart';
 import 'share_workout_card.dart';
 import 'app_settings.dart';
+import 'data_backup.dart';
 
 const _pink = Color(0xFFD84678);
 const _appInfoChannel = MethodChannel('miau_treino/app_info');
@@ -1222,6 +1223,8 @@ class _SettingsScreenState extends State<_SettingsScreen>
         ),
         const SizedBox(height: 16),
         _UserNameCard(store: widget.store),
+        const SizedBox(height: 12),
+        DataBackupCard(store: widget.store, onRestored: _loadSettings),
         const SizedBox(height: 12),
         Card(
           child: ListTile(

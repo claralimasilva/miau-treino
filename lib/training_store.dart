@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'app_settings.dart';
 import 'models.dart';
 
 class TrainingStore extends ChangeNotifier {
@@ -124,6 +125,66 @@ class TrainingStore extends ChangeNotifier {
       monthlyAmount: amount,
     );
     await _save();
+  }
+
+  Future<Map<String, Object?>> backupPreferences() async {
+    final preferences = await SharedPreferences.getInstance();
+    return {
+      'userName': _userName,
+      'namePrompted': _namePrompted,
+      'notificationsEnabled': preferences.getBool(AppSettings.notificationsKey),
+      'automaticUpdatesEnabled':
+          preferences.getBool(AppSettings.automaticUpdatesKey) ?? true,
+    };
+  }
+
+  Future<void> restoreBackup({
+    required TrainingData data,
+    required String? userName,
+    required bool namePrompted,
+    required bool? notificationsEnabled,
+    required bool automaticUpdatesEnabled,
+  }) async {
+    final preferences = await SharedPreferences.getInstance();
+    final values = <String, Object?>{
+      _storageKey: data.encode(),
+      _userNameKey: userName,
+      _namePromptedKey: namePrompted,
+      AppSettings.notificationsKey: notificationsEnabled,
+      AppSettings.automaticUpdatesKey: automaticUpdatesEnabled,
+    };
+    final original = {
+      for (final key in values.keys) key: preferences.get(key),
+    };
+    Future<void> write(String key, Object? value) async {
+      final saved = switch (value) {
+        String text => await preferences.setString(key, text),
+        bool flag => await preferences.setBool(key, flag),
+        _ => await preferences.remove(key),
+      };
+      if (!saved) throw StateError('Falha ao salvar dados do backup.');
+    }
+
+    final attempted = <String>[];
+    try {
+      for (final entry in values.entries) {
+        attempted.add(entry.key);
+        await write(entry.key, entry.value);
+      }
+    } catch (_) {
+      for (final key in attempted.reversed) {
+        try {
+          await write(key, original[key]);
+        } catch (_) {
+          // Attempt to restore the other keys even if one write fails.
+        }
+      }
+      rethrow;
+    }
+    _data = data;
+    _userName = userName;
+    _namePrompted = namePrompted;
+    notifyListeners();
   }
 
   Future<void> addRecord(WorkoutRecord record) async {

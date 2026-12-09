@@ -1,0 +1,230 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'models.dart';
+import 'training_store.dart';
+
+const _backupChannel = MethodChannel('com.clara.miautreino/backup');
+const _backupFormat = 'miau-treino-backup';
+
+class TrainingBackup {
+  const TrainingBackup({
+    required this.data,
+    required this.userName,
+    required this.namePrompted,
+    required this.notificationsEnabled,
+    required this.automaticUpdatesEnabled,
+  });
+
+  final TrainingData data;
+  final String? userName;
+  final bool namePrompted;
+  final bool? notificationsEnabled;
+  final bool automaticUpdatesEnabled;
+
+  static Future<String> encode(TrainingStore store) async => jsonEncode({
+    'format': _backupFormat,
+    'version': 1,
+    'data': jsonDecode(store.data.encode()),
+    ...await store.backupPreferences(),
+  });
+
+  factory TrainingBackup.decode(String source) {
+    final document = jsonDecode(source);
+    if (document is! Map<String, dynamic> ||
+        document['format'] != _backupFormat ||
+        document['version'] != 1) {
+      throw const FormatException('Formato de backup incompatível.');
+    }
+
+    final data = document['data'];
+    final name = document['userName'];
+    final prompted = document['namePrompted'];
+    final notifications = document['notificationsEnabled'];
+    final updates = document['automaticUpdatesEnabled'];
+    if (data is! Map<String, dynamic> ||
+        (name != null && name is! String) ||
+        prompted is! bool ||
+        (notifications != null && notifications is! bool) ||
+        updates is! bool ||
+        !_validTrainingData(data)) {
+      throw const FormatException('Dados do backup inválidos.');
+    }
+
+    return TrainingBackup(
+      data: TrainingData.decode(jsonEncode(data)),
+      userName: name as String?,
+      namePrompted: prompted,
+      notificationsEnabled: notifications as bool?,
+      automaticUpdatesEnabled: updates,
+    );
+  }
+
+  static bool _validTrainingData(Map<String, dynamic> data) {
+    final workouts = data['workouts'];
+    final history = data['history'];
+    final due = data['paymentDue'];
+    final amount = data['monthlyAmount'];
+    if (data['version'] != 1 ||
+        workouts is! List ||
+        history is! List ||
+        (due != null && !_isDate(due)) ||
+        amount is! num ||
+        !amount.isFinite) {
+      return false;
+    }
+
+    final ids = <String>{};
+    return workouts.every((workout) {
+          if (workout is! Map<String, dynamic> ||
+              workout['id'] is! String ||
+              !ids.add(workout['id'] as String) ||
+              workout['name'] is! String) {
+            return false;
+          }
+          final exercises = workout['exercises'];
+          return exercises is List && exercises.every(_validExercise);
+        }) &&
+        history.every(
+          (record) =>
+              record is Map<String, dynamic> &&
+              record['name'] is String &&
+              _isDate(record['date']) &&
+              record['minutes'] is int &&
+              (record['minutes'] as int) >= 0,
+        );
+  }
+
+  static bool _validExercise(Object? exercise) {
+    if (exercise is! Map<String, dynamic>) return false;
+    final weight = exercise['weight'];
+    return exercise['id'] is String &&
+        exercise['name'] is String &&
+        exercise['focus'] is String &&
+        _isPositiveInt(exercise['sets']) &&
+        _isPositiveInt(exercise['reps']) &&
+        weight is num &&
+        weight.isFinite &&
+        exercise['restSeconds'] is int &&
+        (exercise['restSeconds'] as int) >= 0;
+  }
+
+  static bool _isPositiveInt(Object? value) => value is int && value > 0;
+
+  static bool _isDate(Object? value) =>
+      value is String && DateTime.tryParse(value) != null;
+
+  Future<void> restore(TrainingStore store) => store.restoreBackup(
+    data: data,
+    userName: userName,
+    namePrompted: namePrompted,
+    notificationsEnabled: notificationsEnabled,
+    automaticUpdatesEnabled: automaticUpdatesEnabled,
+  );
+}
+
+class DataBackupCard extends StatefulWidget {
+  const DataBackupCard({
+    super.key,
+    required this.store,
+    required this.onRestored,
+  });
+
+  final TrainingStore store;
+  final Future<void> Function() onRestored;
+
+  @override
+  State<DataBackupCard> createState() => _DataBackupCardState();
+}
+
+class _DataBackupCardState extends State<DataBackupCard> {
+  bool _busy = false;
+
+  Future<void> _export() async {
+    final content = await TrainingBackup.encode(widget.store);
+    final saved = await _backupChannel.invokeMethod<bool>(
+      'export',
+      <String, Object>{'content': content},
+    );
+    if (saved == true) _message('Backup exportado.');
+  }
+
+  Future<void> _import() async {
+    final content = await _backupChannel.invokeMethod<String>('import');
+    if (content == null || !mounted) return;
+    final backup = TrainingBackup.decode(content);
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Restaurar backup?'),
+        content: const Text(
+          'As fichas, o histórico e as preferências neste aparelho serão substituídos pelos dados do backup.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Restaurar'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+    await backup.restore(widget.store);
+    if (!mounted) return;
+    await widget.onRestored();
+    _message('Backup restaurado.');
+  }
+
+  Future<void> _run(Future<void> Function() action) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await action();
+    } on FormatException {
+      _message('Arquivo de backup inválido ou incompatível.');
+    } catch (_) {
+      _message('Não foi possível concluir a operação de backup.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _message(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!Platform.isAndroid) return const SizedBox.shrink();
+    return Card(
+      child: Column(
+        children: [
+          ListTile(
+            leading: const Icon(Icons.file_upload_outlined),
+            title: const Text('Exportar backup'),
+            subtitle: const Text('Salve uma cópia dos seus dados.'),
+            onTap: _busy ? null : () => _run(_export),
+          ),
+          const Divider(height: 1),
+          ListTile(
+            leading: const Icon(Icons.file_download_outlined),
+            title: const Text('Importar backup'),
+            subtitle: const Text('Restaure dados de outro aparelho.'),
+            onTap: _busy ? null : () => _run(_import),
+          ),
+          if (_busy) const LinearProgressIndicator(),
+        ],
+      ),
+    );
+  }
+}

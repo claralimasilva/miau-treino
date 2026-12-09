@@ -24,6 +24,14 @@ import java.net.URL
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
+    private val backupPicker = BackupDocumentPicker(this)
+
+    @Deprecated("Used by the Android document picker")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        backupPicker.onActivityResult(requestCode, resultCode, data)
+    }
+
     private val notificationChannel = "com.clara.miautreino/workout_notifications"
 
     private val channelName = "com.clara.miautreino/app_settings"
@@ -59,6 +67,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        backupPicker.bind(flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "miau_treino/app_info")
             .setMethodCallHandler { call, result ->
                 if (call.method != "getVersion") {
@@ -308,6 +317,7 @@ class MainActivity : FlutterActivity() {
             unregisterReceiver(downloadCompleteReceiver)
             receiverRegistered = false
         }
+        backupPicker.close()
         executor.shutdownNow()
         super.onDestroy()
     }
