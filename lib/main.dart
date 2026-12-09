@@ -220,7 +220,8 @@ class _TodayScreen extends StatelessWidget {
   final TrainingStore store;
   final VoidCallback onTrainings;
 
-  Workout _todayWorkout(List<Workout> workouts) {
+  Workout? _todayWorkout(List<Workout> workouts) {
+    if (workouts.isEmpty) return null;
     final index = (DateTime.now().weekday - 1) % workouts.length;
     return workouts[index];
   }
@@ -247,11 +248,20 @@ class _TodayScreen extends StatelessWidget {
             style: TextStyle(color: _ink.withValues(alpha: 0.62)),
           ),
           const SizedBox(height: 18),
-          _HeroWorkoutCard(
-            workout: workout,
-            onStart: () => _startWorkout(context, store, workout),
-            onAll: onTrainings,
-          ),
+          if (workout == null)
+            _InfoCard(
+              icon: Icons.fitness_center_rounded,
+              title: 'Sua próxima ficha começa aqui',
+              message: 'Crie um treino para acompanhar suas séries e cargas.',
+              action: 'Ver treinos',
+              onTap: onTrainings,
+            )
+          else
+            _HeroWorkoutCard(
+              workout: workout,
+              onStart: () => _startWorkout(context, store, workout),
+              onAll: onTrainings,
+            ),
           const SizedBox(height: 17),
           Row(
             children: [
@@ -708,11 +718,21 @@ class _TrainingsScreen extends StatelessWidget {
           caption: 'Ajuste cada exercício para o seu momento.',
         ),
         const SizedBox(height: 16),
+        if (store.data.workouts.isEmpty)
+          const _InfoCard(
+            icon: Icons.fitness_center_rounded,
+            title: 'Nenhuma ficha ainda',
+            message: 'Crie seu primeiro treino para começar.',
+            action: 'Adicionar treino',
+          ),
         ...store.data.workouts.map(
           (workout) => _WorkoutRow(
             workout: workout,
             onStart: () => _startWorkout(context, store, workout),
             onEdit: () => _showWorkoutEditor(context, store, workout),
+            onDelete: () => unawaited(
+              _confirmDeleteWorkout(context, store, workout),
+            ),
           ),
         ),
         const SizedBox(height: 8),
@@ -736,10 +756,12 @@ class _WorkoutRow extends StatelessWidget {
     required this.workout,
     required this.onStart,
     required this.onEdit,
+    this.onDelete,
   });
   final Workout workout;
   final VoidCallback onStart;
   final VoidCallback onEdit;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -795,6 +817,12 @@ class _WorkoutRow extends StatelessWidget {
                 tooltip: 'Editar exercícios',
                 icon: const Icon(Icons.edit_outlined, color: _pink),
               ),
+              if (onDelete != null)
+                IconButton(
+                  onPressed: onDelete,
+                  tooltip: 'Excluir treino',
+                  icon: const Icon(Icons.delete_outline_rounded, color: _pink),
+                ),
             ],
           ),
           const SizedBox(height: 11),
@@ -860,8 +888,10 @@ class _HistoryScreen extends StatelessWidget {
               action: 'Vamos começar?',
             )
           else
-            ...history.map(
-              (item) => Container(
+            ...history.asMap().entries.map((entry) {
+              final index = entry.key;
+              final item = entry.value;
+              return Container(
                 margin: const EdgeInsets.only(bottom: 10),
                 padding: const EdgeInsets.all(15),
                 decoration: BoxDecoration(
@@ -908,14 +938,77 @@ class _HistoryScreen extends StatelessWidget {
                         fontWeight: FontWeight.w800,
                       ),
                     ),
+                    IconButton(
+                      tooltip: 'Excluir registro',
+                      onPressed: () => unawaited(
+                        _confirmDeleteRecord(context, store, index, item),
+                      ),
+                      icon: const Icon(
+                        Icons.delete_outline_rounded,
+                        color: _pink,
+                      ),
+                    ),
                   ],
                 ),
-              ),
-            ),
+              );
+            }),
         ],
       );
     },
   );
+}
+
+Future<void> _confirmDeleteWorkout(
+  BuildContext context,
+  TrainingStore store,
+  Workout workout,
+) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('Excluir ficha?'),
+      content: Text(
+        '“${workout.name}” será removida. Os registros antigos do histórico serão mantidos.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(dialogContext, true),
+          child: const Text('Excluir'),
+        ),
+      ],
+    ),
+  );
+  if (confirmed == true) await store.deleteWorkout(workout.id);
+}
+
+Future<void> _confirmDeleteRecord(
+  BuildContext context,
+  TrainingStore store,
+  int index,
+  WorkoutRecord record,
+) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('Excluir registro?'),
+      content: Text('O treino “${record.name}” será removido do histórico.'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(dialogContext, true),
+          child: const Text('Excluir'),
+        ),
+      ],
+    ),
+  );
+  if (confirmed == true) await store.deleteRecordAt(index);
 }
 
 class _SettingsScreen extends StatelessWidget {
@@ -1425,13 +1518,15 @@ class _SessionScreen extends StatefulWidget {
   State<_SessionScreen> createState() => _SessionScreenState();
 }
 
-class _SessionScreenState extends State<_SessionScreen> {
+class _SessionScreenState extends State<_SessionScreen>
+    with WidgetsBindingObserver {
   late Workout _workout;
   late List<int> _completed;
-  late final DateTime _started = DateTime.now();
+  late final DateTime _started;
   Timer? _clock;
   int _elapsed = 0;
   int _restRemaining = 0;
+  DateTime? _restDeadline;
   int _exerciseIndex = 0;
   bool _finished = false;
   bool _finishing = false;
@@ -1440,20 +1535,21 @@ class _SessionScreenState extends State<_SessionScreen> {
   @override
   void initState() {
     super.initState();
+    _started = DateTime.now();
+    WidgetsBinding.instance.addObserver(this);
     _workout = widget.workout;
     _completed = _workout.exercises.map((_) => 0).toList();
+    _startClock();
+  }
+
+  void _startClock() {
+    if (_clock != null || _finishing || _finished) return;
     _clock = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       var restEnded = false;
       setState(() {
-        _elapsed++;
-        if (_restRemaining > 0) {
-          _restRemaining--;
-          if (_restRemaining == 0) {
-            restEnded = true;
-            _advanceAfterRest();
-          }
-        }
+        _elapsed = DateTime.now().difference(_started).inSeconds;
+        if (_restDeadline != null) restEnded = _refreshRestCountdown();
       });
       if (restEnded) {
         unawaited(_notifyRestFinished());
@@ -1462,8 +1558,40 @@ class _SessionScreenState extends State<_SessionScreen> {
     });
   }
 
+  bool _refreshRestCountdown() {
+    final deadline = _restDeadline;
+    if (deadline == null) return false;
+    final milliseconds = deadline.difference(DateTime.now()).inMilliseconds;
+    _restRemaining = milliseconds <= 0 ? 0 : (milliseconds + 999) ~/ 1000;
+    if (_restRemaining > 0) return false;
+    _restDeadline = null;
+    _advanceAfterRest();
+    return true;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) {
+      _clock?.cancel();
+      _clock = null;
+      return;
+    }
+    if (!mounted || _finishing || _finished) return;
+    var restEnded = false;
+    setState(() {
+      _elapsed = DateTime.now().difference(_started).inSeconds;
+      if (_restDeadline != null) restEnded = _refreshRestCountdown();
+    });
+    _startClock();
+    if (restEnded) {
+      unawaited(_notifyRestFinished());
+      if (_finished) unawaited(_finish());
+    }
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _clock?.cancel();
     super.dispose();
   }
@@ -1537,6 +1665,7 @@ class _SessionScreenState extends State<_SessionScreen> {
     setState(() {
       if (_done < _exercise.sets) _completed[_exerciseIndex] = _done + 1;
       if (restSeconds > 0) {
+        _restDeadline = DateTime.now().add(Duration(seconds: restSeconds));
         _restRemaining = restSeconds;
       } else {
         _advanceAfterRest();
@@ -1548,6 +1677,7 @@ class _SessionScreenState extends State<_SessionScreen> {
   void _skipRest() {
     if (_finished || _restRemaining == 0) return;
     setState(() {
+      _restDeadline = null;
       _restRemaining = 0;
       _advanceAfterRest();
     });

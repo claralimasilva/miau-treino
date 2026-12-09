@@ -1,0 +1,176 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:miau_treino/main.dart';
+import 'package:miau_treino/models.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  setUpAll(() => initializeDateFormatting('pt_BR'));
+
+  testWidgets('exclui uma ficha sem apagar os treinos do histórico', (
+    tester,
+  ) async {
+    final data = _sampleData();
+    await _pumpApp(tester, data);
+
+    await tester.tap(find.text('Treinos').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Excluir treino').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Excluir ficha?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Excluir'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Treino A'), findsNothing);
+    expect(find.text('Treino B'), findsOneWidget);
+    final saved = await _savedData();
+    expect(saved.workouts.map((item) => item.id), ['B']);
+    expect(saved.history, hasLength(1));
+    expect(
+      (await SharedPreferences.getInstance()).getString(
+        'miau_treino_user_name_v1',
+      ),
+      'Clara',
+    );
+  });
+
+  testWidgets('deleting the last ficha leaves the app ready for a new one', (
+    tester,
+  ) async {
+    await _pumpApp(tester, _lastSetData());
+
+    await tester.tap(find.text('Treinos').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Excluir treino'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Excluir'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Nenhuma ficha ainda'), findsOneWidget);
+    expect(find.text('Criar treino'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(const MiauTreinoApp());
+    await tester.pumpAndSettle();
+    expect(find.text('Sua próxima ficha começa aqui'), findsOneWidget);
+
+    await tester.tap(find.text('Treinos').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Nenhuma ficha ainda'), findsOneWidget);
+    expect(find.text('Criar treino'), findsOneWidget);
+  });
+
+  testWidgets('exclui somente o registro escolhido do histórico', (
+    tester,
+  ) async {
+    await _pumpApp(tester, _sampleData());
+
+    await tester.tap(find.text('Histórico').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Excluir registro').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Excluir registro?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Excluir'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Treino A'), findsNothing);
+    expect(find.text('Treino B'), findsOneWidget);
+    final saved = await _savedData();
+    expect(saved.workouts, hasLength(2));
+    expect(saved.history, hasLength(1));
+    expect(saved.history.single.name, 'Treino B');
+  });
+
+  testWidgets('o descanso continua contando após o app voltar', (tester) async {
+    await _pumpApp(tester, _lastSetData());
+
+    await tester.tap(find.text('Começar treino'));
+    await tester.pumpAndSettle();
+    final finish = find.text('Concluir treino');
+    await tester.scrollUntilVisible(finish, 100);
+    await tester.pumpAndSettle();
+    await tester.tap(finish);
+    await tester.pump();
+
+    expect(find.text('Pular descanso'), findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(seconds: 4));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Treino concluído! 🎉'), findsOneWidget);
+    await _expectOneRecord();
+  });
+}
+
+Future<void> _pumpApp(WidgetTester tester, TrainingData data) async {
+  SharedPreferences.setMockInitialValues({
+    'miau_treino_data_v1': data.encode(),
+    'miau_treino_name_prompted_v1': true,
+    'miau_treino_user_name_v1': 'Clara',
+  });
+  await tester.pumpWidget(const MiauTreinoApp());
+  await tester.pumpAndSettle();
+}
+
+TrainingData _sampleData() => TrainingData(
+  workouts: [
+    Workout(
+      id: 'A',
+      name: 'Treino A',
+      exercises: const [
+        Exercise(id: 'A1', name: 'Agachamento', focus: 'Pernas'),
+      ],
+    ),
+    Workout(
+      id: 'B',
+      name: 'Treino B',
+      exercises: const [
+        Exercise(id: 'B1', name: 'Supino', focus: 'Peito'),
+      ],
+    ),
+  ],
+  history: [
+    WorkoutRecord(
+      name: 'Treino A',
+      date: DateTime(2026, 12, 1, 10),
+      minutes: 30,
+    ),
+    WorkoutRecord(
+      name: 'Treino B',
+      date: DateTime(2026, 12, 2, 11),
+      minutes: 25,
+    ),
+  ],
+);
+
+TrainingData _lastSetData() => const TrainingData(
+  workouts: [
+    Workout(
+      id: 'test',
+      name: 'Treino teste',
+      exercises: [
+        Exercise(
+          id: 'exercise',
+          name: 'Agachamento',
+          focus: 'Pernas',
+          sets: 1,
+          restSeconds: 3,
+        ),
+      ],
+    ),
+  ],
+  history: [],
+);
+
+Future<TrainingData> _savedData() async {
+  final preferences = await SharedPreferences.getInstance();
+  return TrainingData.decode(preferences.getString('miau_treino_data_v1')!);
+}
+
+Future<void> _expectOneRecord() async {
+  expect((await _savedData()).history, hasLength(1));
+}
