@@ -49,7 +49,9 @@ void main() {
 }
 
 Future<void> _launch(WidgetTester tester, {double textScale = 1}) async {
-  SharedPreferences.setMockInitialValues({});
+  SharedPreferences.setMockInitialValues({
+    'miau_treino_name_prompted_v1': true,
+  });
   await initializeDateFormatting('pt_BR');
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(320, 640);
