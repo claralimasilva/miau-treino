@@ -1,5 +1,233 @@
 package com.clara.miautreino
 
+import android.Manifest
+import android.app.DownloadManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.widget.Toast
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
 
-class MainActivity : FlutterActivity()
+class MainActivity : FlutterActivity() {
+    private val channelName = "com.clara.miautreino/app_settings"
+    private val executor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var permissionResult: MethodChannel.Result? = null
+    private var receiverRegistered = false
+    private val downloadCompleteReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (DownloadManager.ACTION_DOWNLOAD_COMPLETE != intent.action) return
+            val completedId = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
+            val storedId = getSharedPreferences("miau_updates", Context.MODE_PRIVATE)
+                .getLong("download_id", -2L)
+            if (completedId != storedId) return
+            val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val query = DownloadManager.Query().setFilterById(completedId)
+            manager.query(query).use { cursor ->
+                if (!cursor.moveToFirst()) return
+                val status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                    installDownloadedApk(manager, completedId)
+                } else {
+                    Toast.makeText(this@MainActivity, "O download da atualização falhou.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "requestNotificationsPermission" -> requestNotificationsPermission(result)
+                    "checkForUpdate" -> checkForUpdate(result)
+                    "downloadAndInstallUpdate" -> {
+                        val downloadUrl = call.argument<String>("url")
+                        if (downloadUrl == null || !isTrustedReleaseUrl(downloadUrl)) {
+                            result.error("invalid_url", "URL de release inválida.", null)
+                        } else {
+                            enqueueUpdateDownload(downloadUrl, result)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        registerDownloadReceiver()
+    }
+
+    private fun requestNotificationsPermission(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        ) {
+            result.success(true)
+            return
+        }
+        if (permissionResult != null) {
+            result.error("permission_in_progress", "Já existe um pedido de permissão.", null)
+            return
+        }
+        permissionResult = result
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+    }
+
+    @Deprecated("Deprecated in Android 13; kept for compatibility with FlutterActivity")
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_NOTIFICATIONS) {
+            permissionResult?.success(
+                grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            )
+            permissionResult = null
+        }
+    }
+
+    private fun checkForUpdate(result: MethodChannel.Result) {
+        executor.execute {
+            var connection: HttpURLConnection? = null
+            try {
+                connection = URL(LATEST_RELEASE_URL).openConnection() as HttpURLConnection
+                connection.connectTimeout = 10000
+                connection.readTimeout = 10000
+                connection.setRequestProperty("Accept", "application/vnd.github+json")
+                connection.setRequestProperty("User-Agent", "Miau-Treino-Android")
+                val payload = connection.inputStream.bufferedReader().use { it.readText() }
+                val release = JSONObject(payload)
+                val tag = release.optString("tag_name")
+                val assets = release.optJSONArray("assets")
+                var apkUrl: String? = null
+                if (assets != null) {
+                    for (index in 0 until assets.length()) {
+                        val asset = assets.optJSONObject(index) ?: continue
+                        if (asset.optString("name") == APK_ASSET_NAME) {
+                            apkUrl = asset.optString("browser_download_url")
+                            break
+                        }
+                    }
+                }
+                if (tag.isBlank() || apkUrl.isNullOrBlank()) throw IllegalStateException("missing_apk")
+                val currentVersion = packageManager.getPackageInfo(packageName, 0).versionName ?: "0.0.0"
+                val available = compareVersions(tag.removePrefix("v"), currentVersion) > 0
+                val response = mapOf(
+                    "available" to available,
+                    "tag" to tag,
+                    "currentVersion" to currentVersion,
+                    "downloadUrl" to apkUrl
+                )
+                mainHandler.post { result.success(response) }
+            } catch (error: Exception) {
+                val code = if (error.message == "missing_apk") "missing_apk" else "network_error"
+                mainHandler.post { result.error(code, error.message ?: "Falha ao consultar GitHub Releases.", null) }
+            } finally {
+                connection?.disconnect()
+            }
+        }
+    }
+
+    private fun enqueueUpdateDownload(downloadUrl: String, result: MethodChannel.Result) {
+        try {
+            val request = DownloadManager.Request(Uri.parse(downloadUrl))
+                .setTitle("Miau Treino")
+                .setDescription("Baixando atualização")
+                .setMimeType("application/vnd.android.package-archive")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setAllowedOverMetered(true)
+                .setAllowedOverRoaming(false)
+                .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, APK_ASSET_NAME)
+            val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val id = manager.enqueue(request)
+            getSharedPreferences("miau_updates", Context.MODE_PRIVATE)
+                .edit().putLong("download_id", id).apply()
+            result.success(true)
+        } catch (error: Exception) {
+            result.error("download_failed", error.message ?: "Falha ao iniciar o download.", null)
+        }
+    }
+
+    private fun installDownloadedApk(manager: DownloadManager, downloadId: Long) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            val settingsIntent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:" + packageName)
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(settingsIntent)
+            Toast.makeText(
+                this,
+                "Permita instalações para Miau Treino e toque novamente na notificação do download.",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        val apkUri = manager.getUriForDownloadedFile(downloadId) ?: return
+        val installIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(apkUri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(installIntent)
+    }
+
+    private fun registerDownloadReceiver() {
+        if (receiverRegistered) return
+        val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(downloadCompleteReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(downloadCompleteReceiver, filter)
+        }
+        receiverRegistered = true
+    }
+
+    private fun isTrustedReleaseUrl(value: String): Boolean {
+        val uri = Uri.parse(value)
+        return uri.scheme == "https" &&
+            uri.host == "github.com" &&
+            uri.path?.startsWith("/claralimasilva/miau-treino/releases/download/") == true
+    }
+
+    private fun compareVersions(left: String, right: String): Int {
+        val first = left.split(".").map { it.toIntOrNull() ?: 0 }
+        val second = right.split(".").map { it.toIntOrNull() ?: 0 }
+        val count = maxOf(first.size, second.size)
+        for (index in 0 until count) {
+            val a = first.getOrElse(index) { 0 }
+            val b = second.getOrElse(index) { 0 }
+            if (a != b) return a.compareTo(b)
+        }
+        return 0
+    }
+
+    override fun onDestroy() {
+        if (receiverRegistered) {
+            unregisterReceiver(downloadCompleteReceiver)
+            receiverRegistered = false
+        }
+        executor.shutdownNow()
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val REQUEST_NOTIFICATIONS = 8401
+        private const val LATEST_RELEASE_URL =
+            "https://api.github.com/repos/claralimasilva/miau-treino/releases/latest"
+        private const val APK_ASSET_NAME = "miau-treino.apk"
+    }
+}
