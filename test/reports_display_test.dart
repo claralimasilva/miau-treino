@@ -47,4 +47,39 @@ void main() {
     expect(find.text('Grupos musculares'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('indicadores são atualizados ao excluir uma sessão', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final store = TrainingStore();
+    addTearDown(store.dispose);
+    await tester.runAsync(() async {
+      await initializeDateFormatting('pt_BR');
+      await store.load();
+      await store.addRecord(
+        WorkoutRecord(
+          name: 'Treino removido',
+          date: DateTime.now(),
+          minutes: 40,
+        ),
+      );
+    });
+    await tester.pumpWidget(MaterialApp(home: ReportsScreen(store: store)));
+    await tester.pumpAndSettle();
+    expect(find.text('40m'), findsOneWidget);
+
+    await tester.runAsync(() => store.deleteRecordAt(0));
+    await tester.pumpAndSettle();
+    expect(find.text('40m'), findsNothing);
+    expect(
+      find.text('Seus relatórios começam no primeiro treino'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byTooltip('Exportar relatório'));
+    await tester.pumpAndSettle();
+    expect(find.text('Exportar CSV'), findsOneWidget);
+    expect(find.text('Exportar PDF'), findsOneWidget);
+  });
 }
