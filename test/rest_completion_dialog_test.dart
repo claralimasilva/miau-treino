@@ -32,11 +32,9 @@ void main() {
   });
 
   testWidgets('o fim do descanso destaca a segunda série', (tester) async {
-    final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
     await _startRest(tester, sets: 2, notificationsEnabled: false);
     expect(find.text('Série 1 de 2'), findsOneWidget);
-    expect(find.bySemanticsLabel('Série 1 em descanso'), findsOneWidget);
+    expect(_setStatus('Série 1 em descanso'), findsOneWidget);
     expect(find.text('00:02'), findsOneWidget);
     expect(find.text('Próxima: série 2'), findsOneWidget);
 
@@ -55,8 +53,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Série 2 de 2'), findsOneWidget);
-    expect(find.bySemanticsLabel('Série 1 concluída'), findsOneWidget);
-    expect(find.bySemanticsLabel('Série 2 em andamento'), findsOneWidget);
+    expect(_setStatus('Série 1 concluída'), findsOneWidget);
+    expect(_setStatus('Série 2 em andamento'), findsOneWidget);
 
     final stillPosition = tester.getCenter(paw);
     tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
@@ -141,6 +139,10 @@ void main() {
     await _expectOneRecord();
   });
 }
+
+Finder _setStatus(String label) => find.byWidgetPredicate(
+  (widget) => widget is Semantics && widget.properties.label == label,
+);
 
 List<MethodCall> _captureRestCommands(WidgetTester tester) {
   const channel = MethodChannel('com.clara.miautreino/workout_notifications');

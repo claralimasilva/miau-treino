@@ -2596,6 +2596,7 @@ class _SessionSetMarker extends StatelessWidget {
         ? 'concluída'
         : 'pendente';
     return Semantics(
+      container: true,
       label: 'Série $number $status',
       excludeSemantics: true,
       child: SizedBox.square(
