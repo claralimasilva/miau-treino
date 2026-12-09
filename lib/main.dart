@@ -11,6 +11,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'miau_icon.dart';
 import 'models.dart';
 import 'training_store.dart';
+import 'app_settings.dart';
 import 'reports_screen.dart';
 
 const _pink = Color(0xFFD84678);
@@ -26,6 +27,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('pt_BR');
   runApp(const MiauTreinoApp());
+  unawaited(AppSettings().checkForUpdatesIfEnabled());
 }
 
 class MiauTreinoApp extends StatefulWidget {
@@ -566,15 +568,14 @@ class _PaymentCard extends StatelessWidget {
       return _InfoCard(
         icon: Icons.notifications_active_outlined,
         title: 'Configure o vencimento',
-        message:
-            'Assim o Miau Treino lembra você de levar o dinheiro da mensalidade.',
+        message: 'Assim o Miau Treino lembra você de levar o dinheiro da mensalidade.',
         action: 'Adicionar lembrete',
         onTap: onEdit,
       );
     }
-    final days = DateUtils.dateOnly(
-      due,
-    ).difference(DateUtils.dateOnly(DateTime.now())).inDays;
+    final days = DateUtils.dateOnly(due)
+        .difference(DateUtils.dateOnly(DateTime.now()))
+        .inDays;
     final message = days < 0
         ? 'A mensalidade venceu há ${days.abs()} ${days.abs() == 1 ? 'dia' : 'dias'}.'
         : days == 0
@@ -855,8 +856,7 @@ class _HistoryScreen extends StatelessWidget {
             const _InfoCard(
               icon: Icons.event_note_rounded,
               title: 'Seu primeiro treino está esperando',
-              message:
-                  'Quando terminar um treino, ele aparece aqui para você acompanhar sua constância.',
+              message: 'Quando terminar um treino, ele aparece aqui para você acompanhar sua constância.',
               action: 'Vamos começar?',
             )
           else
@@ -918,13 +918,125 @@ class _HistoryScreen extends StatelessWidget {
   );
 }
 
-class _SettingsScreen extends StatelessWidget {
+class _SettingsScreen extends StatefulWidget {
   const _SettingsScreen({required this.store});
   final TrainingStore store;
 
   @override
+  State<_SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<_SettingsScreen> {
+  final _settings = AppSettings();
+  bool _loading = true;
+  bool _notificationsEnabled = false;
+  bool _automaticUpdatesEnabled = false;
+  bool _busy = false;
+  String? _updateMessage;
+  String? _currentVersion;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSettings();
+  }
+
+  Future<void> _loadSettings() async {
+    final values = await _settings.load();
+    if (!mounted) return;
+    setState(() {
+      _notificationsEnabled = values.notificationsEnabled;
+      _automaticUpdatesEnabled = values.automaticUpdatesEnabled;
+      _loading = false;
+    });
+  }
+
+  Future<void> _toggleNotifications(bool enabled) async {
+    setState(() => _busy = true);
+    try {
+      final accepted = await _settings.setNotificationsEnabled(enabled);
+      if (!mounted) return;
+      setState(() {
+        _notificationsEnabled = accepted;
+        _updateMessage = enabled && !accepted
+            ? 'Permissão de notificações não concedida. Você pode ativá-la nas configurações do Android.'
+            : null;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _notificationsEnabled = false;
+          _updateMessage =
+              'Não foi possível alterar a permissão de notificações.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _toggleAutomaticUpdates(bool enabled) async {
+    await _settings.setAutomaticUpdatesEnabled(enabled);
+    if (!mounted) return;
+    setState(() {
+      _automaticUpdatesEnabled = enabled;
+      _updateMessage = enabled
+          ? 'Verificando atualizações do GitHub…'
+          : 'Atualizações automáticas desativadas.';
+    });
+    if (enabled) unawaited(_checkForUpdate(downloadAutomatically: true));
+  }
+
+  Future<void> _checkForUpdate({required bool downloadAutomatically}) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _updateMessage = 'Verificando a versão mais recente…';
+    });
+    try {
+      final release = await _settings.checkForUpdate();
+      if (!mounted) return;
+      final available = release['available'] == true;
+      final tag = release['tag'] as String? ?? '';
+      setState(() {
+        _currentVersion = release['currentVersion'] as String?;
+        _updateMessage = available
+            ? 'A versão $tag está disponível.'
+            : 'Você já está usando a versão mais recente.';
+      });
+      if (available && downloadAutomatically && _automaticUpdatesEnabled) {
+        final shouldDownload = await _settings.shouldDownloadTag(tag);
+        if (shouldDownload) {
+          await _settings.downloadAndInstall(release['downloadUrl'] as String);
+          await _settings.rememberDownloadedTag(tag);
+          if (mounted) {
+            setState(
+              () => _updateMessage = 'Download iniciado. O Android mostrará a confirmação para instalar.',
+            );
+          }
+        }
+      }
+    } on PlatformException catch (error) {
+      if (mounted) {
+        final message = error.code == 'missing_apk'
+            ? 'A release mais recente não contém o APK para Android.'
+            : 'Não foi possível verificar a atualização. Confira sua conexão e tente novamente.';
+        setState(() => _updateMessage = message);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _updateMessage = 'Não foi possível verificar a atualização. Confira sua conexão e tente novamente.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) => AnimatedBuilder(
-    animation: store,
+    animation: widget.store,
     builder: (context, _) => ListView(
       padding: const EdgeInsets.all(18),
       children: [
@@ -933,11 +1045,86 @@ class _SettingsScreen extends StatelessWidget {
           caption: 'O app é seu. Deixe do seu jeito.',
         ),
         const SizedBox(height: 16),
-        _UserNameCard(store: store),
+        _UserNameCard(store: widget.store),
         const SizedBox(height: 12),
         _PaymentCard(
-          data: store.data,
-          onEdit: () => _showPaymentEditor(context, store),
+          data: widget.store.data,
+          onEdit: () => _showPaymentEditor(context, widget.store),
+        ),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.all(17),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Notificações e atualizações',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Escolha quais avisos e atualizações o app pode buscar.',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: _ink.withValues(alpha: 0.7),
+                ),
+              ),
+              const SizedBox(height: 8),
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                value: _notificationsEnabled,
+                onChanged: _loading || _busy ? null : _toggleNotifications,
+                title: const Text('Ativar notificações'),
+                subtitle: const Text('Para avisos e lembretes do app.'),
+                activeTrackColor: _pink,
+              ),
+              const Divider(height: 1),
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                value: _automaticUpdatesEnabled,
+                onChanged: _loading || _busy ? null : _toggleAutomaticUpdates,
+                title: const Text('Baixar atualizações automaticamente'),
+                subtitle: const Text(
+                  'Busca APKs novos no GitHub quando o app é aberto. O Android sempre pede confirmação para instalar.',
+                ),
+                activeTrackColor: _pink,
+              ),
+              if (_loading || _busy) ...[
+                const SizedBox(height: 8),
+                const LinearProgressIndicator(color: _pink),
+              ],
+              if (_updateMessage != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _currentVersion == null
+                      ? _updateMessage!
+                      : '$_updateMessage\nVersão instalada: $_currentVersion',
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.4,
+                    color: _ink.withValues(alpha: 0.72),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 4),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _loading || _busy
+                      ? null
+                      : () => _checkForUpdate(
+                          downloadAutomatically: _automaticUpdatesEnabled,
+                        ),
+                  icon: const Icon(Icons.system_update_alt_rounded),
+                  label: const Text('Verificar atualização'),
+                ),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 14),
         Container(
@@ -973,8 +1160,10 @@ class _UserNameCard extends StatelessWidget {
   final TrainingStore store;
 
   @override
-  Widget build(BuildContext context) => Card(
+  Widget build(BuildContext context) => Material(
     color: Colors.white,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+    clipBehavior: Clip.antiAlias,
     child: ListTile(
       leading: const CircleAvatar(
         backgroundColor: _softPink,
@@ -1122,33 +1311,38 @@ class _WorkoutEditor extends StatelessWidget {
               shrinkWrap: true,
               children: [
                 ...workout.exercises.map(
-                  (exercise) => ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const CircleAvatar(
-                      backgroundColor: _softPink,
-                      child: Icon(Icons.fitness_center_rounded, color: _pink),
+                  (exercise) => Material(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    clipBehavior: Clip.antiAlias,
+                    child: ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const CircleAvatar(
+                        backgroundColor: _softPink,
+                        child: Icon(Icons.fitness_center_rounded, color: _pink),
+                      ),
+                      title: Text(
+                        exercise.name,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Text(
+                        '${exercise.sets} séries · ${exercise.reps} rep · ${_weightText(exercise.weight)} · ${exercise.restSeconds}s descanso',
+                      ),
+                      trailing: const Icon(Icons.tune_rounded, color: _pink),
+                      onTap: () async {
+                        final changed = await _editExercise(context, exercise);
+                        if (changed != null) {
+                          final exercises = [...workout.exercises];
+                          exercises[exercises.indexWhere(
+                                (item) => item.id == exercise.id,
+                              )] =
+                              changed;
+                          await store.saveWorkout(
+                            workout.copyWith(exercises: exercises),
+                          );
+                        }
+                      },
                     ),
-                    title: Text(
-                      exercise.name,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    subtitle: Text(
-                      '${exercise.sets} séries · ${exercise.reps} rep · ${_weightText(exercise.weight)} · ${exercise.restSeconds}s descanso',
-                    ),
-                    trailing: const Icon(Icons.tune_rounded, color: _pink),
-                    onTap: () async {
-                      final changed = await _editExercise(context, exercise);
-                      if (changed != null) {
-                        final exercises = [...workout.exercises];
-                        exercises[exercises.indexWhere(
-                              (item) => item.id == exercise.id,
-                            )] =
-                            changed;
-                        await store.saveWorkout(
-                          workout.copyWith(exercises: exercises),
-                        );
-                      }
-                    },
                   ),
                 ),
                 TextButton.icon(
