@@ -2,6 +2,7 @@ import 'dart:async';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:clock/clock.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -1428,6 +1429,7 @@ class _SessionScreen extends StatefulWidget {
 class _SessionScreenState extends State<_SessionScreen> {
   late Workout _workout;
   late List<int> _completed;
+  final _now = clock.now;
   late final DateTime _started;
   Timer? _clock;
   DateTime? _restEndsAt;
@@ -1440,13 +1442,13 @@ class _SessionScreenState extends State<_SessionScreen> {
   @override
   void initState() {
     super.initState();
-    _started = DateTime.now();
+    _started = _now();
     _workout = widget.workout;
     _completed = _workout.exercises.map((_) => 0).toList();
     _clock = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       final restEndsAt = _restEndsAt;
-      final now = DateTime.now();
+      final now = _now();
       setState(() {
         if (restEndsAt == null) return;
         final remaining = restEndsAt.difference(now);
@@ -1545,7 +1547,7 @@ class _SessionScreenState extends State<_SessionScreen> {
     setState(() {
       if (_done < _exercise.sets) _completed[_exerciseIndex] = _done + 1;
       if (restSeconds > 0) {
-        _restEndsAt = DateTime.now().add(Duration(seconds: restSeconds));
+        _restEndsAt = _now().add(Duration(seconds: restSeconds));
         _restRemaining = restSeconds;
       } else {
         _advanceAfterRest();
@@ -1582,7 +1584,7 @@ class _SessionScreenState extends State<_SessionScreen> {
     if (_finishing) return;
     _finishing = true;
     _clock?.cancel();
-    final minutes = _durationMinutes(endedAt ?? DateTime.now());
+    final minutes = _durationMinutes(endedAt ?? _now());
     await widget.store.addRecord(
       WorkoutRecord(name: _workout.name, date: _started, minutes: minutes),
     );
@@ -1609,7 +1611,7 @@ class _SessionScreenState extends State<_SessionScreen> {
   }
 
   String get _time {
-    final elapsed = DateTime.now().difference(_started);
+    final elapsed = _now().difference(_started);
     final totalSeconds = elapsed.isNegative ? 0 : elapsed.inSeconds;
     final minutes = (totalSeconds ~/ 60).toString().padLeft(2, '0');
     final seconds = (totalSeconds % 60).toString().padLeft(2, '0');
@@ -1879,7 +1881,7 @@ class _SessionScreenState extends State<_SessionScreen> {
         WorkoutRecord(
           name: _workout.name,
           date: _started,
-          minutes: _durationMinutes(DateTime.now()),
+          minutes: _durationMinutes(_now()),
         ),
       );
       if (!mounted) return;
