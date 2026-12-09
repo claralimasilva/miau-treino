@@ -1040,8 +1040,11 @@ class _SettingsScreenState extends State<_SettingsScreen>
   }
 
   Future<void> _refreshRestAlarmPermission() async {
+    if (!_notificationsEnabled) return;
     final needsPermission = await _settings.needsRestAlarmPermission();
-    if (mounted) setState(() => _needsRestAlarmPermission = needsPermission);
+    if (mounted && _notificationsEnabled) {
+      setState(() => _needsRestAlarmPermission = needsPermission);
+    }
   }
 
   Future<void> _openRestAlarmSettings() async {
@@ -1058,14 +1061,13 @@ class _SettingsScreenState extends State<_SettingsScreen>
 
   Future<void> _loadSettings() async {
     final values = await _settings.load();
-    final needsPermission = await _settings.needsRestAlarmPermission();
     if (!mounted) return;
     setState(() {
       _notificationsEnabled = values.notificationsEnabled;
-      _needsRestAlarmPermission = needsPermission;
       _automaticUpdatesEnabled = values.automaticUpdatesEnabled;
       _loading = false;
     });
+    unawaited(_refreshRestAlarmPermission());
   }
 
   Future<void> _toggleNotifications(bool enabled) async {
@@ -1075,10 +1077,12 @@ class _SettingsScreenState extends State<_SettingsScreen>
       if (!mounted) return;
       setState(() {
         _notificationsEnabled = accepted;
+        _needsRestAlarmPermission = false;
         _updateMessage = enabled && !accepted
             ? 'Permissão de notificações não concedida. Você pode ativá-la nas configurações do Android.'
             : null;
       });
+      unawaited(_refreshRestAlarmPermission());
     } catch (_) {
       if (mounted) {
         setState(() {
