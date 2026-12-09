@@ -34,6 +34,12 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Capture runner formatter diff
+        run: |
+          dart --version
+          dart format lib/main.dart test/deletion_and_lifecycle_test.dart
+          git diff --no-ext-diff --no-color -- lib/main.dart test/deletion_and_lifecycle_test.dart
+
       - name: Check Dart formatting
         run: dart format --set-exit-if-changed lib test
 
