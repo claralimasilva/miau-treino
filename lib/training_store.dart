@@ -153,9 +153,7 @@ class TrainingStore extends ChangeNotifier {
       AppSettings.notificationsKey: notificationsEnabled,
       AppSettings.automaticUpdatesKey: automaticUpdatesEnabled,
     };
-    final original = {
-      for (final key in values.keys) key: preferences.get(key),
-    };
+    final original = {for (final key in values.keys) key: preferences.get(key)};
     Future<void> write(String key, Object? value) async {
       final saved = switch (value) {
         String text => await preferences.setString(key, text),
