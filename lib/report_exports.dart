@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import 'models.dart';
 import 'training_report.dart';
 
 final _date = DateFormat('dd/MM/yyyy');
@@ -45,46 +46,15 @@ Future<Uint8List> buildReportPdf(TrainingReport report) {
         report.dailyCounts[index],
       ),
   ];
-  final muscles = report.muscleCounts.entries.take(6).toList();
   pdf.addPage(
     pw.MultiPage(
       pageFormat: PdfPageFormat.a4,
       margin: const pw.EdgeInsets.all(34),
       // The table can span many pages because the history has no entry limit.
       maxPages: report.records.length + 2,
-      footer: (context) => pw.Container(
-        padding: const pw.EdgeInsets.only(top: 8),
-        alignment: pw.Alignment.centerRight,
-        child: pw.Text(
-          'Miau Treino   |   ${context.pageNumber} / ${context.pagesCount}',
-          style: const pw.TextStyle(color: _pink, fontSize: 9),
-        ),
-      ),
+      footer: _footer,
       build: (context) => [
-        pw.Container(
-          width: double.infinity,
-          padding: const pw.EdgeInsets.all(20),
-          decoration: pw.BoxDecoration(
-            color: _pink,
-            borderRadius: pw.BorderRadius.circular(14),
-          ),
-          child: pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Text('MIAU TREINO', style: _bold(10, color: PdfColors.white)),
-              pw.SizedBox(height: 5),
-              pw.Text(
-                'Relatório de treinos',
-                style: _bold(26, color: PdfColors.white),
-              ),
-              pw.SizedBox(height: 6),
-              pw.Text(
-                'Período: ${report.periodLabel}',
-                style: const pw.TextStyle(color: PdfColors.white, fontSize: 11),
-              ),
-            ],
-          ),
-        ),
+        _heading('Treinos realizados', 'Período: ${report.periodLabel}'),
         pw.SizedBox(height: 12),
         pw.Row(
           crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -102,34 +72,15 @@ Future<Uint8List> buildReportPdf(TrainingReport report) {
           ],
         ),
         pw.SizedBox(height: 14),
-        pw.Row(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            pw.Expanded(
-              child: _chart(
-                'Últimos 7 dias',
-                'Sessões concluídas por dia',
-                recent,
-              ),
-            ),
-            pw.SizedBox(width: 12),
-            pw.Expanded(
-              child: _chart(
-                'Grupos musculares',
-                'Exercícios nas fichas salvas',
-                muscles,
-              ),
-            ),
-          ],
-        ),
+        _chart('Últimos 7 dias', 'Sessões concluídas por dia', recent),
         pw.SizedBox(height: 16),
         pw.Header(level: 1, text: 'Sessões do histórico', textStyle: _bold(16)),
         if (report.records.isEmpty)
           pw.Text('Nenhuma sessão neste período.')
         else
-          pw.TableHelper.fromTextArray(
+          _detailTable(
             headers: const ['Treino', 'Data', 'Horário', 'Duração'],
-            data: [
+            rows: [
               for (final record in report.records)
                 [
                   _pdfLabel(record.name, maxRunes: 140),
@@ -138,27 +89,167 @@ Future<Uint8List> buildReportPdf(TrainingReport report) {
                   '${record.minutes} min',
                 ],
             ],
-            columnWidths: const {
+            widths: const {
               0: pw.FlexColumnWidth(4),
               1: pw.FlexColumnWidth(1.5),
               2: pw.FlexColumnWidth(1.2),
               3: pw.FlexColumnWidth(1.2),
             },
-            headerDecoration: const pw.BoxDecoration(color: _pink),
-            headerStyle: _bold(10, color: PdfColors.white),
-            cellStyle: const pw.TextStyle(color: _ink, fontSize: 10),
-            cellPadding: const pw.EdgeInsets.symmetric(
-              horizontal: 8,
-              vertical: 7,
-            ),
-            oddRowDecoration: const pw.BoxDecoration(color: _softPink),
-            border: null,
           ),
       ],
     ),
   );
   return pdf.save();
 }
+
+Uint8List buildPlanCsv(WorkoutPlanReport report) {
+  final csv = StringBuffer(
+    '\ufeffFicha;Exercício;Grupo muscular;Séries;Repetições;Carga (kg);Descanso (s)\r\n',
+  );
+  for (final workout in report.workouts) {
+    final name = _csvName(workout.name);
+    if (workout.exercises.isEmpty) csv.write('$name;;;;;;\r\n');
+    for (final exercise in workout.exercises) {
+      csv.write(
+        '$name;${_csvName(exercise.name)};${_csvName(exercise.focus)};'
+        '${exercise.sets};${exercise.reps};${_weight(exercise)};'
+        '${exercise.restSeconds}\r\n',
+      );
+    }
+  }
+  return Uint8List.fromList(utf8.encode(csv.toString()));
+}
+
+String _weight(Exercise exercise) =>
+    exercise.weight.toString().replaceAll('.', ',');
+
+Future<Uint8List> buildPlanPdf(WorkoutPlanReport report) {
+  final pdf = pw.Document(title: 'Fichas de treino', author: 'Miau Treino');
+  pdf.addPage(
+    pw.MultiPage(
+      pageFormat: PdfPageFormat.a4,
+      margin: const pw.EdgeInsets.all(34),
+      maxPages: report.workouts.length + report.exerciseCount + 2,
+      footer: _footer,
+      build: (context) => [
+        _heading('Fichas de treino', 'Exercícios planejados nas fichas salvas'),
+        pw.SizedBox(height: 12),
+        pw.Row(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            _metric('Fichas', '${report.workouts.length}'),
+            pw.SizedBox(width: 8),
+            _metric('Exercícios', '${report.exerciseCount}'),
+            pw.SizedBox(width: 8),
+            _metric('Séries planejadas', '${report.setCount}'),
+          ],
+        ),
+        pw.SizedBox(height: 14),
+        _chart(
+          'Grupos musculares',
+          'Exercícios nas fichas salvas',
+          report.muscleCounts.entries.take(6).toList(),
+        ),
+        pw.SizedBox(height: 16),
+        pw.Header(level: 1, text: 'Detalhes das fichas', textStyle: _bold(16)),
+        if (report.workouts.isEmpty)
+          pw.Text('Nenhuma ficha cadastrada.')
+        else
+          _detailTable(
+            headers: const [
+              'Ficha',
+              'Exercício e grupo muscular',
+              'Séries',
+              'Reps.',
+              'Carga (kg)',
+              'Desc. (s)',
+            ],
+            rows: [
+              for (final workout in report.workouts)
+                if (workout.exercises.isEmpty)
+                  [
+                    _pdfLabel(workout.name, maxRunes: 140),
+                    'Sem exercícios',
+                    '',
+                    '',
+                    '',
+                    '',
+                  ]
+                else
+                  for (final exercise in workout.exercises)
+                    [
+                      _pdfLabel(workout.name, maxRunes: 140),
+                      _pdfLabel(
+                        '${exercise.name} - ${exercise.focus}',
+                        maxRunes: 140,
+                      ),
+                      '${exercise.sets}',
+                      '${exercise.reps}',
+                      _weight(exercise),
+                      '${exercise.restSeconds}',
+                    ],
+            ],
+            widths: const {
+              0: pw.FlexColumnWidth(2),
+              1: pw.FlexColumnWidth(3),
+              2: pw.FlexColumnWidth(1),
+              3: pw.FlexColumnWidth(1),
+              4: pw.FlexColumnWidth(1),
+              5: pw.FlexColumnWidth(1),
+            },
+          ),
+      ],
+    ),
+  );
+  return pdf.save();
+}
+
+pw.Widget _footer(pw.Context context) => pw.Container(
+  padding: const pw.EdgeInsets.only(top: 8),
+  alignment: pw.Alignment.centerRight,
+  child: pw.Text(
+    'Miau Treino   |   ${context.pageNumber} / ${context.pagesCount}',
+    style: const pw.TextStyle(color: _pink, fontSize: 9),
+  ),
+);
+
+pw.Widget _heading(String title, String subtitle) => pw.Container(
+  width: double.infinity,
+  padding: const pw.EdgeInsets.all(20),
+  decoration: pw.BoxDecoration(
+    color: _pink,
+    borderRadius: pw.BorderRadius.circular(14),
+  ),
+  child: pw.Column(
+    crossAxisAlignment: pw.CrossAxisAlignment.start,
+    children: [
+      pw.Text('MIAU TREINO', style: _bold(10, color: PdfColors.white)),
+      pw.SizedBox(height: 5),
+      pw.Text(title, style: _bold(26, color: PdfColors.white)),
+      pw.SizedBox(height: 6),
+      pw.Text(
+        subtitle,
+        style: const pw.TextStyle(color: PdfColors.white, fontSize: 11),
+      ),
+    ],
+  ),
+);
+
+pw.Widget _detailTable({
+  required List<String> headers,
+  required List<List<String>> rows,
+  required Map<int, pw.TableColumnWidth> widths,
+}) => pw.TableHelper.fromTextArray(
+  headers: headers,
+  data: rows,
+  columnWidths: widths,
+  headerDecoration: const pw.BoxDecoration(color: _pink),
+  headerStyle: _bold(10, color: PdfColors.white),
+  cellStyle: const pw.TextStyle(color: _ink, fontSize: 10),
+  cellPadding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+  oddRowDecoration: const pw.BoxDecoration(color: _softPink),
+  border: null,
+);
 
 pw.Widget _metric(String label, String value) => pw.Expanded(
   child: pw.Container(

@@ -31,9 +31,8 @@ void main() {
       MaterialApp(
         theme: theme,
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(textScaler: const TextScaler.linear(2)),
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(2)),
           child: child!,
         ),
         home: ReportsScreen(store: store),
@@ -43,6 +42,10 @@ void main() {
 
     final title = tester.widget<Text>(find.text('Sua evolução'));
     expect(title.style!.color, theme.colorScheme.onSurface);
+    expect(find.text('Grupos musculares'), findsNothing);
+    await tester.tap(find.text('Fichas de treino'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sua evolução'), findsNothing);
     await tester.scrollUntilVisible(find.text('Grupos musculares'), 120);
     expect(find.text('Grupos musculares'), findsOneWidget);
     expect(tester.takeException(), isNull);

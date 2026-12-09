@@ -64,6 +64,53 @@ void main() {
     expect(csv, isNot(contains('Removido')));
   });
 
+  test('CSV e PDF de fichas usam somente o planejamento', () async {
+    final data = TrainingData(
+      workouts: [
+        ...starterWorkouts(),
+        const Workout(
+          id: 'empty',
+          name: 'Treino sem exercícios',
+          exercises: [],
+        ),
+      ],
+      history: [WorkoutRecord(name: 'Sessão antiga', date: today, minutes: 20)],
+    );
+    final plan = WorkoutPlanReport(data);
+    final csv = utf8.decode(buildPlanCsv(plan));
+    expect(plan.exerciseCount, 3);
+    expect(plan.setCount, 9);
+    expect(csv, contains('"Agachamento sumô";"Coxas · glúteos";3;12;10,0;60'));
+    expect(csv, contains('"Treino sem exercícios";;;;;;'));
+    expect(csv, isNot(contains('Sessão antiga')));
+    expect(latin1.decode(await buildPlanPdf(plan)), startsWith('%PDF-'));
+  });
+
+  test('período restringe as sessões, os indicadores e a exportação', () {
+    final report = TrainingReport(
+      TrainingData(
+        workouts: starterWorkouts(),
+        history: [
+          WorkoutRecord(name: 'Atual', date: today, minutes: 20),
+          WorkoutRecord(
+            name: 'Antigo',
+            date: DateTime(2026, 12, 2, 23, 59),
+            minutes: 30,
+          ),
+        ],
+      ),
+      now: today,
+      period: TrainingPeriod.week,
+    );
+    final csv = utf8.decode(buildReportCsv(report));
+    expect(report.periodLabel, '03/12/2026 a 09/12/2026');
+    expect(report.records, hasLength(1));
+    expect(report.totalMinutes, 20);
+    expect(csv, contains('Atual'));
+    expect(csv, isNot(contains('Antigo')));
+    expect(csv, isNot(contains('Agachamento sumô')));
+  });
+
   test('exporta relatório vazio e detalhamento em várias páginas', () async {
     final empty = TrainingReport(
       const TrainingData(workouts: [], history: []),
