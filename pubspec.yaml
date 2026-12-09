@@ -1,7 +1,7 @@
 name: miau_treino
 description: App pessoal para organizar treinos e acompanhar a evolução.
 publish_to: 'none'
-version: 1.0.0+2
+version: 1.0.0+3
 
 environment:
   sdk: '>=3.10.0 <4.0.0'
