@@ -557,14 +557,15 @@ class _PaymentCard extends StatelessWidget {
       return _InfoCard(
         icon: Icons.notifications_active_outlined,
         title: 'Configure o vencimento',
-        message: 'Assim o Miau Treino lembra você de levar o dinheiro da mensalidade.',
+        message:
+            'Assim o Miau Treino lembra você de levar o dinheiro da mensalidade.',
         action: 'Adicionar lembrete',
         onTap: onEdit,
       );
     }
-    final days = DateUtils.dateOnly(due)
-        .difference(DateUtils.dateOnly(DateTime.now()))
-        .inDays;
+    final days = DateUtils.dateOnly(
+      due,
+    ).difference(DateUtils.dateOnly(DateTime.now())).inDays;
     final message = days < 0
         ? 'A mensalidade venceu há ${days.abs()} ${days.abs() == 1 ? 'dia' : 'dias'}.'
         : days == 0
@@ -868,7 +869,8 @@ class _HistoryScreen extends StatelessWidget {
             const _InfoCard(
               icon: Icons.event_note_rounded,
               title: 'Seu primeiro treino está esperando',
-              message: 'Quando terminar um treino, ele aparece aqui para você acompanhar sua constância.',
+              message:
+                  'Quando terminar um treino, ele aparece aqui para você acompanhar sua constância.',
               action: 'Vamos começar?',
             )
           else
@@ -1126,7 +1128,8 @@ class _SettingsScreenState extends State<_SettingsScreen>
           await _settings.rememberDownloadedTag(tag);
           if (mounted) {
             setState(
-              () => _updateMessage = 'Download iniciado. O Android mostrará a confirmação para instalar.',
+              () => _updateMessage =
+                  'Download iniciado. O Android mostrará a confirmação para instalar.',
             );
           }
         }
@@ -1141,7 +1144,8 @@ class _SettingsScreenState extends State<_SettingsScreen>
     } catch (_) {
       if (mounted) {
         setState(
-          () => _updateMessage = 'Não foi possível verificar a atualização. Confira sua conexão e tente novamente.',
+          () => _updateMessage =
+              'Não foi possível verificar a atualização. Confira sua conexão e tente novamente.',
         );
       }
     } finally {
