@@ -207,7 +207,10 @@ class _TodayScreen extends StatelessWidget {
       return ListView(
         padding: const EdgeInsets.fromLTRB(18, 18, 18, 24),
         children: [
-          Text(_greeting(store.userName), style: Theme.of(context).textTheme.headlineSmall),
+          Text(
+            _greeting(store.userName),
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
           const SizedBox(height: 4),
           Text(
             DateFormat("EEEE, d 'de' MMMM", 'pt_BR').format(DateTime.now()),
@@ -481,15 +484,14 @@ class _PaymentCard extends StatelessWidget {
       return _InfoCard(
         icon: Icons.notifications_active_outlined,
         title: 'Configure o vencimento',
-        message:
-            'Assim o Miau Treino lembra você de levar o dinheiro da mensalidade.',
+        message: 'Assim o Miau Treino lembra você de levar o dinheiro da mensalidade.',
         action: 'Adicionar lembrete',
         onTap: onEdit,
       );
     }
-    final days = DateUtils.dateOnly(
-      due,
-    ).difference(DateUtils.dateOnly(DateTime.now())).inDays;
+    final days = DateUtils.dateOnly(due)
+        .difference(DateUtils.dateOnly(DateTime.now()))
+        .inDays;
     final message = days < 0
         ? 'A mensalidade venceu há ${days.abs()} ${days.abs() == 1 ? 'dia' : 'dias'}.'
         : days == 0
@@ -752,8 +754,7 @@ class _HistoryScreen extends StatelessWidget {
             const _InfoCard(
               icon: Icons.event_note_rounded,
               title: 'Seu primeiro treino está esperando',
-              message:
-                  'Quando terminar um treino, ele aparece aqui para você acompanhar sua constância.',
+              message: 'Quando terminar um treino, ele aparece aqui para você acompanhar sua constância.',
               action: 'Vamos começar?',
             )
           else
@@ -898,7 +899,9 @@ Future<void> _showUserNameEditor(
         controller: controller,
         autofocus: true,
         textCapitalization: TextCapitalization.words,
-        decoration: const InputDecoration(labelText: 'Como podemos chamar você?'),
+        decoration: const InputDecoration(
+          labelText: 'Como podemos chamar você?',
+        ),
       ),
       actions: [
         if (firstUse)
