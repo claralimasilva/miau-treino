@@ -1148,78 +1148,79 @@ class _SettingsScreenState extends State<_SettingsScreen> {
           onEdit: () => _showPaymentEditor(context, widget.store),
         ),
         const SizedBox(height: 14),
-        Container(
-          padding: const EdgeInsets.all(17),
-          decoration: BoxDecoration(
-            color: context.workoutCard,
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Notificações e atualizações',
-                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Escolha quais avisos e atualizações o app pode buscar.',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: context.workoutInk.withValues(alpha: 0.7),
+        Material(
+          color: context.workoutCard,
+          borderRadius: BorderRadius.circular(20),
+          clipBehavior: Clip.antiAlias,
+          child: Padding(
+            padding: const EdgeInsets.all(17),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Notificações e atualizações',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
                 ),
-              ),
-              const SizedBox(height: 8),
-              SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero,
-                value: _notificationsEnabled,
-                onChanged: _loading || _busy ? null : _toggleNotifications,
-                title: const Text('Ativar notificações'),
-                subtitle: const Text('Para avisos e lembretes do app.'),
-                activeTrackColor: _pink,
-              ),
-              const Divider(height: 1),
-              SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero,
-                value: _automaticUpdatesEnabled,
-                onChanged: _loading || _busy ? null : _toggleAutomaticUpdates,
-                title: const Text('Baixar atualizações automaticamente'),
-                subtitle: const Text(
-                  'Busca APKs novos no GitHub quando o app é aberto. O Android sempre pede confirmação para instalar.',
-                ),
-                activeTrackColor: _pink,
-              ),
-              if (_loading || _busy) ...[
-                const SizedBox(height: 8),
-                const LinearProgressIndicator(),
-              ],
-              if (_updateMessage != null) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: 4),
                 Text(
-                  _currentVersion == null
-                      ? _updateMessage!
-                      : '$_updateMessage\nVersão instalada: $_currentVersion',
+                  'Escolha quais avisos e atualizações o app pode buscar.',
                   style: TextStyle(
-                    fontSize: 12,
-                    height: 1.4,
-                    color: context.workoutInk.withValues(alpha: 0.72),
+                    fontSize: 13,
+                    color: context.workoutInk.withValues(alpha: 0.7),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  value: _notificationsEnabled,
+                  onChanged: _loading || _busy ? null : _toggleNotifications,
+                  title: const Text('Ativar notificações'),
+                  subtitle: const Text('Para avisos e lembretes do app.'),
+                  activeTrackColor: _pink,
+                ),
+                const Divider(height: 1),
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  value: _automaticUpdatesEnabled,
+                  onChanged: _loading || _busy ? null : _toggleAutomaticUpdates,
+                  title: const Text('Baixar atualizações automaticamente'),
+                  subtitle: const Text(
+                    'Busca APKs novos no GitHub quando o app é aberto. O Android sempre pede confirmação para instalar.',
+                  ),
+                  activeTrackColor: _pink,
+                ),
+                if (_loading || _busy) ...[
+                  const SizedBox(height: 8),
+                  const LinearProgressIndicator(),
+                ],
+                if (_updateMessage != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _currentVersion == null
+                        ? _updateMessage!
+                        : '$_updateMessage\nVersão instalada: $_currentVersion',
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.4,
+                      color: context.workoutInk.withValues(alpha: 0.72),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 4),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: _loading || _busy
+                        ? null
+                        : () => _checkForUpdate(
+                            downloadAutomatically: _automaticUpdatesEnabled,
+                          ),
+                    icon: const Icon(Icons.system_update_alt_rounded),
+                    label: const Text('Verificar atualização'),
                   ),
                 ),
               ],
-              const SizedBox(height: 4),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: _loading || _busy
-                      ? null
-                      : () => _checkForUpdate(
-                          downloadAutomatically: _automaticUpdatesEnabled,
-                        ),
-                  icon: const Icon(Icons.system_update_alt_rounded),
-                  label: const Text('Verificar atualização'),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
         const SizedBox(height: 14),
