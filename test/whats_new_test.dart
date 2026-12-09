@@ -1,0 +1,61 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:miau_treino/main.dart';
+import 'package:miau_treino/whats_new.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  testWidgets('abre Novidades nos Ajustes e volta à tela anterior', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await initializeDateFormatting('pt_BR');
+    await tester.pumpWidget(const MiauTreinoApp());
+    await tester.pumpAndSettle();
+
+    // First use asks for a name before allowing navigation.
+    await tester.tap(find.text('Agora não'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Ajustes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Novidades'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(WhatsNewScreen), findsOneWidget);
+    expect(find.text('Descanse no seu ritmo'), findsOneWidget);
+
+    final screen = tester.element(find.byType(WhatsNewScreen));
+    final backTooltip = MaterialLocalizations.of(screen).backButtonTooltip;
+    await tester.tap(find.byTooltip(backTooltip));
+    await tester.pumpAndSettle();
+    expect(find.byType(WhatsNewScreen), findsNothing);
+    expect(find.text('Novidades'), findsOneWidget);
+  });
+
+  testWidgets('mostra todas as novidades em tela pequena com fonte grande', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 480);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: const WhatsNewScreen(),
+      ),
+    );
+
+    final lastNote = find.text('Atualizações nos Ajustes');
+    await tester.scrollUntilVisible(lastNote, 160);
+    expect(lastNote, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}
