@@ -1,0 +1,62 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:miau_treino/main.dart';
+import 'package:miau_treino/miau_icon.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  testWidgets('navegação mostra ícones da marca e abre Treinos', (
+    tester,
+  ) async {
+    await _launch(tester);
+
+    expect(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.byType(MiauIcon),
+      ),
+      findsNWidgets(4),
+    );
+    await tester.tap(find.text('Treinos'));
+    await tester.pumpAndSettle();
+    expect(find.text('Iniciar treino'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('treino e controles cabem em tela estreita com fonte grande', (
+    tester,
+  ) async {
+    await _launch(tester, textScale: 2);
+    expect(tester.takeException(), isNull);
+
+    final start = find.text('Começar treino');
+    await tester.scrollUntilVisible(start, 160);
+    await tester.pumpAndSettle();
+    await tester.tap(start);
+    await tester.pumpAndSettle();
+    final increase = find.byTooltip('Aumentar Repetições');
+    await tester.scrollUntilVisible(increase, 120);
+    await tester.pumpAndSettle();
+    await tester.tap(increase);
+    await tester.pump();
+
+    expect(find.byTooltip('Diminuir Repetições'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}
+
+Future<void> _launch(WidgetTester tester, {double textScale = 1}) async {
+  SharedPreferences.setMockInitialValues({});
+  await initializeDateFormatting('pt_BR');
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = const Size(320, 640);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  addTearDown(tester.view.resetPhysicalSize);
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+  await tester.pumpWidget(const MiauTreinoApp());
+  await tester.pumpAndSettle();
+}

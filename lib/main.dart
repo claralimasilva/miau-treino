@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
+import 'miau_icon.dart';
 import 'models.dart';
 import 'training_store.dart';
 
@@ -122,21 +123,16 @@ class _HomeShellState extends State<HomeShell> {
                 shape: BoxShape.circle,
               ),
               alignment: Alignment.center,
-              child: const Text('🐾', style: TextStyle(fontSize: 21)),
+              child: const MiauIcon(Icons.pets_rounded, color: _pink),
             ),
             const SizedBox(width: 11),
-            const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Miau Treino',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-                ),
-                Text(
-                  'seu ritmo, suas regras',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500),
-                ),
-              ],
+            const Expanded(
+              child: Text(
+                'Miau Treino',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+              ),
             ),
           ],
         ),
@@ -153,20 +149,26 @@ class _HomeShellState extends State<HomeShell> {
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: (value) => setState(() => _tab = value),
+        labelBehavior: MediaQuery.textScalerOf(context).scale(12) > 18
+            ? NavigationDestinationLabelBehavior.onlyShowSelected
+            : NavigationDestinationLabelBehavior.alwaysShow,
         backgroundColor: Colors.white,
         indicatorColor: _softPink,
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_rounded), label: 'Hoje'),
           NavigationDestination(
-            icon: Icon(Icons.fitness_center_rounded),
+            icon: MiauIcon(Icons.pets_rounded),
+            label: 'Hoje',
+          ),
+          NavigationDestination(
+            icon: MiauIcon(Icons.fitness_center_rounded),
             label: 'Treinos',
           ),
           NavigationDestination(
-            icon: Icon(Icons.history_rounded),
+            icon: MiauIcon(Icons.calendar_month_rounded),
             label: 'Histórico',
           ),
           NavigationDestination(
-            icon: Icon(Icons.tune_rounded),
+            icon: MiauIcon(Icons.tune_rounded),
             label: 'Ajustes',
           ),
         ],
@@ -245,7 +247,7 @@ class _TodayScreen extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const _SectionTitle(title: 'Seus treinos'),
+              const Expanded(child: _SectionTitle(title: 'Seus treinos')),
               TextButton(
                 onPressed: onTrainings,
                 child: const Text('Ver todos'),
@@ -339,7 +341,11 @@ class _HeroWorkoutCard extends StatelessWidget {
                 ],
               ),
             ),
-            const Text('🏋️‍♀️', style: TextStyle(fontSize: 44)),
+            const MiauIcon(
+              Icons.fitness_center_rounded,
+              size: 54,
+              color: Colors.white,
+            ),
           ],
         ),
         if (workout.exercises.isNotEmpty) ...[
@@ -442,8 +448,6 @@ class _MetricCard extends StatelessWidget {
                   fontSize: 11,
                   color: _ink.withValues(alpha: 0.62),
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
               ),
             ],
           ),
@@ -662,7 +666,10 @@ class _WorkoutRow extends StatelessWidget {
                   color: _softPink,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.fitness_center_rounded, color: _pink),
+                child: const MiauIcon(
+                  Icons.fitness_center_rounded,
+                  color: _pink,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -1315,6 +1322,8 @@ class _SessionScreenState extends State<_SessionScreen> {
           children: [
             Text(
               _workout.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontWeight: FontWeight.w800),
             ),
             Text(_time, style: const TextStyle(fontSize: 12)),
@@ -1343,11 +1352,15 @@ class _SessionScreenState extends State<_SessionScreen> {
                     ),
                   ),
                 ),
-                Text(
-                  '${(_completed.fold<int>(0, (a, b) => a + b))} séries feitas',
-                  style: const TextStyle(
-                    color: _pink,
-                    fontWeight: FontWeight.w800,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    '${(_completed.fold<int>(0, (a, b) => a + b))} séries feitas',
+                    textAlign: TextAlign.end,
+                    style: const TextStyle(
+                      color: _pink,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
               ],
@@ -1396,7 +1409,11 @@ class _SessionScreenState extends State<_SessionScreen> {
                       shape: BoxShape.circle,
                     ),
                     child: const Center(
-                      child: Text('🏋️‍♀️', style: TextStyle(fontSize: 62)),
+                      child: MiauIcon(
+                        Icons.fitness_center_rounded,
+                        size: 72,
+                        color: _pink,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 19),
@@ -1495,8 +1512,8 @@ class _SessionScreenState extends State<_SessionScreen> {
               ),
             ],
             const SizedBox(height: 17),
-            SizedBox(
-              height: 54,
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 54),
               child: FilledButton.icon(
                 onPressed: _markSet,
                 icon: const Icon(Icons.check_rounded),
@@ -1571,30 +1588,32 @@ class _SessionValue extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          IconButton(
-            onPressed: onMinus,
-            icon: const Icon(Icons.remove_circle_outline_rounded),
-            visualDensity: VisualDensity.compact,
-            color: _pink,
-          ),
-          Text(
-            '$value $suffix',
-            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 19),
-          ),
-          IconButton(
-            onPressed: onPlus,
-            icon: const Icon(Icons.add_circle_outline_rounded),
-            visualDensity: VisualDensity.compact,
-            color: _pink,
-          ),
-        ],
+      Text(
+        suffix.isEmpty ? value : '$value $suffix',
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 19),
       ),
       Text(
         label,
+        textAlign: TextAlign.center,
         style: TextStyle(fontSize: 12, color: _ink.withValues(alpha: 0.62)),
+      ),
+      Wrap(
+        alignment: WrapAlignment.center,
+        children: [
+          IconButton(
+            tooltip: 'Diminuir $label',
+            onPressed: onMinus,
+            icon: const Icon(Icons.remove_circle_outline_rounded),
+            color: _pink,
+          ),
+          IconButton(
+            tooltip: 'Aumentar $label',
+            onPressed: onPlus,
+            icon: const Icon(Icons.add_circle_outline_rounded),
+            color: _pink,
+          ),
+        ],
       ),
     ],
   );
