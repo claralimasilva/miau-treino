@@ -2396,6 +2396,7 @@ class _SessionScreenState extends State<_SessionScreen>
                 ),
                 const SizedBox(height: 4),
                 Wrap(
+                  key: const ValueKey('session-sets'),
                   alignment: WrapAlignment.center,
                   spacing: 6,
                   runSpacing: 6,
