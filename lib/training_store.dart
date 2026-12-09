@@ -1,8 +1,14 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_settings.dart';
 import 'models.dart';
+
+const homeWidgetChannel = MethodChannel('com.clara.miautreino/home_widget');
 
 class TrainingStore extends ChangeNotifier {
   static const _storageKey = 'miau_treino_data_v1';
@@ -19,6 +25,16 @@ class TrainingStore extends ChangeNotifier {
     history: const [],
   );
   TrainingData get data => _data;
+
+  Future<void> _refreshHomeWidget() async {
+    try {
+      await homeWidgetChannel.invokeMethod<void>('refresh');
+    } on PlatformException {
+      // Widget updates are independent of saving training data.
+    } on MissingPluginException {
+      // The home screen widget is Android-only.
+    }
+  }
 
   Future<void> load() async {
     final preferences = await SharedPreferences.getInstance();
@@ -37,6 +53,7 @@ class TrainingStore extends ChangeNotifier {
       }
     }
     notifyListeners();
+    if (Platform.isAndroid) unawaited(_refreshHomeWidget());
   }
 
   Future<void> reset() async {
@@ -53,12 +70,14 @@ class TrainingStore extends ChangeNotifier {
     _namePrompted = false;
     _data = TrainingData(workouts: starterWorkouts(), history: const []);
     notifyListeners();
+    if (Platform.isAndroid) unawaited(_refreshHomeWidget());
   }
 
   Future<void> _save() async {
     final preferences = await SharedPreferences.getInstance();
     await preferences.setString(_storageKey, _data.encode());
     notifyListeners();
+    if (Platform.isAndroid) unawaited(_refreshHomeWidget());
   }
 
   Future<void> saveUserName(String value) async {
@@ -68,6 +87,7 @@ class TrainingStore extends ChangeNotifier {
     await preferences.setString(_userNameKey, _userName ?? '');
     await preferences.setBool(_namePromptedKey, true);
     notifyListeners();
+    if (Platform.isAndroid) unawaited(_refreshHomeWidget());
   }
 
   Future<void> saveWorkout(Workout updated) async {
@@ -199,6 +219,7 @@ class TrainingStore extends ChangeNotifier {
     _userName = userName;
     _namePrompted = namePrompted;
     notifyListeners();
+    if (Platform.isAndroid) unawaited(_refreshHomeWidget());
   }
 
   Future<void> addRecord(WorkoutRecord record) async {

@@ -94,27 +94,41 @@ class Workout {
   );
 }
 
+Iterable<String> muscleGroupsFromFocus(String focus) sync* {
+  for (final group in focus.split(RegExp(r'[·,/;]'))) {
+    final label = group.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+    if (label.isEmpty || label == 'geral' || label == 'grupo muscular') {
+      continue;
+    }
+    yield label;
+  }
+}
+
 class WorkoutRecord {
   const WorkoutRecord({
     required this.name,
     required this.date,
     required this.minutes,
+    this.muscleGroups,
   });
 
   final String name;
   final DateTime date;
   final int minutes;
+  final List<String>? muscleGroups;
 
   Map<String, Object?> toJson() => {
     'name': name,
     'date': date.toIso8601String(),
     'minutes': minutes,
+    if (muscleGroups != null) 'muscleGroups': muscleGroups,
   };
 
   factory WorkoutRecord.fromJson(Map<String, dynamic> json) => WorkoutRecord(
     name: json['name'] as String? ?? 'Treino',
     date: DateTime.tryParse(json['date'] as String? ?? '') ?? DateTime.now(),
     minutes: (json['minutes'] as num?)?.toInt() ?? 0,
+    muscleGroups: (json['muscleGroups'] as List<dynamic>?)?.cast<String>(),
   );
 }
 

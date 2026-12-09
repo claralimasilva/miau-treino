@@ -10,6 +10,45 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   final today = DateTime(2026, 12, 9, 8, 30);
 
+  test('grupos treinados são deduplicados e preservados no histórico', () {
+    final data = TrainingData(
+      workouts: [],
+      history: [
+        WorkoutRecord(
+          name: 'Parcial',
+          date: today,
+          minutes: 10,
+          muscleGroups: muscleGroupsFromFocus('Glúteos · Coxas').toList(),
+        ),
+        WorkoutRecord(
+          name: 'Segundo treino',
+          date: today,
+          minutes: 15,
+          muscleGroups: muscleGroupsFromFocus('GLÚTEOS / Geral').toList(),
+        ),
+        WorkoutRecord(name: 'Sessão antiga', date: today, minutes: 20),
+        WorkoutRecord(
+          name: 'Fora do período',
+          date: DateTime(2026, 11, 8),
+          minutes: 20,
+          muscleGroups: ['braços'],
+        ),
+      ],
+    );
+    final report = TrainingReport(
+      TrainingData.decode(data.encode()),
+      now: today,
+      period: TrainingPeriod.week,
+    );
+
+    expect(report.trainedMuscleGroupCount, 2);
+    expect(report.trainedMuscleGroupSummary, '2 (parcial)');
+    expect(
+      utf8.decode(buildReportCsv(report)),
+      contains('Grupos musculares treinados no período;2 (parcial)'),
+    );
+  });
+
   test('CSV conserva acentos, escapa nomes e protege fórmulas', () {
     final report = TrainingReport(
       TrainingData(

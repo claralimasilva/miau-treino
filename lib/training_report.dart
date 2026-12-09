@@ -36,6 +36,21 @@ class TrainingReport {
       ? 0
       : (totalMinutes / records.length).round();
 
+  late final trainedMuscleGroupCount = {
+    for (final record in records) ...?record.muscleGroups,
+  }.length;
+  late final _unknownMuscleSessions = records
+      .where((record) => record.muscleGroups == null)
+      .length;
+
+  String get trainedMuscleGroupSummary {
+    if (records.isNotEmpty && _unknownMuscleSessions == records.length) {
+      return 'Indisponível';
+    }
+    if (_unknownMuscleSessions > 0) return '$trainedMuscleGroupCount (parcial)';
+    return '$trainedMuscleGroupCount';
+  }
+
   late final String periodLabel = _periodLabel();
 
   List<int> _dailyCounts() {
