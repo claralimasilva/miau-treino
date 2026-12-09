@@ -1428,9 +1428,9 @@ class _SessionScreen extends StatefulWidget {
 class _SessionScreenState extends State<_SessionScreen> {
   late Workout _workout;
   late List<int> _completed;
-  late final DateTime _started = DateTime.now();
+  late final DateTime _started;
   Timer? _clock;
-  int _elapsed = 0;
+  DateTime? _restEndsAt;
   int _restRemaining = 0;
   int _exerciseIndex = 0;
   bool _finished = false;
@@ -1440,24 +1440,29 @@ class _SessionScreenState extends State<_SessionScreen> {
   @override
   void initState() {
     super.initState();
+    _started = DateTime.now();
     _workout = widget.workout;
     _completed = _workout.exercises.map((_) => 0).toList();
     _clock = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
-      var restEnded = false;
+      final restEndsAt = _restEndsAt;
+      final now = DateTime.now();
       setState(() {
-        _elapsed++;
-        if (_restRemaining > 0) {
-          _restRemaining--;
-          if (_restRemaining == 0) {
-            restEnded = true;
-            _advanceAfterRest();
-          }
+        if (restEndsAt == null) return;
+        final remaining = restEndsAt.difference(now);
+        if (remaining > Duration.zero) {
+          _restRemaining =
+              (remaining.inMicroseconds / Duration.microsecondsPerSecond)
+                  .ceil();
+        } else {
+          _restEndsAt = null;
+          _restRemaining = 0;
+          _advanceAfterRest();
         }
       });
-      if (restEnded) {
+      if (restEndsAt != null && _restEndsAt == null) {
         unawaited(_notifyRestFinished());
-        if (_finished) unawaited(_finish());
+        if (_finished) unawaited(_finish(endedAt: restEndsAt));
       }
     });
   }
@@ -1470,7 +1475,11 @@ class _SessionScreenState extends State<_SessionScreen> {
 
   Exercise get _exercise => _workout.exercises[_exerciseIndex];
   int get _done => _completed[_exerciseIndex];
-  int get _durationMinutes => _elapsed == 0 ? 1 : (_elapsed + 59) ~/ 60;
+  int _durationMinutes(DateTime endedAt) {
+    final elapsed = endedAt.difference(_started);
+    if (elapsed <= Duration.zero) return 1;
+    return (elapsed.inMicroseconds / Duration.microsecondsPerMinute).ceil();
+  }
 
   Color _setIndicatorColor(int index) {
     if (_restRemaining > 0 && index == _done - 1) {
@@ -1537,6 +1546,7 @@ class _SessionScreenState extends State<_SessionScreen> {
     setState(() {
       if (_done < _exercise.sets) _completed[_exerciseIndex] = _done + 1;
       if (restSeconds > 0) {
+        _restEndsAt = DateTime.now().add(Duration(seconds: restSeconds));
         _restRemaining = restSeconds;
       } else {
         _advanceAfterRest();
@@ -1548,6 +1558,7 @@ class _SessionScreenState extends State<_SessionScreen> {
   void _skipRest() {
     if (_finished || _restRemaining == 0) return;
     setState(() {
+      _restEndsAt = null;
       _restRemaining = 0;
       _advanceAfterRest();
     });
@@ -1568,15 +1579,16 @@ class _SessionScreenState extends State<_SessionScreen> {
     }
   }
 
-  Future<void> _finish() async {
+  Future<void> _finish({DateTime? endedAt}) async {
     if (_finishing) return;
     _finishing = true;
     _clock?.cancel();
+    final minutes = _durationMinutes(endedAt ?? DateTime.now());
     await widget.store.addRecord(
       WorkoutRecord(
         name: _workout.name,
         date: _started,
-        minutes: _durationMinutes,
+        minutes: minutes,
       ),
     );
     await _sessionOverlay;
@@ -1588,7 +1600,7 @@ class _SessionScreenState extends State<_SessionScreen> {
         backgroundColor: Colors.white,
         title: const Text('Treino concluído! 🎉'),
         content: Text(
-          'Você concluiu ${_workout.name} em $_durationMinutes min. Mandou bem!',
+          'Você concluiu ${_workout.name} em $minutes min. Mandou bem!',
         ),
         actions: [
           FilledButton(
@@ -1602,8 +1614,10 @@ class _SessionScreenState extends State<_SessionScreen> {
   }
 
   String get _time {
-    final minutes = (_elapsed ~/ 60).toString().padLeft(2, '0');
-    final seconds = (_elapsed % 60).toString().padLeft(2, '0');
+    final elapsed = DateTime.now().difference(_started);
+    final totalSeconds = elapsed.isNegative ? 0 : elapsed.inSeconds;
+    final minutes = (totalSeconds ~/ 60).toString().padLeft(2, '0');
+    final seconds = (totalSeconds % 60).toString().padLeft(2, '0');
     return '$minutes:$seconds';
   }
 
@@ -1870,7 +1884,7 @@ class _SessionScreenState extends State<_SessionScreen> {
         WorkoutRecord(
           name: _workout.name,
           date: _started,
-          minutes: _durationMinutes,
+          minutes: _durationMinutes(DateTime.now()),
         ),
       );
       if (!mounted) return;
