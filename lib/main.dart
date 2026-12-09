@@ -2,6 +2,7 @@ import 'dart:async';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -13,6 +14,7 @@ const _pink = Color(0xFFD84678);
 const _ink = Color(0xFF302630);
 const _paper = Color(0xFFFFF8FA);
 const _softPink = Color(0xFFFFE8EF);
+const _appInfoChannel = MethodChannel('miau_treino/app_info');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -453,6 +455,56 @@ class _MetricCard extends StatelessWidget {
   );
 }
 
+class _AppAboutCard extends StatelessWidget {
+  const _AppAboutCard();
+
+  Future<String> _version() async {
+    try {
+      final info = await _appInfoChannel.invokeMapMethod<String, dynamic>(
+        'getVersion',
+      );
+      final name = info?['name'] as String?;
+      final build = info?['build'] as int?;
+      if (name == null || name.isEmpty) return 'Não disponível';
+      return build == null ? name : '$name ($build)';
+    } on PlatformException {
+      return 'Não disponível';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(17),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: Row(
+      children: [
+        const Icon(Icons.favorite_rounded, color: _pink),
+        const SizedBox(width: 11),
+        const Expanded(
+          child: Text(
+            'Feito por: Clara Cavalcante',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+        ),
+        FutureBuilder<String>(
+          future: _version(),
+          builder: (context, snapshot) => Text(
+            snapshot.data ?? 'Versão…',
+            style: TextStyle(
+              fontSize: 12,
+              color: _ink.withValues(alpha: 0.62),
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 class _PaymentCard extends StatelessWidget {
   const _PaymentCard({required this.data, required this.onEdit});
   final TrainingData data;
@@ -840,6 +892,8 @@ class _SettingsScreen extends StatelessWidget {
             ],
           ),
         ),
+        const SizedBox(height: 14),
+        const _AppAboutCard(),
       ],
     ),
   );
