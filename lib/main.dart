@@ -468,15 +468,14 @@ class _PaymentCard extends StatelessWidget {
       return _InfoCard(
         icon: Icons.notifications_active_outlined,
         title: 'Configure o vencimento',
-        message:
-            'Assim o Miau Treino lembra você de levar o dinheiro da mensalidade.',
+        message: 'Assim o Miau Treino lembra você de levar o dinheiro da mensalidade.',
         action: 'Adicionar lembrete',
         onTap: onEdit,
       );
     }
-    final days = DateUtils.dateOnly(
-      due,
-    ).difference(DateUtils.dateOnly(DateTime.now())).inDays;
+    final days = DateUtils.dateOnly(due)
+        .difference(DateUtils.dateOnly(DateTime.now()))
+        .inDays;
     final message = days < 0
         ? 'A mensalidade venceu há ${days.abs()} ${days.abs() == 1 ? 'dia' : 'dias'}.'
         : days == 0
@@ -739,8 +738,7 @@ class _HistoryScreen extends StatelessWidget {
             const _InfoCard(
               icon: Icons.event_note_rounded,
               title: 'Seu primeiro treino está esperando',
-              message:
-                  'Quando terminar um treino, ele aparece aqui para você acompanhar sua constância.',
+              message: 'Quando terminar um treino, ele aparece aqui para você acompanhar sua constância.',
               action: 'Vamos começar?',
             )
           else
@@ -854,7 +852,8 @@ class _SettingsScreenState extends State<_SettingsScreen> {
       if (mounted) {
         setState(() {
           _notificationsEnabled = false;
-          _updateMessage = 'Não foi possível alterar a permissão de notificações.';
+          _updateMessage =
+              'Não foi possível alterar a permissão de notificações.';
         });
       }
     } finally {
@@ -898,8 +897,9 @@ class _SettingsScreenState extends State<_SettingsScreen> {
           await _settings.downloadAndInstall(release['downloadUrl'] as String);
           await _settings.rememberDownloadedTag(tag);
           if (mounted) {
-            setState(() => _updateMessage =
-                'Download iniciado. O Android mostrará a confirmação para instalar.');
+            setState(
+              () => _updateMessage = 'Download iniciado. O Android mostrará a confirmação para instalar.',
+            );
           }
         }
       }
@@ -912,8 +912,9 @@ class _SettingsScreenState extends State<_SettingsScreen> {
       }
     } catch (_) {
       if (mounted) {
-        setState(() => _updateMessage =
-            'Não foi possível verificar a atualização. Confira sua conexão e tente novamente.');
+        setState(
+          () => _updateMessage = 'Não foi possível verificar a atualização. Confira sua conexão e tente novamente.',
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -986,7 +987,9 @@ class _SettingsScreenState extends State<_SettingsScreen> {
                 Text(
                   _currentVersion == null
                       ? _updateMessage!
-                      : _updateMessage! + '\nVersão instalada: ' + _currentVersion!,
+                      : _updateMessage! +
+                            '\nVersão instalada: ' +
+                            _currentVersion!,
                   style: TextStyle(
                     fontSize: 12,
                     height: 1.4,

@@ -29,9 +29,8 @@ class AppSettings {
   Future<bool> setNotificationsEnabled(bool enabled) async {
     final preferences = await SharedPreferences.getInstance();
     if (enabled) {
-      final accepted = await _channel.invokeMethod<bool>(
-            'requestNotificationsPermission',
-          ) ??
+      final accepted =
+          await _channel.invokeMethod<bool>('requestNotificationsPermission') ??
           false;
       await preferences.setBool(_notificationsKey, accepted);
       return accepted;
