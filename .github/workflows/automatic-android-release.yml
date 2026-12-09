@@ -51,6 +51,7 @@ jobs:
           from pathlib import Path
           import os
           import re
+          import subprocess
 
           version_line = next(
               (line for line in Path("pubspec.yaml").read_text().splitlines()
@@ -64,11 +65,34 @@ jobs:
           match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", base)
           if match is None:
               raise SystemExit(f"Expected a stable x.y.z app version, found: {base!r}")
+          base_version = tuple(map(int, match.groups()))
 
-          major, minor, patch = map(int, match.groups())
+          def release_version(tag):
+              parsed = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", tag)
+              return tuple(map(int, parsed.groups())) if parsed else None
+
+          tags = subprocess.check_output(
+              ["git", "tag", "--list", "v[0-9]*"], text=True
+          ).splitlines()
+          valid_tags = [(release_version(tag), tag) for tag in tags]
+          valid_tags = [(version, tag) for version, tag in valid_tags if version is not None]
+          tags_on_commit = subprocess.check_output(
+              ["git", "tag", "--points-at", "HEAD"], text=True
+          ).splitlines()
+          existing = [release_version(tag) for tag in tags_on_commit]
+          existing = [version for version in existing if version is not None]
+
+          if existing:
+              major, minor, patch = max(existing)
+          elif valid_tags:
+              major, minor, patch = max(version for version, _ in valid_tags)
+              patch += 1
+          else:
+              major, minor, patch = base_version
+          version = f"{major}.{minor}.{patch}"
+
           run_number = int(os.environ["SOURCE_RUN_NUMBER"])
           run_attempt = int(os.environ["SOURCE_RUN_ATTEMPT"])
-          version = f"{major}.{minor}.{patch + run_number - 1}"
           build_number = 100000 + run_number * 100 + run_attempt
           if build_number > 2147483647:
               raise SystemExit("Android build number is too large.")
