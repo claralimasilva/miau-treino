@@ -1067,188 +1067,227 @@ Future<void> _showWorkoutEditor(
     context: context,
     isScrollControlled: true,
     backgroundColor: _paper,
-    builder: (sheetContext) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 22),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 42,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: _ink.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(4),
-                ),
+    builder: (sheetContext) => ListenableBuilder(
+      listenable: store,
+      builder: (context, _) {
+        final current = store.data.workouts
+            .where((item) => item.id == workout.id)
+            .firstOrNull;
+        return current == null
+            ? const SizedBox.shrink()
+            : _WorkoutEditor(store: store, workout: current);
+      },
+    ),
+  );
+}
+
+class _WorkoutEditor extends StatelessWidget {
+  const _WorkoutEditor({required this.store, required this.workout});
+
+  final TrainingStore store;
+  final Workout workout;
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 22),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Center(
+            child: Container(
+              width: 42,
+              height: 4,
+              decoration: BoxDecoration(
+                color: _ink.withValues(alpha: 0.2),
+                borderRadius: BorderRadius.circular(4),
               ),
             ),
-            const SizedBox(height: 18),
-            Text(workout.name, style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 4),
-            Text(
-              'Toque em um exercício para ajustar séries, repetições, carga e descanso.',
-              style: TextStyle(
-                fontSize: 13,
-                color: _ink.withValues(alpha: 0.65),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                children: [
-                  ...workout.exercises.map(
-                    (exercise) => ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const CircleAvatar(
-                        backgroundColor: _softPink,
-                        child: Icon(Icons.fitness_center_rounded, color: _pink),
-                      ),
-                      title: Text(
-                        exercise.name,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      subtitle: Text(
-                        '${exercise.sets} séries · ${exercise.reps} rep · ${_weightText(exercise.weight)} · ${exercise.restSeconds}s descanso',
-                      ),
-                      trailing: const Icon(Icons.tune_rounded, color: _pink),
-                      onTap: () async {
-                        final changed = await _editExercise(context, exercise);
-                        if (changed != null) {
-                          final exercises = [...workout.exercises];
-                          exercises[exercises.indexWhere(
-                                (item) => item.id == exercise.id,
-                              )] =
-                              changed;
-                          await store.saveWorkout(
-                            workout.copyWith(exercises: exercises),
-                          );
-                        }
-                      },
+          ),
+          const SizedBox(height: 18),
+          Text(workout.name, style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 4),
+          Text(
+            'Toque em um exercício para ajustar séries, repetições, carga e descanso.',
+            style: TextStyle(fontSize: 13, color: _ink.withValues(alpha: 0.65)),
+          ),
+          const SizedBox(height: 12),
+          Flexible(
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                ...workout.exercises.map(
+                  (exercise) => ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const CircleAvatar(
+                      backgroundColor: _softPink,
+                      child: Icon(Icons.fitness_center_rounded, color: _pink),
                     ),
-                  ),
-                  TextButton.icon(
-                    onPressed: () async {
-                      final newExercise = await _editExercise(
-                        context,
-                        Exercise(
-                          id: DateTime.now().microsecondsSinceEpoch.toString(),
-                          name: '',
-                          focus: '',
-                        ),
-                      );
-                      if (newExercise != null &&
-                          newExercise.name.trim().isNotEmpty) {
+                    title: Text(
+                      exercise.name,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: Text(
+                      '${exercise.sets} séries · ${exercise.reps} rep · ${_weightText(exercise.weight)} · ${exercise.restSeconds}s descanso',
+                    ),
+                    trailing: const Icon(Icons.tune_rounded, color: _pink),
+                    onTap: () async {
+                      final changed = await _editExercise(context, exercise);
+                      if (changed != null) {
+                        final exercises = [...workout.exercises];
+                        exercises[exercises.indexWhere(
+                              (item) => item.id == exercise.id,
+                            )] =
+                            changed;
                         await store.saveWorkout(
-                          workout.copyWith(
-                            exercises: [...workout.exercises, newExercise],
-                          ),
+                          workout.copyWith(exercises: exercises),
                         );
                       }
                     },
-                    icon: const Icon(Icons.add_rounded),
-                    label: const Text('Adicionar exercício'),
                   ),
-                ],
-              ),
+                ),
+                TextButton.icon(
+                  onPressed: () async {
+                    final newExercise = await _editExercise(
+                      context,
+                      Exercise(
+                        id: DateTime.now().microsecondsSinceEpoch.toString(),
+                        name: '',
+                        focus: '',
+                      ),
+                    );
+                    if (newExercise != null &&
+                        newExercise.name.trim().isNotEmpty) {
+                      await store.saveWorkout(
+                        workout.copyWith(
+                          exercises: [...workout.exercises, newExercise],
+                        ),
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.add_rounded),
+                  label: const Text('Adicionar exercício'),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     ),
   );
 }
 
-Future<Exercise?> _editExercise(BuildContext context, Exercise exercise) async {
-  final name = TextEditingController(text: exercise.name);
-  final focus = TextEditingController(text: exercise.focus);
-  final sets = TextEditingController(text: '${exercise.sets}');
-  final reps = TextEditingController(text: '${exercise.reps}');
-  final weight = TextEditingController(
-    text: exercise.weight == 0 ? '' : _weightText(exercise.weight),
+Future<Exercise?> _editExercise(BuildContext context, Exercise exercise) =>
+    showDialog<Exercise>(
+      context: context,
+      builder: (_) => _ExerciseDialog(exercise: exercise),
+    );
+
+class _ExerciseDialog extends StatefulWidget {
+  const _ExerciseDialog({required this.exercise});
+
+  final Exercise exercise;
+
+  @override
+  State<_ExerciseDialog> createState() => _ExerciseDialogState();
+}
+
+class _ExerciseDialogState extends State<_ExerciseDialog> {
+  late final name = TextEditingController(text: widget.exercise.name);
+  late final focus = TextEditingController(text: widget.exercise.focus);
+  late final sets = TextEditingController(text: '${widget.exercise.sets}');
+  late final reps = TextEditingController(text: '${widget.exercise.reps}');
+  late final weight = TextEditingController(
+    text: widget.exercise.weight == 0
+        ? ''
+        : _weightText(widget.exercise.weight),
   );
-  final rest = TextEditingController(text: '${exercise.restSeconds}');
-  final result = await showDialog<Exercise>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      backgroundColor: Colors.white,
-      title: const Text('Ajustar exercício'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: name,
-              decoration: const InputDecoration(labelText: 'Exercício'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: focus,
-              decoration: const InputDecoration(labelText: 'Grupo muscular'),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(child: _numberField(sets, 'Séries')),
-                const SizedBox(width: 8),
-                Expanded(child: _numberField(reps, 'Repetições')),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: _numberField(weight, 'Carga (kg)', decimal: true),
-                ),
-                const SizedBox(width: 8),
-                Expanded(child: _numberField(rest, 'Descanso (s)')),
-              ],
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialogContext),
-          child: const Text('Cancelar'),
-        ),
-        FilledButton(
-          onPressed: () {
-            final nextSets = int.tryParse(sets.text) ?? 3;
-            final nextReps = int.tryParse(reps.text) ?? 12;
-            final nextRest = int.tryParse(rest.text) ?? 60;
-            if (name.text.trim().isEmpty ||
-                nextSets < 1 ||
-                nextReps < 1 ||
-                nextRest < 0) {
-              return;
-            }
-            Navigator.pop(
-              dialogContext,
-              exercise.copyWith(
-                name: name.text.trim(),
-                focus: focus.text.trim().isEmpty ? 'Geral' : focus.text.trim(),
-                sets: nextSets.clamp(1, 20).toInt(),
-                reps: nextReps.clamp(1, 100).toInt(),
-                weight: double.tryParse(weight.text.replaceAll(',', '.')) ?? 0,
-                restSeconds: nextRest.clamp(0, 600).toInt(),
+  late final rest = TextEditingController(
+    text: '${widget.exercise.restSeconds}',
+  );
+
+  @override
+  void dispose() {
+    name.dispose();
+    focus.dispose();
+    sets.dispose();
+    reps.dispose();
+    weight.dispose();
+    rest.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    backgroundColor: Colors.white,
+    title: const Text('Ajustar exercício'),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: name,
+            decoration: const InputDecoration(labelText: 'Exercício'),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: focus,
+            decoration: const InputDecoration(labelText: 'Grupo muscular'),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(child: _numberField(sets, 'Séries')),
+              const SizedBox(width: 8),
+              Expanded(child: _numberField(reps, 'Repetições')),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: _numberField(weight, 'Carga (kg)', decimal: true),
               ),
-            );
-          },
-          child: const Text('Salvar'),
-        ),
-      ],
+              const SizedBox(width: 8),
+              Expanded(child: _numberField(rest, 'Descanso (s)')),
+            ],
+          ),
+        ],
+      ),
     ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancelar'),
+      ),
+      FilledButton(
+        onPressed: () {
+          final nextSets = int.tryParse(sets.text) ?? 3;
+          final nextReps = int.tryParse(reps.text) ?? 12;
+          final nextRest = int.tryParse(rest.text) ?? 60;
+          if (name.text.trim().isEmpty ||
+              nextSets < 1 ||
+              nextReps < 1 ||
+              nextRest < 0) {
+            return;
+          }
+          Navigator.pop(
+            context,
+            widget.exercise.copyWith(
+              name: name.text.trim(),
+              focus: focus.text.trim().isEmpty ? 'Geral' : focus.text.trim(),
+              sets: nextSets.clamp(1, 20).toInt(),
+              reps: nextReps.clamp(1, 100).toInt(),
+              weight: double.tryParse(weight.text.replaceAll(',', '.')) ?? 0,
+              restSeconds: nextRest.clamp(0, 600).toInt(),
+            ),
+          );
+        },
+        child: const Text('Salvar'),
+      ),
+    ],
   );
-  name.dispose();
-  focus.dispose();
-  sets.dispose();
-  reps.dispose();
-  weight.dispose();
-  rest.dispose();
-  return result;
 }
 
 Widget _numberField(
