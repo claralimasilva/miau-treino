@@ -31,6 +31,18 @@ void main() {
     await _expectOneRecord();
   });
 
+  testWidgets('o fim do descanso destaca a segunda série', (tester) async {
+    await _startRest(tester, sets: 2, notificationsEnabled: false);
+    expect(find.text('Série 1 de 2'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Série 2 de 2'), findsOneWidget);
+    expect(find.text('Série 1 de 2'), findsNothing);
+    expect(find.text('Pular descanso'), findsNothing);
+  });
+
   testWidgets('voltar no resumo final retorna ao início', (tester) async {
     await _startLastRest(tester);
     await tester.pump(const Duration(seconds: 3));

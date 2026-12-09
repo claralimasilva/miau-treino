@@ -104,6 +104,7 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "supportsWorkoutNotifications" -> result.success(true)
                     "requestNotificationsPermission" -> requestNotificationsPermission(result)
                     "needsRestAlarmPermission" -> result.success(!RestAlarm.canScheduleExactly(this))
                     "openRestAlarmSettings" -> {

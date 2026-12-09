@@ -1,7 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
-/// A recognizable action icon with a small accent from the app's identity.
 class MiauIcon extends StatelessWidget {
   const MiauIcon(this.symbol, {super.key, this.color, this.size = 26});
 
@@ -13,19 +12,15 @@ class MiauIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final ink = color ?? Theme.of(context).colorScheme.primary;
     return ExcludeSemantics(
-      child: SizedBox.square(
-        dimension: size,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Icon(symbol, size: size * 0.72, color: ink),
-            Positioned(
-              top: 0,
-              right: 0,
-              child: Icon(Icons.auto_awesome, size: size * 0.31, color: ink),
-            ),
-          ],
+      child: Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: ink.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(size * 0.31),
         ),
+        child: Icon(symbol, size: size * 0.74, color: ink),
       ),
     );
   }

@@ -22,8 +22,23 @@ class AppSettings {
     return AppSettingsValues(
       notificationsEnabled: preferences.getBool(_notificationsKey) ?? false,
       automaticUpdatesEnabled:
-          preferences.getBool(_automaticUpdatesKey) ?? false,
+          preferences.getBool(_automaticUpdatesKey) ?? true,
     );
+  }
+
+  Future<bool> shouldOfferNotifications() async {
+    final preferences = await SharedPreferences.getInstance();
+    if (preferences.containsKey(_notificationsKey)) return false;
+    try {
+      return await _channel.invokeMethod<bool>(
+            'supportsWorkoutNotifications',
+          ) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
   }
 
   Future<bool> setNotificationsEnabled(bool enabled) async {
