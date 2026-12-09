@@ -108,6 +108,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
               ),
               const SizedBox(height: 6),
               Text(report.periodLabel),
+              Text(
+                'Grupos musculares treinados: ${report.trainedMuscleGroupSummary}',
+              ),
               const SizedBox(height: 18),
               if (report.records.isEmpty) ...[
                 Container(

@@ -95,7 +95,12 @@ class TrainingBackup {
               record['name'] is String &&
               _isDate(record['date']) &&
               record['minutes'] is int &&
-              (record['minutes'] as int) >= 0,
+              (record['minutes'] as int) >= 0 &&
+              (record['muscleGroups'] == null ||
+                  (record['muscleGroups'] is List &&
+                      (record['muscleGroups'] as List).every(
+                        (group) => group is String,
+                      ))),
         );
   }
 

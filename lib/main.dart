@@ -88,8 +88,21 @@ class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
 
   @override
+  void dispose() {
+    if (Platform.isAndroid) homeWidgetChannel.setMethodCallHandler(null);
+    super.dispose();
+  }
+
+  @override
   void initState() {
     super.initState();
+    if (Platform.isAndroid) {
+      homeWidgetChannel.setMethodCallHandler((call) async {
+        if (call.method == 'showToday' && mounted) {
+          setState(() => _tab = 0);
+        }
+      });
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_runStartup());
     });
@@ -1976,6 +1989,7 @@ class _SessionScreenState extends State<_SessionScreen>
     with WidgetsBindingObserver {
   late Workout _workout;
   late List<int> _completed;
+  final _trainedMuscleGroups = <String>{};
   final _now = clock.now;
   late final DateTime _started;
   Timer? _clock;
@@ -2135,7 +2149,10 @@ class _SessionScreenState extends State<_SessionScreen>
     if (_finished || _restRemaining > 0) return;
     final restSeconds = _exercise.restSeconds;
     setState(() {
-      if (_done < _exercise.sets) _completed[_exerciseIndex] = _done + 1;
+      if (_done < _exercise.sets) {
+        _completed[_exerciseIndex] = _done + 1;
+        _trainedMuscleGroups.addAll(muscleGroupsFromFocus(_exercise.focus));
+      }
       if (restSeconds > 0) {
         _restEndsAt = _now().add(Duration(seconds: restSeconds));
         _restRemaining = restSeconds;
@@ -2204,7 +2221,12 @@ class _SessionScreenState extends State<_SessionScreen>
     _clock?.cancel();
     final minutes = _durationMinutes(endedAt ?? _now());
     await widget.store.addRecord(
-      WorkoutRecord(name: _workout.name, date: _started, minutes: minutes),
+      WorkoutRecord(
+        name: _workout.name,
+        date: _started,
+        minutes: minutes,
+        muscleGroups: _trainedMuscleGroups.toList(),
+      ),
     );
     await _sessionOverlay;
     if (!mounted) return;
@@ -2585,6 +2607,7 @@ class _SessionScreenState extends State<_SessionScreen>
           name: _workout.name,
           date: _started,
           minutes: _durationMinutes(_now()),
+          muscleGroups: _trainedMuscleGroups.toList(),
         ),
       );
       if (!mounted) return;

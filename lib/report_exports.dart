@@ -27,6 +27,10 @@ Uint8List buildReportCsv(TrainingReport report) {
       '$name;${_date.format(date)};${_time.format(date)};${record.minutes}\r\n',
     );
   }
+  csv.write(
+    '\r\nGrupos musculares treinados no período;'
+    '${report.trainedMuscleGroupSummary}\r\n',
+  );
   return Uint8List.fromList(utf8.encode(csv.toString()));
 }
 
@@ -70,6 +74,10 @@ Future<Uint8List> buildReportPdf(TrainingReport report) {
               formatReportMinutes(report.averageMinutes),
             ),
           ],
+        ),
+        pw.SizedBox(height: 14),
+        pw.Text(
+          'Grupos musculares treinados: ${report.trainedMuscleGroupSummary}',
         ),
         pw.SizedBox(height: 14),
         _chart('Últimos 7 dias', 'Sessões concluídas por dia', recent),

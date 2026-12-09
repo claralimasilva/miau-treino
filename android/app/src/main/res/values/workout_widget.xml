@@ -1,0 +1,7 @@
+<resources>
+    <string name="widget_title">Treino do dia</string>
+    <string name="widget_empty">Sem treino hoje</string>
+    <string name="widget_starter_workout">Treino A</string>
+    <color name="widget_background">#FCE8F0</color>
+    <color name="widget_ink">#70163B</color>
+</resources>

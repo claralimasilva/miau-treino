@@ -10,6 +10,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
 
@@ -21,7 +22,8 @@ class RestAlarmReceiver : BroadcastReceiver() {
 }
 
 internal object RestAlarm {
-    private const val CHANNEL_ID = "workout_rest"
+    private const val LEGACY_CHANNEL_ID = "workout_rest"
+    private const val CHANNEL_ID = "workout_rest_miau"
     private const val NOTIFICATION_ID = 4101
     private const val PENDING_REST = "pending_rest"
 
@@ -70,7 +72,19 @@ internal object RestAlarm {
         ) return
 
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val sound = Uri.parse("android.resource://${context.packageName}/raw/miau_alerta")
+        val channelId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val previous = manager.getNotificationChannel(LEGACY_CHANNEL_ID)
+            val keepPrevious = previous != null && (
+                previous.importance == NotificationManager.IMPORTANCE_NONE ||
+                    previous.sound == null ||
+                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && previous.hasUserSetSound())
+                )
+            if (keepPrevious) LEGACY_CHANNEL_ID else CHANNEL_ID
+        } else {
+            CHANNEL_ID
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && channelId == CHANNEL_ID) {
             manager.createNotificationChannel(
                 NotificationChannel(
                     CHANNEL_ID,
@@ -78,15 +92,19 @@ internal object RestAlarm {
                     NotificationManager.IMPORTANCE_DEFAULT,
                 ).apply {
                     description = "Avisos quando o descanso entre séries terminar."
+                    setSound(sound, AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                        .build())
+                    enableVibration(true)
                 },
             )
         }
 
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(context, CHANNEL_ID)
+            Notification.Builder(context, channelId)
         } else {
             @Suppress("DEPRECATION")
-            Notification.Builder(context)
+            Notification.Builder(context).setSound(sound).setDefaults(Notification.DEFAULT_VIBRATE)
         }
         val openApp = Intent(context, MainActivity::class.java)
             .setAction(Intent.ACTION_MAIN)

@@ -65,8 +65,36 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private var homeWidgetChannel: MethodChannel? = null
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == WorkoutWidgetProvider.OPEN_TODAY) {
+            homeWidgetChannel?.invokeMethod("showToday", null)
+        }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        homeWidgetChannel?.setMethodCallHandler(null)
+        homeWidgetChannel = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        homeWidgetChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.clara.miautreino/home_widget",
+        ).apply {
+            setMethodCallHandler { call, result ->
+                if (call.method == "refresh") {
+                    WorkoutWidgetProvider.refresh(this@MainActivity)
+                    result.success(null)
+                } else {
+                    result.notImplemented()
+                }
+            }
+        }
         backupPicker.bind(flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "miau_treino/app_info")
             .setMethodCallHandler { call, result ->
