@@ -55,3 +55,7 @@ Após cada push aprovado em `main`, o workflow [Automatic Android release](.gith
 - `lib/models.dart`: modelos de treino, exercícios e histórico.
 - `lib/training_store.dart`: persistência local.
 - `android/`: configuração da aplicação Android.
+
+## Créditos
+
+Ícones da interface nas variantes Regular Rounded e Bold Rounded. [UIcons by Flaticon](https://www.flaticon.com/uicons).

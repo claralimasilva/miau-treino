@@ -562,6 +562,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.7.14"
+  uicons_pro:
+    dependency: "direct main"
+    description:
+      name: uicons_pro
+      sha256: "52c582e1efef4549bca3dbfd2f85a83609af52ce90f351c927b59e7b018a8021"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.2.0"
   url_launcher_linux:
     dependency: transitive
     description:

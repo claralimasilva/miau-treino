@@ -223,19 +223,35 @@ class _HomeShellState extends State<HomeShell> {
             : NavigationDestinationLabelBehavior.alwaysShow,
         destinations: const [
           NavigationDestination(
-            icon: MiauIcon(Icons.pets_rounded),
+            icon: MiauIcon.navigation(Icons.pets_rounded),
+            selectedIcon: MiauIcon.navigation(
+              Icons.pets_rounded,
+              selected: true,
+            ),
             label: 'Hoje',
           ),
           NavigationDestination(
-            icon: MiauIcon(Icons.fitness_center_rounded),
+            icon: MiauIcon.navigation(Icons.fitness_center_rounded),
+            selectedIcon: MiauIcon.navigation(
+              Icons.fitness_center_rounded,
+              selected: true,
+            ),
             label: 'Treinos',
           ),
           NavigationDestination(
-            icon: MiauIcon(Icons.calendar_month_rounded),
+            icon: MiauIcon.navigation(Icons.calendar_month_rounded),
+            selectedIcon: MiauIcon.navigation(
+              Icons.calendar_month_rounded,
+              selected: true,
+            ),
             label: 'Histórico',
           ),
           NavigationDestination(
-            icon: MiauIcon(Icons.tune_rounded),
+            icon: MiauIcon.navigation(Icons.tune_rounded),
+            selectedIcon: MiauIcon.navigation(
+              Icons.tune_rounded,
+              selected: true,
+            ),
             label: 'Ajustes',
           ),
         ],
@@ -597,6 +613,12 @@ class _AppAboutCard extends StatelessWidget {
                   'Versão ${snapshot.data ?? '—'}',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
+              ),
+              const SizedBox(height: 8),
+              SelectableText(
+                'UIcons by Flaticon · flaticon.com/uicons',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
           ),
