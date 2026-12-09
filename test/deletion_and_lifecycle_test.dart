@@ -121,27 +121,25 @@ Future<void> _pumpApp(WidgetTester tester, TrainingData data) async {
 }
 
 TrainingData _sampleData() => TrainingData(
-  workouts: [
+  workouts: const [
     Workout(
       id: 'A',
       name: 'Treino A',
-      exercises: const [
-        Exercise(id: 'A1', name: 'Agachamento', focus: 'Pernas'),
-      ],
+      exercises: [Exercise(id: 'A1', name: 'Agachamento', focus: 'Pernas')],
     ),
     Workout(
       id: 'B',
       name: 'Treino B',
-      exercises: const [Exercise(id: 'B1', name: 'Supino', focus: 'Peito')],
+      exercises: [Exercise(id: 'B1', name: 'Supino', focus: 'Peito')],
     ),
   ],
   history: [
-    const WorkoutRecord(
+    WorkoutRecord(
       name: 'Treino A',
       date: DateTime(2026, 12, 1, 10),
       minutes: 30,
     ),
-    const WorkoutRecord(
+    WorkoutRecord(
       name: 'Treino B',
       date: DateTime(2026, 12, 2, 11),
       minutes: 25,
