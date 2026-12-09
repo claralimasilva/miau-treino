@@ -154,8 +154,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
               ] else ...[
                 LayoutBuilder(
                   builder: (context, constraints) {
-                    final minimumCardWidth = MediaQuery.textScalerOf(context)
-                        .scale(160);
+                    final minimumCardWidth = MediaQuery.textScalerOf(
+                      context,
+                    ).scale(160);
                     final cardWidth =
                         constraints.maxWidth < minimumCardWidth * 2 + 10
                         ? constraints.maxWidth
