@@ -309,7 +309,7 @@ class _WeeklyBars extends StatelessWidget {
         children: List.generate(values.length, (index) {
           final date = start.add(Duration(days: index));
           final count = values[index];
-          final barHeight = maxValue == 0 ? 4.0 : (count / maxValue * 76).clamp(4.0, 76.0);
+          final barHeight = maxValue == 0 ? 4.0 : (count / maxValue * 76).clamp(4.0, 76.0).toDouble();
           return Expanded(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.end,
