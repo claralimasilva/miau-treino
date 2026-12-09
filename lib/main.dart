@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 // ignore: deprecated_member_use
@@ -2067,13 +2068,11 @@ class _SessionScreenState extends State<_SessionScreen>
       .toInt();
 
   String get _restMessage {
-    if (_done < _exercise.sets) {
-      return 'Série ${_done + 1} em $_restRemaining s';
-    }
+    if (_done < _exercise.sets) return 'Próxima: série ${_done + 1}';
     if (_exerciseIndex + 1 < _workout.exercises.length) {
-      return 'Próximo exercício em $_restRemaining s';
+      return 'Próximo exercício';
     }
-    return 'Fim do treino em $_restRemaining s';
+    return 'Fim do treino';
   }
 
   int _durationMinutes(DateTime endedAt) {
@@ -2082,27 +2081,13 @@ class _SessionScreenState extends State<_SessionScreen>
     return (elapsed.inMicroseconds / Duration.microsecondsPerMinute).ceil();
   }
 
-  Color _setIndicatorColor(int index) {
-    if (_restRemaining > 0 && index == _done - 1) {
-      return context.workoutRest;
-    }
-    return index < _done ? context.workoutCompleted : context.workoutTint;
-  }
-
-  Color _setNumberColor(int index) {
-    if (_restRemaining > 0 && index == _done - 1) {
-      return context.workoutRestInk;
-    }
-    return index < _done ? context.workoutCompletedInk : context.workoutPrimary;
-  }
-
   String get _primaryActionLabel {
     if (_restRemaining > 0) return 'Pular descanso';
     if (_done + 1 >= _exercise.sets &&
         _exerciseIndex == _workout.exercises.length - 1) {
       return 'Concluir treino';
     }
-    return 'Série concluída';
+    return 'Concluir série';
   }
 
   void _updateCurrentExercise({double? weight, int? reps}) {
@@ -2317,9 +2302,10 @@ class _SessionScreenState extends State<_SessionScreen>
     }
   }
 
-  String get _time {
-    final elapsed = _now().difference(_started);
-    final totalSeconds = elapsed.isNegative ? 0 : elapsed.inSeconds;
+  String get _time =>
+      _formatTime(math.max(0, _now().difference(_started).inSeconds));
+
+  String _formatTime(int totalSeconds) {
     final minutes = (totalSeconds ~/ 60).toString().padLeft(2, '0');
     final seconds = (totalSeconds % 60).toString().padLeft(2, '0');
     return '$minutes:$seconds';
@@ -2336,23 +2322,21 @@ class _SessionScreenState extends State<_SessionScreen>
     final exercise = _exercise;
     final weight = exercise.weight;
     final reps = exercise.reps;
+    final resting = _restRemaining > 0;
+    final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: context.workoutHeader,
-        foregroundColor: Colors.white,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              _workout.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w800),
-            ),
-            Text(_time, style: const TextStyle(fontSize: 12)),
-          ],
+        backgroundColor: context.workoutPaper,
+        foregroundColor: context.workoutInk,
+        title: Text(
+          'Miau Treino',
+          style: TextStyle(
+            color: context.workoutPrimary,
+            fontWeight: FontWeight.w800,
+          ),
         ),
         actions: [
+          Text(_time, style: theme.textTheme.bodyMedium),
           IconButton(
             tooltip: 'Finalizar treino',
             onPressed: () => _confirmFinish(context),
@@ -2364,120 +2348,120 @@ class _SessionScreenState extends State<_SessionScreen>
         child: ListView(
           padding: const EdgeInsets.all(18),
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Exercício ${_exerciseIndex + 1} de ${_workout.exercises.length}',
-                    style: TextStyle(
-                      color: context.workoutInk.withValues(alpha: 0.6),
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    '${(_completed.fold<int>(0, (a, b) => a + b))} séries feitas',
-                    textAlign: TextAlign.end,
-                    style: TextStyle(
-                      color: context.workoutPrimary,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ],
+            ListTile(
+              tileColor: context.workoutTint,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              leading: MiauIcon(
+                Icons.fitness_center_rounded,
+                color: context.workoutPrimary,
+              ),
+              title: Text(_workout.name, style: theme.textTheme.titleMedium),
+              subtitle: Text(
+                'Exercício ${_exerciseIndex + 1} de ${_workout.exercises.length}',
+              ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             ClipRRect(
-              borderRadius: BorderRadius.circular(9),
+              borderRadius: BorderRadius.circular(8),
               child: LinearProgressIndicator(
                 value:
                     (_exerciseIndex + _done / exercise.sets) /
                     _workout.exercises.length,
-                minHeight: 8,
+                minHeight: 5,
                 color: context.workoutPrimary,
                 backgroundColor: context.workoutTint,
+                semanticsLabel: 'Progresso do treino',
+              ),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: context.workoutTint,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(exercise.name, style: theme.textTheme.titleLarge),
+                  Text('$reps repetições · ${exercise.focus}'),
+                ],
               ),
             ),
             const SizedBox(height: 16),
+            Text('Séries', style: theme.textTheme.titleLarge),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 4,
+              runSpacing: 6,
+              children: List.generate(exercise.sets, (index) {
+                final active =
+                    !_finished &&
+                    (resting ? index == _done - 1 : index == _done);
+                return _SessionSetMarker(
+                  key: ValueKey((_exerciseIndex, index)),
+                  number: index + 1,
+                  active: active,
+                  resting: active && resting,
+                  completed: index < _done && !active,
+                );
+              }),
+            ),
+            const SizedBox(height: 10),
+            if (resting)
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: context.workoutTint,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Column(
+                  children: [
+                    Text('Descanso', style: theme.textTheme.titleMedium),
+                    Text(
+                      _formatTime(_restRemaining),
+                      style: theme.textTheme.headlineLarge?.copyWith(
+                        color: context.workoutPrimary,
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: [const ui.FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    Text(_restMessage),
+                  ],
+                ),
+              )
+            else if (!_finished)
+              Align(
+                child: Chip(
+                  label: const Text('Em andamento'),
+                  side: BorderSide.none,
+                  backgroundColor: context.workoutTint,
+                ),
+              ),
+            const SizedBox(height: 6),
+            Text(
+              'Série ${_currentSetIndex + 1} de ${exercise.sets}',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 12),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 54),
+              child: FilledButton(
+                onPressed: _finished ? null : (resting ? _skipRest : _markSet),
+                child: Text(_primaryActionLabel),
+              ),
+            ),
+            const SizedBox(height: 12),
             Container(
-              padding: const EdgeInsets.fromLTRB(19, 22, 19, 19),
+              padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: context.workoutCard,
-                borderRadius: BorderRadius.circular(26),
-                border: Border.all(color: context.workoutTint),
+                borderRadius: BorderRadius.circular(20),
               ),
               child: Column(
                 children: [
-                  Text(
-                    exercise.name,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 23,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    exercise.focus,
-                    style: TextStyle(
-                      color: context.workoutInk.withValues(alpha: 0.6),
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  Container(
-                    width: 132,
-                    height: 132,
-                    decoration: BoxDecoration(
-                      color: context.workoutTint,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Center(
-                      child: MiauIcon(
-                        Icons.fitness_center_rounded,
-                        size: 72,
-                        color: context.workoutPrimary,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 19),
-                  Text(
-                    'Série ${_currentSetIndex + 1} de ${exercise.sets}',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 9,
-                    runSpacing: 8,
-                    alignment: WrapAlignment.center,
-                    children: List.generate(
-                      exercise.sets,
-                      (index) => Container(
-                        width: 38,
-                        height: 38,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: _setIndicatorColor(index),
-                          shape: BoxShape.circle,
-                          border: index == _currentSetIndex
-                              ? Border.all(
-                                  color: _setNumberColor(index),
-                                  width: 2,
-                                )
-                              : null,
-                        ),
-                        child: Text(
-                          '${index + 1}',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w800,
-                            color: _setNumberColor(index),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 18),
                   Row(
                     children: [
                       Expanded(
@@ -2518,48 +2502,6 @@ class _SessionScreenState extends State<_SessionScreen>
                     ),
                   ),
                 ],
-              ),
-            ),
-            if (_restRemaining > 0) ...[
-              const SizedBox(height: 14),
-              Container(
-                padding: const EdgeInsets.all(17),
-                decoration: BoxDecoration(
-                  color: context.workoutRest,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.timer_outlined, color: context.workoutRestInk),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        _restMessage,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: context.workoutRestInk,
-                        ),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: _skipRest,
-                      child: const Text('Pular'),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            const SizedBox(height: 17),
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 54),
-              child: FilledButton.icon(
-                onPressed: _restRemaining > 0 ? _skipRest : _markSet,
-                icon: Icon(
-                  _restRemaining > 0
-                      ? Icons.fast_forward_rounded
-                      : Icons.check_rounded,
-                ),
-                label: Text(_primaryActionLabel),
               ),
             ),
             const SizedBox(height: 12),
@@ -2613,6 +2555,162 @@ class _SessionScreenState extends State<_SessionScreen>
       if (!mounted) return;
       Navigator.pop(this.context);
     }
+  }
+}
+
+class _SessionSetMarker extends StatelessWidget {
+  const _SessionSetMarker({
+    super.key,
+    required this.number,
+    required this.active,
+    required this.resting,
+    required this.completed,
+  });
+
+  final int number;
+  final bool active;
+  final bool resting;
+  final bool completed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
+    final restFill = dark ? const Color(0xFF542E68) : const Color(0xFFE9D1F8);
+    final restInk = dark ? const Color(0xFFF0CCFF) : const Color(0xFF642785);
+    final fill = resting
+        ? restFill
+        : active
+        ? scheme.primary
+        : context.workoutTint;
+    final ink = resting
+        ? restInk
+        : active
+        ? scheme.onPrimary
+        : scheme.onPrimaryContainer;
+    final status = resting
+        ? 'em descanso'
+        : active
+        ? 'em andamento'
+        : completed
+        ? 'concluída'
+        : 'pendente';
+    return Semantics(
+      container: true,
+      label: 'Série $number $status',
+      excludeSemantics: true,
+      child: SizedBox.square(
+        dimension: 62,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            if (active && !resting)
+              Container(
+                width: 53,
+                height: 53,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: scheme.primary, width: 1.5),
+                ),
+              ),
+            Container(
+              width: 43,
+              height: 43,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: fill, shape: BoxShape.circle),
+              child: completed
+                  ? Icon(Icons.check_rounded, size: 22, color: ink)
+                  : Padding(
+                      padding: const EdgeInsets.all(5),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '$number',
+                          style: TextStyle(
+                            color: ink,
+                            fontSize: 21,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+            ),
+            if (active)
+              _SessionPaw(
+                key: ValueKey(resting),
+                resting: resting,
+                color: resting ? restInk : scheme.primary,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SessionPaw extends StatefulWidget {
+  const _SessionPaw({super.key, required this.resting, required this.color});
+
+  final bool resting;
+  final Color color;
+
+  @override
+  State<_SessionPaw> createState() => _SessionPawState();
+}
+
+class _SessionPawState extends State<_SessionPaw>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _motion = AnimationController(
+    vsync: this,
+    duration: Duration(milliseconds: widget.resting ? 2200 : 2600),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context) ||
+        !TickerMode.valuesOf(context).enabled) {
+      _motion.stop();
+      _motion.value = 0;
+    } else if (!_motion.isAnimating) {
+      _motion.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _motion.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _motion,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: context.workoutPaper,
+          shape: BoxShape.circle,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(1),
+          child: Icon(Icons.pets_rounded, size: 12, color: widget.color),
+        ),
+      ),
+      builder: (context, child) {
+        final phase = 2 * math.pi * _motion.value;
+        final offset = widget.resting
+            ? Offset(0, -21 - 2 * (1 - math.cos(phase)))
+            : Offset(24 * math.sin(phase), -24 * math.cos(phase));
+        return Transform.translate(
+          offset: offset,
+          child: Transform.rotate(
+            angle: widget.resting ? 0.14 * math.sin(phase) : phase,
+            child: child,
+          ),
+        );
+      },
+    );
   }
 }
 

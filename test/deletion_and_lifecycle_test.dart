@@ -40,6 +40,9 @@ void main() {
   testWidgets('deleting the last ficha leaves the app ready for a new one', (
     tester,
   ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     await _pumpApp(tester, _lastSetData());
 
     await tester.tap(find.text('Treinos').last);
@@ -89,11 +92,12 @@ void main() {
 
     await withClock(tester.binding.clock, () async {
       await tester.tap(find.text('Começar treino'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
     });
     final finish = find.text('Concluir treino');
     await tester.scrollUntilVisible(finish, 100);
-    await tester.pumpAndSettle();
+    await tester.pump();
     await tester.tap(finish);
     await tester.pump();
 

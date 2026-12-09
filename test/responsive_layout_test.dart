@@ -49,6 +49,9 @@ void main() {
 }
 
 Future<void> _launch(WidgetTester tester, {double textScale = 1}) async {
+  tester.platformDispatcher.accessibilityFeaturesTestValue =
+      const FakeAccessibilityFeatures(disableAnimations: true);
+  addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
   SharedPreferences.setMockInitialValues({
     'miau_treino_name_prompted_v1': true,
   });
