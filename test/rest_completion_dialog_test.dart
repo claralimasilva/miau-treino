@@ -32,13 +32,37 @@ void main() {
   });
 
   testWidgets('o fim do descanso destaca a segunda série', (tester) async {
+    final semantics = tester.ensureSemantics();
+    addTearDown(semantics.dispose);
     await _startRest(tester, sets: 2, notificationsEnabled: false);
     expect(find.text('Série 1 de 2'), findsOneWidget);
+    expect(find.bySemanticsLabel('Série 1 em descanso'), findsOneWidget);
+    expect(find.text('00:02'), findsOneWidget);
+    expect(find.text('Próxima: série 2'), findsOneWidget);
+
+    final paw = find.byIcon(Icons.pets_rounded);
+    final restPosition = tester.getCenter(paw);
+    tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 550));
+    final movedRestPosition = tester.getCenter(paw);
+    expect(movedRestPosition.dx, closeTo(restPosition.dx, 0.1));
+    expect(movedRestPosition.dy, lessThan(restPosition.dy));
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
 
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
 
     expect(find.text('Série 2 de 2'), findsOneWidget);
+    expect(find.bySemanticsLabel('Série 1 concluída'), findsOneWidget);
+    expect(find.bySemanticsLabel('Série 2 em andamento'), findsOneWidget);
+
+    final stillPosition = tester.getCenter(paw);
+    tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 650));
+    expect(tester.getCenter(paw), isNot(stillPosition));
     expect(find.text('Série 1 de 2'), findsNothing);
     expect(find.text('Pular descanso'), findsNothing);
   });
@@ -64,7 +88,7 @@ void main() {
     final firstId = (commands.single.arguments as Map)['id'];
     expect(commands.single.method, 'scheduleRestFinished');
 
-    final skip = find.text('Pular');
+    final skip = find.text('Pular descanso');
     await tester.scrollUntilVisible(skip, 100);
     await tester.tap(skip);
     await tester.pump();
@@ -138,6 +162,9 @@ Future<void> _startRest(
   required int sets,
   required bool notificationsEnabled,
 }) async {
+  tester.platformDispatcher.accessibilityFeaturesTestValue =
+      const FakeAccessibilityFeatures(disableAnimations: true);
+  addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
   final data = TrainingData(
     workouts: [
       Workout(
@@ -168,7 +195,7 @@ Future<void> _startRest(
     await tester.tap(find.text('Começar treino'));
     await tester.pumpAndSettle();
   });
-  final finish = find.text(sets == 1 ? 'Concluir treino' : 'Série concluída');
+  final finish = find.text(sets == 1 ? 'Concluir treino' : 'Concluir série');
   await tester.scrollUntilVisible(finish, 100);
   await tester.pumpAndSettle();
   await tester.tap(finish);

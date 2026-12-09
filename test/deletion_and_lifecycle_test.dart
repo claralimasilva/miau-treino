@@ -40,6 +40,9 @@ void main() {
   testWidgets('deleting the last ficha leaves the app ready for a new one', (
     tester,
   ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     await _pumpApp(tester, _lastSetData());
 
     await tester.tap(find.text('Treinos').last);
