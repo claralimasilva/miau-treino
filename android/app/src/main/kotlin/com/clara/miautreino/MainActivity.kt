@@ -168,6 +168,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun installDownloadedApk(manager: DownloadManager, downloadId: Long) {
+        if (!activityVisible) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
             val settingsIntent = Intent(
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
