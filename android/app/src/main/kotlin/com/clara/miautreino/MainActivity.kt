@@ -28,6 +28,7 @@ class MainActivity : FlutterActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var permissionResult: MethodChannel.Result? = null
     private var receiverRegistered = false
+    private var activityVisible = false
     private val downloadCompleteReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (DownloadManager.ACTION_DOWNLOAD_COMPLETE != intent.action) return
@@ -41,7 +42,11 @@ class MainActivity : FlutterActivity() {
                 if (!cursor.moveToFirst()) return
                 val status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
                 if (status == DownloadManager.STATUS_SUCCESSFUL) {
-                    installDownloadedApk(manager, completedId)
+                    if (activityVisible) {
+                        installDownloadedApk(manager, completedId)
+                    }
+                    // In background, the DownloadManager completion notification
+                    // stays available for the person to open the APK and confirm.
                 } else {
                     Toast.makeText(this@MainActivity, "O download da atualização falhou.", Toast.LENGTH_LONG).show()
                 }
@@ -213,6 +218,16 @@ class MainActivity : FlutterActivity() {
             if (a != b) return a.compareTo(b)
         }
         return 0
+    }
+
+    override fun onResume() {
+        super.onResume()
+        activityVisible = true
+    }
+
+    override fun onPause() {
+        activityVisible = false
+        super.onPause()
     }
 
     override fun onDestroy() {
