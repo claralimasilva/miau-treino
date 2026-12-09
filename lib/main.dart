@@ -1045,7 +1045,7 @@ class _SettingsScreenState extends State<_SettingsScreen> {
           caption: 'O app é seu. Deixe do seu jeito.',
         ),
         const SizedBox(height: 16),
-        _UserNameCard(store: store),
+        _UserNameCard(store: widget.store),
         const SizedBox(height: 12),
         _PaymentCard(
           data: widget.store.data,
