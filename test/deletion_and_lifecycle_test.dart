@@ -1,3 +1,4 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -128,18 +129,16 @@ TrainingData _sampleData() => TrainingData(
     Workout(
       id: 'B',
       name: 'Treino B',
-      exercises: const [
-        Exercise(id: 'B1', name: 'Supino', focus: 'Peito'),
-      ],
+      exercises: const [Exercise(id: 'B1', name: 'Supino', focus: 'Peito')],
     ),
   ],
   history: [
-    WorkoutRecord(
+    const WorkoutRecord(
       name: 'Treino A',
       date: DateTime(2026, 12, 1, 10),
       minutes: 30,
     ),
-    WorkoutRecord(
+    const WorkoutRecord(
       name: 'Treino B',
       date: DateTime(2026, 12, 2, 11),
       minutes: 25,

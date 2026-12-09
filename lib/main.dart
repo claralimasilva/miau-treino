@@ -730,9 +730,8 @@ class _TrainingsScreen extends StatelessWidget {
             workout: workout,
             onStart: () => _startWorkout(context, store, workout),
             onEdit: () => _showWorkoutEditor(context, store, workout),
-            onDelete: () => unawaited(
-              _confirmDeleteWorkout(context, store, workout),
-            ),
+            onDelete: () =>
+                unawaited(_confirmDeleteWorkout(context, store, workout)),
           ),
         ),
         const SizedBox(height: 8),
