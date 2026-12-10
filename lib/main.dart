@@ -2374,7 +2374,9 @@ class _SessionScreenState extends State<_SessionScreen>
             constraints: const BoxConstraints(maxWidth: 520),
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final gap =\n                    (constraints.maxHeight * 0.035).clamp(12.0, 28.0);
+                final gap = (constraints.maxHeight * 0.035)
+                    .clamp(12.0, 28.0)
+                    .toDouble();
                 return ListView(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
                   children: [
@@ -2514,9 +2516,8 @@ class _SessionScreenState extends State<_SessionScreen>
                                             reps: reps - 1,
                                           )
                                         : null,
-                                    onPlus: () => _updateCurrentExercise(
-                                      reps: reps + 1,
-                                    ),
+                                    onPlus: () =>
+                                        _updateCurrentExercise(reps: reps + 1),
                                   ),
                                 ),
                                 Container(
