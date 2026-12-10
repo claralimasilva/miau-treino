@@ -1674,47 +1674,61 @@ class _WorkoutEditor extends StatelessWidget {
               shrinkWrap: true,
               children: [
                 ...workout.exercises.map(
-                  (exercise) => Material(
-                    color: context.workoutCard,
-                    borderRadius: BorderRadius.circular(14),
-                    clipBehavior: Clip.antiAlias,
-                    child: ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: CircleAvatar(
-                        backgroundColor: context.workoutTint,
-                        child: Icon(
-                          Icons.fitness_center_rounded,
+                  (exercise) => Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Material(
+                      color: context.workoutCard,
+                      borderRadius: BorderRadius.circular(14),
+                      clipBehavior: Clip.antiAlias,
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 4,
+                        ),
+                        leading: CircleAvatar(
+                          backgroundColor: context.workoutTint,
+                          child: Icon(
+                            Icons.fitness_center_rounded,
+                            color: context.workoutPrimary,
+                          ),
+                        ),
+                        title: Text(
+                          exercise.name,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Text(
+                          '${exercise.sets} séries · ${exercise.reps} rep · ${_weightText(exercise.weight)} · ${exercise.restSeconds}s descanso',
+                        ),
+                        trailing: Icon(
+                          Icons.tune_rounded,
                           color: context.workoutPrimary,
                         ),
-                      ),
-                      title: Text(
-                        exercise.name,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      subtitle: Text(
-                        '${exercise.sets} séries · ${exercise.reps} rep · ${_weightText(exercise.weight)} · ${exercise.restSeconds}s descanso',
-                      ),
-                      trailing: Icon(
-                        Icons.tune_rounded,
-                        color: context.workoutPrimary,
-                      ),
-                      onTap: () async {
-                        final changed = await _editExercise(context, exercise);
-                        if (changed != null) {
-                          final exercises = [...workout.exercises];
-                          exercises[exercises.indexWhere(
-                                (item) => item.id == exercise.id,
-                              )] =
-                              changed;
-                          await store.saveWorkout(
-                            workout.copyWith(exercises: exercises),
+                        onTap: () async {
+                          final changed = await _editExercise(
+                            context,
+                            exercise,
                           );
-                        }
-                      },
+                          if (changed != null) {
+                            final exercises = [...workout.exercises];
+                            exercises[exercises.indexWhere(
+                                  (item) => item.id == exercise.id,
+                                )] =
+                                changed;
+                            await store.saveWorkout(
+                              workout.copyWith(exercises: exercises),
+                            );
+                          }
+                        },
+                      ),
                     ),
                   ),
                 ),
-                TextButton.icon(
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    alignment: AlignmentDirectional.centerStart,
+                    minimumSize: const Size(0, 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                  ),
                   onPressed: () async {
                     final newExercise = await _editExercise(
                       context,
@@ -1787,39 +1801,24 @@ class _ExerciseDialogState extends State<_ExerciseDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+    titlePadding: const EdgeInsets.fromLTRB(20, 22, 20, 12),
+    contentPadding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
     title: const Text('Ajustar exercício'),
-    content: SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            controller: name,
-            decoration: const InputDecoration(labelText: 'Exercício'),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: focus,
-            decoration: const InputDecoration(labelText: 'Grupo muscular'),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(child: _numberField(sets, 'Séries')),
-              const SizedBox(width: 8),
-              Expanded(child: _numberField(reps, 'Repetições')),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: _numberField(weight, 'Carga (kg)', decimal: true),
-              ),
-              const SizedBox(width: 8),
-              Expanded(child: _numberField(rest, 'Descanso (s)')),
-            ],
-          ),
-        ],
+    content: SizedBox(
+      width: 480,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _exerciseField(name, 'Nome do exercício'),
+            _exerciseField(focus, 'Grupo muscular'),
+            _exerciseField(sets, 'Séries', numeric: true),
+            _exerciseField(reps, 'Repetições', numeric: true),
+            _exerciseField(weight, 'Carga (kg)', numeric: true, decimal: true),
+            _exerciseField(rest, 'Descanso (segundos)', numeric: true),
+          ],
+        ),
       ),
     ),
     actions: [
@@ -1856,14 +1855,29 @@ class _ExerciseDialogState extends State<_ExerciseDialog> {
   );
 }
 
-Widget _numberField(
+Widget _exerciseField(
   TextEditingController controller,
   String label, {
+  bool numeric = false,
   bool decimal = false,
-}) => TextField(
-  controller: controller,
-  keyboardType: TextInputType.numberWithOptions(decimal: decimal),
-  decoration: InputDecoration(labelText: label),
+}) => Padding(
+  padding: const EdgeInsets.only(bottom: 12),
+  child: Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      ExcludeSemantics(child: Text(label)),
+      const SizedBox(height: 4),
+      Semantics(
+        label: label,
+        child: TextField(
+          controller: controller,
+          keyboardType: numeric
+              ? TextInputType.numberWithOptions(decimal: decimal)
+              : TextInputType.text,
+        ),
+      ),
+    ],
+  ),
 );
 
 Future<void> _addWorkout(BuildContext context, TrainingStore store) async {
