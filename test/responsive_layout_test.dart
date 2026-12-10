@@ -45,6 +45,8 @@ void main() {
     final wrap = tester.widget<Wrap>(series);
     expect(wrap.alignment, WrapAlignment.center);
     expect(tester.getCenter(series).dx, closeTo(160, 0.1));
+    await tester.tap(find.byTooltip('Detalhes do treino'));
+    await tester.pump();
     final increase = find.byTooltip('Aumentar Repetições');
     await tester.scrollUntilVisible(increase, 120);
     await tester.pumpAndSettle();
