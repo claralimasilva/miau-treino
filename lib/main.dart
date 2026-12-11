@@ -384,26 +384,6 @@ class _TodayScreen extends StatelessWidget {
             data: data,
             onEdit: () => _showPaymentEditor(context, store),
           ),
-          const SizedBox(height: 22),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Expanded(child: _SectionTitle(title: 'Seus treinos')),
-              TextButton(
-                onPressed: onTrainings,
-                child: const Text('Ver todos'),
-              ),
-            ],
-          ),
-          ...data.workouts
-              .take(3)
-              .map(
-                (item) => _WorkoutRow(
-                  workout: item,
-                  onStart: () => _startWorkout(context, store, item),
-                  onEdit: () => _showWorkoutEditor(context, store, item),
-                ),
-              ),
         ],
       );
     },
@@ -1146,6 +1126,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
   bool _needsRestAlarmPermission = false;
   bool _automaticUpdatesEnabled = false;
   int? _reminderTime;
+  Set<int> _reminderDays = {1, 2, 3, 4, 5, 6, 7};
   bool _reminderBusy = false;
   bool _busy = false;
   String? _updateMessage;
@@ -1196,8 +1177,12 @@ class _SettingsScreenState extends State<_SettingsScreen>
     final reminderTime = Platform.isAndroid
         ? await _settings.workoutReminderTime()
         : null;
+    final reminderDays = Platform.isAndroid
+        ? await _settings.workoutReminderDays()
+        : <int>{1, 2, 3, 4, 5, 6, 7};
     if (!mounted) return;
     setState(() {
+      _reminderDays = reminderDays;
       _notificationsEnabled = values.notificationsEnabled;
       _reminderTime = reminderTime;
       _automaticUpdatesEnabled = values.automaticUpdatesEnabled;
@@ -1223,7 +1208,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
         if (!mounted || selected == null) return;
         minute = selected.hour * 60 + selected.minute;
       }
-      final accepted = await _settings.configureWorkoutReminder(minute);
+      final accepted = await _settings.configureWorkoutReminder(minute, days: _reminderDays);
       if (!mounted) return;
       if (accepted) {
         setState(() => _reminderTime = minute);
@@ -1244,6 +1229,31 @@ class _SettingsScreenState extends State<_SettingsScreen>
           ),
         ),
       );
+    } finally {
+      if (mounted) setState(() => _reminderBusy = false);
+    }
+  }
+
+  Future<void> _changeReminderDays(int day, bool selected) async {
+    if (_reminderBusy || _reminderTime == null) return;
+    final days = {..._reminderDays};
+    if (selected) {
+      days.add(day);
+    } else {
+      days.remove(day);
+    }
+    if (days.isEmpty) return;
+    setState(() => _reminderBusy = true);
+    try {
+      if (await _settings.configureWorkoutReminder(_reminderTime, days: days)) {
+        if (mounted) setState(() => _reminderDays = days);
+      }
+    } on PlatformException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Não foi possível alterar os dias.')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _reminderBusy = false);
     }
@@ -1506,6 +1516,24 @@ class _SettingsScreenState extends State<_SettingsScreen>
                       subtitle: Text(_asTime(minute).format(context)),
                       onTap: _reminderBusy ? null : () => _changeReminder(true),
                     ),
+                  if (_reminderTime != null) ...[
+                    const Text('Dias de treino'),
+                    Wrap(
+                      spacing: 6,
+                      children: [
+                        for (final (day, label) in [
+                          (1, 'Seg'), (2, 'Ter'), (3, 'Qua'), (4, 'Qui'),
+                          (5, 'Sex'), (6, 'Sáb'), (7, 'Dom'),
+                        ])
+                          FilterChip(
+                            label: Text(label),
+                            selected: _reminderDays.contains(day),
+                            onSelected: _reminderBusy ? null : (selected) =>
+                                _changeReminderDays(day, selected),
+                          ),
+                      ],
+                    ),
+                  ],
                 ],
                 const Divider(height: 1),
                 SwitchListTile.adaptive(
@@ -2547,8 +2575,48 @@ class _SessionScreenState extends State<_SessionScreen>
   Future<void> _finish({DateTime? endedAt}) async {
     if (_finishing) return;
     _finishing = true;
+    final end = endedAt ?? _now();
+    await _sessionOverlay;
+    if (!mounted) return;
+    if (end.difference(_started) < const Duration(minutes: 10)) {
+      final save = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Miau! Seu treino foi muito curtinho.'),
+          content: const Text(
+            'Deseja salvá-lo no histórico ou apagar esta sessão?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Apagar sessão'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Salvar no histórico'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted) return;
+      if (save == null) {
+        setState(() {
+          _finishing = false;
+          _finished = false;
+        });
+        _startClock();
+        return;
+      }
+      if (!save) {
+        _clock?.cancel();
+        _endRestNotification('cancelRestFinished');
+        Navigator.pop(context);
+        return;
+      }
+    }
     _clock?.cancel();
-    final minutes = _durationMinutes(endedAt ?? _now());
+    _endRestNotification('cancelRestFinished');
+    final minutes = _durationMinutes(end);
     final record = WorkoutRecord(
       name: _workout.name,
       date: _started,
@@ -3195,7 +3263,11 @@ class _SessionScreenState extends State<_SessionScreen>
   }
 
   Future<void> _confirmFinish(BuildContext context) async {
-    if (_finishing) return;
+    if (_finishing || _sessionOverlay != null) return;
+    if (_now().difference(_started) < const Duration(minutes: 10)) {
+      await _finish();
+      return;
+    }
     final confirmation = showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
