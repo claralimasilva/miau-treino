@@ -1208,7 +1208,10 @@ class _SettingsScreenState extends State<_SettingsScreen>
         if (!mounted || selected == null) return;
         minute = selected.hour * 60 + selected.minute;
       }
-      final accepted = await _settings.configureWorkoutReminder(minute, days: _reminderDays);
+      final accepted = await _settings.configureWorkoutReminder(
+        minute,
+        days: _reminderDays,
+      );
       if (!mounted) return;
       if (accepted) {
         setState(() => _reminderTime = minute);
@@ -1522,14 +1525,21 @@ class _SettingsScreenState extends State<_SettingsScreen>
                       spacing: 6,
                       children: [
                         for (final (day, label) in [
-                          (1, 'Seg'), (2, 'Ter'), (3, 'Qua'), (4, 'Qui'),
-                          (5, 'Sex'), (6, 'Sáb'), (7, 'Dom'),
+                          (1, 'Seg'),
+                          (2, 'Ter'),
+                          (3, 'Qua'),
+                          (4, 'Qui'),
+                          (5, 'Sex'),
+                          (6, 'Sáb'),
+                          (7, 'Dom'),
                         ])
                           FilterChip(
                             label: Text(label),
                             selected: _reminderDays.contains(day),
-                            onSelected: _reminderBusy ? null : (selected) =>
-                                _changeReminderDays(day, selected),
+                            onSelected: _reminderBusy
+                                ? null
+                                : (selected) =>
+                                      _changeReminderDays(day, selected),
                           ),
                       ],
                     ),
