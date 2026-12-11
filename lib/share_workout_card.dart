@@ -22,7 +22,7 @@ class ShareWorkoutCard extends StatelessWidget {
   static const _cardWidth = 250.0;
   double get _cardHeight =>
       445.0 +
-      (rating == null ? 0 : 56) +
+      (rating == null ? 0 : 90) +
       (muscleGroups.length > 2 ? (muscleGroups.length - 2) * 32.0 : 0);
 
   @override
@@ -152,9 +152,11 @@ class ShareWorkoutCard extends StatelessWidget {
                   const SizedBox(height: 12),
                   Row(
                     children: [
-                      CustomPaint(
-                        size: const Size(64, 48),
-                        painter: _CatPose(assessment.energy),
+                      Image.asset(
+                        'assets/images/gatos/pose-${assessment.energy.index}.webp',
+                        width: 88,
+                        height: 76,
+                        fit: BoxFit.contain,
                       ),
                       const SizedBox(width: 8),
                       Expanded(
@@ -274,86 +276,4 @@ class _GlowCircle extends StatelessWidget {
       shape: BoxShape.circle,
     ),
   );
-}
-
-class _CatPose extends CustomPainter {
-  const _CatPose(this.energy);
-
-  final WorkoutEnergy energy;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final fur = Paint()..color = const Color(0xFFFFE0D1);
-    final ink = Paint()
-      ..color = const Color(0xFF62233D)
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = 2;
-    final head = switch (energy) {
-      WorkoutEnergy.high => const Offset(30, 15),
-      WorkoutEnergy.medium => const Offset(16, 28),
-      WorkoutEnergy.low => const Offset(19, 33),
-    };
-    final body = switch (energy) {
-      WorkoutEnergy.high => const Rect.fromLTWH(20, 20, 22, 24),
-      WorkoutEnergy.medium => const Rect.fromLTWH(24, 18, 29, 19),
-      WorkoutEnergy.low => const Rect.fromLTWH(20, 29, 38, 15),
-    };
-    final tail = Path()
-      ..moveTo(body.right - 3, body.center.dy)
-      ..quadraticBezierTo(63, body.center.dy, 58, body.top - 7);
-    canvas.drawPath(
-      tail,
-      Paint()
-        ..color = fur.color
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 5
-        ..strokeCap = StrokeCap.round,
-    );
-    canvas.drawOval(body, fur);
-    if (energy == WorkoutEnergy.medium) {
-      canvas.drawOval(const Rect.fromLTWH(2, 36, 31, 7), fur);
-      canvas.drawOval(const Rect.fromLTWH(42, 28, 9, 16), fur);
-    }
-    for (final side in [-1, 1]) {
-      canvas.drawPath(
-        Path()
-          ..moveTo(head.dx + side * 4, head.dy - 5)
-          ..lineTo(head.dx + side * 9, head.dy - 13)
-          ..lineTo(head.dx + side * 11, head.dy - 3)
-          ..close(),
-        fur,
-      );
-    }
-    canvas.drawOval(Rect.fromCenter(center: head, width: 24, height: 19), fur);
-    for (final side in [-1, 1]) {
-      final eye = head + Offset(side * 5.0, 0);
-      if (energy == WorkoutEnergy.high) {
-        canvas.drawCircle(eye, 1.25, ink);
-      } else {
-        canvas.drawLine(
-          eye - const Offset(1.5, 0),
-          eye + const Offset(1.5, 0),
-          ink,
-        );
-      }
-    }
-    canvas.drawCircle(head + const Offset(0, 3), 1.25, ink);
-    if (energy == WorkoutEnergy.high) {
-      canvas.drawLine(const Offset(16, 31), const Offset(46, 31), ink);
-      for (final x in [16.0, 46.0]) {
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromCenter(center: Offset(x, 31), width: 7, height: 14),
-            const Radius.circular(2),
-          ),
-          ink,
-        );
-      }
-      canvas.drawCircle(const Offset(23, 31), 3, fur);
-      canvas.drawCircle(const Offset(38, 31), 3, fur);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_CatPose oldDelegate) => oldDelegate.energy != energy;
 }
