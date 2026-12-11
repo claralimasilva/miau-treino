@@ -26,6 +26,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/images/gatos/
     - assets/images/patinha-treino.png
     - assets/fonts/Quicksand-OFL.txt
     - assets/fonts/Nunito-OFL.txt

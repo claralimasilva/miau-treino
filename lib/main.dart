@@ -2095,6 +2095,7 @@ class _SessionScreen extends StatefulWidget {
 class _SessionScreenState extends State<_SessionScreen>
     with WidgetsBindingObserver {
   bool _showDetails = false;
+  bool _showList = false;
   late Workout _workout;
   late List<int> _completed;
   final _trainedMuscleGroups = <String>{};
@@ -2176,7 +2177,7 @@ class _SessionScreenState extends State<_SessionScreen>
 
   String get _restMessage {
     if (_done < _exercise.sets) return 'Próxima: série ${_done + 1}';
-    if (_exerciseIndex + 1 < _workout.exercises.length) {
+    if (_nextPending != null) {
       return 'Próximo exercício';
     }
     return 'Fim do treino';
@@ -2190,8 +2191,7 @@ class _SessionScreenState extends State<_SessionScreen>
 
   String get _primaryActionLabel {
     if (_restRemaining > 0) return 'Pular descanso';
-    if (_done + 1 >= _exercise.sets &&
-        _exerciseIndex == _workout.exercises.length - 1) {
+    if (_done + 1 >= _exercise.sets && _nextPending == null) {
       return 'Concluir treino';
     }
     return 'Concluir série';
@@ -2228,12 +2228,21 @@ class _SessionScreenState extends State<_SessionScreen>
     });
   }
 
+  int? get _nextPending {
+    for (var offset = 1; offset < _completed.length; offset++) {
+      final index = (_exerciseIndex + offset) % _completed.length;
+      if (_completed[index] < _workout.exercises[index].sets) return index;
+    }
+    return null;
+  }
+
   void _advanceAfterRest() {
-    if (_completed[_exerciseIndex] < _exercise.sets) return;
-    if (_exerciseIndex < _workout.exercises.length - 1) {
-      _exerciseIndex++;
-    } else {
+    if (_done < _exercise.sets) return;
+    final next = _nextPending;
+    if (next == null) {
       _finished = true;
+    } else {
+      _exerciseIndex = next;
     }
   }
 
@@ -2376,20 +2385,23 @@ class _SessionScreenState extends State<_SessionScreen>
     builder: (dialogContext) => AlertDialog(
       title: const Text('Como você se sentiu hoje?'),
       scrollable: true,
-      content: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      content: Row(
         children: [
-          for (final energy in WorkoutEnergy.values) ...[
-            Text(energy.label, style: Theme.of(context).textTheme.titleSmall),
-            for (final rating in WorkoutRating.values.where(
-              (rating) => rating.energy == energy,
-            ))
-              TextButton(
-                style: TextButton.styleFrom(alignment: Alignment.centerLeft),
+          for (final (label, rating) in [
+            ('Feliz', WorkoutRating.sofa),
+            ('Neutra', WorkoutRating.stretch),
+            ('Cansada', WorkoutRating.laser),
+          ])
+            Expanded(
+              child: IconButton(
+                tooltip: label,
                 onPressed: () => Navigator.pop(dialogContext, rating),
-                child: Text(rating.describe(widget.store.gender)),
+                icon: Image.asset(
+                  'assets/images/gatos/rosto-${rating.energy.index}.webp',
+                  height: 58,
+                ),
               ),
-          ],
+            ),
         ],
       ),
       actions: [
@@ -2446,8 +2458,81 @@ class _SessionScreenState extends State<_SessionScreen>
     return '$minutes:$seconds';
   }
 
+  void _sessionBack() {
+    if (_finishing) return;
+    if (_showList) {
+      _confirmFinish(context);
+    } else {
+      setState(() => _showList = true);
+    }
+  }
+
+  void _selectExercise(int index) {
+    if (index != _exerciseIndex) _endRestNotification('cancelRestFinished');
+    setState(() {
+      if (index != _exerciseIndex) {
+        _restRemaining = 0;
+        _restEndsAt = null;
+      }
+      _exerciseIndex = index;
+      _showList = false;
+      _showDetails = false;
+    });
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope(
+    canPop: false,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) _sessionBack();
+    },
+    child: _buildSession(context),
+  );
+
+  Widget _buildSession(BuildContext context) {
+    if (_showList) {
+      return Scaffold(
+        appBar: AppBar(
+          leading: BackButton(onPressed: _sessionBack),
+          title: Text(_workout.name),
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: Text(_time),
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: ListView.builder(
+            padding: const EdgeInsets.all(12),
+            itemCount: _workout.exercises.length,
+            itemBuilder: (_, index) {
+              final item = _workout.exercises[index];
+              final done = _completed[index] >= item.sets;
+              return Card(
+                child: ListTile(
+                  leading: Icon(
+                    done
+                        ? Icons.check_circle_rounded
+                        : Icons.fitness_center_rounded,
+                  ),
+                  title: Text(item.name),
+                  subtitle: Text(
+                    '${item.focus} · ${_completed[index]}/${item.sets} séries',
+                  ),
+                  trailing: done
+                      ? null
+                      : const Icon(Icons.chevron_right_rounded),
+                  enabled:
+                      !done || index == _exerciseIndex && _restRemaining > 0,
+                  onTap: () => _selectExercise(index),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+    }
     if (_workout.exercises.isEmpty) {
       return Scaffold(
         appBar: AppBar(title: const Text('Treino')),
@@ -2471,6 +2556,7 @@ class _SessionScreenState extends State<_SessionScreen>
     return Scaffold(
       backgroundColor: background,
       appBar: AppBar(
+        leading: BackButton(onPressed: _sessionBack),
         backgroundColor: background,
         foregroundColor: accent,
         titleSpacing: 0,

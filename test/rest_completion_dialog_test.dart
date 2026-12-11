@@ -10,6 +10,63 @@ import 'package:miau_treino/workout_rating.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets(
+    'voltar permite completar o último exercício primeiro e retomar o primeiro',
+    (tester) async {
+      final data = TrainingData(
+        workouts: [
+          const Workout(
+            id: 'w',
+            name: 'Ficha livre',
+            exercises: [
+              Exercise(
+                id: 'a',
+                name: 'Primeiro',
+                focus: 'Coxas',
+                sets: 2,
+                restSeconds: 0,
+              ),
+              Exercise(
+                id: 'b',
+                name: 'Último',
+                focus: 'Braços',
+                sets: 1,
+                restSeconds: 0,
+              ),
+            ],
+          ),
+        ],
+        history: [],
+      );
+      SharedPreferences.setMockInitialValues({
+        'miau_treino_data_v1': data.encode(),
+        'miau_treino_name_prompted_v1': true,
+      });
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await initializeDateFormatting('pt_BR');
+      await tester.pumpWidget(const MiauTreinoApp());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Começar treino'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Concluir série'));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('1/2 séries'), findsOneWidget);
+      await tester.tap(find.text('Último'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Concluir série'));
+      await tester.pumpAndSettle();
+      expect(find.text('Primeiro'), findsOneWidget);
+      expect(find.text('Série 2 de 2'), findsOneWidget);
+      expect(find.text('Concluir treino'), findsOneWidget);
+    },
+  );
+
   testWidgets('descanso final espera a janela aberta e grava uma sessão', (
     tester,
   ) async {
@@ -24,7 +81,7 @@ void main() {
 
     await tester.tap(find.text('Continuar'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(WorkoutRating.sofa.phrase));
+    await tester.tap(find.byTooltip('Feliz'));
     await tester.pumpAndSettle();
     expect(find.text('Treino concluído! 🎉'), findsOneWidget);
 
