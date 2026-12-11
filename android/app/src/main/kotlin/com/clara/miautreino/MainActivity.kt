@@ -150,13 +150,15 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                     "workoutReminderTime" -> result.success(WorkoutReminder.time(this))
+                    "workoutReminderDays" -> result.success(WorkoutReminder.days(this).sorted())
                     "configureWorkoutReminder" -> {
                         val minute = call.argument<Int>("minuteOfDay")
-                        if (minute != null && minute !in 0..1439) {
+                        val days = call.argument<List<Int>>("days")?.toSet() ?: WorkoutReminder.days(this)
+                        if (minute != null && (minute !in 0..1439 || days.isEmpty() || days.any { it !in 1..7 })) {
                             result.error("invalid_time", null, null)
                         } else {
                             try {
-                                WorkoutReminder.configure(this, minute)
+                                WorkoutReminder.configure(this, minute, days)
                                 result.success(null)
                             } catch (error: Exception) {
                                 result.error("reminder_failed", error.message, null)
