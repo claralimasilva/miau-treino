@@ -74,7 +74,19 @@ class AppSettings {
     }
   }
 
-  Future<bool> configureWorkoutReminder(int? minuteOfDay) async {
+  Future<Set<int>> workoutReminderDays() async {
+    try {
+      final days = await _channel.invokeListMethod<int>('workoutReminderDays');
+      return days?.toSet() ?? {1, 2, 3, 4, 5, 6, 7};
+    } on MissingPluginException {
+      return {1, 2, 3, 4, 5, 6, 7};
+    }
+  }
+
+  Future<bool> configureWorkoutReminder(
+    int? minuteOfDay, {
+    Set<int> days = const {1, 2, 3, 4, 5, 6, 7},
+  }) async {
     if (minuteOfDay != null) {
       final permitted = await _channel.invokeMethod<bool>(
         'requestNotificationsPermission',
@@ -83,6 +95,7 @@ class AppSettings {
     }
     await _channel.invokeMethod<void>('configureWorkoutReminder', {
       'minuteOfDay': minuteOfDay,
+      'days': days.toList()..sort(),
     });
     return true;
   }
