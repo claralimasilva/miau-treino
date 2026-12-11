@@ -12,6 +12,7 @@ class Exercise {
     this.weight = 0,
     this.restSeconds = 60,
     this.durationSeconds = 0,
+    this.timedSets = 1,
     this.speedKmh = 0,
   });
 
@@ -23,12 +24,13 @@ class Exercise {
   final double weight;
   final int restSeconds;
   final int durationSeconds;
+  final int timedSets;
   final double speedKmh;
 
   bool get isTimed => durationSeconds > 0;
 
-  // A timed exercise can be checked off as one activity in the session.
-  int get completionCount => isTimed ? 1 : sets;
+  int get completionCount => isTimed ? timedSets : sets;
+  bool get showsSets => !isTimed || timedSets > 1;
 
   String get timedSummary {
     final minutes = durationSeconds ~/ 60;
@@ -41,7 +43,11 @@ class Exercise {
         .toString()
         .replaceFirst(RegExp(r'\.0$'), '')
         .replaceAll('.', ',');
-    return speedKmh > 0 ? '$duration · $speed km/h' : duration;
+    return [
+      timedSets > 1 ? '$timedSets × $duration' : duration,
+      if (timedSets > 1 && restSeconds > 0) '${restSeconds}s de descanso',
+      if (speedKmh > 0) '$speed km/h',
+    ].join(' · ');
   }
 
   Exercise copyWith({
@@ -52,6 +58,7 @@ class Exercise {
     double? weight,
     int? restSeconds,
     int? durationSeconds,
+    int? timedSets,
     double? speedKmh,
   }) => Exercise(
     id: id,
@@ -62,6 +69,7 @@ class Exercise {
     weight: weight ?? this.weight,
     restSeconds: restSeconds ?? this.restSeconds,
     durationSeconds: durationSeconds ?? this.durationSeconds,
+    timedSets: timedSets ?? this.timedSets,
     speedKmh: speedKmh ?? this.speedKmh,
   );
 
@@ -74,6 +82,7 @@ class Exercise {
     'weight': weight,
     'restSeconds': restSeconds,
     if (isTimed) 'durationSeconds': durationSeconds,
+    if (isTimed && timedSets > 1) 'timedSets': timedSets,
     if (isTimed && speedKmh > 0) 'speedKmh': speedKmh,
   };
 
@@ -88,6 +97,7 @@ class Exercise {
     weight: (json['weight'] as num?)?.toDouble() ?? 0,
     restSeconds: (json['restSeconds'] as num?)?.toInt() ?? 60,
     durationSeconds: (json['durationSeconds'] as num?)?.toInt() ?? 0,
+    timedSets: ((json['timedSets'] as num?)?.toInt() ?? 1).clamp(1, 20).toInt(),
     speedKmh: (json['speedKmh'] as num?)?.toDouble() ?? 0,
   );
 }

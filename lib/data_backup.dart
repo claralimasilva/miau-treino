@@ -112,6 +112,7 @@ class TrainingBackup {
     if (exercise is! Map<String, dynamic>) return false;
     final weight = exercise['weight'];
     final duration = exercise['durationSeconds'];
+    final timedSets = exercise['timedSets'];
     final speed = exercise['speedKmh'];
     return exercise['id'] is String &&
         exercise['name'] is String &&
@@ -121,6 +122,8 @@ class TrainingBackup {
         weight is num &&
         weight.isFinite &&
         (duration == null || _isPositiveInt(duration)) &&
+        (timedSets == null ||
+            timedSets is int && timedSets >= 1 && timedSets <= 20) &&
         (speed == null || speed is num && speed.isFinite && speed >= 0) &&
         exercise['restSeconds'] is int &&
         (exercise['restSeconds'] as int) >= 0;

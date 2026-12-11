@@ -215,6 +215,14 @@ const _byGroup = <String, List<String>>{
   ],
 };
 
+int suggestedTimedSets(String name) => switch (name) {
+  'Agachamento isométrico na parede' ||
+  'Prancha frontal' ||
+  'Prancha lateral' ||
+  'Prancha com toque no ombro' => 3,
+  _ => 1,
+};
+
 int _suggestedDuration(String name, String focus) => switch (name) {
   'Agachamento isométrico na parede' ||
   'Prancha frontal' ||
