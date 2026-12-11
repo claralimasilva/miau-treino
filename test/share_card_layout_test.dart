@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miau_treino/share_workout_card.dart';
+import 'package:miau_treino/workout_rating.dart';
 
 void main() {
   testWidgets('card de treino cabe no resumo em tela estreita e fonte grande', (
@@ -27,8 +28,10 @@ void main() {
                   'Glúteos',
                   'Abdômen',
                   'Panturrilhas',
+                  'Ombros',
                 ],
                 durationMinutes: 120,
+                rating: WorkoutRating.stretch,
               ),
             ),
           ),
@@ -39,6 +42,8 @@ void main() {
 
     expect(find.text('120 min'), findsOneWidget);
     expect(find.text('Panturrilhas'), findsOneWidget);
+    expect(find.text('Ombros'), findsOneWidget);
+    expect(find.text(WorkoutRating.stretch.phrase), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

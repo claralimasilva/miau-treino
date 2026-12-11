@@ -3,10 +3,8 @@ package com.clara.miautreino
 import android.Manifest
 import android.app.DownloadManager
 import android.content.ActivityNotFoundException
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -14,7 +12,6 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.widget.Toast
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -30,6 +27,15 @@ class MainActivity : FlutterActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         backupPicker.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_INSTALL_PERMISSION) {
+            val pending = pendingInstall ?: return
+            pendingInstall = null
+            if (packageManager.canRequestPackageInstalls()) {
+                installDownloadedApk(pending.first, pending.second)
+            } else {
+                pending.second.error("install_permission", null, null)
+            }
+        }
     }
 
     private val notificationChannel = "com.clara.miautreino/workout_notifications"
@@ -38,32 +44,7 @@ class MainActivity : FlutterActivity() {
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private var permissionResult: MethodChannel.Result? = null
-    private var receiverRegistered = false
-    private var activityVisible = false
-    private val downloadCompleteReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            if (DownloadManager.ACTION_DOWNLOAD_COMPLETE != intent.action) return
-            val completedId = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
-            val storedId = getSharedPreferences("miau_updates", Context.MODE_PRIVATE)
-                .getLong("download_id", -2L)
-            if (completedId != storedId) return
-            val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            val query = DownloadManager.Query().setFilterById(completedId)
-            manager.query(query).use { cursor ->
-                if (!cursor.moveToFirst()) return
-                val status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-                if (status == DownloadManager.STATUS_SUCCESSFUL) {
-                    if (activityVisible) {
-                        installDownloadedApk(manager, completedId)
-                    }
-                    // In background, the DownloadManager completion notification
-                    // stays available for the person to open the APK and confirm.
-                } else {
-                    Toast.makeText(this@MainActivity, "O download da atualização falhou.", Toast.LENGTH_LONG).show()
-                }
-            }
-        }
-    }
+    private var pendingInstall: Pair<Long, MethodChannel.Result>? = null
 
     private var homeWidgetChannel: MethodChannel? = null
 
@@ -168,8 +149,22 @@ class MainActivity : FlutterActivity() {
                         }
                         result.success(null)
                     }
+                    "workoutReminderTime" -> result.success(WorkoutReminder.time(this))
+                    "configureWorkoutReminder" -> {
+                        val minute = call.argument<Int>("minuteOfDay")
+                        if (minute != null && minute !in 0..1439) {
+                            result.error("invalid_time", null, null)
+                        } else {
+                            try {
+                                WorkoutReminder.configure(this, minute)
+                                result.success(null)
+                            } catch (error: Exception) {
+                                result.error("reminder_failed", error.message, null)
+                            }
+                        }
+                    }
                     "checkForUpdate" -> checkForUpdate(result)
-                    "downloadAndInstallUpdate" -> {
+                    "startUpdateDownload" -> {
                         val downloadUrl = call.argument<String>("url")
                         if (downloadUrl == null || !isTrustedReleaseUrl(downloadUrl)) {
                             result.error("invalid_url", "URL de release inválida.", null)
@@ -177,10 +172,17 @@ class MainActivity : FlutterActivity() {
                             enqueueUpdateDownload(downloadUrl, result)
                         }
                     }
+                    "updateDownloadStatus" -> try {
+                        result.success(downloadStatus((call.argument<Number>("id") ?: -1).toLong()))
+                    } catch (error: Exception) {
+                        result.error("download_failed", error.message, null)
+                    }
+                    "installUpdate" -> installDownloadedApk(
+                        (call.argument<Number>("id") ?: -1).toLong(), result
+                    )
                     else -> result.notImplemented()
                 }
             }
-        registerDownloadReceiver()
     }
 
     private fun requestNotificationsPermission(result: MethodChannel.Result) {
@@ -243,7 +245,8 @@ class MainActivity : FlutterActivity() {
                     "available" to available,
                     "tag" to tag,
                     "currentVersion" to currentVersion,
-                    "downloadUrl" to apkUrl
+                    "downloadUrl" to apkUrl,
+                    "notes" to if (release.isNull("body")) "" else release.optString("body")
                 )
                 mainHandler.post { result.success(response) }
             } catch (error: Exception) {
@@ -257,6 +260,7 @@ class MainActivity : FlutterActivity() {
 
     private fun clearLocalAppData() {
         RestAlarm.clear(this)
+        WorkoutReminder.configure(this, null)
         val downloads = getSharedPreferences("miau_updates", Context.MODE_PRIVATE)
         val downloadId = downloads.getLong("download_id", -1L)
         if (downloadId > 0) {
@@ -270,11 +274,18 @@ class MainActivity : FlutterActivity() {
         try {
             val downloads = getSharedPreferences("miau_updates", Context.MODE_PRIVATE)
             val previousId = downloads.getLong("download_id", -1L)
+            val previousStatus = downloadStatus(previousId)["status"]
+            if (downloads.getString("download_url", null) == downloadUrl &&
+                (previousStatus == "pending" || previousStatus == "complete")
+            ) {
+                result.success(previousId)
+                return
+            }
             val request = DownloadManager.Request(Uri.parse(downloadUrl))
                 .setTitle("Miau Treino")
                 .setDescription("Baixando atualização")
                 .setMimeType("application/vnd.android.package-archive")
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
                 .setAllowedOverMetered(true)
                 .setAllowedOverRoaming(false)
                 .setDestinationInExternalFilesDir(
@@ -284,50 +295,62 @@ class MainActivity : FlutterActivity() {
                 )
             val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             val id = manager.enqueue(request)
-            downloads.edit().putLong("download_id", id).apply()
+            downloads.edit().putLong("download_id", id).putString("download_url", downloadUrl).apply()
             if (previousId > 0 && previousId != id) {
                 // The previous ID belongs to this app's update download.
                 runCatching { manager.remove(previousId) }
             }
-            result.success(true)
+            result.success(id)
         } catch (error: Exception) {
             result.error("download_failed", error.message ?: "Falha ao iniciar o download.", null)
         }
     }
 
-    private fun installDownloadedApk(manager: DownloadManager, downloadId: Long) {
-        if (!activityVisible) return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
-            val settingsIntent = Intent(
-                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                Uri.parse("package:" + packageName)
-            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            startActivity(settingsIntent)
-            Toast.makeText(
-                this,
-                "Permita instalações para Miau Treino e toque novamente na notificação do download.",
-                Toast.LENGTH_LONG
-            ).show()
-            return
+    private fun downloadStatus(id: Long): Map<String, Any> {
+        val storedId = getSharedPreferences("miau_updates", Context.MODE_PRIVATE)
+            .getLong("download_id", -1L)
+        if (id <= 0 || id != storedId) return mapOf("status" to "failed")
+        val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        return manager.query(DownloadManager.Query().setFilterById(id)).use { cursor ->
+            if (!cursor.moveToFirst()) return@use mapOf("status" to "failed")
+            val status = when (cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
+                DownloadManager.STATUS_SUCCESSFUL -> "complete"
+                DownloadManager.STATUS_FAILED -> "failed"
+                else -> "pending"
+            }
+            mapOf(
+                "status" to status,
+                "received" to cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)),
+                "total" to cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)),
+            )
         }
-        val apkUri = manager.getUriForDownloadedFile(downloadId) ?: return
-        val installIntent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(apkUri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        startActivity(installIntent)
     }
 
-    private fun registerDownloadReceiver() {
-        if (receiverRegistered) return
-        val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(downloadCompleteReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("DEPRECATION")
-            registerReceiver(downloadCompleteReceiver, filter)
+    @Suppress("DEPRECATION")
+    private fun installDownloadedApk(downloadId: Long, result: MethodChannel.Result) {
+        try {
+            val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val apkUri = if (downloadStatus(downloadId)["status"] == "complete") {
+                manager.getUriForDownloadedFile(downloadId)
+            } else null
+            if (apkUri == null) {
+                result.error("missing_download", null, null)
+                return
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+                val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+                startActivityForResult(intent, REQUEST_INSTALL_PERMISSION)
+                pendingInstall = downloadId to result
+                return
+            }
+            startActivity(Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(apkUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            })
+            result.success(null)
+        } catch (error: Exception) {
+            result.error("install_failed", error.message, null)
         }
-        receiverRegistered = true
     }
 
     private fun isTrustedReleaseUrl(value: String): Boolean {
@@ -351,19 +374,12 @@ class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
-        activityVisible = true
-    }
-
-    override fun onPause() {
-        activityVisible = false
-        super.onPause()
+        WorkoutReminder.ensureScheduled(this)
     }
 
     override fun onDestroy() {
-        if (receiverRegistered) {
-            unregisterReceiver(downloadCompleteReceiver)
-            receiverRegistered = false
-        }
+        pendingInstall?.second?.error("install_failed", null, null)
+        pendingInstall = null
         backupPicker.close()
         executor.shutdownNow()
         super.onDestroy()
@@ -371,6 +387,7 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val REQUEST_NOTIFICATIONS = 8401
+        private const val REQUEST_INSTALL_PERMISSION = 8402
         private const val LATEST_RELEASE_URL =
             "https://api.github.com/repos/claralimasilva/miau-treino/releases/latest"
         private const val APK_ASSET_NAME = "miau-treino.apk"

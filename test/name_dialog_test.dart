@@ -20,6 +20,9 @@ void main() {
     await tester.tap(find.text('Continuar'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+    expect(find.text('Como você se identifica?'), findsOneWidget);
+    await tester.tap(find.text('Mulher'));
+    await tester.pumpAndSettle();
     expect(find.textContaining('Clara'), findsOneWidget);
 
     await tester.tap(find.text('Ajustes'));
@@ -67,6 +70,9 @@ void main() {
     await tester.tap(find.text('Continuar'));
     tester.view.resetViewInsets();
     await tester.pumpAndSettle();
+    expect(find.text('Como você se identifica?'), findsOneWidget);
+    await tester.tap(find.text('Mulher'));
+    await tester.pumpAndSettle();
     expect(find.textContaining('Clara'), findsOneWidget);
   });
 
@@ -94,6 +100,8 @@ void main() {
     await tester.pumpWidget(const MiauTreinoApp());
     await tester.pumpAndSettle();
     await tester.tap(find.text('Agora não'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Não definido'));
     await tester.pumpAndSettle();
     expect(find.text('Ativar notificações?'), findsOneWidget);
 

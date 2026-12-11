@@ -45,7 +45,7 @@ class WhatsNewScreen extends StatelessWidget {
       icon: Icons.system_update_alt_rounded,
       title: 'Atualizações nos Ajustes',
       description:
-          'Ative o download automático das novas versões. Você confirma a instalação quando estiver pronta.',
+          'Receba um aviso quando sair uma versão nova e baixe a atualização pelo app.',
     ),
   ];
 

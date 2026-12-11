@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import 'models.dart';
 import 'training_store.dart';
+import 'workout_rating.dart';
 
 const _backupChannel = MethodChannel('com.clara.miautreino/backup');
 const _backupFormat = 'miau-treino-backup';
@@ -18,6 +19,7 @@ class TrainingBackup {
     required this.namePrompted,
     required this.notificationsEnabled,
     required this.automaticUpdatesEnabled,
+    this.gender,
   });
 
   final TrainingData data;
@@ -25,6 +27,7 @@ class TrainingBackup {
   final bool namePrompted;
   final bool? notificationsEnabled;
   final bool automaticUpdatesEnabled;
+  final GenderPreference? gender;
 
   static Future<String> encode(TrainingStore store) async => jsonEncode({
     'format': _backupFormat,
@@ -61,6 +64,7 @@ class TrainingBackup {
       namePrompted: prompted,
       notificationsEnabled: notifications as bool?,
       automaticUpdatesEnabled: updates,
+      gender: GenderPreference.values.asNameMap()[document['gender']],
     );
   }
 
@@ -129,6 +133,7 @@ class TrainingBackup {
     namePrompted: namePrompted,
     notificationsEnabled: notificationsEnabled,
     automaticUpdatesEnabled: automaticUpdatesEnabled,
+    gender: gender,
   );
 }
 

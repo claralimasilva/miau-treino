@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'workout_rating.dart';
+
 class Exercise {
   const Exercise({
     required this.id,
@@ -110,18 +112,24 @@ class WorkoutRecord {
     required this.date,
     required this.minutes,
     this.muscleGroups,
+    this.rating,
   });
 
   final String name;
   final DateTime date;
   final int minutes;
   final List<String>? muscleGroups;
+  final WorkoutRating? rating;
+
+  String ratingLabel(GenderPreference preference) =>
+      rating?.describe(preference) ?? 'Sem avaliação';
 
   Map<String, Object?> toJson() => {
     'name': name,
     'date': date.toIso8601String(),
     'minutes': minutes,
     if (muscleGroups != null) 'muscleGroups': muscleGroups,
+    if (rating != null) 'rating': rating!.name,
   };
 
   factory WorkoutRecord.fromJson(Map<String, dynamic> json) => WorkoutRecord(
@@ -129,6 +137,7 @@ class WorkoutRecord {
     date: DateTime.tryParse(json['date'] as String? ?? '') ?? DateTime.now(),
     minutes: (json['minutes'] as num?)?.toInt() ?? 0,
     muscleGroups: (json['muscleGroups'] as List<dynamic>?)?.cast<String>(),
+    rating: WorkoutRating.values.asNameMap()[json['rating']],
   );
 }
 

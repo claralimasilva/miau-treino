@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_settings.dart';
 import 'models.dart';
+import 'workout_rating.dart';
 
 const homeWidgetChannel = MethodChannel('com.clara.miautreino/home_widget');
 
@@ -14,6 +15,19 @@ class TrainingStore extends ChangeNotifier {
   static const _storageKey = 'miau_treino_data_v1';
   static const _userNameKey = 'miau_treino_user_name_v1';
   static const _namePromptedKey = 'miau_treino_name_prompted_v1';
+
+  static const _genderKey = 'miau_treino_gender';
+
+  GenderPreference? _gender;
+  GenderPreference get gender => _gender ?? GenderPreference.undefined;
+  bool get shouldAskForGender => _gender == null;
+
+  Future<void> saveGender(GenderPreference gender) async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString(_genderKey, gender.name);
+    _gender = gender;
+    notifyListeners();
+  }
 
   String? _userName;
   bool _namePrompted = false;
@@ -41,6 +55,8 @@ class TrainingStore extends ChangeNotifier {
     _userName = preferences.getString(_userNameKey)?.trim();
     if (_userName?.isEmpty ?? false) _userName = null;
     _namePrompted = preferences.getBool(_namePromptedKey) ?? false;
+    _gender = GenderPreference.values
+        .asNameMap()[preferences.getString(_genderKey)];
     final saved = preferences.getString(_storageKey);
     if (saved != null) {
       try {
@@ -68,6 +84,7 @@ class TrainingStore extends ChangeNotifier {
     }
     _userName = null;
     _namePrompted = false;
+    _gender = null;
     _data = TrainingData(workouts: starterWorkouts(), history: const []);
     notifyListeners();
     if (Platform.isAndroid) unawaited(_refreshHomeWidget());
@@ -141,13 +158,7 @@ class TrainingStore extends ChangeNotifier {
   Future<void> deleteRecordAt(int index) async {
     if (index < 0 || index >= _data.history.length) return;
     final history = [..._data.history]..removeAt(index);
-    _data = TrainingData(
-      workouts: _data.workouts,
-      history: history,
-      paymentDue: _data.paymentDue,
-      monthlyAmount: _data.monthlyAmount,
-    );
-    await _save();
+    await _saveHistory(history);
   }
 
   Future<void> savePayment({
@@ -168,6 +179,7 @@ class TrainingStore extends ChangeNotifier {
     return {
       'userName': _userName,
       'namePrompted': _namePrompted,
+      'gender': _gender?.name,
       'notificationsEnabled': preferences.getBool(AppSettings.notificationsKey),
       'automaticUpdatesEnabled':
           preferences.getBool(AppSettings.automaticUpdatesKey) ?? true,
@@ -180,12 +192,14 @@ class TrainingStore extends ChangeNotifier {
     required bool namePrompted,
     required bool? notificationsEnabled,
     required bool automaticUpdatesEnabled,
+    GenderPreference? gender,
   }) async {
     final preferences = await SharedPreferences.getInstance();
     final values = <String, Object?>{
       _storageKey: data.encode(),
       _userNameKey: userName,
       _namePromptedKey: namePrompted,
+      _genderKey: gender?.name,
       AppSettings.notificationsKey: notificationsEnabled,
       AppSettings.automaticUpdatesKey: automaticUpdatesEnabled,
     };
@@ -218,12 +232,29 @@ class TrainingStore extends ChangeNotifier {
     _data = data;
     _userName = userName;
     _namePrompted = namePrompted;
+    _gender = gender;
     notifyListeners();
     if (Platform.isAndroid) unawaited(_refreshHomeWidget());
   }
 
-  Future<void> addRecord(WorkoutRecord record) async {
-    final history = [record, ..._data.history];
+  Future<void> rateRecord(WorkoutRecord record, WorkoutRating rating) async {
+    final index = _data.history.indexOf(record);
+    if (index == -1) return;
+    final history = [..._data.history];
+    history[index] = WorkoutRecord(
+      name: record.name,
+      date: record.date,
+      minutes: record.minutes,
+      muscleGroups: record.muscleGroups,
+      rating: rating,
+    );
+    await _saveHistory(history);
+  }
+
+  Future<void> addRecord(WorkoutRecord record) =>
+      _saveHistory([record, ..._data.history]);
+
+  Future<void> _saveHistory(List<WorkoutRecord> history) async {
     _data = TrainingData(
       workouts: _data.workouts,
       history: history,

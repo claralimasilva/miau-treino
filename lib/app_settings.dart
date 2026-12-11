@@ -15,7 +15,6 @@ class AppSettings {
   static const _channel = MethodChannel('com.clara.miautreino/app_settings');
   static const _notificationsKey = 'miau_notifications_enabled';
   static const _automaticUpdatesKey = 'miau_automatic_updates_enabled';
-  static const _downloadedTagKey = 'miau_last_downloaded_release_tag';
 
   static const notificationsKey = _notificationsKey;
   static const automaticUpdatesKey = _automaticUpdatesKey;
@@ -31,7 +30,7 @@ class AppSettings {
 
   Future<void> clearNativeAppData() async {
     _resetGeneration++;
-    _automaticCheck = null;
+    _checkedAtStartup = false;
     try {
       await _channel.invokeMethod<void>('clearLocalAppData');
     } on MissingPluginException {
@@ -67,6 +66,27 @@ class AppSettings {
     return false;
   }
 
+  Future<int?> workoutReminderTime() async {
+    try {
+      return await _channel.invokeMethod<int>('workoutReminderTime');
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  Future<bool> configureWorkoutReminder(int? minuteOfDay) async {
+    if (minuteOfDay != null) {
+      final permitted = await _channel.invokeMethod<bool>(
+        'requestNotificationsPermission',
+      );
+      if (permitted != true) return false;
+    }
+    await _channel.invokeMethod<void>('configureWorkoutReminder', {
+      'minuteOfDay': minuteOfDay,
+    });
+    return true;
+  }
+
   Future<bool> needsRestAlarmPermission() async {
     try {
       return await _channel.invokeMethod<bool>('needsRestAlarmPermission') ??
@@ -81,29 +101,23 @@ class AppSettings {
   Future<void> openRestAlarmSettings() =>
       _channel.invokeMethod<void>('openRestAlarmSettings');
 
-  static Future<void>? _automaticCheck;
+  static bool _checkedAtStartup = false;
   static int _resetGeneration = 0;
 
-  Future<void> checkForUpdatesIfEnabled() {
-    return _automaticCheck ??= _checkForUpdatesIfEnabled(_resetGeneration);
-  }
-
-  Future<void> _checkForUpdatesIfEnabled(int generation) async {
+  Future<Map<String, dynamic>?> checkForUpdatesIfEnabled() async {
+    if (_checkedAtStartup) return null;
+    _checkedAtStartup = true;
+    final generation = _resetGeneration;
     try {
-      final values = await load();
-      if (!values.automaticUpdatesEnabled) return;
+      if (!(await load()).automaticUpdatesEnabled) return null;
       final release = await checkForUpdate();
-      if (release['available'] != true) return;
-      final tag = release['tag'] as String? ?? '';
-      if (tag.isEmpty || !await shouldDownloadTag(tag)) return;
-      if (generation != _resetGeneration) return;
-      await downloadAndInstall(release['downloadUrl'] as String);
-      final preferences = await SharedPreferences.getInstance();
-      if (generation != _resetGeneration) return;
-      await preferences.setString(_downloadedTagKey, tag);
+      if (generation == _resetGeneration && release['available'] == true) {
+        return release;
+      }
     } catch (_) {
       // A failed background check should never prevent the app from opening.
     }
+    return null;
   }
 
   Future<void> setAutomaticUpdatesEnabled(bool enabled) async {
@@ -121,20 +135,20 @@ class AppSettings {
     return response;
   }
 
-  Future<bool> shouldDownloadTag(String tag) async {
-    final preferences = await SharedPreferences.getInstance();
-    return preferences.getString(_downloadedTagKey) != tag;
+  Future<int> startUpdateDownload(String url) async {
+    final id = await _channel.invokeMethod<int>('startUpdateDownload', {
+      'url': url,
+    });
+    if (id == null) throw PlatformException(code: 'download_failed');
+    return id;
   }
 
-  Future<void> rememberDownloadedTag(String tag) async {
-    final preferences = await SharedPreferences.getInstance();
-    await preferences.setString(_downloadedTagKey, tag);
-  }
+  Future<Map<String, dynamic>> updateDownloadStatus(int id) async =>
+      await _channel.invokeMapMethod<String, dynamic>('updateDownloadStatus', {
+        'id': id,
+      }) ??
+      const {'status': 'failed'};
 
-  Future<void> downloadAndInstall(String url) async {
-    await _channel.invokeMethod<void>(
-      'downloadAndInstallUpdate',
-      <String, Object?>{'url': url},
-    );
-  }
+  Future<void> installUpdate(int id) =>
+      _channel.invokeMethod<void>('installUpdate', {'id': id});
 }

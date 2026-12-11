@@ -63,16 +63,22 @@ void main() {
     final bytes = buildReportCsv(report);
     expect(bytes.take(3), [0xef, 0xbb, 0xbf]);
     final csv = utf8.decode(bytes);
-    expect(csv, startsWith('Treino;Data;Horário;Duração (minutos)\r\n'));
+    expect(
+      csv,
+      startsWith('Treino;Data;Horário;Duração (minutos);Avaliação\r\n'),
+    );
     expect(
       csv,
       contains(
         '"'
         "'"
-        '  =1+1";09/12/2026;08:30;9\r\n',
+        '  =1+1";09/12/2026;08:30;9;"Sem avaliação"\r\n',
       ),
     );
-    expect(csv, contains('"Glúteos; ""A""";09/12/2026;08:30;23\r\n'));
+    expect(
+      csv,
+      contains('"Glúteos; ""A""";09/12/2026;08:30;23;"Sem avaliação"\r\n'),
+    );
   });
 
   test('sessão excluída não entra nos totais ou no CSV após reabrir', () async {

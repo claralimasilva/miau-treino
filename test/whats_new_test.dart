@@ -15,8 +15,9 @@ void main() {
     await tester.pumpWidget(const MiauTreinoApp());
     await tester.pumpAndSettle();
 
-    // First use asks for a name before allowing navigation.
     await tester.tap(find.text('Agora não'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Não definido'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(NavigationDestination, 'Ajustes'));
     await tester.pumpAndSettle();
