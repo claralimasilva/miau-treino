@@ -7,19 +7,29 @@ import 'app_settings.dart';
 Future<void> showUpdateDialog(
   BuildContext context,
   AppSettings settings,
-  Map<String, dynamic> release,
-) async {
+  Map<String, dynamic> release, {
+  bool startDownload = false,
+}) async {
   if (ModalRoute.of(context)?.isCurrent == false) return;
   await showDialog<void>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => _UpdateDialog(settings: settings, release: release),
+    builder: (_) => _UpdateDialog(
+      settings: settings,
+      release: release,
+      startDownload: startDownload,
+    ),
   );
 }
 
 class _UpdateDialog extends StatefulWidget {
-  const _UpdateDialog({required this.settings, required this.release});
+  const _UpdateDialog({
+    required this.settings,
+    required this.release,
+    required this.startDownload,
+  });
 
+  final bool startDownload;
   final AppSettings settings;
   final Map<String, dynamic> release;
 
@@ -32,6 +42,16 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   double? _progress;
   int? _readyId;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.startDownload) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_busy) _update();
+      });
+    }
+  }
 
   Future<void> _update() async {
     setState(() {

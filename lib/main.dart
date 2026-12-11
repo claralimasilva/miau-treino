@@ -1300,7 +1300,14 @@ class _SettingsScreenState extends State<_SettingsScreen>
             ? 'A versão $tag está disponível.'
             : 'Você já está usando a versão mais recente.';
       });
-      if (available) await showUpdateDialog(context, _settings, release);
+      if (available) {
+        await showUpdateDialog(
+          context,
+          _settings,
+          release,
+          startDownload: true,
+        );
+      }
     } on PlatformException catch (error) {
       if (mounted) {
         final message = error.code == 'missing_apk'
@@ -2095,10 +2102,15 @@ class _SessionScreen extends StatefulWidget {
 class _SessionScreenState extends State<_SessionScreen>
     with WidgetsBindingObserver {
   bool _showDetails = false;
-  bool _showList = false;
+  bool _showList = true;
   late Workout _workout;
   late List<int> _completed;
-  final _trainedMuscleGroups = <String>{};
+  final _beforeCheck = <String, int>{};
+  Set<String> get _trainedMuscleGroups => {
+    for (var i = 0; i < _completed.length; i++)
+      if (_completed[i] > 0)
+        ...muscleGroupsFromFocus(_workout.exercises[i].focus),
+  };
   final _now = clock.now;
   late final DateTime _started;
   Timer? _clock;
@@ -2252,7 +2264,6 @@ class _SessionScreenState extends State<_SessionScreen>
     setState(() {
       if (_done < _exercise.sets) {
         _completed[_exerciseIndex] = _done + 1;
-        _trainedMuscleGroups.addAll(muscleGroupsFromFocus(_exercise.focus));
       }
       if (restSeconds > 0) {
         _restEndsAt = _now().add(Duration(seconds: restSeconds));
@@ -2467,6 +2478,28 @@ class _SessionScreenState extends State<_SessionScreen>
     }
   }
 
+  void _toggleExercise(int index, bool checked) {
+    if (_finishing) return;
+    final exercise = _workout.exercises[index];
+    setState(() {
+      if (checked) {
+        _beforeCheck[exercise.id] = _completed[index];
+        _completed[index] = exercise.sets;
+      } else {
+        _completed[index] = (_beforeCheck.remove(exercise.id) ?? 0)
+            .clamp(0, exercise.sets - 1)
+            .toInt();
+      }
+      if (_restRemaining > 0 &&
+          (index == _exerciseIndex ||
+              (_done >= _exercise.sets && _nextPending == null))) {
+        _endRestNotification('cancelRestFinished');
+        _restEndsAt = null;
+        _restRemaining = 0;
+      }
+    });
+  }
+
   void _selectExercise(int index) {
     if (index != _exerciseIndex) _endRestNotification('cancelRestFinished');
     setState(() {
@@ -2502,6 +2535,14 @@ class _SessionScreenState extends State<_SessionScreen>
             ),
           ],
         ),
+        bottomNavigationBar: SafeArea(
+          minimum: const EdgeInsets.all(16),
+          child: FilledButton.icon(
+            onPressed: _finishing ? null : () => _confirmFinish(context),
+            icon: const Icon(Icons.check_rounded),
+            label: const Text('Finalizar treino'),
+          ),
+        ),
         body: SafeArea(
           child: ListView.builder(
             padding: const EdgeInsets.all(12),
@@ -2512,20 +2553,25 @@ class _SessionScreenState extends State<_SessionScreen>
               return Card(
                 child: ListTile(
                   leading: Icon(
-                    done
-                        ? Icons.check_circle_rounded
-                        : Icons.fitness_center_rounded,
+                    Icons.pets_rounded,
+                    color: Theme.of(context).colorScheme.primary,
                   ),
                   title: Text(item.name),
                   subtitle: Text(
                     '${item.focus} · ${_completed[index]}/${item.sets} séries',
                   ),
-                  trailing: done
-                      ? null
-                      : const Icon(Icons.chevron_right_rounded),
-                  enabled:
-                      !done || index == _exerciseIndex && _restRemaining > 0,
-                  onTap: () => _selectExercise(index),
+                  trailing: Semantics(
+                    label: 'Exercício feito: ${item.name}',
+                    child: Switch.adaptive(
+                      value: done,
+                      onChanged: _finishing
+                          ? null
+                          : (value) => _toggleExercise(index, value),
+                    ),
+                  ),
+                  onTap: !done || index == _exerciseIndex && _restRemaining > 0
+                      ? () => _selectExercise(index)
+                      : null,
                 ),
               );
             },

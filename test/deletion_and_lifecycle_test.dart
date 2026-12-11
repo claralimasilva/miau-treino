@@ -94,6 +94,8 @@ void main() {
       await tester.tap(find.text('Começar treino'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
+      await tester.tap(find.text('Agachamento'));
+      await tester.pumpAndSettle();
     });
     final finish = find.text('Concluir treino');
     await tester.scrollUntilVisible(finish, 100);

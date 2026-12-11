@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miau_treino/app_settings.dart';
+import 'package:miau_treino/main.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:miau_treino/update_dialog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -17,6 +19,46 @@ const _release = {
 };
 
 void main() {
+  testWidgets(
+    'Ajustes baixa a atualização e chama o instalador mesmo com avisos automáticos desligados',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'miau_treino_name_prompted_v1': true,
+        'miau_automatic_updates_enabled': false,
+      });
+      await initializeDateFormatting('pt_BR');
+      final calls = <String>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(_channel, (call) async {
+        calls.add(call.method);
+        return switch (call.method) {
+          'checkForUpdate' => _release,
+          'startUpdateDownload' => 42,
+          'updateDownloadStatus' => {'status': 'complete'},
+          _ => null,
+        };
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(_channel, null));
+      await tester.pumpWidget(const MiauTreinoApp());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ajustes'));
+      await tester.pumpAndSettle();
+      final check = find.text('Verificar atualização');
+      await tester.scrollUntilVisible(check, 240);
+      await tester.tap(check);
+      await tester.pumpAndSettle();
+      expect(
+        calls,
+        containsAllInOrder([
+          'checkForUpdate',
+          'startUpdateDownload',
+          'updateDownloadStatus',
+          'installUpdate',
+        ]),
+      );
+    },
+  );
+
   testWidgets('consulta de abertura oferece a versão sem baixar', (
     tester,
   ) async {
