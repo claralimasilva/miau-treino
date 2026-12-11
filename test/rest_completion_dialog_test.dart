@@ -10,6 +10,57 @@ import 'package:miau_treino/workout_rating.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('séries por tempo reiniciam o cronômetro após o descanso', (
+    tester,
+  ) async {
+    const data = TrainingData(
+      workouts: [
+        Workout(
+          id: 'w',
+          name: 'Isometria',
+          exercises: [
+            Exercise(
+              id: 'parede',
+              name: 'Agachamento na parede',
+              focus: 'Coxas',
+              durationSeconds: 20,
+              timedSets: 3,
+              restSeconds: 10,
+            ),
+          ],
+        ),
+      ],
+      history: [],
+    );
+    SharedPreferences.setMockInitialValues({
+      'miau_treino_data_v1': data.encode(),
+      'miau_treino_name_prompted_v1': true,
+    });
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await initializeDateFormatting('pt_BR');
+    await tester.pumpWidget(const MiauTreinoApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Começar treino'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Agachamento na parede'));
+    await tester.pumpAndSettle();
+    expect(find.text('Série 1 de 3'), findsOneWidget);
+    expect(find.text('00:20'), findsOneWidget);
+    await tester.tap(find.text('Iniciar cronômetro'));
+    await tester.pump();
+    await tester.tap(find.text('Concluir série'));
+    await tester.pumpAndSettle();
+    expect(find.text('Descanso'), findsOneWidget);
+    expect(find.text('Próxima: série 2'), findsOneWidget);
+    await tester.tap(find.text('Pular descanso'));
+    await tester.pumpAndSettle();
+    expect(find.text('Série 2 de 3'), findsOneWidget);
+    expect(find.text('00:20'), findsOneWidget);
+    expect(find.text('Iniciar cronômetro'), findsOneWidget);
+  });
+
   testWidgets('registra pela lista somente os grupos dos exercícios marcados', (
     tester,
   ) async {

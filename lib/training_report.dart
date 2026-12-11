@@ -126,7 +126,8 @@ class WorkoutPlanReport {
         total +
         workout.exercises.fold(
           0,
-          (sum, exercise) => sum + (exercise.isTimed ? 0 : exercise.sets),
+          (sum, exercise) =>
+              sum + (exercise.showsSets ? exercise.completionCount : 0),
         ),
   );
 }

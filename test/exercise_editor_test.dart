@@ -116,7 +116,7 @@ void main() {
     await tester.tap(find.text('Corrida na esteira'));
     await tester.pumpAndSettle();
     expect(find.text('Carga (kg)'), findsNothing);
-    await tester.enterText(find.byType(TextField).at(3), '8,5');
+    await tester.enterText(find.byType(TextField).at(5), '8,5');
     await tester.tap(find.text('Salvar'));
     await tester.pumpAndSettle();
 

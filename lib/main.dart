@@ -1967,6 +1967,9 @@ class _ExerciseDialogState extends State<_ExerciseDialog> {
         ? ''
         : _weightText(widget.exercise.weight),
   );
+  late final timedSets = TextEditingController(
+    text: '${widget.exercise.timedSets}',
+  );
   late var _isTimed = widget.exercise.isTimed;
   late final duration = TextEditingController(
     text: '${widget.exercise.isTimed ? widget.exercise.durationSeconds : 600}',
@@ -1990,6 +1993,7 @@ class _ExerciseDialogState extends State<_ExerciseDialog> {
     weight.dispose();
     rest.dispose();
     duration.dispose();
+    timedSets.dispose();
     speed.dispose();
     super.dispose();
   }
@@ -2019,6 +2023,12 @@ class _ExerciseDialogState extends State<_ExerciseDialog> {
             ),
             if (_isTimed) ...[
               _exerciseField(duration, 'Duração (segundos)', numeric: true),
+              _exerciseField(timedSets, 'Séries por tempo', numeric: true),
+              _exerciseField(
+                rest,
+                'Descanso entre séries (segundos)',
+                numeric: true,
+              ),
               _exerciseField(
                 speed,
                 'Velocidade opcional (km/h)',
@@ -2053,6 +2063,7 @@ class _ExerciseDialogState extends State<_ExerciseDialog> {
       FilledButton(
         onPressed: () {
           final nextSets = int.tryParse(sets.text) ?? 3;
+          final nextTimedSets = int.tryParse(timedSets.text.trim());
           final nextReps = int.tryParse(reps.text) ?? 12;
           final nextRest = int.tryParse(rest.text) ?? 60;
           final seconds = _isTimed ? int.tryParse(duration.text.trim()) : 0;
@@ -2073,6 +2084,17 @@ class _ExerciseDialogState extends State<_ExerciseDialog> {
             );
             return;
           }
+          if (_isTimed &&
+              (nextTimedSets == null ||
+                  nextTimedSets < 1 ||
+                  nextTimedSets > 20 ||
+                  nextRest < 0)) {
+            setState(
+              () => _timeError =
+                  'Informe entre 1 e 20 séries e um descanso válido.',
+            );
+            return;
+          }
           if (name.text.trim().isEmpty ||
               (!_isTimed && (nextSets < 1 || nextReps < 1 || nextRest < 0))) {
             return;
@@ -2087,6 +2109,7 @@ class _ExerciseDialogState extends State<_ExerciseDialog> {
               weight: double.tryParse(weight.text.replaceAll(',', '.')) ?? 0,
               restSeconds: nextRest.clamp(0, 600).toInt(),
               durationSeconds: seconds,
+              timedSets: nextTimedSets ?? 1,
               speedKmh: kmh,
             ),
           );
@@ -2350,7 +2373,7 @@ class _SessionScreenState extends State<_SessionScreen>
     if (_done + 1 >= _exercise.completionCount && _nextPending == null) {
       return 'Concluir treino';
     }
-    return _exercise.isTimed ? 'Concluir exercício' : 'Concluir série';
+    return _exercise.showsSets ? 'Concluir série' : 'Concluir exercício';
   }
 
   void _updateCurrentExercise({double? weight, int? reps}) {
@@ -2380,7 +2403,9 @@ class _SessionScreenState extends State<_SessionScreen>
       for (final exercise in updated.exercises) exercise.id: exercise,
     };
     final updatedCurrent = nextById[current.id];
-    if (updatedCurrent == null || current.isTimed != updatedCurrent.isTimed) {
+    if (updatedCurrent == null ||
+        current.isTimed != updatedCurrent.isTimed ||
+        updatedCurrent.isTimed && _done >= updatedCurrent.completionCount) {
       _endRestNotification('cancelRestFinished');
       _restEndsAt = null;
       _restRemaining = 0;
@@ -2448,7 +2473,10 @@ class _SessionScreenState extends State<_SessionScreen>
 
   void _markSet() {
     if (_finished || _restRemaining > 0) return;
-    final restSeconds = _exercise.isTimed ? 0 : _exercise.restSeconds;
+    final lastSet = _done + 1 >= _exercise.completionCount;
+    final restSeconds = _exercise.isTimed && lastSet
+        ? 0
+        : _exercise.restSeconds;
     _timedDeadlines.remove(_exercise.id);
     setState(() {
       if (_done < _exercise.completionCount) {
@@ -2750,6 +2778,7 @@ class _SessionScreenState extends State<_SessionScreen>
                   subtitle: Text(
                     item.isTimed
                         ? '${item.focus} · ${item.timedSummary}'
+                              '${item.showsSets ? '\n${_completed[index]}/${item.completionCount} séries' : ''}'
                         : '${item.focus} · ${_completed[index]}/${item.completionCount} séries',
                   ),
                   trailing: Semantics(
@@ -2919,14 +2948,15 @@ class _SessionScreenState extends State<_SessionScreen>
                           ),
                         ),
                         const SizedBox(height: 12),
-                        if (exercise.isTimed)
-                          _buildTimedExercise(exercise)
-                        else ...[
+                        if (exercise.isTimed && !resting)
+                          _buildTimedExercise(exercise),
+                        if (!exercise.isTimed)
                           Text(
                             '$reps repetições   ·   ${_weightText(weight)} kg',
                             textAlign: TextAlign.center,
                             style: theme.textTheme.titleMedium,
                           ),
+                        if (exercise.showsSets) ...[
                           const SizedBox(height: 8),
                           Wrap(
                             key: const ValueKey('session-sets'),
@@ -2983,7 +3013,7 @@ class _SessionScreenState extends State<_SessionScreen>
                                 ],
                               ),
                             )
-                          else if (!_finished)
+                          else if (!_finished && !exercise.isTimed)
                             Align(
                               child: Chip(
                                 label: const Text('Em andamento'),

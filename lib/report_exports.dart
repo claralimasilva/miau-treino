@@ -137,10 +137,20 @@ Uint8List buildPlanCsv(WorkoutPlanReport report) {
     final name = _csvName(workout.name);
     if (workout.exercises.isEmpty) csv.write('$name;;;;;;;;\r\n');
     for (final exercise in workout.exercises) {
-      csv.write(
-        '$name;${_csvName(exercise.name)};${_csvName(exercise.focus)};'
-        '${exercise.isTimed ? ';;;;${exercise.durationSeconds};${exercise.speedKmh > 0 ? _decimal(exercise.speedKmh) : ''}' : '${exercise.sets};${exercise.reps};${_weight(exercise)};${exercise.restSeconds};;'}\r\n',
-      );
+      final values = [
+        name,
+        _csvName(exercise.name),
+        _csvName(exercise.focus),
+        exercise.showsSets ? '${exercise.completionCount}' : '',
+        exercise.isTimed ? '' : '${exercise.reps}',
+        exercise.isTimed ? '' : _weight(exercise),
+        exercise.showsSets ? '${exercise.restSeconds}' : '',
+        exercise.isTimed ? '${exercise.durationSeconds}' : '',
+        exercise.isTimed && exercise.speedKmh > 0
+            ? _decimal(exercise.speedKmh)
+            : '',
+      ];
+      csv.write('${values.join(';')}\r\n');
     }
   }
   return Uint8List.fromList(utf8.encode(csv.toString()));
@@ -212,10 +222,10 @@ Future<Uint8List> buildPlanPdf(WorkoutPlanReport report) {
                         '${exercise.name} - ${exercise.focus}',
                         maxRunes: 140,
                       ),
-                      exercise.isTimed ? '' : '${exercise.sets}',
+                      exercise.showsSets ? '${exercise.completionCount}' : '',
                       exercise.isTimed ? '' : '${exercise.reps}',
                       exercise.isTimed ? '' : _weight(exercise),
-                      exercise.isTimed ? '' : '${exercise.restSeconds}',
+                      exercise.showsSets ? '${exercise.restSeconds}' : '',
                       exercise.isTimed ? exercise.timedSummary : '',
                     ],
             ],
