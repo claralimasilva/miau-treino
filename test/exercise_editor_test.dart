@@ -6,6 +6,53 @@ import 'package:miau_treino/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('inclui um exercício da lista e outro com nome personalizado', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'miau_treino_name_prompted_v1': true,
+    });
+    await initializeDateFormatting('pt_BR');
+    await tester.pumpWidget(const MiauTreinoApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Treinos'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Editar exercícios').first);
+    await tester.pumpAndSettle();
+
+    Future<void> openPicker() async {
+      final add = find.text('Adicionar exercício');
+      await tester.ensureVisible(add);
+      await tester.pumpAndSettle();
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+    }
+
+    await openPicker();
+    await tester.enterText(find.byType(TextField), 'triceps corda');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tríceps na polia com corda'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tríceps na polia com corda'), findsOneWidget);
+    expect(find.text('Tríceps'), findsOneWidget);
+    await tester.tap(find.text('Salvar'));
+    await tester.pumpAndSettle();
+
+    await openPicker();
+    await tester.enterText(find.byType(TextField), 'Alongamento da Clara');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Escrever nome personalizado'));
+    await tester.pumpAndSettle();
+    expect(find.text('Alongamento da Clara'), findsOneWidget);
+    await tester.tap(find.text('Salvar'));
+    await tester.pumpAndSettle();
+
+    final preferences = await SharedPreferences.getInstance();
+    final data = preferences.getString('miau_treino_data_v1');
+    expect(data, contains('Tríceps na polia com corda'));
+    expect(data, contains('Alongamento da Clara'));
+  });
+
   testWidgets('guarda duas alterações consecutivas no mesmo treino', (
     tester,
   ) async {

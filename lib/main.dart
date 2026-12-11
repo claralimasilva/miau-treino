@@ -23,6 +23,7 @@ import 'reports_screen.dart';
 import 'share_workout_card.dart';
 import 'app_settings.dart';
 import 'data_backup.dart';
+import 'exercise_picker.dart';
 import 'workout_rating.dart';
 import 'update_dialog.dart';
 
@@ -1829,12 +1830,14 @@ class _WorkoutEditor extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                   ),
                   onPressed: () async {
+                    final choice = await pickExerciseName(context);
+                    if (choice == null || !context.mounted) return;
                     final newExercise = await _editExercise(
                       context,
                       Exercise(
                         id: DateTime.now().microsecondsSinceEpoch.toString(),
-                        name: '',
-                        focus: '',
+                        name: choice.name,
+                        focus: choice.focus,
                       ),
                     );
                     if (newExercise != null &&
