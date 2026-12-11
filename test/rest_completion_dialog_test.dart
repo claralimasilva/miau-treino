@@ -10,6 +10,36 @@ import 'package:miau_treino/workout_rating.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('registra pela lista somente os grupos dos exercícios marcados', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'miau_treino_name_prompted_v1': true,
+    });
+    await initializeDateFormatting('pt_BR');
+    await tester.pumpWidget(const MiauTreinoApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Começar treino'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Switch).first);
+    await tester.pump();
+    await tester.tap(find.byType(Switch).first);
+    await tester.pump();
+    await tester.tap(find.byType(Switch).at(1));
+    await tester.pump();
+    await tester.tap(find.text('Finalizar treino'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Encerrar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pular avaliação'));
+    await tester.pumpAndSettle();
+    final prefs = await SharedPreferences.getInstance();
+    final records = TrainingData.decode(
+      prefs.getString('miau_treino_data_v1')!,
+    ).history;
+    expect(records.single.muscleGroups, ['glúteos']);
+  });
+
   testWidgets(
     'voltar permite completar o último exercício primeiro e retomar o primeiro',
     (tester) async {
@@ -51,6 +81,13 @@ void main() {
       await tester.pumpWidget(const MiauTreinoApp());
       await tester.pumpAndSettle();
       await tester.tap(find.text('Começar treino'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(Switch).last);
+      await tester.pump();
+      expect(find.textContaining('1/1 séries'), findsOneWidget);
+      await tester.tap(find.byType(Switch).last);
+      await tester.pump();
+      await tester.tap(find.text('Primeiro'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Concluir série'));
       await tester.pumpAndSettle();
@@ -263,6 +300,8 @@ Future<void> _startRest(
     await tester.tap(find.text('Começar treino'));
     await tester.pumpAndSettle();
   });
+  await tester.tap(find.text('Agachamento'));
+  await tester.pumpAndSettle();
   final finish = find.text(sets == 1 ? 'Concluir treino' : 'Concluir série');
   await tester.scrollUntilVisible(finish, 100);
   await tester.pumpAndSettle();

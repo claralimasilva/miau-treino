@@ -36,6 +36,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(start);
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Agachamento sumô'));
+    await tester.pumpAndSettle();
     final series = find.byKey(const ValueKey('session-sets'));
     await tester.scrollUntilVisible(
       series,
