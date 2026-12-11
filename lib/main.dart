@@ -519,7 +519,7 @@ class _HeroWorkoutCard extends StatelessWidget {
           children: [
             Expanded(
               child: FilledButton.icon(
-                onPressed: onStart,
+                onPressed: workout.exercises.isEmpty ? null : onStart,
                 icon: const Icon(Icons.play_arrow_rounded),
                 label: const Text('Começar treino'),
                 style: FilledButton.styleFrom(
@@ -950,7 +950,7 @@ class _WorkoutRow extends StatelessWidget {
           SizedBox(
             width: double.infinity,
             child: FilledButton.icon(
-              onPressed: onStart,
+              onPressed: workout.exercises.isEmpty ? null : onStart,
               icon: const Icon(Icons.play_arrow_rounded),
               label: const Text('Iniciar treino'),
             ),
@@ -1740,6 +1740,45 @@ class _WorkoutEditor extends StatelessWidget {
   final TrainingStore store;
   final Workout workout;
 
+  Future<void> _moveExercise(int from, int to) async {
+    if (from == to) return;
+    final exercises = [...workout.exercises];
+    exercises.insert(to, exercises.removeAt(from));
+    await store.saveWorkout(workout.copyWith(exercises: exercises));
+  }
+
+  Future<void> _removeExercise(BuildContext context, Exercise exercise) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Excluir exercício?'),
+        content: Text('Remover “${exercise.name}” da ficha?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Excluir'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    final current = store.data.workouts
+        .where((item) => item.id == workout.id)
+        .firstOrNull;
+    if (current == null) return;
+    await store.saveWorkout(
+      current.copyWith(
+        exercises: current.exercises
+            .where((item) => item.id != exercise.id)
+            .toList(),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => SafeArea(
     child: Padding(
@@ -1762,7 +1801,7 @@ class _WorkoutEditor extends StatelessWidget {
           Text(workout.name, style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 4),
           Text(
-            'Toque em um exercício para ajustar séries, repetições, carga e descanso.',
+            'Toque para editar, arraste para reordenar ou use o menu para excluir.',
             style: TextStyle(
               fontSize: 13,
               color: context.workoutInk.withValues(alpha: 0.65),
@@ -1770,11 +1809,15 @@ class _WorkoutEditor extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Flexible(
-            child: ListView(
+            child: ReorderableListView(
+              key: const ValueKey('workout-editor-list'),
               shrinkWrap: true,
+              buildDefaultDragHandles: false,
+              onReorderItem: _moveExercise,
               children: [
-                ...workout.exercises.map(
-                  (exercise) => Padding(
+                for (final (index, exercise) in workout.exercises.indexed)
+                  Padding(
+                    key: ValueKey(exercise.id),
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Material(
                       color: context.workoutCard,
@@ -1785,11 +1828,20 @@ class _WorkoutEditor extends StatelessWidget {
                           horizontal: 14,
                           vertical: 4,
                         ),
-                        leading: CircleAvatar(
-                          backgroundColor: context.workoutTint,
-                          child: Icon(
-                            Icons.fitness_center_rounded,
-                            color: context.workoutPrimary,
+                        leading: ReorderableDragStartListener(
+                          index: index,
+                          child: Tooltip(
+                            message: 'Arrastar ${exercise.name}',
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 10,
+                                horizontal: 4,
+                              ),
+                              child: Icon(
+                                Icons.drag_handle_rounded,
+                                color: context.workoutPrimary,
+                              ),
+                            ),
                           ),
                         ),
                         title: Text(
@@ -1801,9 +1853,34 @@ class _WorkoutEditor extends StatelessWidget {
                               ? exercise.timedSummary
                               : '${exercise.sets} séries · ${exercise.reps} rep · ${_weightText(exercise.weight)} · ${exercise.restSeconds}s descanso',
                         ),
-                        trailing: Icon(
-                          Icons.tune_rounded,
-                          color: context.workoutPrimary,
+                        trailing: PopupMenuButton<_ExerciseAction>(
+                          tooltip: 'Opções de ${exercise.name}',
+                          onSelected: (action) async {
+                            switch (action) {
+                              case _ExerciseAction.up:
+                                await _moveExercise(index, index - 1);
+                              case _ExerciseAction.down:
+                                await _moveExercise(index, index + 1);
+                              case _ExerciseAction.delete:
+                                await _removeExercise(context, exercise);
+                            }
+                          },
+                          itemBuilder: (_) => [
+                            PopupMenuItem(
+                              value: _ExerciseAction.up,
+                              enabled: index > 0,
+                              child: const Text('Mover para cima'),
+                            ),
+                            PopupMenuItem(
+                              value: _ExerciseAction.down,
+                              enabled: index + 1 < workout.exercises.length,
+                              child: const Text('Mover para baixo'),
+                            ),
+                            const PopupMenuItem(
+                              value: _ExerciseAction.delete,
+                              child: Text('Excluir exercício'),
+                            ),
+                          ],
                         ),
                         onTap: () async {
                           final changed = await _editExercise(
@@ -1824,38 +1901,37 @@ class _WorkoutEditor extends StatelessWidget {
                       ),
                     ),
                   ),
+              ],
+              footer: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  alignment: AlignmentDirectional.centerStart,
+                  minimumSize: const Size(0, 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
                 ),
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    alignment: AlignmentDirectional.centerStart,
-                    minimumSize: const Size(0, 48),
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                  ),
-                  onPressed: () async {
-                    final choice = await pickExerciseName(context);
-                    if (choice == null || !context.mounted) return;
-                    final newExercise = await _editExercise(
-                      context,
-                      Exercise(
-                        id: DateTime.now().microsecondsSinceEpoch.toString(),
-                        name: choice.name,
-                        focus: choice.focus,
-                        durationSeconds: choice.durationSeconds,
+                onPressed: () async {
+                  final choice = await pickExerciseName(context);
+                  if (choice == null || !context.mounted) return;
+                  final newExercise = await _editExercise(
+                    context,
+                    Exercise(
+                      id: DateTime.now().microsecondsSinceEpoch.toString(),
+                      name: choice.name,
+                      focus: choice.focus,
+                      durationSeconds: choice.durationSeconds,
+                    ),
+                  );
+                  if (newExercise != null &&
+                      newExercise.name.trim().isNotEmpty) {
+                    await store.saveWorkout(
+                      workout.copyWith(
+                        exercises: [...workout.exercises, newExercise],
                       ),
                     );
-                    if (newExercise != null &&
-                        newExercise.name.trim().isNotEmpty) {
-                      await store.saveWorkout(
-                        workout.copyWith(
-                          exercises: [...workout.exercises, newExercise],
-                        ),
-                      );
-                    }
-                  },
-                  icon: const Icon(Icons.add_rounded),
-                  label: const Text('Adicionar exercício'),
-                ),
-              ],
+                  }
+                },
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Adicionar exercício'),
+              ),
             ),
           ),
         ],
@@ -1863,6 +1939,8 @@ class _WorkoutEditor extends StatelessWidget {
     ),
   );
 }
+
+enum _ExerciseAction { up, down, delete }
 
 Future<Exercise?> _editExercise(BuildContext context, Exercise exercise) =>
     showDialog<Exercise>(
@@ -2294,36 +2372,57 @@ class _SessionScreenState extends State<_SessionScreen>
     );
     final previous = _workout.exercises;
     final current = previous[_exerciseIndex];
-    final next = updated.exercises[_exerciseIndex];
-    if (current.isTimed != next.isTimed) {
+    final previousById = {
+      for (final (index, exercise) in previous.indexed)
+        exercise.id: (exercise: exercise, completed: _completed[index]),
+    };
+    final nextById = {
+      for (final exercise in updated.exercises) exercise.id: exercise,
+    };
+    final updatedCurrent = nextById[current.id];
+    if (updatedCurrent == null || current.isTimed != updatedCurrent.isTimed) {
       _endRestNotification('cancelRestFinished');
       _restEndsAt = null;
       _restRemaining = 0;
     }
-    for (var index = 0; index < previous.length; index++) {
-      final old = previous[index];
-      final newExercise = updated.exercises[index];
-      if (old.durationSeconds != newExercise.durationSeconds) {
+    for (final old in previous) {
+      final next = nextById[old.id];
+      if (next == null || old.durationSeconds != next.durationSeconds) {
         _timedDeadlines.remove(old.id);
       }
-      if (old.isTimed != newExercise.isTimed) {
-        _completed[index] = 0;
+      if (next == null || old.isTimed != next.isTimed) {
         _beforeCheck.remove(old.id);
       }
     }
+    final completed = [
+      for (final exercise in updated.exercises)
+        switch (previousById[exercise.id]) {
+          final old? when old.exercise.isTimed == exercise.isTimed => math.min(
+            old.completed,
+            exercise.completionCount,
+          ),
+          _ => 0,
+        },
+    ];
+    final currentIndex = updated.exercises.indexWhere(
+      (exercise) => exercise.id == current.id,
+    );
     setState(() {
       _workout = updated;
-      _completed = List.generate(
-        updated.exercises.length,
-        (index) => index < _completed.length
-            ? _completed[index]
-                  .clamp(0, updated.exercises[index].completionCount)
-                  .toInt()
-            : 0,
-      );
-      _exerciseIndex = _exerciseIndex
-          .clamp(0, updated.exercises.length - 1)
-          .toInt();
+      _completed = completed;
+      if (currentIndex >= 0 &&
+          (_restRemaining > 0 ||
+              completed[currentIndex] <
+                  updated.exercises[currentIndex].completionCount)) {
+        _exerciseIndex = currentIndex;
+      } else {
+        final pendingIndex = updated.exercises.indexed
+            .where((item) => completed[item.$1] < item.$2.completionCount)
+            .firstOrNull
+            ?.$1;
+        _exerciseIndex = pendingIndex ?? 0;
+        _showList = pendingIndex == null;
+      }
     });
   }
 

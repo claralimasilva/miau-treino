@@ -7,6 +7,56 @@ import 'package:miau_treino/models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets(
+    'reordena e exclui exercícios da ficha antes de iniciar o treino',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'miau_treino_name_prompted_v1': true,
+      });
+      await initializeDateFormatting('pt_BR');
+      await tester.pumpWidget(const MiauTreinoApp());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Treinos'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Editar exercícios').first);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Opções de Elevação pélvica'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mover para cima'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(find.text('Elevação pélvica')).dy,
+        lessThan(tester.getTopLeft(find.text('Agachamento sumô')).dy),
+      );
+
+      await tester.tap(find.byTooltip('Opções de Cadeira abdutora'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Excluir exercício'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Excluir'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cadeira abdutora'), findsNothing);
+
+      final prefs = await SharedPreferences.getInstance();
+      final workout = TrainingData.decode(
+        prefs.getString('miau_treino_data_v1')!,
+      ).workouts.first;
+      expect(workout.exercises.map((item) => item.name), [
+        'Elevação pélvica',
+        'Agachamento sumô',
+      ]);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Iniciar treino'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(find.text('Elevação pélvica')).dy,
+        lessThan(tester.getTopLeft(find.text('Agachamento sumô')).dy),
+      );
+    },
+  );
+
   testWidgets('inclui um exercício da lista e outro com nome personalizado', (
     tester,
   ) async {
@@ -27,7 +77,7 @@ void main() {
         add,
         100,
         scrollable: find.descendant(
-          of: find.byType(ListView).last,
+          of: find.byKey(const ValueKey('workout-editor-list')),
           matching: find.byType(Scrollable),
         ),
       );
