@@ -11,6 +11,8 @@ class Exercise {
     this.reps = 12,
     this.weight = 0,
     this.restSeconds = 60,
+    this.durationSeconds = 0,
+    this.speedKmh = 0,
   });
 
   final String id;
@@ -20,6 +22,27 @@ class Exercise {
   final int reps;
   final double weight;
   final int restSeconds;
+  final int durationSeconds;
+  final double speedKmh;
+
+  bool get isTimed => durationSeconds > 0;
+
+  // A timed exercise can be checked off as one activity in the session.
+  int get completionCount => isTimed ? 1 : sets;
+
+  String get timedSummary {
+    final minutes = durationSeconds ~/ 60;
+    final seconds = durationSeconds % 60;
+    final duration = [
+      if (minutes > 0) '$minutes min',
+      if (seconds > 0) '$seconds s',
+    ].join(' ');
+    final speed = speedKmh
+        .toString()
+        .replaceFirst(RegExp(r'\.0$'), '')
+        .replaceAll('.', ',');
+    return speedKmh > 0 ? '$duration · $speed km/h' : duration;
+  }
 
   Exercise copyWith({
     String? name,
@@ -28,6 +51,8 @@ class Exercise {
     int? reps,
     double? weight,
     int? restSeconds,
+    int? durationSeconds,
+    double? speedKmh,
   }) => Exercise(
     id: id,
     name: name ?? this.name,
@@ -36,6 +61,8 @@ class Exercise {
     reps: reps ?? this.reps,
     weight: weight ?? this.weight,
     restSeconds: restSeconds ?? this.restSeconds,
+    durationSeconds: durationSeconds ?? this.durationSeconds,
+    speedKmh: speedKmh ?? this.speedKmh,
   );
 
   Map<String, Object?> toJson() => {
@@ -46,6 +73,8 @@ class Exercise {
     'reps': reps,
     'weight': weight,
     'restSeconds': restSeconds,
+    if (isTimed) 'durationSeconds': durationSeconds,
+    if (isTimed && speedKmh > 0) 'speedKmh': speedKmh,
   };
 
   factory Exercise.fromJson(Map<String, dynamic> json) => Exercise(
@@ -58,6 +87,8 @@ class Exercise {
     reps: (json['reps'] as num?)?.toInt() ?? 12,
     weight: (json['weight'] as num?)?.toDouble() ?? 0,
     restSeconds: (json['restSeconds'] as num?)?.toInt() ?? 60,
+    durationSeconds: (json['durationSeconds'] as num?)?.toInt() ?? 0,
+    speedKmh: (json['speedKmh'] as num?)?.toDouble() ?? 0,
   );
 }
 

@@ -10,6 +10,31 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   final today = DateTime(2026, 12, 9, 8, 30);
 
+  test('exporta duração e velocidade sem séries para exercício por tempo', () {
+    const data = TrainingData(
+      workouts: [
+        Workout(
+          id: 'cardio',
+          name: 'Cardio',
+          exercises: [
+            Exercise(
+              id: 'esteira',
+              name: 'Esteira',
+              focus: 'Cardio',
+              durationSeconds: 600,
+              speedKmh: 8.5,
+            ),
+          ],
+        ),
+      ],
+      history: [],
+    );
+    final plan = WorkoutPlanReport(data);
+    final csv = utf8.decode(buildPlanCsv(plan));
+    expect(plan.setCount, 0);
+    expect(csv, contains('"Esteira";"Cardio";;;;;600;8,5'));
+  });
+
   test('grupos treinados são deduplicados e preservados no histórico', () {
     final data = TrainingData(
       workouts: [],

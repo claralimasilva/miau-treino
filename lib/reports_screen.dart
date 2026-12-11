@@ -328,8 +328,10 @@ class _PlanWorkout extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Text(
-              '${exercise.name} · ${exercise.sets} séries de ${exercise.reps}'
-              ' repetições · ${exercise.weight} kg · ${exercise.restSeconds} s de descanso',
+              exercise.isTimed
+                  ? '${exercise.name} · ${exercise.timedSummary}'
+                  : '${exercise.name} · ${exercise.sets} séries de ${exercise.reps}'
+                        ' repetições · ${exercise.weight} kg · ${exercise.restSeconds} s de descanso',
             ),
           ),
       ],

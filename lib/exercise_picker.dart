@@ -1,7 +1,7 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
-typedef ExerciseName = ({String name, String focus});
+typedef ExerciseName = ({String name, String focus, int durationSeconds});
 
 const _byGroup = <String, List<String>>{
   'Coxas · glúteos': [
@@ -215,9 +215,25 @@ const _byGroup = <String, List<String>>{
   ],
 };
 
+int _suggestedDuration(String name, String focus) => switch (name) {
+  'Agachamento isométrico na parede' ||
+  'Prancha frontal' ||
+  'Prancha lateral' ||
+  'Prancha com toque no ombro' ||
+  'Escalador (mountain climber)' ||
+  'Corda naval' => 30,
+  'Caminhada do fazendeiro' || 'Pular corda' || 'Polichinelo' => 60,
+  _ => focus == 'Cardio' ? 600 : 0,
+};
+
 final _exerciseNames = [
   for (final group in _byGroup.entries)
-    for (final name in group.value) (name: name, focus: group.key),
+    for (final name in group.value)
+      (
+        name: name,
+        focus: group.key,
+        durationSeconds: _suggestedDuration(name, group.key),
+      ),
 ]..sort((a, b) => _normalize(a.name).compareTo(_normalize(b.name)));
 
 String _normalize(String value) {
@@ -292,7 +308,11 @@ class _ExercisePickerState extends State<_ExercisePicker> {
           child: const Text('Cancelar'),
         ),
         FilledButton(
-          onPressed: () => Navigator.pop(context, (name: _query, focus: '')),
+          onPressed: () => Navigator.pop(context, (
+            name: _query,
+            focus: '',
+            durationSeconds: 0,
+          )),
           child: const Text('Escrever nome personalizado'),
         ),
       ],
