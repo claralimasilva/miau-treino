@@ -24,6 +24,24 @@ class WorkoutReminderTimeTest {
         )
     }
 
+    @Test
+    fun selectedFridayEarlyWorkoutIsAnnouncedOnThursday() {
+        val now = at("America/Fortaleza", 10, 21, 0)
+        assertEquals(
+            at("America/Fortaleza", 10, 23, 30).timeInMillis,
+            nextWorkoutReminderAt(now, 30, setOf(5)),
+        )
+    }
+
+    @Test
+    fun skipsUnselectedDays() {
+        val now = at("America/Fortaleza", 10, 21, 0)
+        assertEquals(
+            at("America/Fortaleza", 14, 17, 0).timeInMillis,
+            nextWorkoutReminderAt(now, 18 * 60, setOf(1)),
+        )
+    }
+
     private fun at(zone: String, day: Int, hour: Int, minute: Int) =
         Calendar.getInstance(TimeZone.getTimeZone(zone)).apply {
             clear()
