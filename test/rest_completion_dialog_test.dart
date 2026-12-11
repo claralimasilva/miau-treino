@@ -268,6 +268,8 @@ void main() {
       'deliverRestFinished',
     ]);
     expect((commands.last.arguments as Map)['id'], nextId);
+    await tester.tap(find.text('Salvar no histórico'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Pular avaliação'));
     await tester.pumpAndSettle();
     expect(find.text('Treino concluído! 🎉'), findsOneWidget);
