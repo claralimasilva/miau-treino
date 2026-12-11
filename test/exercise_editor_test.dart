@@ -23,6 +23,14 @@ void main() {
 
     Future<void> openPicker() async {
       final add = find.text('Adicionar exercício');
+      await tester.scrollUntilVisible(
+        add,
+        100,
+        scrollable: find.descendant(
+          of: find.byType(ListView).last,
+          matching: find.byType(Scrollable),
+        ),
+      );
       await tester.ensureVisible(add);
       await tester.pumpAndSettle();
       await tester.tap(add);
