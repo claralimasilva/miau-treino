@@ -10,11 +10,28 @@ Aplicativo Android para planejar treinos pessoais, acompanhar cada sessão e gua
 - Personalize exercícios, séries, repetições, carga e tempo de descanso.
 - Acompanhe a sessão com cronômetro, marcação de séries e contador de descanso.
 - Ajuste carga e repetições durante o exercício; as alterações ficam salvas na ficha.
-- Consulte o histórico de treinos concluídos e a duração de cada sessão.
+- Avalie como você se sentiu ao terminar o treino e leve a avaliação para o histórico e os relatórios em CSV e PDF.
+- Compartilhe um card com o tempo de treino, os grupos musculares trabalhados e a avaliação da sessão.
+- Receba um aviso com som de miau uma hora antes do seu horário habitual de treino.
+- Confira as novidades e baixe novas versões pelo app.
 - Cadastre a data e o valor da mensalidade para ver um lembrete dentro do app.
 - Use o app sem criar conta: fichas, ajustes e histórico ficam armazenados localmente no aparelho.
 
-Treinos A, B e C vêm como exemplos iniciais e podem ser adaptados ou substituídos por fichas próprias.
+O Treino A vem como exemplo inicial e pode ser adaptado ou substituído por fichas próprias.
+
+## Capturas de tela
+
+Telas do Miau Treino com dados de demonstração.
+
+<p>
+  <img src="docs/screenshots/inicio.png" alt="Tela inicial com o Treino A, exercícios e sessões concluídas" width="275">
+  <img src="docs/screenshots/serie.png" alt="Execução do Treino A com a primeira série de agachamento sumô em andamento" width="275">
+</p>
+
+<p>
+  <img src="docs/screenshots/descanso.png" alt="Descanso com contagem regressiva e indicação da próxima série" width="275">
+  <img src="docs/screenshots/relatorios.png" alt="Relatório com gráfico semanal, tempo total e avaliação de uma sessão" width="275">
+</p>
 
 ## Tecnologias
 

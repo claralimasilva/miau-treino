@@ -109,6 +109,8 @@ void main() {
     await tester.pump();
     await tester.pumpAndSettle();
 
+    await tester.tap(find.text('Pular avaliação'));
+    await tester.pumpAndSettle();
     expect(find.text('Treino concluído! 🎉'), findsOneWidget);
     await _expectOneRecord();
   });

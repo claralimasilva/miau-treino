@@ -7,6 +7,7 @@ import 'package:pdf/widgets.dart' as pw;
 
 import 'models.dart';
 import 'training_report.dart';
+import 'workout_rating.dart';
 
 final _date = DateFormat('dd/MM/yyyy');
 final _time = DateFormat('HH:mm');
@@ -18,19 +19,24 @@ const _softPink = PdfColor.fromInt(0xfffce8f0);
 const _barTrack = PdfColor.fromInt(0xffefd2dd);
 
 // A BOM helps spreadsheet apps detect UTF-8 even with Brazilian CSV settings.
-Uint8List buildReportCsv(TrainingReport report) {
-  final csv = StringBuffer('\ufeffTreino;Data;Horário;Duração (minutos)\r\n');
+Uint8List buildReportCsv(
+  TrainingReport report, {
+  GenderPreference gender = GenderPreference.undefined,
+}) {
+  final csv = StringBuffer(
+    '\ufeffTreino;Data;Horário;Duração (minutos);Avaliação\r\n',
+  );
   for (final record in report.records) {
     final date = record.date.toLocal();
     final name = _csvName(record.name);
     csv.write(
-      '$name;${_date.format(date)};${_time.format(date)};${record.minutes}\r\n',
+      '$name;${_date.format(date)};${_time.format(date)};${record.minutes};${_csvName(record.ratingLabel(gender))}\r\n',
     );
   }
   if (report.records.isNotEmpty) {
     csv.write(
       '\r\nGrupos musculares treinados no período;'
-      '${report.trainedMuscleGroupSummary};;\r\n',
+      '${report.trainedMuscleGroupSummary};;;\r\n',
     );
   }
   return Uint8List.fromList(utf8.encode(csv.toString()));
@@ -43,7 +49,10 @@ String _csvName(String name) {
   return '"${value.replaceAll('"', '""')}"';
 }
 
-Future<Uint8List> buildReportPdf(TrainingReport report) {
+Future<Uint8List> buildReportPdf(
+  TrainingReport report, {
+  GenderPreference gender = GenderPreference.undefined,
+}) {
   final pdf = pw.Document(title: 'Relatório de treinos', author: 'Miau Treino');
   final recent = [
     for (var index = 0; index < report.dailyCounts.length; index++)
@@ -89,7 +98,13 @@ Future<Uint8List> buildReportPdf(TrainingReport report) {
           pw.Text('Nenhuma sessão neste período.')
         else
           _detailTable(
-            headers: const ['Treino', 'Data', 'Horário', 'Duração'],
+            headers: const [
+              'Treino',
+              'Data',
+              'Horário',
+              'Duração',
+              'Avaliação',
+            ],
             rows: [
               for (final record in report.records)
                 [
@@ -97,10 +112,12 @@ Future<Uint8List> buildReportPdf(TrainingReport report) {
                   _date.format(record.date.toLocal()),
                   _time.format(record.date.toLocal()),
                   '${record.minutes} min',
+                  record.ratingLabel(gender),
                 ],
             ],
             widths: const {
-              0: pw.FlexColumnWidth(4),
+              0: pw.FlexColumnWidth(2.5),
+              4: pw.FlexColumnWidth(3.2),
               1: pw.FlexColumnWidth(1.5),
               2: pw.FlexColumnWidth(1.2),
               3: pw.FlexColumnWidth(1.2),

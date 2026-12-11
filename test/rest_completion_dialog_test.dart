@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:miau_treino/main.dart';
 import 'package:miau_treino/models.dart';
+import 'package:miau_treino/workout_rating.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -23,12 +24,14 @@ void main() {
 
     await tester.tap(find.text('Continuar'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text(WorkoutRating.sofa.phrase));
+    await tester.pumpAndSettle();
     expect(find.text('Treino concluído! 🎉'), findsOneWidget);
 
     await tester.tap(find.text('Feito'));
     await tester.pumpAndSettle();
     expect(find.text('Começar treino'), findsOneWidget);
-    await _expectOneRecord();
+    await _expectOneRecord(rating: WorkoutRating.sofa);
   });
 
   testWidgets('o fim do descanso destaca a segunda série', (tester) async {
@@ -68,6 +71,8 @@ void main() {
   testWidgets('voltar no resumo final retorna ao início', (tester) async {
     await _startLastRest(tester);
     await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pular avaliação'));
     await tester.pumpAndSettle();
     expect(find.text('Treino concluído! 🎉'), findsOneWidget);
 
@@ -116,6 +121,8 @@ void main() {
       'deliverRestFinished',
     ]);
     expect((commands.last.arguments as Map)['id'], nextId);
+    await tester.tap(find.text('Pular avaliação'));
+    await tester.pumpAndSettle();
     expect(find.text('Treino concluído! 🎉'), findsOneWidget);
   });
 
@@ -125,6 +132,8 @@ void main() {
     await tester.tap(find.byTooltip('Finalizar treino'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Encerrar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pular avaliação'));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 3));
 
@@ -204,10 +213,11 @@ Future<void> _startRest(
   await tester.pump();
 }
 
-Future<void> _expectOneRecord() async {
+Future<void> _expectOneRecord({WorkoutRating? rating}) async {
   final preferences = await SharedPreferences.getInstance();
   final data = TrainingData.decode(
     preferences.getString('miau_treino_data_v1')!,
   );
   expect(data.history, hasLength(1));
+  expect(data.history.single.rating, rating);
 }

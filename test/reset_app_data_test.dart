@@ -88,7 +88,7 @@ void main() {
       final values = await settings.load();
       expect(values.notificationsEnabled, isFalse);
       expect(values.automaticUpdatesEnabled, isTrue);
-      expect(await settings.shouldDownloadTag('v1.0.9'), isTrue);
+      expect(restoredStore.shouldAskForGender, isTrue);
     },
   );
 }

@@ -23,6 +23,8 @@ import 'reports_screen.dart';
 import 'share_workout_card.dart';
 import 'app_settings.dart';
 import 'data_backup.dart';
+import 'workout_rating.dart';
+import 'update_dialog.dart';
 
 const _pink = Color(0xFFD84678);
 const _appInfoChannel = MethodChannel('miau_treino/app_info');
@@ -77,6 +79,25 @@ class _MiauTreinoAppState extends State<MiauTreinoApp> {
   );
 }
 
+Future<void> _editGender(BuildContext context, TrainingStore store) async {
+  final selected = await showDialog<GenderPreference>(
+    context: context,
+    builder: (dialogContext) => SimpleDialog(
+      title: const Text('Como você se identifica?'),
+      children: [
+        for (final option in GenderPreference.values)
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(dialogContext, option),
+            child: Text(option.label),
+          ),
+      ],
+    ),
+  );
+  if (context.mounted && (selected != null || store.shouldAskForGender)) {
+    await store.saveGender(selected ?? GenderPreference.undefined);
+  }
+}
+
 class HomeShell extends StatefulWidget {
   const HomeShell({required this.store, super.key});
   final TrainingStore store;
@@ -113,6 +134,9 @@ class _HomeShellState extends State<HomeShell> {
     final settings = AppSettings();
     if (widget.store.shouldAskForName) {
       await _showUserNameEditor(context, widget.store, firstUse: true);
+      if (mounted && widget.store.shouldAskForGender) {
+        await _editGender(context, widget.store);
+      }
     }
     if (!mounted) return;
     if (await settings.shouldOfferNotifications() && mounted) {
@@ -149,7 +173,11 @@ class _HomeShellState extends State<HomeShell> {
         }
       }
     }
-    if (mounted) unawaited(settings.checkForUpdatesIfEnabled());
+    if (!mounted) return;
+    final release = await settings.checkForUpdatesIfEnabled();
+    if (mounted && release != null) {
+      await showUpdateDialog(context, settings, release);
+    }
   }
 
   void _restartAfterReset() {
@@ -299,7 +327,9 @@ class _TodayScreen extends StatelessWidget {
         children: [
           Text(
             _greeting(store.userName),
-            style: Theme.of(context).textTheme.headlineSmall,
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+              fontFamilyFallback: const ['Noto Color Emoji'],
+            ),
           ),
           const SizedBox(height: 4),
           Text(
@@ -1014,6 +1044,7 @@ class _HistoryScreen extends StatelessWidget {
                               color: context.workoutInk.withValues(alpha: 0.62),
                             ),
                           ),
+                          Text(item.ratingLabel(store.gender)),
                         ],
                       ),
                     ),
@@ -1113,6 +1144,8 @@ class _SettingsScreenState extends State<_SettingsScreen>
   bool _notificationsEnabled = false;
   bool _needsRestAlarmPermission = false;
   bool _automaticUpdatesEnabled = false;
+  int? _reminderTime;
+  bool _reminderBusy = false;
   bool _busy = false;
   String? _updateMessage;
   String? _currentVersion;
@@ -1138,9 +1171,9 @@ class _SettingsScreenState extends State<_SettingsScreen>
   }
 
   Future<void> _refreshRestAlarmPermission() async {
-    if (!_notificationsEnabled) return;
+    if (!_notificationsEnabled && _reminderTime == null) return;
     final needsPermission = await _settings.needsRestAlarmPermission();
-    if (mounted && _notificationsEnabled) {
+    if (mounted && (_notificationsEnabled || _reminderTime != null)) {
       setState(() => _needsRestAlarmPermission = needsPermission);
     }
   }
@@ -1159,13 +1192,60 @@ class _SettingsScreenState extends State<_SettingsScreen>
 
   Future<void> _loadSettings() async {
     final values = await _settings.load();
+    final reminderTime = Platform.isAndroid
+        ? await _settings.workoutReminderTime()
+        : null;
     if (!mounted) return;
     setState(() {
       _notificationsEnabled = values.notificationsEnabled;
+      _reminderTime = reminderTime;
       _automaticUpdatesEnabled = values.automaticUpdatesEnabled;
       _loading = false;
     });
     unawaited(_refreshRestAlarmPermission());
+  }
+
+  TimeOfDay _asTime(int minute) =>
+      TimeOfDay(hour: minute ~/ 60, minute: minute % 60);
+
+  Future<void> _changeReminder(bool enable) async {
+    if (_reminderBusy) return;
+    setState(() => _reminderBusy = true);
+    try {
+      int? minute;
+      if (enable) {
+        final selected = await showTimePicker(
+          context: context,
+          initialTime: _asTime(_reminderTime ?? 18 * 60),
+          helpText: 'HORÁRIO HABITUAL DE TREINO',
+        );
+        if (!mounted || selected == null) return;
+        minute = selected.hour * 60 + selected.minute;
+      }
+      final accepted = await _settings.configureWorkoutReminder(minute);
+      if (!mounted) return;
+      if (accepted) {
+        setState(() => _reminderTime = minute);
+        await _refreshRestAlarmPermission();
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Permita notificações para ativar o lembrete.'),
+          ),
+        );
+      }
+    } on PlatformException {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Não foi possível alterar o lembrete. Tente novamente.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _reminderBusy = false);
+    }
   }
 
   Future<void> _toggleNotifications(bool enabled) async {
@@ -1199,14 +1279,11 @@ class _SettingsScreenState extends State<_SettingsScreen>
     if (!mounted) return;
     setState(() {
       _automaticUpdatesEnabled = enabled;
-      _updateMessage = enabled
-          ? 'Verificando atualizações do GitHub…'
-          : 'Atualizações automáticas desativadas.';
+      _updateMessage = null;
     });
-    if (enabled) unawaited(_checkForUpdate(downloadAutomatically: true));
   }
 
-  Future<void> _checkForUpdate({required bool downloadAutomatically}) async {
+  Future<void> _checkForUpdate() async {
     if (_busy) return;
     setState(() {
       _busy = true;
@@ -1223,19 +1300,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
             ? 'A versão $tag está disponível.'
             : 'Você já está usando a versão mais recente.';
       });
-      if (available && downloadAutomatically && _automaticUpdatesEnabled) {
-        final shouldDownload = await _settings.shouldDownloadTag(tag);
-        if (shouldDownload) {
-          await _settings.downloadAndInstall(release['downloadUrl'] as String);
-          await _settings.rememberDownloadedTag(tag);
-          if (mounted) {
-            setState(
-              () => _updateMessage =
-                  'Download iniciado. O Android mostrará a confirmação para instalar.',
-            );
-          }
-        }
-      }
+      if (available) await showUpdateDialog(context, _settings, release);
     } on PlatformException catch (error) {
       if (mounted) {
         final message = error.code == 'missing_apk'
@@ -1343,6 +1408,14 @@ class _SettingsScreenState extends State<_SettingsScreen>
         ),
         const SizedBox(height: 16),
         _UserNameCard(store: widget.store),
+        Card(
+          child: ListTile(
+            title: const Text('Preferência de linguagem'),
+            subtitle: Text(widget.store.gender.label),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => _editGender(context, widget.store),
+          ),
+        ),
         const SizedBox(height: 12),
         DataBackupCard(store: widget.store, onRestored: _loadSettings),
         const SizedBox(height: 12),
@@ -1390,27 +1463,50 @@ class _SettingsScreenState extends State<_SettingsScreen>
                   value: _notificationsEnabled,
                   onChanged: _loading || _busy ? null : _toggleNotifications,
                   title: const Text('Ativar notificações'),
-                  subtitle: const Text('Para avisos e lembretes do app.'),
+                  subtitle: const Text('Para avisos de fim do descanso.'),
                   activeTrackColor: _pink,
                 ),
-                if (_notificationsEnabled && _needsRestAlarmPermission)
+                if ((_notificationsEnabled || _reminderTime != null) &&
+                    _needsRestAlarmPermission)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Permitir alarmes exatos'),
                     subtitle: const Text(
-                      'Sem essa permissão, o aviso de descanso pode atrasar em segundo plano.',
+                      'Sem essa permissão, os avisos programados podem atrasar.',
                     ),
                     trailing: const Icon(Icons.open_in_new),
                     onTap: _openRestAlarmSettings,
                   ),
+                if (Platform.isAndroid) ...[
+                  SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    value: _reminderTime != null,
+                    onChanged: _loading || _reminderBusy
+                        ? null
+                        : _changeReminder,
+                    title: const Text('Lembrete de treino'),
+                    subtitle: const Text(
+                      'Receba um aviso 1 hora antes do horário habitual.',
+                    ),
+                    activeTrackColor: _pink,
+                  ),
+                  if (_reminderTime case final minute?)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.schedule_rounded),
+                      title: const Text('Horário habitual'),
+                      subtitle: Text(_asTime(minute).format(context)),
+                      onTap: _reminderBusy ? null : () => _changeReminder(true),
+                    ),
+                ],
                 const Divider(height: 1),
                 SwitchListTile.adaptive(
                   contentPadding: EdgeInsets.zero,
                   value: _automaticUpdatesEnabled,
                   onChanged: _loading || _busy ? null : _toggleAutomaticUpdates,
-                  title: const Text('Baixar atualizações automaticamente'),
+                  title: const Text('Avisar sobre novas versões'),
                   subtitle: const Text(
-                    'Busca APKs novos no GitHub quando o app é aberto. O Android sempre pede confirmação para instalar.',
+                    'Verifica ao abrir o app e mostra as novidades quando há uma atualização.',
                   ),
                   activeTrackColor: _pink,
                 ),
@@ -1435,11 +1531,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TextButton.icon(
-                    onPressed: _loading || _busy
-                        ? null
-                        : () => _checkForUpdate(
-                            downloadAutomatically: _automaticUpdatesEnabled,
-                          ),
+                    onPressed: _loading || _busy ? null : _checkForUpdate,
                     icon: const Icon(Icons.system_update_alt_rounded),
                     label: const Text('Verificar atualização'),
                   ),
@@ -2220,15 +2312,17 @@ class _SessionScreenState extends State<_SessionScreen>
     _finishing = true;
     _clock?.cancel();
     final minutes = _durationMinutes(endedAt ?? _now());
-    await widget.store.addRecord(
-      WorkoutRecord(
-        name: _workout.name,
-        date: _started,
-        minutes: minutes,
-        muscleGroups: _trainedMuscleGroups.toList(),
-      ),
+    final record = WorkoutRecord(
+      name: _workout.name,
+      date: _started,
+      minutes: minutes,
+      muscleGroups: _trainedMuscleGroups.toList(),
     );
+    await widget.store.addRecord(record);
     await _sessionOverlay;
+    if (!mounted) return;
+    final rating = await _askForRating();
+    if (rating != null) await widget.store.rateRecord(record, rating);
     if (!mounted) return;
     await showDialog<void>(
       context: context,
@@ -2248,17 +2342,13 @@ class _SessionScreenState extends State<_SessionScreen>
                 key: _shareCardKey,
                 child: ShareWorkoutCard(
                   workoutName: _workout.name,
-                  muscleGroups: _workout.exercises
-                      .expand(
-                        (exercise) => exercise.focus.split(RegExp(r'[·,/;]')),
+                  muscleGroups: _trainedMuscleGroups
+                      .map(
+                        (group) => group[0].toUpperCase() + group.substring(1),
                       )
-                      .map((group) => group.trim())
-                      .where(
-                        (group) =>
-                            group.isNotEmpty && group.toLowerCase() != 'geral',
-                      )
-                      .toSet()
                       .toList(),
+                  rating: rating,
+                  gender: widget.store.gender,
                   durationMinutes: minutes,
                 ),
               ),
@@ -2280,6 +2370,36 @@ class _SessionScreenState extends State<_SessionScreen>
     );
     if (mounted) Navigator.pop(context);
   }
+
+  Future<WorkoutRating?> _askForRating() => showDialog<WorkoutRating>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('Como você se sentiu hoje?'),
+      scrollable: true,
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final energy in WorkoutEnergy.values) ...[
+            Text(energy.label, style: Theme.of(context).textTheme.titleSmall),
+            for (final rating in WorkoutRating.values.where(
+              (rating) => rating.energy == energy,
+            ))
+              TextButton(
+                style: TextButton.styleFrom(alignment: Alignment.centerLeft),
+                onPressed: () => Navigator.pop(dialogContext, rating),
+                child: Text(rating.describe(widget.store.gender)),
+              ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext),
+          child: const Text('Pular avaliação'),
+        ),
+      ],
+    ),
+  );
 
   Future<void> _shareWorkoutCard() async {
     final renderObject = _shareCardKey.currentContext?.findRenderObject();
@@ -2501,10 +2621,11 @@ class _SessionScreenState extends State<_SessionScreen>
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(20),
                           ),
-                          textStyle: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                          ),
+                          textStyle: Theme.of(context).textTheme.labelLarge
+                              ?.copyWith(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                              ),
                         ),
                         child: Text(_primaryActionLabel),
                       ),
@@ -2611,19 +2732,8 @@ class _SessionScreenState extends State<_SessionScreen>
     final finish = await confirmation;
     _sessionOverlay = null;
     if (finish == true && mounted && !_finishing) {
-      _finishing = true;
-      _clock?.cancel();
       _endRestNotification('cancelRestFinished');
-      await widget.store.addRecord(
-        WorkoutRecord(
-          name: _workout.name,
-          date: _started,
-          minutes: _durationMinutes(_now()),
-          muscleGroups: _trainedMuscleGroups.toList(),
-        ),
-      );
-      if (!mounted) return;
-      Navigator.pop(this.context);
+      await _finish();
     }
   }
 }

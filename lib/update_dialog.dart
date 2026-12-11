@@ -1,0 +1,180 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'app_settings.dart';
+
+Future<void> showUpdateDialog(
+  BuildContext context,
+  AppSettings settings,
+  Map<String, dynamic> release,
+) async {
+  if (ModalRoute.of(context)?.isCurrent == false) return;
+  await showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => _UpdateDialog(settings: settings, release: release),
+  );
+}
+
+class _UpdateDialog extends StatefulWidget {
+  const _UpdateDialog({required this.settings, required this.release});
+
+  final AppSettings settings;
+  final Map<String, dynamic> release;
+
+  @override
+  State<_UpdateDialog> createState() => _UpdateDialogState();
+}
+
+class _UpdateDialogState extends State<_UpdateDialog> {
+  bool _busy = false;
+  double? _progress;
+  int? _readyId;
+  String? _error;
+
+  Future<void> _update() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+      _progress = null;
+    });
+    try {
+      if (_readyId == null) {
+        final id = await widget.settings.startUpdateDownload(
+          widget.release['downloadUrl'] as String,
+        );
+        while (mounted) {
+          final snapshot = await widget.settings.updateDownloadStatus(id);
+          if (!mounted) return;
+          switch (snapshot['status']) {
+            case 'complete':
+              _readyId = id;
+            case 'failed':
+              throw PlatformException(code: 'download_failed');
+          }
+          if (_readyId != null) break;
+          final received = snapshot['received'] as num;
+          final total = snapshot['total'] as num;
+          setState(() {
+            _progress = total > 0 ? (received / total).clamp(0.0, 1.0) : null;
+          });
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+        }
+      }
+      if (!mounted) return;
+      await widget.settings.installUpdate(_readyId!);
+      if (mounted) {
+        setState(() => _busy = false);
+        Navigator.pop(context);
+      }
+    } on PlatformException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        if (error.code == 'missing_download') _readyId = null;
+        _error = switch (error.code) {
+          'install_permission' =>
+            'Permita que o Miau Treino instale apps e tente instalar novamente.',
+          'install_failed' =>
+            'Não foi possível abrir o instalador. Tente novamente.',
+          _ =>
+            'Não foi possível baixar a atualização. Confira a conexão e tente novamente.',
+        };
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = 'Não foi possível atualizar o app. Tente novamente.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final notes = releaseNotes(widget.release['notes'] as String? ?? '');
+    return PopScope(
+      canPop: !_busy,
+      child: AlertDialog(
+        icon: const Icon(Icons.system_update_rounded),
+        title: Text('Nova versão ${widget.release['tag']}'),
+        scrollable: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (notes.isNotEmpty)
+              for (final line in notes)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text('• $line'),
+                )
+            else
+              const Text('Uma nova versão do Miau Treino está disponível.'),
+            if (_busy) ...[
+              const SizedBox(height: 12),
+              Text(
+                _readyId != null
+                    ? 'Preparando a instalação…'
+                    : _progress == null
+                    ? 'Baixando atualização…'
+                    : 'Baixando atualização… ${(_progress! * 100).round()}%',
+              ),
+              const SizedBox(height: 8),
+              LinearProgressIndicator(value: _progress),
+            ],
+            if (_error case final error?) ...[
+              const SizedBox(height: 12),
+              Text(
+                error,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: _busy ? null : () => Navigator.pop(context),
+            child: const Text('Agora não'),
+          ),
+          FilledButton(
+            onPressed: _busy ? null : _update,
+            child: Text(
+              _readyId != null
+                  ? 'Instalar'
+                  : _error == null
+                  ? 'Atualizar'
+                  : 'Tentar novamente',
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+List<String> releaseNotes(String markdown) => markdown
+    .split('\n')
+    .map((line) => line.trim())
+    .where(
+      (line) =>
+          line.isNotEmpty &&
+          !line.startsWith('#') &&
+          !line.startsWith('<!--') &&
+          !line.contains('/compare/') &&
+          !line.startsWith('**Full Changelog**'),
+    )
+    .map(
+      (line) => line
+          .replaceFirst(RegExp(r'^[-*]\s+'), '')
+          .replaceFirst(RegExp(r'\s+by @.+$'), '')
+          .replaceAllMapped(
+            RegExp(r'\[([^\]]+)\]\([^)]+\)'),
+            (match) => match[1]!,
+          )
+          .replaceAll(RegExp(r'[*`_]'), '')
+          .trim(),
+    )
+    .where((line) => line.isNotEmpty)
+    .toList();

@@ -212,7 +212,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     title: Text(record.name),
                     subtitle: Text(
                       '${DateFormat('dd/MM/yyyy HH:mm').format(record.date.toLocal())}'
-                      ' · ${formatReportMinutes(record.minutes)}',
+                      ' · ${formatReportMinutes(record.minutes)}\n'
+                      '${record.ratingLabel(widget.store.gender)}',
                     ),
                   ),
               ],
@@ -276,8 +277,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
   ) async {
     try {
       final bytes = switch ((showWorkouts, file)) {
-        (true, _ReportFile.csv) => buildReportCsv(_workoutReport()),
-        (true, _ReportFile.pdf) => await buildReportPdf(_workoutReport()),
+        (true, _ReportFile.csv) => buildReportCsv(
+          _workoutReport(),
+          gender: widget.store.gender,
+        ),
+        (true, _ReportFile.pdf) => await buildReportPdf(
+          _workoutReport(),
+          gender: widget.store.gender,
+        ),
         (false, _ReportFile.csv) => buildPlanCsv(
           WorkoutPlanReport(widget.store.data),
         ),
