@@ -2473,18 +2473,22 @@ class _SessionScreenState extends State<_SessionScreen>
       appBar: AppBar(
         backgroundColor: background,
         foregroundColor: accent,
-        centerTitle: true,
+        titleSpacing: 0,
         title: Row(
-          mainAxisSize: MainAxisSize.min,
           children: [
-            const MiauIcon.navigation(Icons.pets_rounded, selected: true),
-            const SizedBox(width: 8),
-            Flexible(
+            Expanded(
               child: Text(
-                'Miau Treino',
+                _workout.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: accent, fontWeight: FontWeight.w900),
+              ),
+            ),
+            const Icon(Icons.timer_outlined, size: 18),
+            const SizedBox(width: 4),
+            Text(
+              _time,
+              style: theme.textTheme.labelLarge?.copyWith(
+                fontFeatures: const [ui.FontFeature.tabularFigures()],
               ),
             ),
           ],
@@ -2502,209 +2506,287 @@ class _SessionScreenState extends State<_SessionScreen>
           ),
         ],
       ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Row(
+              children: [
+                IconButton.filledTonal(
+                  tooltip: 'Consultar exercício anterior',
+                  onPressed: _exerciseIndex > 0
+                      ? () => _previewExercise(_exerciseIndex - 1)
+                      : null,
+                  icon: const Icon(Icons.chevron_left_rounded),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: _finished
+                        ? null
+                        : (resting ? _skipRest : _markSet),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 68),
+                      backgroundColor: const Color(0xFFAE2457),
+                      foregroundColor: Colors.white,
+                    ),
+                    icon: Icon(
+                      resting ? Icons.skip_next_rounded : Icons.check_rounded,
+                    ),
+                    label: Text(
+                      _primaryActionLabel,
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton.filledTonal(
+                  tooltip: 'Consultar próximo exercício',
+                  onPressed: _exerciseIndex + 1 < _workout.exercises.length
+                      ? () => _previewExercise(_exerciseIndex + 1)
+                      : null,
+                  icon: const Icon(Icons.chevron_right_rounded),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
       body: SafeArea(
+        bottom: false,
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 520),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final gap = (constraints.maxHeight * 0.035)
-                    .clamp(12.0, 28.0)
-                    .toDouble();
-                return ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
-                  children: [
-                    _SessionInfoCard(
-                      icon: Icons.fitness_center_rounded,
-                      fill: workoutFill,
-                      accent: accent,
-                      title: _workout.name,
-                      subtitle: _showDetails
-                          ? 'Exercício ${_exerciseIndex + 1} de ${_workout.exercises.length} · $_time'
-                          : null,
-                      progress: _showDetails
-                          ? (_exerciseIndex + _done / exercise.sets) /
-                                _workout.exercises.length
-                          : null,
-                    ),
-                    SizedBox(height: gap),
-                    _SessionInfoCard(
-                      icon: Icons.accessibility_new_rounded,
-                      fill: exerciseFill,
-                      accent: accent,
-                      title: exercise.name,
-                      subtitle: _showDetails
-                          ? '$reps repetições · ${exercise.focus}'
-                          : '$reps repetições',
-                    ),
-                    SizedBox(height: gap + 6),
-                    Text(
-                      'Séries',
-                      textAlign: TextAlign.start,
-                      style: theme.textTheme.titleLarge,
-                    ),
-                    const SizedBox(height: 4),
-                    Wrap(
-                      key: const ValueKey('session-sets'),
-                      alignment: WrapAlignment.center,
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: List.generate(exercise.sets, (index) {
-                        final active =
-                            !_finished &&
-                            (resting ? index == _done - 1 : index == _done);
-                        return _SessionSetMarker(
-                          key: ValueKey((_exerciseIndex, index)),
-                          number: index + 1,
-                          active: active,
-                          resting: active && resting,
-                          completed: index < _done && !active,
-                        );
-                      }),
-                    ),
-                    SizedBox(height: gap),
-                    if (resting)
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: exerciseFill,
-                          borderRadius: BorderRadius.circular(20),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              children: [
+                Card(
+                  margin: EdgeInsets.zero,
+                  color: context.workoutCard,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(28),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          exercise.name,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.headlineSmall,
                         ),
-                        child: Column(
-                          children: [
-                            Text(
-                              'Descanso',
-                              style: theme.textTheme.titleMedium,
-                            ),
-                            Text(
-                              _formatTime(_restRemaining),
-                              style: theme.textTheme.headlineLarge?.copyWith(
-                                color: accent,
-                                fontSize: 46,
-                                fontWeight: FontWeight.w900,
-                                fontFeatures: [
-                                  const ui.FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                            Text(_restMessage, textAlign: TextAlign.center),
-                          ],
+                        const SizedBox(height: 6),
+                        Text(
+                          '${exercise.sets} séries  ·  ${exercise.restSeconds}s de descanso',
+                          textAlign: TextAlign.center,
                         ),
-                      )
-                    else if (!_finished)
-                      Align(
-                        child: Chip(
-                          label: const Text('Em andamento'),
-                          shape: const StadiumBorder(),
-                          labelStyle: const TextStyle(
-                            fontWeight: FontWeight.w800,
+                        const SizedBox(height: 12),
+                        Center(
+                          child: Image.asset(
+                            'assets/images/patinha-treino.png',
+                            height: 116,
+                            excludeFromSemantics: true,
                           ),
-                          side: BorderSide.none,
-                          backgroundColor: workoutFill,
                         ),
-                      ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Série ${_currentSetIndex + 1} de ${exercise.sets}',
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 12),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 54),
-                      child: FilledButton(
-                        onPressed: _finished
-                            ? null
-                            : (resting ? _skipRest : _markSet),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFFB71D58),
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          textStyle: Theme.of(context).textTheme.labelLarge
-                              ?.copyWith(
-                                fontSize: 16,
+                        const SizedBox(height: 12),
+                        Text(
+                          '$reps repetições   ·   ${_weightText(weight)} kg',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          key: const ValueKey('session-sets'),
+                          alignment: WrapAlignment.center,
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: List.generate(exercise.sets, (index) {
+                            final active =
+                                !_finished &&
+                                (resting ? index == _done - 1 : index == _done);
+                            return _SessionSetMarker(
+                              key: ValueKey((_exerciseIndex, index)),
+                              number: index + 1,
+                              active: active,
+                              resting: active && resting,
+                              completed: index < _done && !active,
+                            );
+                          }),
+                        ),
+                        const SizedBox(height: 8),
+                        if (resting)
+                          Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: exerciseFill,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Column(
+                              children: [
+                                Text(
+                                  'Descanso',
+                                  style: theme.textTheme.titleMedium,
+                                ),
+                                Text(
+                                  _formatTime(_restRemaining),
+                                  style: theme.textTheme.headlineLarge
+                                      ?.copyWith(
+                                        color: accent,
+                                        fontSize: 46,
+                                        fontWeight: FontWeight.w900,
+                                        fontFeatures: [
+                                          const ui.FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                ),
+                                Text(_restMessage, textAlign: TextAlign.center),
+                              ],
+                            ),
+                          )
+                        else if (!_finished)
+                          Align(
+                            child: Chip(
+                              label: const Text('Em andamento'),
+                              shape: const StadiumBorder(),
+                              labelStyle: const TextStyle(
                                 fontWeight: FontWeight.w800,
                               ),
+                              side: BorderSide.none,
+                              backgroundColor: workoutFill,
+                            ),
+                          ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Série ${_currentSetIndex + 1} de ${exercise.sets}',
+                          textAlign: TextAlign.center,
                         ),
-                        child: Text(_primaryActionLabel),
-                      ),
-                    ),
-                    if (_showDetails) ...[
-                      const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: exerciseFill,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Column(
+                        const SizedBox(height: 12),
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 8,
                           children: [
-                            Row(
+                            OutlinedButton.icon(
+                              onPressed: () =>
+                                  setState(() => _showDetails = !_showDetails),
+                              icon: const Icon(Icons.tune_rounded),
+                              label: Text(
+                                _showDetails
+                                    ? 'Fechar ajustes'
+                                    : 'Alterar carga',
+                              ),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: () => _previewExercise(_exerciseIndex),
+                              icon: const Icon(Icons.list_alt_rounded),
+                              label: const Text('Ficha'),
+                            ),
+                          ],
+                        ),
+                        if (_showDetails) ...[
+                          const SizedBox(height: 12),
+                          Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: exerciseFill,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Column(
                               children: [
-                                Expanded(
-                                  child: _SessionValue(
-                                    label: 'Repetições',
-                                    value: '$reps',
-                                    onMinus: reps > 1
-                                        ? () => _updateCurrentExercise(
-                                            reps: reps - 1,
-                                          )
-                                        : null,
-                                    onPlus: () =>
-                                        _updateCurrentExercise(reps: reps + 1),
-                                  ),
-                                ),
-                                Container(
-                                  width: 1,
-                                  height: 54,
-                                  color: context.workoutTint,
-                                ),
-                                Expanded(
-                                  child: _SessionValue(
-                                    label: 'Carga',
-                                    value: _weightText(weight),
-                                    suffix: 'kg',
-                                    onMinus: weight >= 1
-                                        ? () => _updateCurrentExercise(
-                                            weight: weight - 1,
-                                          )
-                                        : null,
-                                    onPlus: () => _updateCurrentExercise(
-                                      weight: weight + 1,
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: _SessionValue(
+                                        label: 'Repetições',
+                                        value: '$reps',
+                                        onMinus: reps > 1
+                                            ? () => _updateCurrentExercise(
+                                                reps: reps - 1,
+                                              )
+                                            : null,
+                                        onPlus: () => _updateCurrentExercise(
+                                          reps: reps + 1,
+                                        ),
+                                      ),
                                     ),
+                                    Container(
+                                      width: 1,
+                                      height: 54,
+                                      color: context.workoutTint,
+                                    ),
+                                    Expanded(
+                                      child: _SessionValue(
+                                        label: 'Carga',
+                                        value: _weightText(weight),
+                                        suffix: 'kg',
+                                        onMinus: weight >= 1
+                                            ? () => _updateCurrentExercise(
+                                                weight: weight - 1,
+                                              )
+                                            : null,
+                                        onPlus: () => _updateCurrentExercise(
+                                          weight: weight + 1,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  'Descanso: ${exercise.restSeconds}s',
+                                  style: TextStyle(
+                                    color: context.workoutInk.withValues(
+                                      alpha: 0.65,
+                                    ),
+                                    fontSize: 13,
                                   ),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 12),
-                            Text(
-                              'Descanso: ${exercise.restSeconds}s',
-                              style: TextStyle(
-                                color: context.workoutInk.withValues(
-                                  alpha: 0.65,
-                                ),
-                                fontSize: 13,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      OutlinedButton.icon(
-                        onPressed: _editCurrentWorkout,
-                        icon: const Icon(Icons.tune_rounded),
-                        label: const Text('Ajustar treino'),
-                      ),
-                    ],
-                  ],
-                );
-              },
+                          ),
+                          const SizedBox(height: 12),
+                          OutlinedButton.icon(
+                            onPressed: _editCurrentWorkout,
+                            icon: const Icon(Icons.tune_rounded),
+                            label: const Text('Ajustar treino'),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
       ),
     );
+  }
+
+  Future<void> _previewExercise(int index) async {
+    final item = _workout.exercises[index];
+    final dialog = showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(item.name),
+        scrollable: true,
+        content: Text(
+          'Exercício ${index + 1} de ${_workout.exercises.length}\n${item.focus}\n${item.sets} séries de ${item.reps} repetições\n${_weightText(item.weight)} kg · ${item.restSeconds}s de descanso',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Voltar ao treino'),
+          ),
+        ],
+      ),
+    );
+    _sessionOverlay = dialog;
+    await dialog;
+    _sessionOverlay = null;
   }
 
   Future<void> _confirmFinish(BuildContext context) async {
@@ -2736,110 +2818,6 @@ class _SessionScreenState extends State<_SessionScreen>
       await _finish();
     }
   }
-}
-
-class _SessionInfoCard extends StatelessWidget {
-  const _SessionInfoCard({
-    required this.icon,
-    required this.fill,
-    required this.accent,
-    required this.title,
-    required this.subtitle,
-    this.progress,
-  });
-
-  final IconData icon;
-  final Color fill;
-  final Color accent;
-  final String title;
-  final String? subtitle;
-  final double? progress;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: fill,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        children: [
-          if (icon == Icons.accessibility_new_rounded)
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: accent.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: CustomPaint(
-                size: const Size.square(50),
-                painter: _SquatGlyph(accent),
-              ),
-            )
-          else
-            Icon(icon, color: accent, size: 34),
-          Container(
-            width: 1,
-            height: 38,
-            margin: const EdgeInsets.symmetric(horizontal: 12),
-            color: accent.withValues(alpha: 0.3),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: theme.textTheme.titleLarge),
-                if (subtitle != null)
-                  Text(subtitle!, style: theme.textTheme.bodyMedium),
-                if (progress case final value?) ...[
-                  const SizedBox(height: 6),
-                  LinearProgressIndicator(
-                    value: value,
-                    minHeight: 3,
-                    borderRadius: BorderRadius.circular(4),
-                    color: accent,
-                    backgroundColor: accent.withValues(alpha: 0.18),
-                    semanticsLabel: 'Progresso do treino',
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SquatGlyph extends CustomPainter {
-  const _SquatGlyph(this.color);
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 50, size.height / 50);
-    final paint = Paint()..color = color;
-    canvas.drawCircle(const Offset(23, 10), 4.5, paint);
-    paint
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 5
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    canvas.drawPath(
-      Path()
-        ..moveTo(40, 18)
-        ..lineTo(23, 18)
-        ..lineTo(15, 29)
-        ..lineTo(28, 29)
-        ..lineTo(22, 42)
-        ..lineTo(28, 42),
-      paint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_SquatGlyph oldDelegate) => oldDelegate.color != color;
 }
 
 class _SessionSetMarker extends StatelessWidget {
