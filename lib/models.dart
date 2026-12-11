@@ -7,6 +7,7 @@ class Exercise {
     required this.id,
     required this.name,
     required this.focus,
+    this.catalogId,
     this.sets = 3,
     this.reps = 12,
     this.weight = 0,
@@ -16,6 +17,7 @@ class Exercise {
   final String id;
   final String name;
   final String focus;
+  final String? catalogId;
   final int sets;
   final int reps;
   final double weight;
@@ -32,6 +34,7 @@ class Exercise {
     id: id,
     name: name ?? this.name,
     focus: focus ?? this.focus,
+    catalogId: name == null || name == this.name ? catalogId : null,
     sets: sets ?? this.sets,
     reps: reps ?? this.reps,
     weight: weight ?? this.weight,
@@ -42,6 +45,7 @@ class Exercise {
     'id': id,
     'name': name,
     'focus': focus,
+    'catalogId': catalogId,
     'sets': sets,
     'reps': reps,
     'weight': weight,
@@ -54,6 +58,14 @@ class Exercise {
         DateTime.now().microsecondsSinceEpoch.toString(),
     name: json['name'] as String? ?? 'Exercício',
     focus: json['focus'] as String? ?? 'Geral',
+    catalogId: json.containsKey('catalogId')
+        ? json['catalogId'] as String?
+        : switch ((json['id'], json['name'])) {
+            ('a1', 'Agachamento sumô') => 'sumo_squat',
+            ('a2', 'Elevação pélvica') => 'glute_bridge',
+            ('a3', 'Cadeira abdutora') => 'cadeira_abdutora',
+            _ => null,
+          },
     sets: (json['sets'] as num?)?.toInt() ?? 3,
     reps: (json['reps'] as num?)?.toInt() ?? 12,
     weight: (json['weight'] as num?)?.toDouble() ?? 0,
@@ -187,6 +199,7 @@ List<Workout> starterWorkouts() => const [
       Exercise(
         id: 'a1',
         name: 'Agachamento sumô',
+        catalogId: 'sumo_squat',
         focus: 'Coxas · glúteos',
         sets: 3,
         reps: 12,
@@ -195,6 +208,7 @@ List<Workout> starterWorkouts() => const [
       Exercise(
         id: 'a2',
         name: 'Elevação pélvica',
+        catalogId: 'glute_bridge',
         focus: 'Glúteos',
         sets: 3,
         reps: 12,
@@ -203,6 +217,7 @@ List<Workout> starterWorkouts() => const [
       Exercise(
         id: 'a3',
         name: 'Cadeira abdutora',
+        catalogId: 'cadeira_abdutora',
         focus: 'Glúteos',
         sets: 3,
         reps: 15,

@@ -76,3 +76,7 @@ Após cada push aprovado em `main`, o workflow [Automatic Android release](.gith
 ## Créditos
 
 Ícones da interface nas variantes Regular Rounded e Bold Rounded. [UIcons by Flaticon](https://www.flaticon.com/uicons).
+
+### Mídia do catálogo de exercícios
+
+As animações do catálogo foram renderizadas a partir do [OpenGym3D](https://github.com/AssiamahS/opengym3d), usando os modelos do pacote v1 distribuído sob a [licença MIT](docs/licenses/OpenGym3D.txt). As fotos que complementam o catálogo vêm do [Free Exercise DB](https://github.com/yuhonas/free-exercise-db), sob a [Unlicense](docs/licenses/Free-Exercise-DB.txt).

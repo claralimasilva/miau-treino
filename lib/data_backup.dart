@@ -114,6 +114,7 @@ class TrainingBackup {
     return exercise['id'] is String &&
         exercise['name'] is String &&
         exercise['focus'] is String &&
+        (exercise['catalogId'] == null || exercise['catalogId'] is String) &&
         _isPositiveInt(exercise['sets']) &&
         _isPositiveInt(exercise['reps']) &&
         weight is num &&

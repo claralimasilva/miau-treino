@@ -26,6 +26,9 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/exercises/
+    - docs/licenses/OpenGym3D.txt
+    - docs/licenses/Free-Exercise-DB.txt
     - assets/images/gatos/
     - assets/images/patinha-treino.png
     - assets/fonts/Quicksand-OFL.txt
