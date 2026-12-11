@@ -1814,6 +1814,36 @@ class _WorkoutEditor extends StatelessWidget {
               shrinkWrap: true,
               buildDefaultDragHandles: false,
               onReorderItem: _moveExercise,
+              footer: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  alignment: AlignmentDirectional.centerStart,
+                  minimumSize: const Size(0, 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                ),
+                onPressed: () async {
+                  final choice = await pickExerciseName(context);
+                  if (choice == null || !context.mounted) return;
+                  final newExercise = await _editExercise(
+                    context,
+                    Exercise(
+                      id: DateTime.now().microsecondsSinceEpoch.toString(),
+                      name: choice.name,
+                      focus: choice.focus,
+                      durationSeconds: choice.durationSeconds,
+                    ),
+                  );
+                  if (newExercise != null &&
+                      newExercise.name.trim().isNotEmpty) {
+                    await store.saveWorkout(
+                      workout.copyWith(
+                        exercises: [...workout.exercises, newExercise],
+                      ),
+                    );
+                  }
+                },
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Adicionar exercício'),
+              ),
               children: [
                 for (final (index, exercise) in workout.exercises.indexed)
                   Padding(
@@ -1902,36 +1932,6 @@ class _WorkoutEditor extends StatelessWidget {
                     ),
                   ),
               ],
-              footer: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  alignment: AlignmentDirectional.centerStart,
-                  minimumSize: const Size(0, 48),
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                ),
-                onPressed: () async {
-                  final choice = await pickExerciseName(context);
-                  if (choice == null || !context.mounted) return;
-                  final newExercise = await _editExercise(
-                    context,
-                    Exercise(
-                      id: DateTime.now().microsecondsSinceEpoch.toString(),
-                      name: choice.name,
-                      focus: choice.focus,
-                      durationSeconds: choice.durationSeconds,
-                    ),
-                  );
-                  if (newExercise != null &&
-                      newExercise.name.trim().isNotEmpty) {
-                    await store.saveWorkout(
-                      workout.copyWith(
-                        exercises: [...workout.exercises, newExercise],
-                      ),
-                    );
-                  }
-                },
-                icon: const Icon(Icons.add_rounded),
-                label: const Text('Adicionar exercício'),
-              ),
             ),
           ),
         ],
