@@ -13,9 +13,9 @@ void main() {
   testWidgets(
     'voltar permite completar o último exercício primeiro e retomar o primeiro',
     (tester) async {
-      final data = TrainingData(
+      const data = TrainingData(
         workouts: [
-          const Workout(
+          Workout(
             id: 'w',
             name: 'Ficha livre',
             exercises: [
