@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:miau_treino/main.dart';
+import 'package:miau_treino/models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -44,13 +45,44 @@ void main() {
     await tester.tap(find.text('Escrever nome personalizado'));
     await tester.pumpAndSettle();
     expect(find.text('Alongamento da Clara'), findsOneWidget);
+    await tester.tap(find.text('Por tempo ou velocidade'));
+    await tester.pumpAndSettle();
+    expect(find.text('Carga (kg)'), findsNothing);
+    await tester.enterText(find.byType(TextField).at(2), '45');
+    await tester.tap(find.text('Salvar'));
+    await tester.pumpAndSettle();
+
+    await openPicker();
+    await tester.enterText(find.byType(TextField), 'corrida esteira');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Corrida na esteira'));
+    await tester.pumpAndSettle();
+    expect(find.text('Carga (kg)'), findsNothing);
+    await tester.enterText(find.byType(TextField).at(3), '8,5');
     await tester.tap(find.text('Salvar'));
     await tester.pumpAndSettle();
 
     final preferences = await SharedPreferences.getInstance();
-    final data = preferences.getString('miau_treino_data_v1');
-    expect(data, contains('Tríceps na polia com corda'));
-    expect(data, contains('Alongamento da Clara'));
+    final data = TrainingData.decode(
+      preferences.getString('miau_treino_data_v1')!,
+    );
+    final exercises = data.workouts.first.exercises;
+    expect(
+      exercises
+          .singleWhere((e) => e.name == 'Tríceps na polia com corda')
+          .isTimed,
+      isFalse,
+    );
+    final custom = exercises.singleWhere(
+      (e) => e.name == 'Alongamento da Clara',
+    );
+    expect(custom.durationSeconds, 45);
+    expect(custom.speedKmh, 0);
+    final treadmill = exercises.singleWhere(
+      (e) => e.name == 'Corrida na esteira',
+    );
+    expect(treadmill.durationSeconds, 600);
+    expect(treadmill.speedKmh, 8.5);
   });
 
   testWidgets('guarda duas alterações consecutivas no mesmo treino', (

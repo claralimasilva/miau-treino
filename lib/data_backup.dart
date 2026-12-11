@@ -111,6 +111,8 @@ class TrainingBackup {
   static bool _validExercise(Object? exercise) {
     if (exercise is! Map<String, dynamic>) return false;
     final weight = exercise['weight'];
+    final duration = exercise['durationSeconds'];
+    final speed = exercise['speedKmh'];
     return exercise['id'] is String &&
         exercise['name'] is String &&
         exercise['focus'] is String &&
@@ -118,6 +120,8 @@ class TrainingBackup {
         _isPositiveInt(exercise['reps']) &&
         weight is num &&
         weight.isFinite &&
+        (duration == null || _isPositiveInt(duration)) &&
+        (speed == null || speed is num && speed.isFinite && speed >= 0) &&
         exercise['restSeconds'] is int &&
         (exercise['restSeconds'] as int) >= 0;
   }

@@ -131,24 +131,24 @@ Future<Uint8List> buildReportPdf(
 
 Uint8List buildPlanCsv(WorkoutPlanReport report) {
   final csv = StringBuffer(
-    '\ufeffFicha;Exercício;Grupo muscular;Séries;Repetições;Carga (kg);Descanso (s)\r\n',
+    '\ufeffFicha;Exercício;Grupo muscular;Séries;Repetições;Carga (kg);Descanso (s);Duração (s);Velocidade (km/h)\r\n',
   );
   for (final workout in report.workouts) {
     final name = _csvName(workout.name);
-    if (workout.exercises.isEmpty) csv.write('$name;;;;;;\r\n');
+    if (workout.exercises.isEmpty) csv.write('$name;;;;;;;;\r\n');
     for (final exercise in workout.exercises) {
       csv.write(
         '$name;${_csvName(exercise.name)};${_csvName(exercise.focus)};'
-        '${exercise.sets};${exercise.reps};${_weight(exercise)};'
-        '${exercise.restSeconds}\r\n',
+        '${exercise.isTimed ? ';;;;${exercise.durationSeconds};${exercise.speedKmh > 0 ? _decimal(exercise.speedKmh) : ''}' : '${exercise.sets};${exercise.reps};${_weight(exercise)};${exercise.restSeconds};;'}\r\n',
       );
     }
   }
   return Uint8List.fromList(utf8.encode(csv.toString()));
 }
 
-String _weight(Exercise exercise) =>
-    exercise.weight.toString().replaceAll('.', ',');
+String _decimal(double value) => value.toString().replaceAll('.', ',');
+
+String _weight(Exercise exercise) => _decimal(exercise.weight);
 
 Future<Uint8List> buildPlanPdf(WorkoutPlanReport report) {
   final pdf = pw.Document(title: 'Fichas de treino', author: 'Miau Treino');
@@ -190,6 +190,7 @@ Future<Uint8List> buildPlanPdf(WorkoutPlanReport report) {
               'Reps.',
               'Carga (kg)',
               'Desc. (s)',
+              'Tempo e velocidade',
             ],
             rows: [
               for (final workout in report.workouts)
@@ -197,6 +198,7 @@ Future<Uint8List> buildPlanPdf(WorkoutPlanReport report) {
                   [
                     _pdfLabel(workout.name, maxRunes: 140),
                     'Sem exercícios',
+                    '',
                     '',
                     '',
                     '',
@@ -210,10 +212,11 @@ Future<Uint8List> buildPlanPdf(WorkoutPlanReport report) {
                         '${exercise.name} - ${exercise.focus}',
                         maxRunes: 140,
                       ),
-                      '${exercise.sets}',
-                      '${exercise.reps}',
-                      _weight(exercise),
-                      '${exercise.restSeconds}',
+                      exercise.isTimed ? '' : '${exercise.sets}',
+                      exercise.isTimed ? '' : '${exercise.reps}',
+                      exercise.isTimed ? '' : _weight(exercise),
+                      exercise.isTimed ? '' : '${exercise.restSeconds}',
+                      exercise.isTimed ? exercise.timedSummary : '',
                     ],
             ],
             widths: const {
@@ -223,6 +226,7 @@ Future<Uint8List> buildPlanPdf(WorkoutPlanReport report) {
               3: pw.FlexColumnWidth(1),
               4: pw.FlexColumnWidth(1),
               5: pw.FlexColumnWidth(1),
+              6: pw.FlexColumnWidth(2),
             },
           ),
       ],
