@@ -1,4 +1,5 @@
 import 'dart:ui' as ui;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:intl/intl.dart';
@@ -240,12 +241,13 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
         ),
       );
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Não foi possível compartilhar a conquista.'),
           ),
         );
+      }
     } finally {
       if (mounted) setState(() => sharing = false);
     }
