@@ -1,0 +1,422 @@
+import 'dart:ui' as ui;
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:intl/intl.dart';
+import 'package:share_plus/share_plus.dart';
+
+import 'models.dart';
+import 'training_store.dart';
+
+class Achievement {
+  const Achievement(
+    this.id,
+    this.title,
+    this.description,
+    this.progress,
+    this.target,
+    this.icon, {
+    this.date,
+  });
+  final String id, title, description;
+  final int progress, target;
+  final IconData icon;
+  final DateTime? date;
+  bool get unlocked => progress >= target;
+}
+
+List<Achievement> buildAchievements(TrainingData data, {DateTime? now}) {
+  final records = [...data.history]..sort((a, b) => a.date.compareTo(b.date));
+  final awards = <Achievement>[];
+  final today = (now ?? DateTime.now()).toLocal();
+  final exercises = <String, WorkoutRecord>{};
+  final months = <String, List<WorkoutRecord>>{};
+  for (final record in records) {
+    for (final name in record.performedExercises ?? const <String>[]) {
+      exercises.putIfAbsent(name.trim().toLowerCase(), () => record);
+    }
+    final date = record.date.toLocal();
+    months.putIfAbsent('${date.year}-${date.month}', () => []).add(record);
+  }
+  months.putIfAbsent('${today.year}-${today.month}', () => []);
+  awards.add(
+    Achievement(
+      'first',
+      'Primeiras patinhas',
+      'Salve seu primeiro treino.',
+      records.length,
+      1,
+      Icons.pets_rounded,
+      date: records.isEmpty ? null : records.first.date,
+    ),
+  );
+  for (final entry in exercises.entries) {
+    final name = entry.value.performedExercises!.firstWhere(
+      (name) => name.trim().toLowerCase() == entry.key,
+    );
+    awards.add(
+      Achievement(
+        'exercise:${entry.key}',
+        'Miau, exercício novo!',
+        'Primeira vez: $name',
+        1,
+        1,
+        Icons.fitness_center_rounded,
+        date: entry.value.date,
+      ),
+    );
+  }
+  for (final entry in months.entries) {
+    final parts = entry.key.split('-').map(int.parse).toList();
+    final label = DateFormat(
+      'MMMM yyyy',
+      'pt_BR',
+    ).format(DateTime(parts[0], parts[1]));
+    final items = entry.value;
+    awards.add(
+      Achievement(
+        'month:${entry.key}',
+        'Olá, $label!',
+        'Primeiro check-in do mês.',
+        items.length,
+        1,
+        Icons.calendar_month_rounded,
+        date: items.isEmpty ? null : items.first.date,
+      ),
+    );
+    final days = <String, DateTime>{};
+    for (final item in items) {
+      final d = item.date.toLocal();
+      days.putIfAbsent('${d.year}-${d.month}-${d.day}', () => item.date);
+    }
+    for (final n in [4, 8, 12]) {
+      awards.add(
+        Achievement(
+          'monthly:${entry.key}:$n',
+          'Mês miauravilhoso',
+          '$n dias de treino em $label.',
+          days.length,
+          n,
+          Icons.calendar_today_rounded,
+          date: days.length >= n ? days.values.elementAt(n - 1) : null,
+        ),
+      );
+    }
+  }
+  for (final n in [5, 10, 25, 50, 100, 250, 500]) {
+    awards.add(
+      Achievement(
+        'count:$n',
+        'Patinhas em movimento',
+        'Complete $n treinos.',
+        records.length,
+        n,
+        Icons.directions_run_rounded,
+        date: records.length >= n ? records[n - 1].date : null,
+      ),
+    );
+  }
+  for (final n in [5, 10, 25, 50]) {
+    awards.add(
+      Achievement(
+        'variety:$n',
+        'Gato explorador',
+        'Realize $n exercícios diferentes.',
+        exercises.length,
+        n,
+        Icons.explore_rounded,
+        date: exercises.length >= n
+            ? exercises.values.elementAt(n - 1).date
+            : null,
+      ),
+    );
+  }
+  final completed = <String, WorkoutRecord>{};
+  for (final record in records.where((r) => r.completedWorkout)) {
+    completed.putIfAbsent(record.workoutId ?? record.name, () => record);
+  }
+  for (final entry in completed.entries) {
+    awards.add(
+      Achievement(
+        'complete:${entry.key}',
+        'Ficha completa',
+        'Concluiu ${entry.value.name}.',
+        1,
+        1,
+        Icons.check_circle_rounded,
+        date: entry.value.date,
+      ),
+    );
+  }
+  if (data.workouts.isNotEmpty) {
+    final count = data.workouts
+        .where((w) => completed.containsKey(w.id))
+        .length;
+    awards.add(
+      Achievement(
+        'rotation',
+        'Circuito felino',
+        'Complete todas as fichas atuais.',
+        count,
+        data.workouts.length,
+        Icons.loop_rounded,
+      ),
+    );
+  }
+  for (final n in [1, 5, 10, 25, 50]) {
+    var minutes = 0;
+    DateTime? date;
+    for (final record in records) {
+      minutes += record.minutes;
+      if (minutes >= n * 60) date ??= record.date;
+    }
+    awards.add(
+      Achievement(
+        'hours:$n',
+        'Miau maratonista',
+        'Acumule $n horas de treino.',
+        minutes,
+        n * 60,
+        Icons.timer_rounded,
+        date: date,
+      ),
+    );
+  }
+  DateTime? comeback;
+  for (var i = 1; i < records.length; i++) {
+    if (records[i].date.difference(records[i - 1].date).inDays >= 14) {
+      comeback = records[i].date;
+      break;
+    }
+  }
+  awards.add(
+    Achievement(
+      'comeback',
+      'De volta à ativa',
+      'Volte após 14 dias sem treinar.',
+      comeback == null ? 0 : 1,
+      1,
+      Icons.favorite_rounded,
+      date: comeback,
+    ),
+  );
+  return awards;
+}
+
+class AchievementsScreen extends StatefulWidget {
+  const AchievementsScreen({super.key, required this.store});
+  final TrainingStore store;
+  @override
+  State<AchievementsScreen> createState() => _AchievementsScreenState();
+}
+
+class _AchievementsScreenState extends State<AchievementsScreen> {
+  final _cardKey = GlobalKey();
+  String? selectedId;
+  bool sharing = false;
+
+  Future<void> _share(Achievement award) async {
+    if (sharing) return;
+    setState(() => sharing = true);
+    try {
+      final boundary =
+          _cardKey.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final image = await boundary.toImage(pixelRatio: 3);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      if (bytes == null) throw StateError('PNG indisponível');
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [
+            XFile.fromData(
+              bytes.buffer.asUint8List(
+                bytes.offsetInBytes,
+                bytes.lengthInBytes,
+              ),
+              mimeType: 'image/png',
+            ),
+          ],
+          fileNameOverrides: ['miau-conquista.png'],
+          text: '${award.title} — Miau Treino',
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Não foi possível compartilhar a conquista.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => sharing = false);
+    }
+  }
+
+  Widget _medal(Achievement a) => CircleAvatar(
+    radius: 27,
+    backgroundColor: a.unlocked
+        ? const Color(0xFFFFD775)
+        : Theme.of(context).colorScheme.surfaceContainerHighest,
+    foregroundColor: a.unlocked
+        ? const Color(0xFF92394E)
+        : Theme.of(context).colorScheme.onSurfaceVariant,
+    child: Icon(a.icon, size: 30),
+  );
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: widget.store,
+    builder: (context, _) {
+      final all = buildAchievements(widget.store.data);
+      final unlocked = all.where((a) => a.unlocked).toList()
+        ..sort(
+          (a, b) =>
+              (b.date ?? DateTime(1970)).compareTo(a.date ?? DateTime(1970)),
+        );
+      final pending = all.where((a) => !a.unlocked).toList();
+      final chosen = unlocked.isEmpty
+          ? null
+          : unlocked.firstWhere(
+              (a) => a.id == selectedId,
+              orElse: () => unlocked.first,
+            );
+      final theme = Theme.of(context);
+      return Scaffold(
+        appBar: AppBar(title: const Text('Conquistas')),
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Card(
+              color: theme.colorScheme.primaryContainer,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    Image.asset('assets/images/gatos/pose-0.webp', width: 100),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        '${unlocked.length} conquistas desbloqueadas',
+                        style: theme.textTheme.headlineSmall,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text('Medalhas desbloqueadas', style: theme.textTheme.titleLarge),
+            if (unlocked.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('Seu primeiro treino começa a coleção!'),
+              ),
+            for (final a in unlocked)
+              Card(
+                child: ListTile(
+                  leading: _medal(a),
+                  title: Text(a.title),
+                  subtitle: Text(
+                    a.description +
+                        (a.date == null
+                            ? ''
+                            : '\n${DateFormat('dd/MM/yyyy').format(a.date!.toLocal())}'),
+                  ),
+                  trailing: const Icon(Icons.share_rounded),
+                  selected: chosen?.id == a.id,
+                  onTap: () => setState(() => selectedId = a.id),
+                ),
+              ),
+            if (chosen != null) ...[
+              const SizedBox(height: 16),
+              Text('Compartilhar', style: theme.textTheme.titleLarge),
+              RepaintBoundary(
+                key: _cardKey,
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFDCE7),
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: Column(
+                    children: [
+                      Image.asset(
+                        'assets/images/miau-treino-logo.webp',
+                        height: 32,
+                        color: const Color(0xFF92394E),
+                      ),
+                      const SizedBox(height: 8),
+                      Image.asset(
+                        'assets/images/gatos/pose-0.webp',
+                        height: 120,
+                      ),
+                      _medal(chosen),
+                      const Text(
+                        'Conquista desbloqueada!',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Color(0xFF70243D),
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        chosen.title,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Color(0xFF70243D),
+                          fontSize: 20,
+                        ),
+                      ),
+                      Text(
+                        chosen.description,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Color(0xFF70243D)),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              FilledButton.icon(
+                onPressed: sharing ? null : () => _share(chosen),
+                icon: const Icon(Icons.share_rounded),
+                label: const Text('Compartilhar conquista'),
+              ),
+            ],
+            const SizedBox(height: 16),
+            Text('Em progresso', style: theme.textTheme.titleLarge),
+            for (final a in pending)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    children: [
+                      _medal(a),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(a.title, style: theme.textTheme.titleMedium),
+                            Text(a.description),
+                            const SizedBox(height: 6),
+                            LinearProgressIndicator(
+                              value: (a.progress / a.target)
+                                  .clamp(0.0, 1.0)
+                                  .toDouble(),
+                            ),
+                            Text('${a.progress}/${a.target}'),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    },
+  );
+}

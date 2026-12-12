@@ -155,6 +155,8 @@ class WorkoutRecord {
     this.muscleGroups,
     this.rating,
     this.workoutId,
+    this.performedExercises,
+    this.completedWorkout = false,
   });
 
   final String name;
@@ -163,6 +165,8 @@ class WorkoutRecord {
   final List<String>? muscleGroups;
   final WorkoutRating? rating;
   final String? workoutId;
+  final List<String>? performedExercises;
+  final bool completedWorkout;
 
   String ratingLabel(GenderPreference preference) =>
       rating?.describe(preference) ?? 'Sem avaliação';
@@ -174,6 +178,8 @@ class WorkoutRecord {
     if (muscleGroups != null) 'muscleGroups': muscleGroups,
     if (rating != null) 'rating': rating!.name,
     if (workoutId != null) 'workoutId': workoutId,
+    if (performedExercises != null) 'performedExercises': performedExercises,
+    'completedWorkout': completedWorkout,
   };
 
   factory WorkoutRecord.fromJson(Map<String, dynamic> json) => WorkoutRecord(
@@ -183,6 +189,9 @@ class WorkoutRecord {
     muscleGroups: (json['muscleGroups'] as List<dynamic>?)?.cast<String>(),
     rating: WorkoutRating.values.asNameMap()[json['rating']],
     workoutId: json['workoutId'] as String?,
+    performedExercises: (json['performedExercises'] as List<dynamic>?)
+        ?.cast<String>(),
+    completedWorkout: json['completedWorkout'] == true,
   );
 }
 

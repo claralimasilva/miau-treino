@@ -247,6 +247,8 @@ class TrainingStore extends ChangeNotifier {
       date: record.date,
       minutes: record.minutes,
       muscleGroups: record.muscleGroups,
+      performedExercises: record.performedExercises,
+      completedWorkout: record.completedWorkout,
       rating: rating,
     );
     await _saveHistory(history);

@@ -16,6 +16,7 @@ import 'package:intl/date_symbol_data_local.dart';
 
 import 'miau_icon.dart';
 import 'models.dart';
+import 'achievements_screen.dart';
 import 'training_store.dart';
 import 'training_theme.dart';
 import 'whats_new.dart';
@@ -344,6 +345,20 @@ class _TodayScreen extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 24),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.emoji_events_rounded),
+              title: const Text('Conquistas'),
+              subtitle: const Text('Veja suas medalhas e seu progresso'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => AchievementsScreen(store: store),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
           const _SectionTitle(
             title: 'Lembrete da mensalidade',
             caption: 'Só para você não esquecer',
@@ -2602,8 +2617,24 @@ class _SessionScreenState extends State<_SessionScreen>
       date: _started,
       minutes: minutes,
       muscleGroups: _trainedMuscleGroups.toList(),
+      performedExercises: [
+        for (var i = 0; i < _completed.length; i++)
+          if (_completed[i] > 0) _workout.exercises[i].name,
+      ],
+      completedWorkout:
+          _workout.exercises.isNotEmpty &&
+          List.generate(
+            _completed.length,
+            (i) => _completed[i] >= _workout.exercises[i].completionCount,
+          ).every((done) => done),
     );
+    final previousAwards = buildAchievements(
+      widget.store.data,
+    ).where((a) => a.unlocked).map((a) => a.id).toSet();
     await widget.store.addRecord(record);
+    final newAwards = buildAchievements(
+      widget.store.data,
+    ).where((a) => a.unlocked && !previousAwards.contains(a.id)).toList();
     await _sessionOverlay;
     if (!mounted) return;
     final rating = await _askForRating();
@@ -2623,6 +2654,16 @@ class _SessionScreenState extends State<_SessionScreen>
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 14),
+              if (newAwards.isNotEmpty) ...[
+                const Icon(
+                  Icons.emoji_events_rounded,
+                  color: Colors.amber,
+                  size: 40,
+                ),
+                Text('Miau! ${newAwards.length} conquista(s) desbloqueada(s)!'),
+                for (final award in newAwards) Text(award.title),
+                const SizedBox(height: 12),
+              ],
               RepaintBoundary(
                 key: _shareCardKey,
                 child: ShareWorkoutCard(
