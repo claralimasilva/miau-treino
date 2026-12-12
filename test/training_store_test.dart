@@ -59,6 +59,42 @@ void main() {
     ]);
   });
 
+  test('next workout follows the latest saved ficha and wraps around', () {
+    const workouts = [
+      Workout(id: 'A', name: 'Treino A', exercises: []),
+      Workout(id: 'B', name: 'Treino B', exercises: []),
+      Workout(id: 'C', name: 'Treino C', exercises: []),
+      Workout(id: 'D', name: 'Treino D', exercises: []),
+    ];
+    final c = WorkoutRecord(
+      name: 'Treino C',
+      workoutId: 'C',
+      date: DateTime(2026, 12, 10),
+      minutes: 20,
+    );
+    final d = WorkoutRecord(
+      name: 'Treino D',
+      date: DateTime(2026, 12, 11),
+      minutes: 20,
+    );
+    expect(
+      const TrainingData(workouts: workouts, history: []).nextWorkout?.id,
+      'A',
+    );
+    expect(
+      TrainingData(workouts: workouts, history: [c]).nextWorkout?.id,
+      'D',
+    );
+    final data = TrainingData(workouts: workouts, history: [c, d]);
+    expect(TrainingData.decode(data.encode()).nextWorkout?.id, 'A');
+    expect(WorkoutRecord.fromJson(c.toJson()).workoutId, 'C');
+    expect(
+      TrainingData(workouts: [workouts.first], history: [d]).nextWorkout?.id,
+      'A',
+    );
+    expect(TrainingData(workouts: [], history: [c]).nextWorkout, isNull);
+  });
+
   test('retains more than 100 workout records after reload', () async {
     final store = TrainingStore();
     addTearDown(store.dispose);
