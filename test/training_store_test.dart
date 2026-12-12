@@ -81,10 +81,7 @@ void main() {
       const TrainingData(workouts: workouts, history: []).nextWorkout?.id,
       'A',
     );
-    expect(
-      TrainingData(workouts: workouts, history: [c]).nextWorkout?.id,
-      'D',
-    );
+    expect(TrainingData(workouts: workouts, history: [c]).nextWorkout?.id, 'D');
     final data = TrainingData(workouts: workouts, history: [c, d]);
     expect(TrainingData.decode(data.encode()).nextWorkout?.id, 'A');
     expect(WorkoutRecord.fromJson(c.toJson()).workoutId, 'C');
