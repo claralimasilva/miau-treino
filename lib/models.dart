@@ -189,7 +189,8 @@ class WorkoutRecord {
     muscleGroups: (json['muscleGroups'] as List<dynamic>?)?.cast<String>(),
     rating: WorkoutRating.values.asNameMap()[json['rating']],
     workoutId: json['workoutId'] as String?,
-    performedExercises: (json['performedExercises'] as List<dynamic>?)?.cast<String>(),
+    performedExercises: (json['performedExercises'] as List<dynamic>?)
+        ?.cast<String>(),
     completedWorkout: json['completedWorkout'] == true,
   );
 }

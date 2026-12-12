@@ -352,7 +352,9 @@ class _TodayScreen extends StatelessWidget {
               subtitle: const Text('Veja suas medalhas e seu progresso'),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => AchievementsScreen(store: store)),
+                MaterialPageRoute<void>(
+                  builder: (_) => AchievementsScreen(store: store),
+                ),
               ),
             ),
           ),
@@ -2619,12 +2621,20 @@ class _SessionScreenState extends State<_SessionScreen>
         for (var i = 0; i < _completed.length; i++)
           if (_completed[i] > 0) _workout.exercises[i].name,
       ],
-      completedWorkout: _workout.exercises.isNotEmpty &&
-          List.generate(_completed.length, (i) => _completed[i] >= _workout.exercises[i].completionCount).every((done) => done),
+      completedWorkout:
+          _workout.exercises.isNotEmpty &&
+          List.generate(
+            _completed.length,
+            (i) => _completed[i] >= _workout.exercises[i].completionCount,
+          ).every((done) => done),
     );
-    final previousAwards = buildAchievements(widget.store.data).where((a) => a.unlocked).map((a) => a.id).toSet();
+    final previousAwards = buildAchievements(
+      widget.store.data,
+    ).where((a) => a.unlocked).map((a) => a.id).toSet();
     await widget.store.addRecord(record);
-    final newAwards = buildAchievements(widget.store.data).where((a) => a.unlocked && !previousAwards.contains(a.id)).toList();
+    final newAwards = buildAchievements(
+      widget.store.data,
+    ).where((a) => a.unlocked && !previousAwards.contains(a.id)).toList();
     await _sessionOverlay;
     if (!mounted) return;
     final rating = await _askForRating();
@@ -2645,7 +2655,11 @@ class _SessionScreenState extends State<_SessionScreen>
               ),
               const SizedBox(height: 14),
               if (newAwards.isNotEmpty) ...[
-                const Icon(Icons.emoji_events_rounded, color: Colors.amber, size: 40),
+                const Icon(
+                  Icons.emoji_events_rounded,
+                  color: Colors.amber,
+                  size: 40,
+                ),
                 Text('Miau! ${newAwards.length} conquista(s) desbloqueada(s)!'),
                 for (final award in newAwards) Text(award.title),
                 const SizedBox(height: 12),
