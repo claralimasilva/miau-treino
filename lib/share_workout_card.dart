@@ -65,7 +65,7 @@ class ShareWorkoutCard extends StatelessWidget {
             child: _GlowCircle(size: 142, opacity: 0.08),
           ),
           Padding(
-            padding: const EdgeInsets.all(22),
+            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -109,7 +109,7 @@ class ShareWorkoutCard extends StatelessWidget {
                     letterSpacing: 1.4,
                   ),
                 ),
-                const SizedBox(height: 9),
+                const SizedBox(height: 6),
                 Text(
                   workoutName,
                   maxLines: 2,
@@ -122,7 +122,7 @@ class ShareWorkoutCard extends StatelessWidget {
                     height: 1.08,
                   ),
                 ),
-                const SizedBox(height: 22),
+                const SizedBox(height: 12),
                 const Text(
                   'GRUPOS TRABALHADOS',
                   style: TextStyle(
@@ -133,7 +133,7 @@ class ShareWorkoutCard extends StatelessWidget {
                     letterSpacing: 1,
                   ),
                 ),
-                const SizedBox(height: 9),
+                const SizedBox(height: 6),
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
@@ -142,7 +142,7 @@ class ShareWorkoutCard extends StatelessWidget {
                       : muscleGroups.map(_groupChip).toList(),
                 ),
                 if (rating case final assessment?) ...[
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
                   Row(
                     children: [
                       Image.asset(
@@ -213,7 +213,7 @@ class ShareWorkoutCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(height: 11),
+                const SizedBox(height: 7),
                 const Center(
                   child: Text(
                     'Um passo de cada vez 🐾',
