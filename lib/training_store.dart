@@ -243,6 +243,7 @@ class TrainingStore extends ChangeNotifier {
     final history = [..._data.history];
     history[index] = WorkoutRecord(
       name: record.name,
+      workoutId: record.workoutId,
       date: record.date,
       minutes: record.minutes,
       muscleGroups: record.muscleGroups,
