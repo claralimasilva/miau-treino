@@ -154,6 +154,7 @@ class WorkoutRecord {
     required this.minutes,
     this.muscleGroups,
     this.rating,
+    this.workoutId,
   });
 
   final String name;
@@ -161,6 +162,7 @@ class WorkoutRecord {
   final int minutes;
   final List<String>? muscleGroups;
   final WorkoutRating? rating;
+  final String? workoutId;
 
   String ratingLabel(GenderPreference preference) =>
       rating?.describe(preference) ?? 'Sem avaliação';
@@ -171,6 +173,7 @@ class WorkoutRecord {
     'minutes': minutes,
     if (muscleGroups != null) 'muscleGroups': muscleGroups,
     if (rating != null) 'rating': rating!.name,
+    if (workoutId != null) 'workoutId': workoutId,
   };
 
   factory WorkoutRecord.fromJson(Map<String, dynamic> json) => WorkoutRecord(
@@ -179,6 +182,7 @@ class WorkoutRecord {
     minutes: (json['minutes'] as num?)?.toInt() ?? 0,
     muscleGroups: (json['muscleGroups'] as List<dynamic>?)?.cast<String>(),
     rating: WorkoutRating.values.asNameMap()[json['rating']],
+    workoutId: json['workoutId'] as String?,
   );
 }
 
@@ -194,6 +198,18 @@ class TrainingData {
   final List<WorkoutRecord> history;
   final DateTime? paymentDue;
   final double monthlyAmount;
+
+  Workout? get nextWorkout {
+    if (workouts.isEmpty) return null;
+    if (history.isEmpty) return workouts.first;
+    final latest = history.reduce((a, b) => b.date.isAfter(a.date) ? b : a);
+    final index = workouts.indexWhere(
+      (workout) => latest.workoutId != null
+          ? workout.id == latest.workoutId
+          : workout.name == latest.name,
+    );
+    return workouts[(index + 1) % workouts.length];
+  }
 
   String encode() => jsonEncode({
     'version': 1,

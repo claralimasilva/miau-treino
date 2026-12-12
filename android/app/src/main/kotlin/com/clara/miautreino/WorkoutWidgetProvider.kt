@@ -7,7 +7,9 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
-import java.util.Calendar
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneId
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -52,11 +54,42 @@ class WorkoutWidgetProvider : AppWidgetProvider() {
                 .getString("flutter.miau_treino_data_v1", null)
                 ?: return context.getString(R.string.widget_starter_workout)
             return try {
-                val workouts = JSONObject(saved).getJSONArray("workouts")
+                val data = JSONObject(saved)
+                val workouts = data.getJSONArray("workouts")
                 if (workouts.length() == 0) return null
-                val weekday = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
-                val mondayBasedIndex = (weekday + 5) % 7
-                workouts.getJSONObject(mondayBasedIndex % workouts.length()).getString("name")
+                val history = data.optJSONArray("history")
+                var latest: JSONObject? = null
+                var latestTime = Long.MIN_VALUE
+                for (i in 0 until (history?.length() ?: 0)) {
+                    val record = history?.optJSONObject(i) ?: continue
+                    val date = record.optString("date")
+                    val time = try {
+                        OffsetDateTime.parse(date).toInstant().toEpochMilli()
+                    } catch (_: Exception) {
+                        try {
+                            LocalDateTime.parse(date).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                        } catch (_: Exception) {
+                            Long.MIN_VALUE
+                        }
+                    }
+                    if (latest == null || time > latestTime) {
+                        latest = record
+                        latestTime = time
+                    }
+                }
+                var index = -1
+                if (latest != null) {
+                    val id = latest.optString("workoutId", "")
+                    for (i in 0 until workouts.length()) {
+                        val workout = workouts.getJSONObject(i)
+                        if (if (id.isNotEmpty()) workout.optString("id") == id
+                            else workout.optString("name") == latest.optString("name")) {
+                            index = i
+                            break
+                        }
+                    }
+                }
+                workouts.getJSONObject((index + 1) % workouts.length()).getString("name")
             } catch (_: JSONException) {
                 context.getString(R.string.widget_starter_workout)
             }

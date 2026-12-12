@@ -283,18 +283,12 @@ class _TodayScreen extends StatelessWidget {
   final TrainingStore store;
   final VoidCallback onTrainings;
 
-  Workout? _todayWorkout(List<Workout> workouts) {
-    if (workouts.isEmpty) return null;
-    final index = (DateTime.now().weekday - 1) % workouts.length;
-    return workouts[index];
-  }
-
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: store,
     builder: (context, _) {
       final data = store.data;
-      final workout = _todayWorkout(data.workouts);
+      final workout = data.nextWorkout;
       final doneToday = data.history
           .where((item) => DateUtils.isSameDay(item.date, DateTime.now()))
           .length;
@@ -2604,6 +2598,7 @@ class _SessionScreenState extends State<_SessionScreen>
     final minutes = _durationMinutes(end);
     final record = WorkoutRecord(
       name: _workout.name,
+      workoutId: _workout.id,
       date: _started,
       minutes: minutes,
       muscleGroups: _trainedMuscleGroups.toList(),
