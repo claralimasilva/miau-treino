@@ -204,38 +204,13 @@ class _HomeShellState extends State<HomeShell> {
       appBar: AppBar(
         backgroundColor: context.workoutHeader,
         foregroundColor: Colors.white,
-        titleSpacing: 20,
-        title: Row(
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
-              ),
-              alignment: Alignment.center,
-              child: const MiauIcon(Icons.pets_rounded, color: _pink),
-            ),
-            const SizedBox(width: 11),
-            const Expanded(
-              child: Text(
-                'Miau Treino',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-              ),
-            ),
-          ],
+        centerTitle: true,
+        title: Image.asset(
+          'assets/images/miau-treino-logo.webp',
+          height: 42,
+          fit: BoxFit.contain,
+          semanticLabel: 'Miau Treino',
         ),
-        actions: [
-          IconButton(
-            tooltip: 'Lembrete da mensalidade',
-            onPressed: () => setState(() => _tab = 3),
-            icon: const Icon(Icons.notifications_none_rounded),
-          ),
-          const SizedBox(width: 4),
-        ],
       ),
       body: SafeArea(
         top: false,
