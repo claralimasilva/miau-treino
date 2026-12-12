@@ -202,9 +202,7 @@ class TrainingData {
   Workout? get nextWorkout {
     if (workouts.isEmpty) return null;
     if (history.isEmpty) return workouts.first;
-    final latest = history.reduce(
-      (a, b) => b.date.isAfter(a.date) ? b : a,
-    );
+    final latest = history.reduce((a, b) => b.date.isAfter(a.date) ? b : a);
     final index = workouts.indexWhere(
       (workout) => latest.workoutId != null
           ? workout.id == latest.workoutId
