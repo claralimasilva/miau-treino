@@ -5,6 +5,35 @@ import 'package:miau_treino/share_workout_card.dart';
 import 'package:miau_treino/workout_rating.dart';
 
 void main() {
+  testWidgets('card compacto mantém os espaços marcados proporcionais', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: ShareWorkoutCard(
+              workoutName: 'Treino C',
+              muscleGroups: ['Panturrilhas'],
+              durationMinutes: 1,
+              rating: WorkoutRating.stretch,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final header = tester.getRect(find.byIcon(Icons.pets_rounded));
+    final heading = tester.getRect(find.text('TREINO CONCLUÍDO'));
+    final rating = tester.getRect(find.byType(Image));
+    final timer = tester.getRect(find.byIcon(Icons.timer_rounded));
+    expect(heading.top - header.bottom, lessThan(32));
+    expect(timer.top - rating.bottom, lessThan(40));
+    expect(tester.getSize(find.byType(ShareWorkoutCard)).height, lessThan(480));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('card de treino cabe no resumo em tela estreita e fonte grande', (
     tester,
   ) async {
