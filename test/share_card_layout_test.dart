@@ -27,9 +27,14 @@ void main() {
     final header = tester.getRect(find.byIcon(Icons.pets_rounded));
     final heading = tester.getRect(find.text('TREINO CONCLUÍDO'));
     final rating = tester.getRect(find.byType(Image));
-    final timer = tester.getRect(find.byIcon(Icons.timer_rounded));
+    final timer = tester.getRect(
+      find.ancestor(
+        of: find.byIcon(Icons.timer_rounded),
+        matching: find.byType(Container),
+      ).first,
+    );
     expect(heading.top - header.bottom, lessThan(32));
-    expect(timer.top - rating.bottom, lessThan(40));
+    expect(timer.top - rating.bottom, closeTo(16, 0.1));
     expect(tester.getSize(find.byType(ShareWorkoutCard)).height, lessThan(480));
     expect(tester.takeException(), isNull);
   });
