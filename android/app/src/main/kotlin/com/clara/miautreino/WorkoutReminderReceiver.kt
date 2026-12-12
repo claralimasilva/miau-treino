@@ -31,7 +31,12 @@ internal object WorkoutReminder {
     fun time(context: Context): Int? =
         preferences(context).getInt(MINUTE_OF_DAY, -1).takeIf { it in 0..1439 }
 
-    fun configure(context: Context, minuteOfDay: Int?) {
+    fun days(context: Context): Set<Int> =
+        preferences(context).getStringSet("days", null)
+            ?.mapNotNull { it.toIntOrNull()?.takeIf { day -> day in 1..7 } }
+            ?.toSet()?.takeIf { it.isNotEmpty() } ?: (1..7).toSet()
+
+    fun configure(context: Context, minuteOfDay: Int?, days: Set<Int> = days(context)) {
         val preferences = preferences(context)
         if (minuteOfDay == null) {
             preferences.edit().clear().apply()
@@ -47,7 +52,8 @@ internal object WorkoutReminder {
             (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(NOTIFICATION_ID)
             return
         }
-        preferences.edit().putInt(MINUTE_OF_DAY, minuteOfDay).apply()
+        preferences.edit().putInt(MINUTE_OF_DAY, minuteOfDay)
+            .putStringSet("days", days.map { it.toString() }.toSet()).apply()
         reschedule(context)
     }
 
@@ -62,7 +68,7 @@ internal object WorkoutReminder {
         val preferences = preferences(context)
         if (firedAt != 0L && firedAt != preferences.getLong(DEADLINE, 0)) return
         val now = Calendar.getInstance()
-        val deadline = nextWorkoutReminderAt(now, minuteOfDay)
+        val deadline = nextWorkoutReminderAt(now, minuteOfDay, days(context))
         val intent = reminderIntent(context).putExtra(DEADLINE, deadline)
         val pending = PendingIntent.getBroadcast(
             context, NOTIFICATION_ID, intent,
@@ -127,14 +133,16 @@ internal object WorkoutReminder {
 
 private const val HOUR_MILLIS = 3_600_000L
 
-internal fun nextWorkoutReminderAt(now: Calendar, minuteOfDay: Int): Long {
+internal fun nextWorkoutReminderAt(now: Calendar, minuteOfDay: Int, days: Set<Int> = (1..7).toSet()): Long {
+    require(days.isNotEmpty() && days.all { it in 1..7 })
     val workout = (now.clone() as Calendar).apply {
         set(Calendar.HOUR_OF_DAY, minuteOfDay / 60)
         set(Calendar.MINUTE, minuteOfDay % 60)
         set(Calendar.SECOND, 0)
         set(Calendar.MILLISECOND, 0)
     }
-    while (workout.timeInMillis - HOUR_MILLIS <= now.timeInMillis) {
+    while (workout.timeInMillis - HOUR_MILLIS <= now.timeInMillis ||
+        ((workout.get(Calendar.DAY_OF_WEEK) + 5) % 7 + 1) !in days) {
         workout.add(Calendar.DAY_OF_YEAR, 1)
         // Normalize again after crossing a daylight-saving boundary.
         workout.set(Calendar.HOUR_OF_DAY, minuteOfDay / 60)

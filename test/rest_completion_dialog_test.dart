@@ -80,7 +80,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Finalizar treino'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Encerrar'));
+    await tester.tap(find.text('Salvar no histórico'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Pular avaliação'));
     await tester.pumpAndSettle();
@@ -164,10 +164,10 @@ void main() {
 
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
-    expect(find.text('Encerrar treino?'), findsOneWidget);
+    expect(find.text('Miau! Seu treino foi muito curtinho.'), findsOneWidget);
     expect(find.text('Treino concluído! 🎉'), findsNothing);
 
-    await tester.tap(find.text('Continuar'));
+    await tester.tap(find.text('Salvar no histórico'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Feliz'));
     await tester.pumpAndSettle();
@@ -216,6 +216,8 @@ void main() {
   testWidgets('voltar no resumo final retorna ao início', (tester) async {
     await _startLastRest(tester);
     await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Salvar no histórico'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Pular avaliação'));
     await tester.pumpAndSettle();
@@ -266,9 +268,26 @@ void main() {
       'deliverRestFinished',
     ]);
     expect((commands.last.arguments as Map)['id'], nextId);
+    await tester.tap(find.text('Salvar no histórico'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Pular avaliação'));
     await tester.pumpAndSettle();
     expect(find.text('Treino concluído! 🎉'), findsOneWidget);
+  });
+
+  testWidgets('descartar treino curto preserva a ficha e não grava histórico', (
+    tester,
+  ) async {
+    await _startLastRest(tester);
+    await tester.tap(find.byTooltip('Finalizar treino'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Apagar sessão'));
+    await tester.pumpAndSettle();
+    expect(find.text('Começar treino'), findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    final data = TrainingData.decode(prefs.getString('miau_treino_data_v1')!);
+    expect(data.history, isEmpty);
+    expect(data.workouts, hasLength(1));
   });
 
   testWidgets('encerrar o treino cancela o aviso pendente', (tester) async {
@@ -276,7 +295,7 @@ void main() {
     await _startRest(tester, sets: 1, notificationsEnabled: true);
     await tester.tap(find.byTooltip('Finalizar treino'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Encerrar'));
+    await tester.tap(find.text('Salvar no histórico'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Pular avaliação'));
     await tester.pumpAndSettle();
