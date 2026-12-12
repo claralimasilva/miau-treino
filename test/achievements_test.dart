@@ -48,7 +48,7 @@ void main() {
       );
       expect(
         buildAchievements(
-          TrainingData(workouts: [], history: []),
+          const TrainingData(workouts: [], history: []),
         ).where((a) => a.unlocked),
         isEmpty,
       );
