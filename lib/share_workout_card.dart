@@ -20,11 +20,6 @@ class ShareWorkoutCard extends StatelessWidget {
   final GenderPreference gender;
 
   static const _cardWidth = 250.0;
-  double get _cardHeight =>
-      445.0 +
-      (rating == null ? 0 : 90) +
-      (muscleGroups.length > 2 ? (muscleGroups.length - 2) * 32.0 : 0);
-
   @override
   Widget build(BuildContext context) {
     final groups = muscleGroups.isEmpty
@@ -38,11 +33,9 @@ class ShareWorkoutCard extends StatelessWidget {
       excludeSemantics: true,
       child: SizedBox(
         width: _cardWidth,
-        child: AspectRatio(
-          aspectRatio: _cardWidth / _cardHeight,
-          child: FittedBox(
-            child: MediaQuery.withNoTextScaling(child: _buildArtwork()),
-          ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: MediaQuery.withNoTextScaling(child: _buildArtwork()),
         ),
       ),
     );
@@ -50,7 +43,6 @@ class ShareWorkoutCard extends StatelessWidget {
 
   Widget _buildArtwork() => SizedBox(
     width: _cardWidth,
-    height: _cardHeight,
     child: DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(28),
@@ -73,8 +65,9 @@ class ShareWorkoutCard extends StatelessWidget {
             child: _GlowCircle(size: 142, opacity: 0.08),
           ),
           Padding(
-            padding: const EdgeInsets.all(22),
+            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
@@ -105,7 +98,7 @@ class ShareWorkoutCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                const Spacer(),
+                const SizedBox(height: 16),
                 const Text(
                   'TREINO CONCLUÍDO',
                   style: TextStyle(
@@ -116,7 +109,7 @@ class ShareWorkoutCard extends StatelessWidget {
                     letterSpacing: 1.4,
                   ),
                 ),
-                const SizedBox(height: 9),
+                const SizedBox(height: 6),
                 Text(
                   workoutName,
                   maxLines: 2,
@@ -129,7 +122,7 @@ class ShareWorkoutCard extends StatelessWidget {
                     height: 1.08,
                   ),
                 ),
-                const SizedBox(height: 22),
+                const SizedBox(height: 12),
                 const Text(
                   'GRUPOS TRABALHADOS',
                   style: TextStyle(
@@ -140,7 +133,7 @@ class ShareWorkoutCard extends StatelessWidget {
                     letterSpacing: 1,
                   ),
                 ),
-                const SizedBox(height: 9),
+                const SizedBox(height: 6),
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
@@ -149,7 +142,7 @@ class ShareWorkoutCard extends StatelessWidget {
                       : muscleGroups.map(_groupChip).toList(),
                 ),
                 if (rating case final assessment?) ...[
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
                   Row(
                     children: [
                       Image.asset(
@@ -173,7 +166,7 @@ class ShareWorkoutCard extends StatelessWidget {
                     ],
                   ),
                 ],
-                const Spacer(),
+                const SizedBox(height: 16),
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
@@ -220,7 +213,7 @@ class ShareWorkoutCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(height: 11),
+                const SizedBox(height: 7),
                 const Center(
                   child: Text(
                     'Um passo de cada vez 🐾',
