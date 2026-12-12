@@ -20,11 +20,6 @@ class ShareWorkoutCard extends StatelessWidget {
   final GenderPreference gender;
 
   static const _cardWidth = 250.0;
-  double get _cardHeight =>
-      445.0 +
-      (rating == null ? 0 : 90) +
-      (muscleGroups.length > 2 ? (muscleGroups.length - 2) * 32.0 : 0);
-
   @override
   Widget build(BuildContext context) {
     final groups = muscleGroups.isEmpty
@@ -38,11 +33,9 @@ class ShareWorkoutCard extends StatelessWidget {
       excludeSemantics: true,
       child: SizedBox(
         width: _cardWidth,
-        child: AspectRatio(
-          aspectRatio: _cardWidth / _cardHeight,
-          child: FittedBox(
-            child: MediaQuery.withNoTextScaling(child: _buildArtwork()),
-          ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: MediaQuery.withNoTextScaling(child: _buildArtwork()),
         ),
       ),
     );
@@ -50,7 +43,6 @@ class ShareWorkoutCard extends StatelessWidget {
 
   Widget _buildArtwork() => SizedBox(
     width: _cardWidth,
-    height: _cardHeight,
     child: DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(28),
@@ -75,6 +67,7 @@ class ShareWorkoutCard extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.all(22),
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
@@ -105,7 +98,7 @@ class ShareWorkoutCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                const Spacer(),
+                const SizedBox(height: 16),
                 const Text(
                   'TREINO CONCLUÍDO',
                   style: TextStyle(
@@ -173,7 +166,7 @@ class ShareWorkoutCard extends StatelessWidget {
                     ],
                   ),
                 ],
-                const Spacer(),
+                const SizedBox(height: 16),
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
