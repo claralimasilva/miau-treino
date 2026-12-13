@@ -325,7 +325,13 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                             ? ''
                             : '\n${DateFormat('dd/MM/yyyy').format(a.date!.toLocal())}'),
                   ),
-                  trailing: const Icon(Icons.share_rounded),
+                  trailing: IconButton(
+                    tooltip: 'Compartilhar ${a.title}',
+                    icon: const Icon(Icons.share_rounded),
+                    onPressed: sharing
+                        ? null
+                        : () => showUnlockedAchievements(context, [a]),
+                  ),
                   selected: chosen?.id == a.id,
                   onTap: () => setState(() => selectedId = a.id),
                 ),
@@ -397,21 +403,21 @@ class AchievementShareCard extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            decoration: BoxDecoration(
-              color: context.workoutHeader,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Image.asset(
-              'assets/images/miau-treino-logo.webp',
-              height: 30,
-              semanticLabel: 'Miau Treino',
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const AchievementMascot(size: 100),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Image.asset(
+                  'assets/images/miau-treino-logo.webp',
+                  height: 42,
+                  fit: BoxFit.contain,
+                  semanticLabel: 'Miau Treino',
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
-          const AchievementMascot(size: 130),
           const SizedBox(height: 4),
           Icon(award.icon, color: scheme.primary, size: 30),
           Text(
