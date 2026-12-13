@@ -483,7 +483,10 @@ class _UnlockedAchievementsDialogState
         ShareParams(
           files: [
             XFile.fromData(
-              bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+              bytes.buffer.asUint8List(
+                bytes.offsetInBytes,
+                bytes.lengthInBytes,
+              ),
               mimeType: 'image/png',
             ),
           ],
