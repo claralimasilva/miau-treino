@@ -2654,16 +2654,6 @@ class _SessionScreenState extends State<_SessionScreen>
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 14),
-              if (newAwards.isNotEmpty) ...[
-                const Icon(
-                  Icons.emoji_events_rounded,
-                  color: Colors.amber,
-                  size: 40,
-                ),
-                Text('Miau! ${newAwards.length} conquista(s) desbloqueada(s)!'),
-                for (final award in newAwards) Text(award.title),
-                const SizedBox(height: 12),
-              ],
               RepaintBoundary(
                 key: _shareCardKey,
                 child: ShareWorkoutCard(
@@ -2694,6 +2684,8 @@ class _SessionScreenState extends State<_SessionScreen>
         ],
       ),
     );
+    if (!mounted) return;
+    await showUnlockedAchievements(context, newAwards);
     if (mounted) Navigator.pop(context);
   }
 
