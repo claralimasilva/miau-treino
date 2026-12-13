@@ -7,6 +7,8 @@ import 'package:share_plus/share_plus.dart';
 
 import 'models.dart';
 import 'training_store.dart';
+import 'training_theme.dart';
+import 'achievement_mascot.dart';
 
 class Achievement {
   const Achievement(
@@ -293,7 +295,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                 padding: const EdgeInsets.all(16),
                 child: Row(
                   children: [
-                    Image.asset('assets/images/gatos/pose-0.webp', width: 100),
+                    const AchievementMascot(size: 100),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
@@ -333,50 +335,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
               Text('Compartilhar', style: theme.textTheme.titleLarge),
               RepaintBoundary(
                 key: _cardKey,
-                child: Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFDCE7),
-                    borderRadius: BorderRadius.circular(24),
-                  ),
-                  child: Column(
-                    children: [
-                      Image.asset(
-                        'assets/images/miau-treino-logo.webp',
-                        height: 32,
-                        color: const Color(0xFF92394E),
-                      ),
-                      const SizedBox(height: 8),
-                      Image.asset(
-                        'assets/images/gatos/pose-0.webp',
-                        height: 120,
-                      ),
-                      _medal(chosen),
-                      const Text(
-                        'Conquista desbloqueada!',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Color(0xFF70243D),
-                          fontSize: 22,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      Text(
-                        chosen.title,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Color(0xFF70243D),
-                          fontSize: 20,
-                        ),
-                      ),
-                      Text(
-                        chosen.description,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(color: Color(0xFF70243D)),
-                      ),
-                    ],
-                  ),
-                ),
+                child: AchievementShareCard(award: chosen),
               ),
               FilledButton.icon(
                 onPressed: sharing ? null : () => _share(chosen),
@@ -418,5 +377,181 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
         ),
       );
     },
+  );
+}
+
+class AchievementShareCard extends StatelessWidget {
+  const AchievementShareCard({super.key, required this.award});
+  final Achievement award;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: context.workoutTint,
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            decoration: BoxDecoration(
+              color: context.workoutHeader,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Image.asset(
+              'assets/images/miau-treino-logo.webp',
+              height: 30,
+              semanticLabel: 'Miau Treino',
+            ),
+          ),
+          const SizedBox(height: 8),
+          const AchievementMascot(size: 130),
+          const SizedBox(height: 4),
+          Icon(award.icon, color: scheme.primary, size: 30),
+          Text(
+            'Conquista desbloqueada!',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontFamily: 'Quicksand',
+              color: scheme.onPrimaryContainer,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            award.title,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontFamily: 'Nunito',
+              color: scheme.onPrimaryContainer,
+            ),
+          ),
+          Text(
+            award.description,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: scheme.onPrimaryContainer),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+Future<void> showUnlockedAchievements(
+  BuildContext context,
+  List<Achievement> awards,
+) async {
+  if (awards.isEmpty) return;
+  await showDialog<void>(
+    context: context,
+    builder: (_) => _UnlockedAchievementsDialog(awards: awards),
+  );
+}
+
+class _UnlockedAchievementsDialog extends StatefulWidget {
+  const _UnlockedAchievementsDialog({required this.awards});
+  final List<Achievement> awards;
+
+  @override
+  State<_UnlockedAchievementsDialog> createState() =>
+      _UnlockedAchievementsDialogState();
+}
+
+class _UnlockedAchievementsDialogState
+    extends State<_UnlockedAchievementsDialog> {
+  final _key = GlobalKey();
+  int _index = 0;
+  bool _sharing = false;
+
+  Future<void> _share() async {
+    if (_sharing) return;
+    final award = widget.awards[_index];
+    setState(() => _sharing = true);
+    try {
+      final boundary =
+          _key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final image = await boundary.toImage(pixelRatio: 3);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      if (bytes == null) throw StateError('PNG indisponível');
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [
+            XFile.fromData(
+              bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+              mimeType: 'image/png',
+            ),
+          ],
+          fileNameOverrides: ['miau-conquista.png'],
+          text: '${award.title} — Miau Treino',
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Não foi possível compartilhar a conquista.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sharing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(
+      widget.awards.length == 1
+          ? 'Miau! Nova conquista!'
+          : 'Miau! ${widget.awards.length} novas conquistas!',
+    ),
+    scrollable: true,
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        RepaintBoundary(
+          key: _key,
+          child: AchievementShareCard(award: widget.awards[_index]),
+        ),
+        if (widget.awards.length > 1)
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              IconButton(
+                tooltip: 'Conquista anterior',
+                onPressed: _sharing || _index == 0
+                    ? null
+                    : () => setState(() => _index--),
+                icon: const Icon(Icons.chevron_left_rounded),
+              ),
+              Text('${_index + 1}/${widget.awards.length}'),
+              IconButton(
+                tooltip: 'Próxima conquista',
+                onPressed: _sharing || _index == widget.awards.length - 1
+                    ? null
+                    : () => setState(() => _index++),
+                icon: const Icon(Icons.chevron_right_rounded),
+              ),
+            ],
+          ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: _sharing ? null : () => Navigator.pop(context),
+        child: const Text('Fechar'),
+      ),
+      FilledButton.icon(
+        onPressed: _sharing ? null : _share,
+        icon: const Icon(Icons.share_rounded),
+        label: const Text('Compartilhar'),
+      ),
+    ],
   );
 }
