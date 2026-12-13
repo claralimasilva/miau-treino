@@ -175,6 +175,13 @@ void main() {
 
     await tester.tap(find.text('Feito'));
     await tester.pumpAndSettle();
+    expect(find.text('Conquista desbloqueada!'), findsOneWidget);
+    expect(find.text('Compartilhar'), findsOneWidget);
+    await tester.tap(find.byTooltip('Próxima conquista'));
+    await tester.pumpAndSettle();
+    expect(find.text('Conquista desbloqueada!'), findsOneWidget);
+    await tester.tap(find.text('Fechar'));
+    await tester.pumpAndSettle();
     expect(find.text('Começar treino'), findsOneWidget);
     await _expectOneRecord(rating: WorkoutRating.sofa);
   });
@@ -223,6 +230,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Treino concluído! 🎉'), findsOneWidget);
 
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Conquista desbloqueada!'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
 
