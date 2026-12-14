@@ -1709,6 +1709,8 @@ Future<void> _showUserNameEditor(
 }
 
 void _startWorkout(BuildContext context, TrainingStore store, Workout workout) {
+  if (store.cloudApplying || store.workoutActive) return;
+  store.workoutActive = true;
   final reduceMotion = MediaQuery.of(context).disableAnimations;
   Navigator.of(context).push(
     PageRouteBuilder<void>(
@@ -1738,7 +1740,7 @@ void _startWorkout(BuildContext context, TrainingStore store, Workout workout) {
         );
       },
     ),
-  );
+  ).whenComplete(() => store.workoutActive = false);
 }
 
 Future<void> _showWorkoutEditor(
