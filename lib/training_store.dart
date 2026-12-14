@@ -39,6 +39,8 @@ class TrainingStore extends ChangeNotifier {
     history: const [],
   );
   TrainingData get data => _data;
+  bool workoutActive = false;
+  bool cloudApplying = false;
 
   Future<void> _refreshHomeWidget() async {
     try {
