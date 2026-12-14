@@ -124,6 +124,9 @@ class _CloudPanelState extends State<CloudPanel> {
   String get _baseKey => 'miau_treino_cloud_base_${_cloud.userId}';
 
   Future<void> _sync({bool restoreOnly = false}) async {
+    if (widget.store.workoutActive || widget.store.cloudApplying) return;
+    widget.store.cloudApplying = true;
+    try {
     final prefs = await SharedPreferences.getInstance();
     final local = await trainingCloudPayload(widget.store);
     final remote = await _cloud.fetch();
@@ -181,6 +184,9 @@ class _CloudPanelState extends State<CloudPanel> {
     }
     await prefs.setString(key, jsonEncode(next));
     _message = restoreOnly ? 'Backup restaurado.' : 'Dados sincronizados.';
+    } finally {
+      widget.store.cloudApplying = false;
+    }
   }
 
   Future<void> _deleteBackup() async {
