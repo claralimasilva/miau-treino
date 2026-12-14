@@ -25,6 +25,7 @@ import 'reports_screen.dart';
 import 'share_workout_card.dart';
 import 'app_settings.dart';
 import 'data_backup.dart';
+import 'cloud_panel.dart';
 import 'exercise_picker.dart';
 import 'workout_rating.dart';
 import 'update_dialog.dart';
@@ -1423,6 +1424,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
           ),
         ),
         const SizedBox(height: 12),
+        CloudPanel(store: widget.store, onRestored: _loadSettings),
         DataBackupCard(store: widget.store, onRestored: _loadSettings),
         const SizedBox(height: 12),
         Card(
