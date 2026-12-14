@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -113,14 +113,14 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   void dispose() {
-    if (Platform.isAndroid) homeWidgetChannel.setMethodCallHandler(null);
+    if ((!kIsWeb && defaultTargetPlatform == TargetPlatform.android)) homeWidgetChannel.setMethodCallHandler(null);
     super.dispose();
   }
 
   @override
   void initState() {
     super.initState();
-    if (Platform.isAndroid) {
+    if ((!kIsWeb && defaultTargetPlatform == TargetPlatform.android)) {
       homeWidgetChannel.setMethodCallHandler((call) async {
         if (call.method == 'showToday' && mounted) {
           setState(() => _tab = 0);
@@ -140,7 +140,7 @@ class _HomeShellState extends State<HomeShell> {
         await _editGender(context, widget.store);
       }
     }
-    if (!mounted) return;
+    if (!mounted || kIsWeb) return;
     if (await settings.shouldOfferNotifications() && mounted) {
       final enabled = await showDialog<bool>(
         context: context,
@@ -1158,10 +1158,10 @@ class _SettingsScreenState extends State<_SettingsScreen>
 
   Future<void> _loadSettings() async {
     final values = await _settings.load();
-    final reminderTime = Platform.isAndroid
+    final reminderTime = (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
         ? await _settings.workoutReminderTime()
         : null;
-    final reminderDays = Platform.isAndroid
+    final reminderDays = (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
         ? await _settings.workoutReminderDays()
         : <int>{1, 2, 3, 4, 5, 6, 7};
     if (!mounted) return;
@@ -1441,7 +1441,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
           onEdit: () => _showPaymentEditor(context, widget.store),
         ),
         const SizedBox(height: 14),
-        Material(
+        if (!kIsWeb) Material(
           color: context.workoutCard,
           borderRadius: BorderRadius.circular(20),
           clipBehavior: Clip.antiAlias,
@@ -1482,7 +1482,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
                     trailing: const Icon(Icons.open_in_new),
                     onTap: _openRestAlarmSettings,
                   ),
-                if (Platform.isAndroid) ...[
+                if ((!kIsWeb && defaultTargetPlatform == TargetPlatform.android)) ...[
                   SwitchListTile.adaptive(
                     contentPadding: EdgeInsets.zero,
                     value: _reminderTime != null,
@@ -2730,24 +2730,19 @@ class _SessionScreenState extends State<_SessionScreen>
       final data = await image.toByteData(format: ui.ImageByteFormat.png);
       image.dispose();
       if (data == null) throw StateError('Não foi possível gerar a imagem.');
-      final path =
-          '${Directory.systemTemp.path}/miau-treino-${DateTime.now().microsecondsSinceEpoch}.png';
-      final file = File(path);
-      await file.writeAsBytes(
-        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-        flush: true,
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [
+            XFile.fromData(
+              data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+              mimeType: 'image/png',
+              name: 'miau-treino-${DateTime.now().microsecondsSinceEpoch}.png',
+            ),
+          ],
+          text: 'Treino concluído no Miau Treino 🐾',
+          title: 'Compartilhar treino',
+        ),
       );
-      try {
-        await SharePlus.instance.share(
-          ShareParams(
-            files: [XFile(path, mimeType: 'image/png')],
-            text: 'Treino concluído no Miau Treino 🐾',
-            title: 'Compartilhar treino',
-          ),
-        );
-      } finally {
-        if (await file.exists()) await file.delete();
-      }
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
