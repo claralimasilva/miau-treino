@@ -26,6 +26,7 @@ import 'share_workout_card.dart';
 import 'app_settings.dart';
 import 'data_backup.dart';
 import 'cloud_panel.dart';
+import 'cloud_auto.dart';
 import 'exercise_picker.dart';
 import 'workout_rating.dart';
 import 'update_dialog.dart';
@@ -112,9 +113,16 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
+  Timer? _cloudTimer;
+  void _syncCloud() {
+    if (!mounted || widget.store.workoutActive) return;
+    unawaited(automaticTrainingSync(widget.store, () =>
+        mounted && _tab == 0 && ModalRoute.of(context)?.isCurrent == true));
+  }
 
   @override
   void dispose() {
+    _cloudTimer?.cancel();
     if (isAndroidPlatform) homeWidgetChannel.setMethodCallHandler(null);
     super.dispose();
   }
@@ -122,6 +130,7 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
+    _cloudTimer = Timer.periodic(const Duration(seconds: 60), (_) => _syncCloud());
     if (isAndroidPlatform) {
       homeWidgetChannel.setMethodCallHandler((call) async {
         if (call.method == 'showToday' && mounted) {
