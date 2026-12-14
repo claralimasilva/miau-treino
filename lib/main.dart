@@ -1503,7 +1503,9 @@ class _SettingsScreenState extends State<_SettingsScreen>
                         leading: const Icon(Icons.schedule_rounded),
                         title: const Text('Horário habitual'),
                         subtitle: Text(_asTime(minute).format(context)),
-                        onTap: _reminderBusy ? null : () => _changeReminder(true),
+                        onTap: _reminderBusy
+                            ? null
+                            : () => _changeReminder(true),
                       ),
                     if (_reminderTime != null) ...[
                       const Text('Dias de treino'),
@@ -1535,7 +1537,9 @@ class _SettingsScreenState extends State<_SettingsScreen>
                   SwitchListTile.adaptive(
                     contentPadding: EdgeInsets.zero,
                     value: _automaticUpdatesEnabled,
-                    onChanged: _loading || _busy ? null : _toggleAutomaticUpdates,
+                    onChanged: _loading || _busy
+                        ? null
+                        : _toggleAutomaticUpdates,
                     title: const Text('Avisar sobre novas versões'),
                     subtitle: const Text(
                       'Verifica ao abrir o app e mostra as novidades quando há uma atualização.',
