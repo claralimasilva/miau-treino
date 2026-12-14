@@ -136,6 +136,10 @@ class _CloudPanelState extends State<CloudPanel> {
     final remote = await _cloud.fetch();
     if (!mounted) return;
     final key = _baseKey;
+    final owner = prefs.getString(trainingOwnerKey);
+    if (owner != null && owner != _cloud.userId) {
+      throw const CloudFailure('Os dados locais estão associados a outra conta. Exporte e apague os dados locais antes de trocar de conta.');
+    }
     final raw = prefs.getString(key);
     final base = raw == null ? null : jsonDecode(raw) as CloudMap;
     CloudMap next = local;
@@ -235,6 +239,8 @@ class _CloudPanelState extends State<CloudPanel> {
       final key = _baseKey;
       await _cloud.deleteAccount(password.text);
       final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(trainingAutoKey, false);
+      _automatic = false;
       await prefs.remove(key);
       _message = 'Conta excluída. Seus dados locais foram mantidos.';
     } finally {
