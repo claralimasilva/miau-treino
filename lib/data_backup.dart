@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -223,7 +223,7 @@ class _DataBackupCardState extends State<DataBackupCard> {
 
   @override
   Widget build(BuildContext context) {
-    if (!Platform.isAndroid) return const SizedBox.shrink();
+    if (!(!kIsWeb && defaultTargetPlatform == TargetPlatform.android)) return const SizedBox.shrink();
     return Card(
       child: Column(
         children: [
