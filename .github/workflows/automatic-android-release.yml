@@ -19,6 +19,7 @@ jobs:
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push'
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - name: Check out the tested commit
         uses: actions/checkout@v4
@@ -26,26 +27,10 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
 
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-          cache: gradle
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-
-      - name: Install dependencies
-        run: flutter pub get
-
       - name: Check whether app files changed
         id: scope
         run: |
-          if git diff --quiet HEAD^ HEAD -- lib android pubspec.yaml pubspec.lock; then
+          if git diff --quiet HEAD^ HEAD -- lib android assets pubspec.yaml pubspec.lock .github/workflows/automatic-android-release.yml; then
             echo "publish=false" >> "$GITHUB_OUTPUT"
             echo "::notice::No app or build files changed; skipping the APK release."
           else
@@ -61,7 +46,7 @@ jobs:
           set -euo pipefail
           git fetch origin main
           target_sha="$(git rev-parse origin/main)"
-          if git diff --quiet "$TESTED_SHA" "$target_sha" -- lib android pubspec.yaml pubspec.lock; then
+          if git diff --quiet "$TESTED_SHA" "$target_sha" -- lib android assets pubspec.yaml pubspec.lock .github/workflows/automatic-android-release.yml; then
             echo "current=true" >> "$GITHUB_OUTPUT"
             echo "target_sha=$target_sha" >> "$GITHUB_OUTPUT"
           else
@@ -69,8 +54,30 @@ jobs:
             echo "::warning::The tested app is no longer the app on main. Skipping this stale release."
           fi
 
+      - name: Set up Java
+        if: steps.scope.outputs.publish == 'true' && steps.target.outputs.current == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.scope.outputs.publish == 'true' && steps.target.outputs.current == 'true'
+
+      - name: Set up Flutter
+        if: steps.scope.outputs.publish == 'true' && steps.target.outputs.current == 'true'
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+
+      - name: Install dependencies
+        if: steps.scope.outputs.publish == 'true' && steps.target.outputs.current == 'true'
+        run: flutter pub get
+
       - name: Calculate release version
         id: release
+        if: steps.scope.outputs.publish == 'true' && steps.target.outputs.current == 'true'
         env:
           SOURCE_RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
           SOURCE_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
