@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -152,15 +153,17 @@ class _CloudPanelState extends State<CloudPanel> {
         if (!await _confirm(
           'Restaurar backup?',
           'Substituir os dados locais pela cópia na nuvem?',
-        ))
+        )) {
           return;
+        }
         next = remote.payload;
       } else if (remote == null) {
         if (!await _confirm(
           'Enviar backup?',
           'Guardar uma cópia dos seus treinos nesta conta?',
-        ))
+        )) {
           return;
+        }
       } else {
         final plan = TrainingMerge(local, remote.payload, base: base);
         next = plan.resolve({});
@@ -197,8 +200,9 @@ class _CloudPanelState extends State<CloudPanel> {
           if (!await _confirm(
             'Mesclar dispositivos?',
             'Combinar os registros existentes nesta conta e neste aparelho?',
-          ))
+          )) {
             return;
+          }
         }
       }
       if (!mounted ||
@@ -229,8 +233,9 @@ class _CloudPanelState extends State<CloudPanel> {
     if (!await _confirm(
       'Excluir backup do Miau Treino?',
       'Os dados locais e os backups dos outros aplicativos serão mantidos.',
-    ))
+    )) {
       return;
+    }
     final remote = await _cloud.fetch();
     if (remote != null) await _cloud.delete(remote.revision);
     final prefs = await SharedPreferences.getInstance();
