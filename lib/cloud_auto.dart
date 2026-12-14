@@ -1,0 +1,67 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'cloud_client.dart';
+import 'cloud_payload.dart';
+import 'training_store.dart';
+
+final trainingCloudClient = MiauCloud(http.Client());
+bool trainingCloudBusy = false;
+const trainingAutoKey = 'miau_treino_cloud_auto_v1';
+const trainingOwnerKey = 'miau_treino_cloud_owner_v1';
+
+Future<void> automaticTrainingSync(
+  TrainingStore store,
+  bool Function() canApply,
+) async {
+  if (trainingCloudBusy || store.workoutActive || !canApply()) return;
+  trainingCloudBusy = true;
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    if (!(prefs.getBool(trainingAutoKey) ?? false)) return;
+    final cloud = trainingCloudClient;
+    if (cloud.session == null) await cloud.readSession();
+    final user = cloud.userId;
+    if (user == null || prefs.getString(trainingOwnerKey) != user) return;
+    final key = 'miau_treino_cloud_base_$user';
+    final raw = prefs.getString(key);
+    if (raw == null) return;
+    final base = jsonDecode(raw) as CloudMap;
+    final local = await trainingCloudPayload(store);
+    final remote = await cloud.fetch();
+    // A removed backup must not be silently recreated.
+    if (remote == null) {
+      await prefs.setBool(trainingAutoKey, false);
+      return;
+    }
+    final plan = TrainingMerge(local, remote.payload, base: base);
+    final next = plan.resolve({});
+    if (plan.conflicts.isNotEmpty || !canApply() || store.workoutActive) {
+      return;
+    }
+    if (!cloudEqual(local, await trainingCloudPayload(store))) return;
+    if (!canApply() || store.workoutActive) return;
+    store.cloudApplying = true;
+    try {
+      if (!cloudEqual(next, remote.payload)) {
+        await cloud.upload(next, expectedRevision: remote.revision);
+      }
+      if (!canApply() || store.workoutActive ||
+          !cloudEqual(local, await trainingCloudPayload(store))) {
+        return;
+      }
+      if (!cloudEqual(local, next)) {
+        await validateTrainingCloud(next).restore(store);
+      }
+      await prefs.setString(key, jsonEncode(next));
+    } finally {
+      store.cloudApplying = false;
+    }
+  } catch (_) {
+    // Offline changes remain on the device; retry on a later foreground tick.
+  } finally {
+    trainingCloudBusy = false;
+  }
+}
