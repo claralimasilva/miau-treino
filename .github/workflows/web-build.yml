@@ -1,0 +1,38 @@
+name: Flutter Web
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  web-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Prepare web icons
+        run: |
+          mkdir -p web/icons
+          python -m pip install Pillow
+          python - <<'PY'
+          from PIL import Image, ImageOps
+          image = Image.open('assets/images/patinha-treino.png').convert('RGBA')
+          for size in (192, 512):
+              canvas = Image.new('RGBA', (size, size), '#D84678')
+              icon = ImageOps.contain(image, (int(size * .72), int(size * .72)))
+              canvas.alpha_composite(icon, ((size-icon.width)//2, (size-icon.height)//2))
+              canvas.convert('RGB').save(f'web/icons/Icon-{size}.png')
+          PY
+      - run: flutter build web --release --base-href /miau-treino/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: miau-treino-web
+          path: build/web
+          if-no-files-found: error
