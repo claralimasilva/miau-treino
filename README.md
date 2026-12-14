@@ -76,3 +76,7 @@ Após cada push aprovado em `main`, o workflow [Automatic Android release](.gith
 ## Créditos
 
 Ícones da interface nas variantes Regular Rounded e Bold Rounded. [UIcons by Flaticon](https://www.flaticon.com/uicons).
+
+## Conta Miau (em desenvolvimento)
+
+Em Ajustes > Conta e backup, entre com a mesma conta dos outros aplicativos Miau. O uso sem conta continua disponível. A sincronização manual usa a tabela compartilhada e o identificador `miau-treino`. No navegador, a sessão fica somente em memória; no Android, utiliza armazenamento seguro. A exclusão da conta afeta todos os apps Miau. Antes de publicar, validar sincronização automática, lembretes, migração, conflitos e autenticação real em dois dispositivos.
