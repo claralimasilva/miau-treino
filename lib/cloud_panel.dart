@@ -114,7 +114,9 @@ class _CloudPanelState extends State<CloudPanel> {
       if (ok != true) return;
       if (signup) {
         final entered = await _cloud.signUp(email.text.trim(), password.text);
-        _message = entered ? 'Conta conectada.' : 'Confirme seu e-mail para entrar.';
+        _message = entered
+            ? 'Conta conectada.'
+            : 'Confirme seu e-mail para entrar.';
       } else {
         await _cloud.signIn(email.text.trim(), password.text);
         _message = 'Conta conectada. Sincronize quando desejar.';
@@ -131,75 +133,104 @@ class _CloudPanelState extends State<CloudPanel> {
     if (widget.store.workoutActive || widget.store.cloudApplying) return;
     widget.store.cloudApplying = true;
     try {
-    final prefs = await SharedPreferences.getInstance();
-    final local = await trainingCloudPayload(widget.store);
-    final remote = await _cloud.fetch();
-    if (!mounted) return;
-    final key = _baseKey;
-    final owner = prefs.getString(trainingOwnerKey);
-    if (owner != null && owner != _cloud.userId) {
-      throw const CloudFailure('Os dados locais estão associados a outra conta. Exporte e apague os dados locais antes de trocar de conta.');
-    }
-    final raw = prefs.getString(key);
-    final base = raw == null ? null : jsonDecode(raw) as CloudMap;
-    CloudMap next = local;
-    if (restoreOnly) {
-      if (remote == null) throw const CloudFailure('Não há backup na nuvem.');
-      if (!await _confirm('Restaurar backup?', 'Substituir os dados locais pela cópia na nuvem?')) return;
-      next = remote.payload;
-    } else if (remote == null) {
-      if (!await _confirm('Enviar backup?', 'Guardar uma cópia dos seus treinos nesta conta?')) return;
-    } else {
-      final plan = TrainingMerge(local, remote.payload, base: base);
-      next = plan.resolve({});
-      final choices = <String>{};
-      for (final conflict in List<String>.of(plan.conflicts)) {
-        if (!mounted) return;
-        final choice = await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('Escolha a versão do registro'),
-            content: Text(conflict),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
-              TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Neste aparelho')),
-              FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Na nuvem')),
-            ],
-          ),
+      final prefs = await SharedPreferences.getInstance();
+      final local = await trainingCloudPayload(widget.store);
+      final remote = await _cloud.fetch();
+      if (!mounted) return;
+      final key = _baseKey;
+      final owner = prefs.getString(trainingOwnerKey);
+      if (owner != null && owner != _cloud.userId) {
+        throw const CloudFailure(
+          'Os dados locais estão associados a outra conta. Exporte e apague os dados locais antes de trocar de conta.',
         );
-        if (choice == null) return;
-        if (choice) choices.add(conflict);
       }
-      next = plan.resolve(choices);
-      if (base == null) {
-        if (!mounted) return;
-        if (!await _confirm('Mesclar dispositivos?', 'Combinar os registros existentes nesta conta e neste aparelho?')) return;
+      final raw = prefs.getString(key);
+      final base = raw == null ? null : jsonDecode(raw) as CloudMap;
+      CloudMap next = local;
+      if (restoreOnly) {
+        if (remote == null) throw const CloudFailure('Não há backup na nuvem.');
+        if (!await _confirm(
+          'Restaurar backup?',
+          'Substituir os dados locais pela cópia na nuvem?',
+        ))
+          return;
+        next = remote.payload;
+      } else if (remote == null) {
+        if (!await _confirm(
+          'Enviar backup?',
+          'Guardar uma cópia dos seus treinos nesta conta?',
+        ))
+          return;
+      } else {
+        final plan = TrainingMerge(local, remote.payload, base: base);
+        next = plan.resolve({});
+        final choices = <String>{};
+        for (final conflict in List<String>.of(plan.conflicts)) {
+          if (!mounted) return;
+          final choice = await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('Escolha a versão do registro'),
+              content: Text(conflict),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancelar'),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Neste aparelho'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Na nuvem'),
+                ),
+              ],
+            ),
+          );
+          if (choice == null) return;
+          if (choice) choices.add(conflict);
+        }
+        next = plan.resolve(choices);
+        if (base == null) {
+          if (!mounted) return;
+          if (!await _confirm(
+            'Mesclar dispositivos?',
+            'Combinar os registros existentes nesta conta e neste aparelho?',
+          ))
+            return;
+        }
       }
-    }
-    if (!mounted || !cloudEqual(local, await trainingCloudPayload(widget.store))) {
-      throw const CloudFailure('Os dados locais mudaram. Tente novamente.');
-    }
-    final backup = validateTrainingCloud(next);
-    if (!restoreOnly && !cloudEqual(next, remote?.payload)) {
-      await _cloud.upload(next, expectedRevision: remote?.revision);
-    }
-    if (!mounted || !cloudEqual(local, await trainingCloudPayload(widget.store))) {
-      throw const CloudFailure('Dados locais mudaram. Sincronize novamente.');
-    }
-    if (!cloudEqual(local, next)) {
-      await backup.restore(widget.store);
-      await widget.onRestored();
-    }
-    await prefs.setString(key, jsonEncode(next));
-    await prefs.setString(trainingOwnerKey, _cloud.userId!);
-    _message = restoreOnly ? 'Backup restaurado.' : 'Dados sincronizados.';
+      if (!mounted ||
+          !cloudEqual(local, await trainingCloudPayload(widget.store))) {
+        throw const CloudFailure('Os dados locais mudaram. Tente novamente.');
+      }
+      final backup = validateTrainingCloud(next);
+      if (!restoreOnly && !cloudEqual(next, remote?.payload)) {
+        await _cloud.upload(next, expectedRevision: remote?.revision);
+      }
+      if (!mounted ||
+          !cloudEqual(local, await trainingCloudPayload(widget.store))) {
+        throw const CloudFailure('Dados locais mudaram. Sincronize novamente.');
+      }
+      if (!cloudEqual(local, next)) {
+        await backup.restore(widget.store);
+        await widget.onRestored();
+      }
+      await prefs.setString(key, jsonEncode(next));
+      await prefs.setString(trainingOwnerKey, _cloud.userId!);
+      _message = restoreOnly ? 'Backup restaurado.' : 'Dados sincronizados.';
     } finally {
       widget.store.cloudApplying = false;
     }
   }
 
   Future<void> _deleteBackup() async {
-    if (!await _confirm('Excluir backup do Miau Treino?', 'Os dados locais e os backups dos outros aplicativos serão mantidos.')) return;
+    if (!await _confirm(
+      'Excluir backup do Miau Treino?',
+      'Os dados locais e os backups dos outros aplicativos serão mantidos.',
+    ))
+      return;
     final remote = await _cloud.fetch();
     if (remote != null) await _cloud.delete(remote.revision);
     final prefs = await SharedPreferences.getInstance();
@@ -220,7 +251,9 @@ class _CloudPanelState extends State<CloudPanel> {
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('Isso exclui a conta e os backups de TODOS os aplicativos Miau. Os dados locais permanecem. Digite EXCLUIR CONTA MIAU para confirmar.'),
+              const Text(
+                'Isso exclui a conta e os backups de TODOS os aplicativos Miau. Os dados locais permanecem. Digite EXCLUIR CONTA MIAU para confirmar.',
+              ),
               TextField(controller: confirmation),
               TextField(
                 controller: password,
@@ -230,8 +263,14 @@ class _CloudPanelState extends State<CloudPanel> {
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Excluir conta')),
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Excluir conta'),
+            ),
           ],
         ),
       );
@@ -259,31 +298,59 @@ class _CloudPanelState extends State<CloudPanel> {
         Padding(padding: const EdgeInsets.all(12), child: Text(_message)),
         if (_busy) const LinearProgressIndicator(),
         if (_cloud.userId == null) ...[
-          ListTile(title: const Text('Entrar'), onTap: _busy ? null : () => _run(() => _login(false))),
-          ListTile(title: const Text('Criar conta'), onTap: _busy ? null : () => _run(() => _login(true))),
+          ListTile(
+            title: const Text('Entrar'),
+            onTap: _busy ? null : () => _run(() => _login(false)),
+          ),
+          ListTile(
+            title: const Text('Criar conta'),
+            onTap: _busy ? null : () => _run(() => _login(true)),
+          ),
         ] else ...[
           SwitchListTile(
             title: const Text('Sincronização automática'),
             value: _automatic,
-            onChanged: _busy ? null : (value) => _run(() async {
-              final prefs = await SharedPreferences.getInstance();
-              if (value && prefs.getString(trainingOwnerKey) != _cloud.userId) {
-                throw const CloudFailure('Sincronize manualmente primeiro.');
-              }
-              await prefs.setBool(trainingAutoKey, value);
-              _automatic = value;
-            }),
+            onChanged: _busy
+                ? null
+                : (value) => _run(() async {
+                    final prefs = await SharedPreferences.getInstance();
+                    if (value &&
+                        prefs.getString(trainingOwnerKey) != _cloud.userId) {
+                      throw const CloudFailure(
+                        'Sincronize manualmente primeiro.',
+                      );
+                    }
+                    await prefs.setBool(trainingAutoKey, value);
+                    _automatic = value;
+                  }),
           ),
-          ListTile(title: const Text('Sincronizar agora'), onTap: _busy ? null : () => _run(_sync)),
-          ListTile(title: const Text('Restaurar da nuvem'), onTap: _busy ? null : () => _run(() => _sync(restoreOnly: true))),
-          ListTile(title: const Text('Excluir backup na nuvem'), onTap: _busy ? null : () => _run(_deleteBackup)),
-          ListTile(title: const Text('Sair da conta'), onTap: _busy ? null : () => _run(() async {
-            final prefs = await SharedPreferences.getInstance();
-            await prefs.setBool(trainingAutoKey, false);
-            _automatic = false;
-            await _cloud.signOut();
-          })),
-          ListTile(title: const Text('Excluir Conta Miau'), onTap: _busy ? null : () => _run(_deleteAccount)),
+          ListTile(
+            title: const Text('Sincronizar agora'),
+            onTap: _busy ? null : () => _run(_sync),
+          ),
+          ListTile(
+            title: const Text('Restaurar da nuvem'),
+            onTap: _busy ? null : () => _run(() => _sync(restoreOnly: true)),
+          ),
+          ListTile(
+            title: const Text('Excluir backup na nuvem'),
+            onTap: _busy ? null : () => _run(_deleteBackup),
+          ),
+          ListTile(
+            title: const Text('Sair da conta'),
+            onTap: _busy
+                ? null
+                : () => _run(() async {
+                    final prefs = await SharedPreferences.getInstance();
+                    await prefs.setBool(trainingAutoKey, false);
+                    _automatic = false;
+                    await _cloud.signOut();
+                  }),
+          ),
+          ListTile(
+            title: const Text('Excluir Conta Miau'),
+            onTap: _busy ? null : () => _run(_deleteAccount),
+          ),
         ],
       ],
     ),

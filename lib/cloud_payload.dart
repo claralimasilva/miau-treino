@@ -64,7 +64,8 @@ class TrainingMerge {
         useRemote,
       );
     }
-    if (l is List && r is List &&
+    if (l is List &&
+        r is List &&
         (path.endsWith('/workouts') ||
             path.endsWith('/exercises') ||
             path.endsWith('/history'))) {
@@ -96,8 +97,9 @@ class TrainingMerge {
       for (final value in values ?? [])
         if (value is Map)
           (path.endsWith('/history')
-              ? recordIdentity(CloudMap.from(value))
-              : value['id'] as String): value,
+                  ? recordIdentity(CloudMap.from(value))
+                  : value['id'] as String):
+              value,
     };
     final a = index(l), z = index(r), old = index(b);
     final result = <dynamic>[];
@@ -106,7 +108,9 @@ class TrainingMerge {
       if (row != null) result.add(row);
     }
     if (path.endsWith('/history')) {
-      result.sort((a, b) => (b['date'] as String).compareTo(a['date'] as String));
+      result.sort(
+        (a, b) => (b['date'] as String).compareTo(a['date'] as String),
+      );
     }
     return result;
   }

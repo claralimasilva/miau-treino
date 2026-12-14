@@ -48,7 +48,8 @@ Future<void> automaticTrainingSync(
       if (!cloudEqual(next, remote.payload)) {
         await cloud.upload(next, expectedRevision: remote.revision);
       }
-      if (!canApply() || store.workoutActive ||
+      if (!canApply() ||
+          store.workoutActive ||
           !cloudEqual(local, await trainingCloudPayload(store))) {
         return;
       }

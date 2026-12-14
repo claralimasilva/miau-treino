@@ -116,8 +116,12 @@ class _HomeShellState extends State<HomeShell> {
   Timer? _cloudTimer;
   void _syncCloud() {
     if (!mounted || widget.store.workoutActive) return;
-    unawaited(automaticTrainingSync(widget.store, () =>
-        mounted && _tab == 0 && ModalRoute.of(context)?.isCurrent == true));
+    unawaited(
+      automaticTrainingSync(
+        widget.store,
+        () => mounted && _tab == 0 && ModalRoute.of(context)?.isCurrent == true,
+      ),
+    );
   }
 
   @override
@@ -130,7 +134,10 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
-    _cloudTimer = Timer.periodic(const Duration(seconds: 60), (_) => _syncCloud());
+    _cloudTimer = Timer.periodic(
+      const Duration(seconds: 60),
+      (_) => _syncCloud(),
+    );
     if (isAndroidPlatform) {
       homeWidgetChannel.setMethodCallHandler((call) async {
         if (call.method == 'showToday' && mounted) {
@@ -1721,35 +1728,37 @@ void _startWorkout(BuildContext context, TrainingStore store, Workout workout) {
   if (store.cloudApplying || store.workoutActive) return;
   store.workoutActive = true;
   final reduceMotion = MediaQuery.of(context).disableAnimations;
-  Navigator.of(context).push(
-    PageRouteBuilder<void>(
-      pageBuilder: (_, animation, secondaryAnimation) =>
-          _SessionScreen(store: store, workout: workout),
-      transitionDuration: reduceMotion
-          ? Duration.zero
-          : const Duration(milliseconds: 260),
-      reverseTransitionDuration: reduceMotion
-          ? Duration.zero
-          : const Duration(milliseconds: 220),
-      transitionsBuilder: (_, animation, secondaryAnimation, child) {
-        final curved = CurvedAnimation(
-          parent: animation,
-          curve: Curves.easeOutCubic,
-          reverseCurve: Curves.easeInCubic,
-        );
-        return FadeTransition(
-          opacity: curved,
-          child: SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(0, 0.035),
-              end: Offset.zero,
-            ).animate(curved),
-            child: child,
-          ),
-        );
-      },
-    ),
-  ).whenComplete(() => store.workoutActive = false);
+  Navigator.of(context)
+      .push(
+        PageRouteBuilder<void>(
+          pageBuilder: (_, animation, secondaryAnimation) =>
+              _SessionScreen(store: store, workout: workout),
+          transitionDuration: reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 260),
+          reverseTransitionDuration: reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 220),
+          transitionsBuilder: (_, animation, secondaryAnimation, child) {
+            final curved = CurvedAnimation(
+              parent: animation,
+              curve: Curves.easeOutCubic,
+              reverseCurve: Curves.easeInCubic,
+            );
+            return FadeTransition(
+              opacity: curved,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, 0.035),
+                  end: Offset.zero,
+                ).animate(curved),
+                child: child,
+              ),
+            );
+          },
+        ),
+      )
+      .whenComplete(() => store.workoutActive = false);
 }
 
 Future<void> _showWorkoutEditor(
