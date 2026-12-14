@@ -1,10 +1,10 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'cloud_client.dart';
+import 'cloud_auto.dart';
 import 'cloud_payload.dart';
 import 'training_store.dart';
 
@@ -18,9 +18,9 @@ class CloudPanel extends StatefulWidget {
 }
 
 class _CloudPanelState extends State<CloudPanel> {
-  static final _client = http.Client();
-  static final _cloud = MiauCloud(_client);
+  static final _cloud = trainingCloudClient;
   bool _busy = false;
+  bool _automatic = false;
   String _message = 'Use a mesma conta dos seus aplicativos Miau.';
 
   @override
@@ -32,6 +32,8 @@ class _CloudPanelState extends State<CloudPanel> {
   Future<void> _load() async {
     try {
       if (_cloud.session == null) await _cloud.readSession();
+      final prefs = await SharedPreferences.getInstance();
+      _automatic = prefs.getBool(trainingAutoKey) ?? false;
       if (mounted) setState(() {});
     } catch (_) {
       if (mounted) setState(() => _message = 'Entre novamente na sua conta.');
@@ -39,7 +41,8 @@ class _CloudPanelState extends State<CloudPanel> {
   }
 
   Future<void> _run(Future<void> Function() action) async {
-    if (_busy) return;
+    if (_busy || trainingCloudBusy) return;
+    trainingCloudBusy = true;
     setState(() => _busy = true);
     try {
       await action();
@@ -48,6 +51,7 @@ class _CloudPanelState extends State<CloudPanel> {
           ? error.message
           : 'Não foi possível concluir. Seus dados locais foram preservados.';
     } finally {
+      trainingCloudBusy = false;
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -183,6 +187,7 @@ class _CloudPanelState extends State<CloudPanel> {
       await widget.onRestored();
     }
     await prefs.setString(key, jsonEncode(next));
+    await prefs.setString(trainingOwnerKey, _cloud.userId!);
     _message = restoreOnly ? 'Backup restaurado.' : 'Dados sincronizados.';
     } finally {
       widget.store.cloudApplying = false;
@@ -194,6 +199,8 @@ class _CloudPanelState extends State<CloudPanel> {
     final remote = await _cloud.fetch();
     if (remote != null) await _cloud.delete(remote.revision);
     final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(trainingAutoKey, false);
+    _automatic = false;
     await prefs.remove(_baseKey);
     _message = 'Backup do Miau Treino excluído.';
   }
@@ -249,10 +256,27 @@ class _CloudPanelState extends State<CloudPanel> {
           ListTile(title: const Text('Entrar'), onTap: _busy ? null : () => _run(() => _login(false))),
           ListTile(title: const Text('Criar conta'), onTap: _busy ? null : () => _run(() => _login(true))),
         ] else ...[
+          SwitchListTile(
+            title: const Text('Sincronização automática'),
+            value: _automatic,
+            onChanged: _busy ? null : (value) => _run(() async {
+              final prefs = await SharedPreferences.getInstance();
+              if (value && prefs.getString(trainingOwnerKey) != _cloud.userId) {
+                throw const CloudFailure('Sincronize manualmente primeiro.');
+              }
+              await prefs.setBool(trainingAutoKey, value);
+              _automatic = value;
+            }),
+          ),
           ListTile(title: const Text('Sincronizar agora'), onTap: _busy ? null : () => _run(_sync)),
           ListTile(title: const Text('Restaurar da nuvem'), onTap: _busy ? null : () => _run(() => _sync(restoreOnly: true))),
           ListTile(title: const Text('Excluir backup na nuvem'), onTap: _busy ? null : () => _run(_deleteBackup)),
-          ListTile(title: const Text('Sair da conta'), onTap: _busy ? null : () => _run(_cloud.signOut)),
+          ListTile(title: const Text('Sair da conta'), onTap: _busy ? null : () => _run(() async {
+            final prefs = await SharedPreferences.getInstance();
+            await prefs.setBool(trainingAutoKey, false);
+            _automatic = false;
+            await _cloud.signOut();
+          })),
           ListTile(title: const Text('Excluir Conta Miau'), onTap: _busy ? null : () => _run(_deleteAccount)),
         ],
       ],
