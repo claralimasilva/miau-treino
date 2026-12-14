@@ -1,0 +1,62 @@
+name: Flutter Web
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: flutter-web-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  web-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Determine web build scope
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          build=true
+          if [[ "$EVENT" != workflow_dispatch && -n "$BASE" ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null && git diff --quiet "$BASE" "$HEAD" -- lib web assets pubspec.yaml pubspec.lock .github/workflows/web-build.yml; then
+            build=false
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@v2
+        if: steps.scope.outputs.build == 'true'
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+      - run: flutter pub get
+        if: steps.scope.outputs.build == 'true'
+      - name: Prepare web icons
+        if: steps.scope.outputs.build == 'true'
+        run: |
+          mkdir -p web/icons
+          python -m pip install Pillow
+          python - <<'PY'
+          from PIL import Image, ImageOps
+          image = Image.open('assets/images/patinha-treino.png').convert('RGBA')
+          for size in (192, 512):
+              canvas = Image.new('RGBA', (size, size), '#D84678')
+              icon = ImageOps.contain(image, (int(size * .72), int(size * .72)))
+              canvas.alpha_composite(icon, ((size-icon.width)//2, (size-icon.height)//2))
+              canvas.convert('RGB').save(f'web/icons/Icon-{size}.png')
+          PY
+      - run: flutter build web --release --base-href /miau-treino/
+        if: steps.scope.outputs.build == 'true'
+      - uses: actions/upload-artifact@v4
+        if: steps.scope.outputs.build == 'true'
+        with:
+          name: miau-treino-web
+          path: build/web
+          if-no-files-found: error

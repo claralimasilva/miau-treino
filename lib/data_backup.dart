@@ -1,11 +1,11 @@
 import 'dart:convert';
-import 'dart:io';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'models.dart';
+import 'platform_support.dart';
 import 'training_store.dart';
 import 'workout_rating.dart';
 
@@ -223,7 +223,7 @@ class _DataBackupCardState extends State<DataBackupCard> {
 
   @override
   Widget build(BuildContext context) {
-    if (!Platform.isAndroid) return const SizedBox.shrink();
+    if (!isAndroidPlatform) return const SizedBox.shrink();
     return Card(
       child: Column(
         children: [

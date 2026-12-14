@@ -1,10 +1,10 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:clock/clock.dart';
 import 'package:flutter/rendering.dart';
 import 'package:share_plus/share_plus.dart';
@@ -16,6 +16,7 @@ import 'package:intl/date_symbol_data_local.dart';
 
 import 'miau_icon.dart';
 import 'models.dart';
+import 'platform_support.dart';
 import 'achievements_screen.dart';
 import 'training_store.dart';
 import 'training_theme.dart';
@@ -113,14 +114,14 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   void dispose() {
-    if (Platform.isAndroid) homeWidgetChannel.setMethodCallHandler(null);
+    if (isAndroidPlatform) homeWidgetChannel.setMethodCallHandler(null);
     super.dispose();
   }
 
   @override
   void initState() {
     super.initState();
-    if (Platform.isAndroid) {
+    if (isAndroidPlatform) {
       homeWidgetChannel.setMethodCallHandler((call) async {
         if (call.method == 'showToday' && mounted) {
           setState(() => _tab = 0);
@@ -140,7 +141,7 @@ class _HomeShellState extends State<HomeShell> {
         await _editGender(context, widget.store);
       }
     }
-    if (!mounted) return;
+    if (!mounted || kIsWeb) return;
     if (await settings.shouldOfferNotifications() && mounted) {
       final enabled = await showDialog<bool>(
         context: context,
@@ -1158,10 +1159,10 @@ class _SettingsScreenState extends State<_SettingsScreen>
 
   Future<void> _loadSettings() async {
     final values = await _settings.load();
-    final reminderTime = Platform.isAndroid
+    final reminderTime = isAndroidPlatform
         ? await _settings.workoutReminderTime()
         : null;
-    final reminderDays = Platform.isAndroid
+    final reminderDays = isAndroidPlatform
         ? await _settings.workoutReminderDays()
         : <int>{1, 2, 3, 4, 5, 6, 7};
     if (!mounted) return;
@@ -1441,135 +1442,140 @@ class _SettingsScreenState extends State<_SettingsScreen>
           onEdit: () => _showPaymentEditor(context, widget.store),
         ),
         const SizedBox(height: 14),
-        Material(
-          color: context.workoutCard,
-          borderRadius: BorderRadius.circular(20),
-          clipBehavior: Clip.antiAlias,
-          child: Padding(
-            padding: const EdgeInsets.all(17),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Notificações e atualizações',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Escolha quais avisos e atualizações o app pode buscar.',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: context.workoutInk.withValues(alpha: 0.7),
+        if (!kIsWeb)
+          Material(
+            color: context.workoutCard,
+            borderRadius: BorderRadius.circular(20),
+            clipBehavior: Clip.antiAlias,
+            child: Padding(
+              padding: const EdgeInsets.all(17),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Notificações e atualizações',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
                   ),
-                ),
-                const SizedBox(height: 8),
-                SwitchListTile.adaptive(
-                  contentPadding: EdgeInsets.zero,
-                  value: _notificationsEnabled,
-                  onChanged: _loading || _busy ? null : _toggleNotifications,
-                  title: const Text('Ativar notificações'),
-                  subtitle: const Text('Para avisos de fim do descanso.'),
-                  activeTrackColor: _pink,
-                ),
-                if ((_notificationsEnabled || _reminderTime != null) &&
-                    _needsRestAlarmPermission)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Permitir alarmes exatos'),
-                    subtitle: const Text(
-                      'Sem essa permissão, os avisos programados podem atrasar.',
+                  const SizedBox(height: 4),
+                  Text(
+                    'Escolha quais avisos e atualizações o app pode buscar.',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: context.workoutInk.withValues(alpha: 0.7),
                     ),
-                    trailing: const Icon(Icons.open_in_new),
-                    onTap: _openRestAlarmSettings,
                   ),
-                if (Platform.isAndroid) ...[
+                  const SizedBox(height: 8),
                   SwitchListTile.adaptive(
                     contentPadding: EdgeInsets.zero,
-                    value: _reminderTime != null,
-                    onChanged: _loading || _reminderBusy
+                    value: _notificationsEnabled,
+                    onChanged: _loading || _busy ? null : _toggleNotifications,
+                    title: const Text('Ativar notificações'),
+                    subtitle: const Text('Para avisos de fim do descanso.'),
+                    activeTrackColor: _pink,
+                  ),
+                  if ((_notificationsEnabled || _reminderTime != null) &&
+                      _needsRestAlarmPermission)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Permitir alarmes exatos'),
+                      subtitle: const Text(
+                        'Sem essa permissão, os avisos programados podem atrasar.',
+                      ),
+                      trailing: const Icon(Icons.open_in_new),
+                      onTap: _openRestAlarmSettings,
+                    ),
+                  if (isAndroidPlatform) ...[
+                    SwitchListTile.adaptive(
+                      contentPadding: EdgeInsets.zero,
+                      value: _reminderTime != null,
+                      onChanged: _loading || _reminderBusy
+                          ? null
+                          : _changeReminder,
+                      title: const Text('Lembrete de treino'),
+                      subtitle: const Text(
+                        'Receba um aviso 1 hora antes do horário habitual.',
+                      ),
+                      activeTrackColor: _pink,
+                    ),
+                    if (_reminderTime case final minute?)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.schedule_rounded),
+                        title: const Text('Horário habitual'),
+                        subtitle: Text(_asTime(minute).format(context)),
+                        onTap: _reminderBusy
+                            ? null
+                            : () => _changeReminder(true),
+                      ),
+                    if (_reminderTime != null) ...[
+                      const Text('Dias de treino'),
+                      Wrap(
+                        spacing: 6,
+                        children: [
+                          for (final (day, label) in [
+                            (1, 'Seg'),
+                            (2, 'Ter'),
+                            (3, 'Qua'),
+                            (4, 'Qui'),
+                            (5, 'Sex'),
+                            (6, 'Sáb'),
+                            (7, 'Dom'),
+                          ])
+                            FilterChip(
+                              label: Text(label),
+                              selected: _reminderDays.contains(day),
+                              onSelected: _reminderBusy
+                                  ? null
+                                  : (selected) =>
+                                        _changeReminderDays(day, selected),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ],
+                  const Divider(height: 1),
+                  SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    value: _automaticUpdatesEnabled,
+                    onChanged: _loading || _busy
                         ? null
-                        : _changeReminder,
-                    title: const Text('Lembrete de treino'),
+                        : _toggleAutomaticUpdates,
+                    title: const Text('Avisar sobre novas versões'),
                     subtitle: const Text(
-                      'Receba um aviso 1 hora antes do horário habitual.',
+                      'Verifica ao abrir o app e mostra as novidades quando há uma atualização.',
                     ),
                     activeTrackColor: _pink,
                   ),
-                  if (_reminderTime case final minute?)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.schedule_rounded),
-                      title: const Text('Horário habitual'),
-                      subtitle: Text(_asTime(minute).format(context)),
-                      onTap: _reminderBusy ? null : () => _changeReminder(true),
-                    ),
-                  if (_reminderTime != null) ...[
-                    const Text('Dias de treino'),
-                    Wrap(
-                      spacing: 6,
-                      children: [
-                        for (final (day, label) in [
-                          (1, 'Seg'),
-                          (2, 'Ter'),
-                          (3, 'Qua'),
-                          (4, 'Qui'),
-                          (5, 'Sex'),
-                          (6, 'Sáb'),
-                          (7, 'Dom'),
-                        ])
-                          FilterChip(
-                            label: Text(label),
-                            selected: _reminderDays.contains(day),
-                            onSelected: _reminderBusy
-                                ? null
-                                : (selected) =>
-                                      _changeReminderDays(day, selected),
-                          ),
-                      ],
+                  if (_loading || _busy) ...[
+                    const SizedBox(height: 8),
+                    const LinearProgressIndicator(),
+                  ],
+                  if (_updateMessage != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      _currentVersion == null
+                          ? _updateMessage!
+                          : '$_updateMessage\nVersão instalada: $_currentVersion',
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.4,
+                        color: context.workoutInk.withValues(alpha: 0.72),
+                      ),
                     ),
                   ],
-                ],
-                const Divider(height: 1),
-                SwitchListTile.adaptive(
-                  contentPadding: EdgeInsets.zero,
-                  value: _automaticUpdatesEnabled,
-                  onChanged: _loading || _busy ? null : _toggleAutomaticUpdates,
-                  title: const Text('Avisar sobre novas versões'),
-                  subtitle: const Text(
-                    'Verifica ao abrir o app e mostra as novidades quando há uma atualização.',
-                  ),
-                  activeTrackColor: _pink,
-                ),
-                if (_loading || _busy) ...[
-                  const SizedBox(height: 8),
-                  const LinearProgressIndicator(),
-                ],
-                if (_updateMessage != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    _currentVersion == null
-                        ? _updateMessage!
-                        : '$_updateMessage\nVersão instalada: $_currentVersion',
-                    style: TextStyle(
-                      fontSize: 12,
-                      height: 1.4,
-                      color: context.workoutInk.withValues(alpha: 0.72),
+                  const SizedBox(height: 4),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: _loading || _busy ? null : _checkForUpdate,
+                      icon: const Icon(Icons.system_update_alt_rounded),
+                      label: const Text('Verificar atualização'),
                     ),
                   ),
                 ],
-                const SizedBox(height: 4),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: _loading || _busy ? null : _checkForUpdate,
-                    icon: const Icon(Icons.system_update_alt_rounded),
-                    label: const Text('Verificar atualização'),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
-        ),
         const SizedBox(height: 14),
         Container(
           padding: const EdgeInsets.all(17),
@@ -2730,24 +2736,19 @@ class _SessionScreenState extends State<_SessionScreen>
       final data = await image.toByteData(format: ui.ImageByteFormat.png);
       image.dispose();
       if (data == null) throw StateError('Não foi possível gerar a imagem.');
-      final path =
-          '${Directory.systemTemp.path}/miau-treino-${DateTime.now().microsecondsSinceEpoch}.png';
-      final file = File(path);
-      await file.writeAsBytes(
-        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-        flush: true,
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [
+            XFile.fromData(
+              data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+              mimeType: 'image/png',
+              name: 'miau-treino-${DateTime.now().microsecondsSinceEpoch}.png',
+            ),
+          ],
+          text: 'Treino concluído no Miau Treino 🐾',
+          title: 'Compartilhar treino',
+        ),
       );
-      try {
-        await SharePlus.instance.share(
-          ShareParams(
-            files: [XFile(path, mimeType: 'image/png')],
-            text: 'Treino concluído no Miau Treino 🐾',
-            title: 'Compartilhar treino',
-          ),
-        );
-      } finally {
-        if (await file.exists()) await file.delete();
-      }
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
