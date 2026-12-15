@@ -155,6 +155,91 @@ void main() {
     },
   );
 
+  testWidgets('setas navegam sem concluir séries e descanso indica nome', (
+    tester,
+  ) async {
+    const data = TrainingData(
+      workouts: [
+        Workout(
+          id: 'w',
+          name: 'Ficha livre',
+          exercises: [
+            Exercise(
+              id: 'a',
+              name: 'Primeiro',
+              focus: 'Coxas',
+              sets: 2,
+              restSeconds: 90,
+            ),
+            Exercise(
+              id: 'b',
+              name: 'Agachamento sumô',
+              focus: 'Glúteos',
+              sets: 2,
+              restSeconds: 90,
+            ),
+          ],
+        ),
+      ],
+      history: [],
+    );
+    SharedPreferences.setMockInitialValues({
+      'miau_treino_data_v1': data.encode(),
+      'miau_treino_name_prompted_v1': true,
+      'miau_notifications_enabled': true,
+    });
+    final commands = _captureRestCommands(tester);
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await initializeDateFormatting('pt_BR');
+    await tester.pumpWidget(const MiauTreinoApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Começar treino'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Primeiro'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Próximo exercício'));
+    await tester.pumpAndSettle();
+    expect(find.text('Agachamento sumô'), findsOneWidget);
+    expect(find.text('Série 1 de 2'), findsOneWidget);
+    expect(find.byType(AlertDialog), findsNothing);
+    await tester.tap(find.byTooltip('Exercício anterior'));
+    await tester.pumpAndSettle();
+    expect(find.text('Série 1 de 2'), findsOneWidget);
+    expect(_setStatus('Série 1 em andamento'), findsOneWidget);
+    await tester.tap(find.text('Concluir série'));
+    await tester.pumpAndSettle();
+    expect(find.text('Próxima: série 2'), findsOneWidget);
+    await tester.tap(find.byTooltip('Próximo exercício'));
+    await tester.pumpAndSettle();
+    expect(find.text('Descanso'), findsNothing);
+    expect(commands.last.method, 'cancelRestFinished');
+    await tester.tap(find.byTooltip('Exercício anterior'));
+    await tester.pumpAndSettle();
+    expect(find.text('Série 2 de 2'), findsOneWidget);
+    expect(_setStatus('Série 1 concluída'), findsOneWidget);
+    await tester.tap(find.text('Concluir série'));
+    await tester.pumpAndSettle();
+    expect(find.text('Próximo exercício: Agachamento sumô'), findsOneWidget);
+    await tester.tap(find.byTooltip('Próximo exercício'));
+    await tester.pumpAndSettle();
+    expect(find.text('Série 1 de 2'), findsOneWidget);
+    await tester.tap(find.byTooltip('Exercício anterior'));
+    await tester.pumpAndSettle();
+    expect(_setStatus('Série 1 concluída'), findsOneWidget);
+    expect(_setStatus('Série 2 concluída'), findsOneWidget);
+    final completed = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Exercício concluído'),
+    );
+    expect(completed.onPressed, isNull);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('2/2 séries'), findsOneWidget);
+    expect(find.textContaining('0/2 séries'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('descanso final espera a janela aberta e grava uma sessão', (
     tester,
   ) async {
