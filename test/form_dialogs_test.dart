@@ -42,6 +42,9 @@ void main() {
     await tester.tap(find.widgetWithText(NavigationDestination, 'Ajustes'));
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.text('Mensalidade'));
+    await tester.tap(find.text('Mensalidade'));
+    await tester.pumpAndSettle();
     final addReminder = find.text('Adicionar lembrete');
     await tester.scrollUntilVisible(addReminder, 160);
     await tester.ensureVisible(addReminder);
@@ -57,6 +60,6 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.scrollUntilVisible(find.text('Editar lembrete'), 100);
     expect(find.text('Editar lembrete'), findsOneWidget);
-    expect(find.textContaining('75,50'), findsOneWidget);
+    expect(find.textContaining('75,50'), findsWidgets);
   });
 }

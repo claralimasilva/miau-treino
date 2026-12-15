@@ -56,8 +56,13 @@ void main() {
       await tester.tap(find.text('Ajustes'));
       await tester.pumpAndSettle();
 
+      await tester.ensureVisible(find.text('Dados e privacidade'));
+      await tester.tap(find.text('Dados e privacidade'));
+      await tester.pumpAndSettle();
       final resetAction = find.text('Apagar todos os dados');
       await tester.scrollUntilVisible(resetAction, 300);
+      await tester.ensureVisible(resetAction);
+      await tester.pumpAndSettle();
       await tester.tap(resetAction);
       await tester.pumpAndSettle();
       expect(find.text('Apagar todos os dados?'), findsOneWidget);

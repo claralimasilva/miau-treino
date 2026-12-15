@@ -18,6 +18,7 @@ import 'active_session.dart';
 import 'miau_icon.dart';
 import 'models.dart';
 import 'platform_support.dart';
+import 'pwa_install.dart';
 import 'achievements_screen.dart';
 import 'training_store.dart';
 import 'training_theme.dart';
@@ -426,6 +427,7 @@ class _TodayScreen extends StatelessWidget {
             DateFormat("EEEE, d 'de' MMMM", 'pt_BR').format(DateTime.now()),
             style: TextStyle(color: context.workoutInk.withValues(alpha: 0.62)),
           ),
+          const PwaInstallNotice(),
           const SizedBox(height: 18),
           if (workout == null)
             _InfoCard(
@@ -1252,7 +1254,9 @@ class _SettingsScreenState extends State<_SettingsScreen>
   }
 
   Future<void> _refreshRestAlarmPermission() async {
-    if (!_notificationsEnabled && _reminderTime == null) return;
+    if (kIsWeb || (!_notificationsEnabled && _reminderTime == null)) {
+      return;
+    }
     final needsPermission = await _settings.needsRestAlarmPermission();
     if (mounted && (_notificationsEnabled || _reminderTime != null)) {
       setState(() => _needsRestAlarmPermission = needsPermission);
@@ -1273,12 +1277,14 @@ class _SettingsScreenState extends State<_SettingsScreen>
 
   Future<void> _loadSettings() async {
     final values = await _settings.load();
-    final reminderTime = isAndroidPlatform
-        ? await _settings.workoutReminderTime()
-        : null;
-    final reminderDays = isAndroidPlatform
-        ? await _settings.workoutReminderDays()
-        : <int>{1, 2, 3, 4, 5, 6, 7};
+    TrainingReminder? reminder;
+    try {
+      reminder = await _settings.backupReminder();
+    } catch (_) {
+      // An unavailable schedule does not block the rest of Settings.
+    }
+    final reminderTime = reminder?.minute;
+    final reminderDays = reminder?.days.toSet() ?? <int>{1, 2, 3, 4, 5, 6, 7};
     if (!mounted) return;
     setState(() {
       _reminderDays = reminderDays;
@@ -1523,109 +1529,112 @@ class _SettingsScreenState extends State<_SettingsScreen>
     if (mounted && didReset == true) widget.onReset();
   }
 
+  Widget _category({
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required List<Widget> children,
+  }) => ExpansionTile(
+    key: PageStorageKey<String>('settings-$title'),
+    leading: MiauIcon(icon),
+    title: Text(title),
+    subtitle: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+    tilePadding: const EdgeInsets.symmetric(horizontal: 14),
+    childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+    maintainState: true,
+    children: children,
+  );
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: widget.store,
     builder: (context, _) => ListView(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(12),
       children: [
-        const _SectionTitle(
-          title: 'Ajustes',
-          caption: 'O app é seu. Deixe do seu jeito.',
-        ),
-        const SizedBox(height: 16),
-        _UserNameCard(store: widget.store),
         Card(
-          child: ListTile(
-            title: const Text('Preferência de linguagem'),
-            subtitle: Text(widget.store.gender.label),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => _editGender(context, widget.store),
-          ),
-        ),
-        const SizedBox(height: 12),
-        DataBackupCard(store: widget.store, onRestored: _loadSettings),
-        if (kIsWeb)
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: Text(
-                'No navegador, seus dados ficam neste perfil e podem ser removidos ao limpar os dados do site. Exporte um backup ou sincronize com a Conta Miau. Lembretes em segundo plano e instalação de APK são exclusivos do Android. Para atualizar a versão web, feche todas as abas do Miau Treino após salvar o treino e abra novamente.',
-              ),
-            ),
-          ),
-        const SizedBox(height: 12),
-        Card(
-          child: ListTile(
-            leading: const MiauIcon(Icons.new_releases_rounded),
-            title: const Text('Novidades'),
-            subtitle: const Text('Veja o que mudou no Miau Treino'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const WhatsNewScreen()),
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-        _PaymentCard(
-          data: widget.store.data,
-          onEdit: () => _showPaymentEditor(context, widget.store),
-        ),
-        const SizedBox(height: 14),
-        CloudPanel(store: widget.store, onRestored: _loadSettings),
-        const SizedBox(height: 14),
-        if (!kIsWeb)
-          Material(
-            color: context.workoutCard,
-            borderRadius: BorderRadius.circular(20),
-            clipBehavior: Clip.antiAlias,
-            child: Padding(
-              padding: const EdgeInsets.all(17),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              _category(
+                title: 'Perfil',
+                subtitle: widget.store.userName ?? 'Nome e linguagem',
+                icon: Icons.person_rounded,
                 children: [
-                  const Text(
-                    'Notificações e atualizações',
-                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                  _UserNameCard(store: widget.store),
+                  ListTile(
+                    title: const Text('Preferência de linguagem'),
+                    subtitle: Text(widget.store.gender.label),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => _editGender(context, widget.store),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Escolha quais avisos e atualizações o app pode buscar.',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: context.workoutInk.withValues(alpha: 0.7),
-                    ),
+                ],
+              ),
+              const Divider(height: 1),
+              CloudPanel(
+                store: widget.store,
+                onRestored: _loadSettings,
+                compact: true,
+                additionalChildren: [
+                  DataBackupCard(
+                    store: widget.store,
+                    onRestored: _loadSettings,
                   ),
-                  const SizedBox(height: 8),
-                  SwitchListTile.adaptive(
-                    contentPadding: EdgeInsets.zero,
-                    value: _notificationsEnabled,
-                    onChanged: _loading || _busy ? null : _toggleNotifications,
-                    title: const Text('Ativar notificações'),
-                    subtitle: const Text('Para avisos de fim do descanso.'),
-                    activeTrackColor: _pink,
-                  ),
-                  if ((_notificationsEnabled || _reminderTime != null) &&
-                      _needsRestAlarmPermission)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Permitir alarmes exatos'),
-                      subtitle: const Text(
-                        'Sem essa permissão, os avisos programados podem atrasar.',
+                ],
+              ),
+              const Divider(height: 1),
+              _category(
+                title: 'Treino e notificações',
+                subtitle: kIsWeb
+                    ? 'Horários e dias de treino'
+                    : 'Lembretes e avisos',
+                icon: Icons.notifications_rounded,
+                children: [
+                  if (kIsWeb)
+                    const ListTile(
+                      title: Text('Lembretes do Android'),
+                      subtitle: Text(
+                        'Alarmes em segundo plano estão disponíveis apenas no APK. Os horários sincronizados são preservados.',
                       ),
-                      trailing: const Icon(Icons.open_in_new),
-                      onTap: _openRestAlarmSettings,
                     ),
-                  if (isAndroidPlatform) ...[
+                  if (!kIsWeb) ...[
+                    SwitchListTile.adaptive(
+                      contentPadding: EdgeInsets.zero,
+                      value: _notificationsEnabled,
+                      onChanged: _loading || _busy
+                          ? null
+                          : _toggleNotifications,
+                      title: const Text('Ativar notificações'),
+                      subtitle: const Text('Para avisos de fim do descanso.'),
+                      activeTrackColor: _pink,
+                    ),
+                    if ((_notificationsEnabled || _reminderTime != null) &&
+                        _needsRestAlarmPermission)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Permitir alarmes exatos'),
+                        subtitle: const Text(
+                          'Sem essa permissão, os avisos programados podem atrasar.',
+                        ),
+                        trailing: const Icon(Icons.open_in_new),
+                        onTap: _openRestAlarmSettings,
+                      ),
+                  ],
+                  if (isAndroidPlatform || kIsWeb) ...[
                     SwitchListTile.adaptive(
                       contentPadding: EdgeInsets.zero,
                       value: _reminderTime != null,
                       onChanged: _loading || _reminderBusy
                           ? null
                           : _changeReminder,
-                      title: const Text('Lembrete de treino'),
+                      title: const Text(
+                        kIsWeb
+                            ? 'Horário habitual de treino'
+                            : 'Lembrete de treino',
+                      ),
                       subtitle: const Text(
-                        'Receba um aviso 1 hora antes do horário habitual.',
+                        kIsWeb
+                            ? 'Planeje seus dias de treino, sem alarmes no navegador.'
+                            : 'Receba um aviso 1 hora antes do horário habitual.',
                       ),
                       activeTrackColor: _pink,
                     ),
@@ -1665,86 +1674,123 @@ class _SettingsScreenState extends State<_SettingsScreen>
                       ),
                     ],
                   ],
-                  const Divider(height: 1),
-                  SwitchListTile.adaptive(
-                    contentPadding: EdgeInsets.zero,
-                    value: _automaticUpdatesEnabled,
-                    onChanged: _loading || _busy
-                        ? null
-                        : _toggleAutomaticUpdates,
-                    title: const Text('Avisar sobre novas versões'),
-                    subtitle: const Text(
-                      'Verifica ao abrir o app e mostra as novidades quando há uma atualização.',
-                    ),
-                    activeTrackColor: _pink,
-                  ),
-                  if (_loading || _busy) ...[
-                    const SizedBox(height: 8),
-                    const LinearProgressIndicator(),
-                  ],
-                  if (_updateMessage != null) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      _currentVersion == null
-                          ? _updateMessage!
-                          : '$_updateMessage\nVersão instalada: $_currentVersion',
-                      style: TextStyle(
-                        fontSize: 12,
-                        height: 1.4,
-                        color: context.workoutInk.withValues(alpha: 0.72),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 4),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: _loading || _busy ? null : _checkForUpdate,
-                      icon: const Icon(Icons.system_update_alt_rounded),
-                      label: const Text('Verificar atualização'),
-                    ),
+
+                  if (_updateMessage != null && !_busy) Text(_updateMessage!),
+                ],
+              ),
+              const Divider(height: 1),
+              _category(
+                title: 'Mensalidade',
+                subtitle: widget.store.data.paymentDue == null
+                    ? 'Configurar vencimento'
+                    : '${DateFormat('dd/MM/yyyy').format(widget.store.data.paymentDue!)} · ${NumberFormat.simpleCurrency(locale: 'pt_BR').format(widget.store.data.monthlyAmount)}',
+                icon: Icons.calendar_month_rounded,
+                children: [
+                  _PaymentCard(
+                    data: widget.store.data,
+                    onEdit: () => _showPaymentEditor(context, widget.store),
                   ),
                 ],
               ),
-            ),
-          ),
-        const SizedBox(height: 14),
-        Container(
-          padding: const EdgeInsets.all(17),
-          decoration: BoxDecoration(
-            color: context.workoutCard,
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Seus dados ficam no aparelho',
-                style: TextStyle(fontWeight: FontWeight.w800),
+              const Divider(height: 1),
+              _category(
+                title: 'Dados e privacidade',
+                subtitle: 'Armazenamento e exclusão local',
+                icon: Icons.shield_outlined,
+                children: [
+                  const ListTile(
+                    title: Text('Seus dados ficam no aparelho'),
+                    subtitle: Text(
+                      'A Conta Miau é opcional. Excluir a conta ou o backup na nuvem é uma ação diferente de apagar os dados locais.',
+                    ),
+                  ),
+                  if (kIsWeb)
+                    const ListTile(
+                      subtitle: Text(
+                        'Limpar os dados do site pode apagar o histórico local. Exporte um backup ou sincronize com a Conta Miau.',
+                      ),
+                    ),
+                  ListTile(
+                    leading: Icon(
+                      Icons.delete_forever_rounded,
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                    title: const Text('Apagar todos os dados'),
+                    subtitle: const Text('Voltar ao primeiro uso do app'),
+                    enabled: !_loading && !_busy,
+                    onTap: _confirmReset,
+                  ),
+                ],
               ),
-              SizedBox(height: 5),
-              Text(
-                'Treinos, cargas e histórico são salvos localmente. A Conta Miau é opcional e permite manter uma cópia na nuvem.',
-                style: TextStyle(fontSize: 13, height: 1.4),
+              const Divider(height: 1),
+              _category(
+                title: 'Sobre o Miau Treino',
+                subtitle: 'Versão, novidades e atualizações',
+                icon: Icons.info_outline_rounded,
+                children: [
+                  ListTile(
+                    leading: const MiauIcon(Icons.new_releases_rounded),
+                    title: const Text('Novidades'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const WhatsNewScreen(),
+                      ),
+                    ),
+                  ),
+                  if (kIsWeb) ...[
+                    const PwaInstallNotice(inSettings: true),
+                    const ListTile(
+                      subtitle: Text(
+                        'Para atualizar a versão web, salve o treino, feche todas as abas do Miau Treino e abra novamente.',
+                      ),
+                    ),
+                  ] else ...[
+                    SwitchListTile.adaptive(
+                      contentPadding: EdgeInsets.zero,
+                      value: _automaticUpdatesEnabled,
+                      onChanged: _loading || _busy
+                          ? null
+                          : _toggleAutomaticUpdates,
+                      title: const Text('Avisar sobre novas versões'),
+                      subtitle: const Text(
+                        'Verifica ao abrir o app e mostra as novidades quando há uma atualização.',
+                      ),
+                      activeTrackColor: _pink,
+                    ),
+                    if (_loading || _busy) ...[
+                      const SizedBox(height: 8),
+                      const LinearProgressIndicator(),
+                    ],
+                    if (_updateMessage != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        _currentVersion == null
+                            ? _updateMessage!
+                            : '$_updateMessage\nVersão instalada: $_currentVersion',
+                        style: TextStyle(
+                          fontSize: 12,
+                          height: 1.4,
+                          color: context.workoutInk.withValues(alpha: 0.72),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 4),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: _loading || _busy ? null : _checkForUpdate,
+                        icon: const Icon(Icons.system_update_alt_rounded),
+                        label: const Text('Verificar atualização'),
+                      ),
+                    ),
+                  ],
+                  const _AppAboutCard(),
+                ],
               ),
             ],
           ),
         ),
-        const SizedBox(height: 14),
-        Card(
-          child: ListTile(
-            leading: Icon(
-              Icons.delete_forever_rounded,
-              color: Theme.of(context).colorScheme.error,
-            ),
-            title: const Text('Apagar todos os dados'),
-            subtitle: const Text('Voltar ao primeiro uso do app'),
-            enabled: !_loading && !_busy,
-            onTap: _confirmReset,
-          ),
-        ),
-        const SizedBox(height: 14),
-        const _AppAboutCard(),
       ],
     ),
   );
@@ -1852,10 +1898,48 @@ Future<void> _startWorkout(
   store.workoutRouteActive = true;
   final reduceMotion = MediaQuery.of(context).disableAnimations;
   try {
+    WeeklyPlanSnapshot? plan = resume?.weeklyPlan;
+    if (resume == null) {
+      TrainingReminder? reminder;
+      try {
+        reminder = await AppSettings().backupReminder();
+      } catch (_) {
+        // Training remains available when the native schedule is unavailable.
+      }
+      final groups = {
+        for (final item in store.data.workouts)
+          for (final exercise in item.exercises)
+            ...muscleGroupsFromFocus(exercise.focus),
+      }.toList()..sort();
+      final currentDay = clock.now().toLocal();
+      final monday = DateTime.utc(
+        currentDay.year,
+        currentDay.month,
+        currentDay.day,
+      ).subtract(Duration(days: currentDay.weekday - 1));
+      final prior = store.data.history.where((record) {
+        final day = record.date.toLocal();
+        final calendar = DateTime.utc(day.year, day.month, day.day);
+        return record.weeklyPlan != null &&
+            !calendar.isBefore(monday) &&
+            calendar.isBefore(monday.add(const Duration(days: 7)));
+      }).toList()..sort((a, b) => a.date.compareTo(b.date));
+      plan =
+          prior.firstOrNull?.weeklyPlan ??
+          WeeklyPlanSnapshot(
+            days: reminder?.minute == null ? [] : reminder!.days,
+            groups: groups,
+          );
+    }
+    if (!context.mounted) return;
     await Navigator.of(context).push(
       PageRouteBuilder<void>(
-        pageBuilder: (_, animation, secondaryAnimation) =>
-            _SessionScreen(store: store, workout: workout, resume: resume),
+        pageBuilder: (_, animation, secondaryAnimation) => _SessionScreen(
+          store: store,
+          workout: workout,
+          resume: resume,
+          weeklyPlan: plan,
+        ),
         transitionDuration: reduceMotion
             ? Duration.zero
             : const Duration(milliseconds: 260),
@@ -2436,9 +2520,11 @@ class _SessionScreen extends StatefulWidget {
     required this.store,
     required this.workout,
     this.resume,
+    this.weeklyPlan,
   });
   final TrainingStore store;
   final Workout workout;
+  final WeeklyPlanSnapshot? weeklyPlan;
 
   /// A saved session to continue (after the app was closed mid-workout).
   final ActiveSession? resume;
@@ -2453,9 +2539,11 @@ class _SessionScreenState extends State<_SessionScreen>
   bool _showList = true;
   late Workout _workout;
   late List<int> _completed;
+  final _performedSets = <PerformedSet>[];
   final _timedDeadlines = <String, DateTime>{};
   final _beforeCheck = <String, int>{};
   Set<String> get _trainedMuscleGroups => {
+    for (final set in _performedSets) ...muscleGroupsFromFocus(set.focus),
     for (var i = 0; i < _completed.length; i++)
       if (_completed[i] > 0)
         ...muscleGroupsFromFocus(_workout.exercises[i].focus),
@@ -2497,6 +2585,7 @@ class _SessionScreenState extends State<_SessionScreen>
       _started = resume.started;
       _workout = resume.workout;
       _completed = [...resume.completed];
+      _performedSets.addAll(resume.performedSets ?? const []);
       _exerciseIndex = resume.exerciseIndex;
       _lastActivity = resume.lastActivity;
       _restNotificationId = resume.restNotificationId;
@@ -2524,6 +2613,8 @@ class _SessionScreenState extends State<_SessionScreen>
           started: _started,
           id: _sessionId,
           completed: [..._completed],
+          performedSets: [..._performedSets],
+          weeklyPlan: widget.weeklyPlan,
           exerciseIndex: _exerciseIndex,
           lastActivity: _lastActivity,
           restEndsAt: _restEndsAt,
@@ -2710,16 +2801,58 @@ class _SessionScreenState extends State<_SessionScreen>
     }
   }
 
+  void _recordSet(
+    Exercise exercise,
+    int ordinal, {
+    required bool detailed,
+    bool timerCompleted = false,
+  }) {
+    _performedSets.removeWhere(
+      (set) =>
+          set.exerciseId == exercise.id &&
+          set.timed == exercise.isTimed &&
+          set.ordinal == ordinal,
+    );
+    _performedSets.add(
+      PerformedSet(
+        exerciseId: exercise.id,
+        name: exercise.name,
+        focus: exercise.focus,
+        ordinal: ordinal,
+        timed: exercise.isTimed,
+        weight: detailed && !exercise.isTimed ? exercise.weight : null,
+        reps: detailed && !exercise.isTimed ? exercise.reps : null,
+        seconds: detailed && exercise.isTimed && timerCompleted
+            ? exercise.durationSeconds
+            : null,
+        speed:
+            detailed &&
+                exercise.isTimed &&
+                timerCompleted &&
+                exercise.speedKmh > 0
+            ? exercise.speedKmh
+            : null,
+      ),
+    );
+  }
+
   void _markSet() {
     if (_finished || _restRemaining > 0) return;
     final lastSet = _done + 1 >= _exercise.completionCount;
     final restSeconds = _exercise.isTimed && lastSet
         ? 0
         : _exercise.restSeconds;
-    _timedDeadlines.remove(_exercise.id);
+    final timerDeadline = _timedDeadlines.remove(_exercise.id);
     _lastActivity = _now();
     setState(() {
       if (_done < _exercise.completionCount) {
+        _recordSet(
+          _exercise,
+          _done + 1,
+          detailed: true,
+          timerCompleted:
+              timerDeadline != null && !timerDeadline.isAfter(_now()),
+        );
         _completed[_exerciseIndex] = _done + 1;
       }
       if (restSeconds > 0) {
@@ -2846,10 +2979,13 @@ class _SessionScreenState extends State<_SessionScreen>
       id: _sessionId,
       minutes: minutes,
       muscleGroups: _trainedMuscleGroups.toList(),
-      performedExercises: [
+      performedExercises: {
+        for (final set in _performedSets) set.name,
         for (var i = 0; i < _completed.length; i++)
           if (_completed[i] > 0) _workout.exercises[i].name,
-      ],
+      }.toList(),
+      performedSets: [..._performedSets],
+      weeklyPlan: widget.weeklyPlan,
       completedWorkout:
           _workout.exercises.isNotEmpty &&
           List.generate(
@@ -3046,11 +3182,24 @@ class _SessionScreenState extends State<_SessionScreen>
         _lastActivity = _now();
         _timedDeadlines.remove(exercise.id);
         _beforeCheck[exercise.id] = _completed[index];
+        for (
+          var ordinal = _completed[index] + 1;
+          ordinal <= exercise.completionCount;
+          ordinal++
+        ) {
+          _recordSet(exercise, ordinal, detailed: false);
+        }
         _completed[index] = exercise.completionCount;
       } else {
         _completed[index] = (_beforeCheck.remove(exercise.id) ?? 0)
             .clamp(0, exercise.completionCount - 1)
             .toInt();
+        _performedSets.removeWhere(
+          (set) =>
+              set.exerciseId == exercise.id &&
+              set.timed == exercise.isTimed &&
+              set.ordinal > _completed[index],
+        );
       }
       if (_restRemaining > 0 &&
           (index == _exerciseIndex ||

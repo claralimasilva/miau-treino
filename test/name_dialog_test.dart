@@ -27,13 +27,16 @@ void main() {
 
     await tester.tap(find.text('Ajustes'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Perfil'));
+    await tester.tap(find.text('Perfil'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Seu nome'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Clara Lima');
     await tester.tap(find.text('Salvar'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.text('Clara Lima'), findsOneWidget);
+    expect(find.text('Clara Lima'), findsWidgets);
   });
 
   testWidgets('mantém a pergunta acima do campo em tela estreita', (

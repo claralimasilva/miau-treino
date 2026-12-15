@@ -3,6 +3,7 @@ import 'dart:convert';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:intl/intl.dart';
 
 import 'cloud_client.dart';
 import 'cloud_auto.dart';
@@ -10,7 +11,15 @@ import 'cloud_payload.dart';
 import 'training_store.dart';
 
 class CloudPanel extends StatefulWidget {
-  const CloudPanel({super.key, required this.store, required this.onRestored});
+  const CloudPanel({
+    super.key,
+    required this.store,
+    required this.onRestored,
+    this.compact = false,
+    this.additionalChildren = const [],
+  });
+  final bool compact;
+  final List<Widget> additionalChildren;
   final TrainingStore store;
   final Future<void> Function() onRestored;
 
@@ -23,6 +32,7 @@ class _CloudPanelState extends State<CloudPanel> {
   bool _busy = false;
   bool _loading = true;
   bool _automatic = false;
+  DateTime? _lastSync;
   String _message = 'Use a mesma conta dos seus aplicativos Miau.';
 
   @override
@@ -35,6 +45,7 @@ class _CloudPanelState extends State<CloudPanel> {
     try {
       if (_cloud.session == null) await _cloud.readSession();
       final prefs = await SharedPreferences.getInstance();
+      _readLastSync(prefs);
       _automatic =
           _cloud.userId != null &&
           prefs.getString(trainingOwnerKey) == _cloud.userId &&
@@ -47,12 +58,23 @@ class _CloudPanelState extends State<CloudPanel> {
     }
   }
 
+  void _readLastSync(SharedPreferences prefs) {
+    final millis = prefs.getInt(trainingLastSyncKey);
+    _lastSync =
+        _cloud.userId != null &&
+            prefs.getString(trainingOwnerKey) == _cloud.userId &&
+            millis != null
+        ? DateTime.fromMillisecondsSinceEpoch(millis)
+        : null;
+  }
+
   Future<void> _run(Future<void> Function() action) async {
     if (_busy || _loading || trainingCloudBusy) return;
     trainingCloudBusy = true;
     setState(() => _busy = true);
     try {
       await action();
+      _readLastSync(await SharedPreferences.getInstance());
     } catch (error) {
       _message = error is CloudFailure
           ? error.message
@@ -387,15 +409,23 @@ class _CloudPanelState extends State<CloudPanel> {
   }
 
   @override
-  Widget build(BuildContext context) => Card(
-    child: ExpansionTile(
-      title: const Text('Conta e backup'),
+  Widget build(BuildContext context) {
+    final tile = ExpansionTile(
+      maintainState: true,
+      title: const Text('Conta Miau e backup'),
       leading: const Icon(Icons.cloud_outlined),
       subtitle: Text(
         _loading ? 'Verificando conta…' : _cloud.email ?? 'Conta opcional',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
       ),
       children: [
         Padding(padding: const EdgeInsets.all(12), child: Text(_message)),
+        if (_lastSync case final date?)
+          ListTile(
+            title: const Text('Última sincronização'),
+            subtitle: Text(DateFormat('dd/MM/yyyy HH:mm').format(date)),
+          ),
         if (_busy || _loading) const LinearProgressIndicator(),
         if (_loading)
           ...[]
@@ -462,7 +492,9 @@ class _CloudPanelState extends State<CloudPanel> {
             onTap: _busy ? null : () => _run(_deleteAccount),
           ),
         ],
+        ...widget.additionalChildren,
       ],
-    ),
-  );
+    );
+    return widget.compact ? tile : Card(child: tile);
+  }
 }

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'platform_support.dart';
@@ -136,6 +137,15 @@ class AppSettings {
     int? minuteOfDay, {
     Set<int> days = const {1, 2, 3, 4, 5, 6, 7},
   }) async {
+    if (kIsWeb) {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.setString(
+        reminderBackupKey,
+        jsonEncode(
+          TrainingReminder(minuteOfDay, days.toList()..sort()).toJson(),
+        ),
+      );
+    }
     if (minuteOfDay != null) {
       final permitted = await _channel.invokeMethod<bool>(
         'requestNotificationsPermission',

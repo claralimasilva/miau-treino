@@ -46,6 +46,31 @@ List<WorkoutRecord> _history(SharedPreferences prefs) {
 }
 
 void main() {
+  test('performed sets and weekly plan survive session recovery', () {
+    final session = ActiveSession(
+      workout: _workout,
+      started: DateTime(2026, 12, 14),
+      completed: [1, 0, 0],
+      exerciseIndex: 0,
+      performedSets: const [
+        PerformedSet(
+          exerciseId: 'a1',
+          name: 'Agachamento sumô',
+          focus: 'coxas',
+          ordinal: 1,
+          timed: false,
+          weight: 12,
+          reps: 10,
+        ),
+      ],
+      weeklyPlan: const WeeklyPlanSnapshot(days: [1, 3], groups: ['coxas']),
+    );
+    final restored = ActiveSession.tryDecode(session.encode())!;
+    expect(restored.performedSets!.single.weight, 12);
+    expect(restored.performedSets!.single.reps, 10);
+    expect(restored.weeklyPlan!.days, [1, 3]);
+  });
+
   test('round-trips through its saved form', () {
     final session = ActiveSession(
       workout: _workout,
