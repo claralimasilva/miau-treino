@@ -22,6 +22,29 @@ self.addEventListener('install', event => {
   })());
 });
 
+// An explicit request may activate the waiting worker only if the requesting
+// tab is the sole window in this app's scope. Other tabs keep the normal
+// close-all-tabs activation behavior.
+self.addEventListener('message', event => {
+  if (event.data?.type !== 'MIAU_APPLY_UPDATE' || !event.ports[0]) return;
+  const port = event.ports[0];
+  event.waitUntil((async () => {
+    try {
+      const clients = (await self.clients.matchAll({type: 'window', includeUncontrolled: true}))
+        .filter(client => {
+          const url = new URL(client.url);
+          return url.origin === BASE.origin && url.pathname.startsWith(BASE.pathname);
+        });
+      if (clients.length !== 1 || clients[0].id !== event.source?.id) {
+        port.postMessage('other-tabs');
+        return;
+      }
+      port.postMessage('accepted');
+      await self.skipWaiting();
+    } catch (_) { port.postMessage('error'); }
+  })());
+});
+
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     for (const key of await caches.keys()) {

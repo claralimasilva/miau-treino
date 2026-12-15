@@ -15,7 +15,6 @@ import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
-import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
@@ -226,59 +225,22 @@ class MainActivity : FlutterActivity() {
 
     private fun checkForUpdate(result: MethodChannel.Result) {
         executor.execute {
-            var connection: HttpURLConnection? = null
             try {
-                connection = URL(LATEST_RELEASE_URL).openConnection() as HttpURLConnection
-                connection.connectTimeout = 10000
-                connection.readTimeout = 10000
-                connection.useCaches = false
-                connection.setRequestProperty("Cache-Control", "no-cache")
-                connection.setRequestProperty("Accept", "application/vnd.github+json")
-                connection.setRequestProperty("User-Agent", "Miau-Treino-Android")
-                val httpStatus = connection.responseCode
-                if (httpStatus != HttpURLConnection.HTTP_OK) {
-                    val code = when (httpStatus) {
-                        403, 429 -> "rate_limited"
-                        404 -> "release_unavailable"
-                        else -> "network_error"
-                    }
-                    mainHandler.post { result.error(code, "GitHub HTTP $httpStatus", null) }
-                    return@execute
-                }
-                val payload = connection.inputStream.bufferedReader().use { it.readText() }
-                val release = JSONObject(payload)
-                val tag = release.optString("tag_name")
-                val assets = release.optJSONArray("assets")
-                var apkUrl: String? = null
-                if (assets != null) {
-                    for (index in 0 until assets.length()) {
-                        val asset = assets.optJSONObject(index) ?: continue
-                        if (asset.optString("name") == APK_ASSET_NAME) {
-                            apkUrl = asset.optString("browser_download_url")
-                            break
-                        }
-                    }
-                }
-                if (!tag.matches(Regex("v[0-9]+[.][0-9]+[.][0-9]+")) ||
-                    apkUrl.isNullOrBlank() || !isTrustedReleaseUrl(apkUrl) ||
-                    apkUrl != "https://github.com/claralimasilva/miau-treino/releases/download/$tag/$APK_ASSET_NAME") {
-                    throw IllegalStateException("missing_apk")
-                }
+                val prefs = getSharedPreferences("miau_updates", Context.MODE_PRIVATE)
+                val release = AndroidUpdateManifestSource(prefs).latest()
                 val currentVersion = packageManager.getPackageInfo(packageName, 0).versionName ?: "0.0.0"
-                val available = compareVersions(tag.removePrefix("v"), currentVersion) > 0
                 val response = mapOf(
-                    "available" to available,
-                    "tag" to tag,
+                    "available" to (compareVersions(release.tag.removePrefix("v"), currentVersion) > 0),
+                    "tag" to release.tag,
                     "currentVersion" to currentVersion,
-                    "downloadUrl" to apkUrl,
-                    "notes" to if (release.isNull("body")) "" else release.optString("body")
+                    "downloadUrl" to release.apkUrl,
+                    "notes" to release.notes
                 )
                 mainHandler.post { result.success(response) }
-            } catch (error: Exception) {
-                val code = if (error.message == "missing_apk") "missing_apk" else "network_error"
-                mainHandler.post { result.error(code, error.message ?: "Falha ao consultar GitHub Releases.", null) }
-            } finally {
-                connection?.disconnect()
+            } catch (error: UpdateManifestException) {
+                mainHandler.post { result.error(error.code, error.message, null) }
+            } catch (_: Exception) {
+                mainHandler.post { result.error("network_error", "Falha ao consultar a versão publicada.", null) }
             }
         }
     }
@@ -473,8 +435,5 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val REQUEST_NOTIFICATIONS = 8401
         private const val REQUEST_INSTALL_PERMISSION = 8402
-        private const val LATEST_RELEASE_URL =
-            "https://api.github.com/repos/claralimasilva/miau-treino/releases/latest"
-        private const val APK_ASSET_NAME = "miau-treino.apk"
     }
 }

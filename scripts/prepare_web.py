@@ -28,7 +28,7 @@ def manifest():
     # Exclude legacy Flutter workers, sourcemaps and this worker itself.
     files = sorted(p for p in target.rglob('*') if p.is_file()
                    and not p.name.endswith('.map')
-                   and p.name not in ('miau-sw.js', 'flutter_service_worker.js', '.nojekyll'))
+                   and p.name not in ('miau-sw.js', 'flutter_service_worker.js', '.nojekyll', 'version.json'))
     names = [p.relative_to(target).as_posix() for p in files]
     assert {'index.html', 'flutter_bootstrap.js', 'manifest.json',
             'icons/Icon-192.png', 'icons/Icon-maskable-512.png'}.issubset(names)

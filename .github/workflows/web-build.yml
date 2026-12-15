@@ -7,8 +7,14 @@ on:
     branches: [main]
     types: [completed]
   workflow_dispatch:
+    inputs:
+      refresh_release_metadata:
+        description: Publish the latest Android release manifest with the tested web build
+        type: boolean
+        default: false
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: flutter-web-${{ github.event.pull_request.number || 'main' }}
   cancel-in-progress: true
@@ -31,6 +37,8 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+          REFRESH: ${{ inputs.refresh_release_metadata }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           build=true
@@ -39,6 +47,12 @@ jobs:
           fi
           if [[ "$EVENT" == workflow_run ]] && [[ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]]; then
             build=false
+          fi
+          if [[ "$EVENT" == workflow_dispatch && "$REFRESH" == true ]]; then
+            current="$(git rev-parse HEAD)"
+            if [[ "$current" != "$(git rev-parse origin/main)" ]] || [[ "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/quality-checks.yml/runs?head_sha=$current&event=push&status=success" --jq '.total_count')" == 0 ]]; then
+              build=false
+            fi
           fi
           echo "build=$build" >> "$GITHUB_OUTPUT"
       - uses: subosito/flutter-action@v2
@@ -55,6 +69,16 @@ jobs:
           python scripts/prepare_web.py icons
       - run: flutter build web --release --base-href /miau-treino/ --no-web-resources-cdn --dart-define=MIAU_WEB_BUILD=$(git rev-parse --short HEAD)
         if: steps.scope.outputs.build == 'true'
+      - name: Prepare latest published Android version metadata
+        if: steps.scope.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
+          python scripts/android_version_manifest.py published --releases "$RUNNER_TEMP/releases.json" --output build/web/version.json
+          python -m unittest discover -s scripts -p 'test_android_version_manifest.py'
+
       - name: Prepare offline cache and validate generated assets
         if: steps.scope.outputs.build == 'true'
         run: |
@@ -70,11 +94,11 @@ jobs:
           path: build/web
           if-no-files-found: error
       - uses: actions/upload-pages-artifact@v3
-        if: steps.scope.outputs.build == 'true' && github.event_name == 'workflow_run'
+        if: steps.scope.outputs.build == 'true' && (github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && inputs.refresh_release_metadata && github.ref == 'refs/heads/main'))
         with:
           path: build/web
   deploy:
-    if: github.event_name == 'workflow_run' && needs.web-build.outputs.build == 'true'
+    if: needs.web-build.outputs.build == 'true' && (github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && inputs.refresh_release_metadata && github.ref == 'refs/heads/main'))
     needs: web-build
     runs-on: ubuntu-latest
     permissions:
@@ -89,7 +113,7 @@ jobs:
         id: latest
         env:
           GH_TOKEN: ${{ github.token }}
-          EXPECTED: ${{ github.event.workflow_run.head_sha }}
+          EXPECTED: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
           current="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
           echo "current=$([[ "$current" == "$EXPECTED" ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
@@ -106,3 +130,4 @@ jobs:
           curl --fail --retry 5 --retry-all-errors "${SITE%/}/" | grep -F 'Miau Treino'
           curl --fail --retry 5 --retry-all-errors "${SITE%/}/manifest.json" | python -m json.tool
           curl --fail --retry 5 --retry-all-errors "${SITE%/}/miau-sw.js" | grep -F 'miau-treino-pwa-'
+          curl --fail --retry 5 --retry-all-errors "${SITE%/}/version.json" | python -m json.tool

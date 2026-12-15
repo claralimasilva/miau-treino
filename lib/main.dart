@@ -17,6 +17,8 @@ import 'miau_icon.dart';
 import 'models.dart';
 import 'platform_support.dart';
 import 'pwa_install.dart';
+import 'pwa_update.dart';
+import 'exercise_illustration.dart';
 import 'achievements_screen.dart';
 import 'training_store.dart';
 import 'training_theme.dart';
@@ -493,6 +495,7 @@ class _TodayScreen extends StatelessWidget {
             DateFormat("EEEE, d 'de' MMMM", 'pt_BR').format(now),
             style: TextStyle(color: context.workoutInk.withValues(alpha: 0.62)),
           ),
+          PwaUpdateNotice(store: store),
           const PwaInstallNotice(),
           const SizedBox(height: 18),
           if (workout == null)
@@ -1569,7 +1572,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
           'missing_apk' =>
             'A release mais recente não contém o APK para Android.',
           'rate_limited' =>
-            'O GitHub limitou as consultas. Tente mais tarde ou abra as releases no navegador.',
+            'O serviço de atualizações limitou as consultas. Tente mais tarde ou abra as releases no navegador.',
           'release_unavailable' =>
             'A release está temporariamente indisponível no GitHub.',
           _ =>
@@ -1895,11 +1898,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
                   ),
                   if (kIsWeb) ...[
                     const PwaInstallNotice(inSettings: true),
-                    const ListTile(
-                      subtitle: Text(
-                        'Para atualizar a versão web, salve o treino, feche todas as abas do Miau Treino e abra novamente.',
-                      ),
-                    ),
+                    PwaUpdateNotice(store: widget.store, inSettings: true),
                   ] else ...[
                     SwitchListTile.adaptive(
                       contentPadding: EdgeInsets.zero,
@@ -3666,10 +3665,9 @@ class _SessionScreenState extends State<_SessionScreen>
                         ),
                         const SizedBox(height: 12),
                         Center(
-                          child: Image.asset(
-                            'assets/images/patinha-treino.png',
+                          child: ExerciseIllustration(
+                            exerciseName: exercise.name,
                             height: 116,
-                            excludeFromSemantics: true,
                           ),
                         ),
                         const SizedBox(height: 12),
