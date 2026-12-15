@@ -40,7 +40,8 @@ List<Achievement> buildAchievements(TrainingData data, {DateTime? now}) {
     final date = record.date.toLocal();
     months.putIfAbsent('${date.year}-${date.month}', () => []).add(record);
   }
-  months.putIfAbsent('${today.year}-${today.month}', () => []);
+  final currentMonth = '${today.year}-${today.month}';
+  months.putIfAbsent(currentMonth, () => []);
   awards.add(
     Achievement(
       'first',
@@ -92,6 +93,7 @@ List<Achievement> buildAchievements(TrainingData data, {DateTime? now}) {
       days.putIfAbsent('${d.year}-${d.month}-${d.day}', () => item.date);
     }
     for (final n in [4, 8, 12]) {
+      if (entry.key != currentMonth && days.length < n) continue;
       awards.add(
         Achievement(
           'monthly:${entry.key}:$n',
@@ -186,7 +188,15 @@ List<Achievement> buildAchievements(TrainingData data, {DateTime? now}) {
   }
   DateTime? comeback;
   for (var i = 1; i < records.length; i++) {
-    if (records[i].date.difference(records[i - 1].date).inDays >= 14) {
+    final current = records[i].date.toLocal();
+    final previous = records[i - 1].date.toLocal();
+    final currentDay = DateTime.utc(current.year, current.month, current.day);
+    final previousDay = DateTime.utc(
+      previous.year,
+      previous.month,
+      previous.day,
+    );
+    if (currentDay.difference(previousDay).inDays >= 14) {
       comeback = records[i].date;
       break;
     }
