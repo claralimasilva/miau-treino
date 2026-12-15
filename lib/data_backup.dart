@@ -106,10 +106,13 @@ class TrainingBackup {
     final history = data['history'];
     final due = data['paymentDue'];
     final amount = data['monthlyAmount'];
+    final paymentDay = data['paymentDay'];
     if (data['version'] != 1 ||
         workouts is! List ||
         history is! List ||
         (due != null && !_isDate(due)) ||
+        (paymentDay != null &&
+            (paymentDay is! int || paymentDay < 1 || paymentDay > 31)) ||
         amount is! num ||
         !amount.isFinite) {
       return false;
