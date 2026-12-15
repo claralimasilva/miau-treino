@@ -3610,7 +3610,8 @@ class _SessionScreenState extends State<_SessionScreen>
                 const SizedBox(width: 8),
                 Expanded(
                   child: FilledButton.icon(
-                    onPressed: _finished ||
+                    onPressed:
+                        _finished ||
                             _finishing ||
                             (!resting && _done >= exercise.completionCount)
                         ? null
@@ -3632,7 +3633,8 @@ class _SessionScreenState extends State<_SessionScreen>
                 const SizedBox(width: 8),
                 IconButton.filledTonal(
                   tooltip: 'Próximo exercício',
-                  onPressed: !_finished &&
+                  onPressed:
+                      !_finished &&
                           !_finishing &&
                           _exerciseIndex + 1 < _workout.exercises.length
                       ? () => _selectExercise(_exerciseIndex + 1)
