@@ -18,18 +18,22 @@ class TrainingReport {
     required DateTime now,
     this.period = TrainingPeriod.all,
   }) : today = _day(now),
-       records = List.unmodifiable(_recordsInPeriod(data.history, now, period));
+       records = List.unmodifiable(_recordsInPeriod(data.history, now, period)),
+       _history = List.unmodifiable(data.history);
 
   final List<WorkoutRecord> records;
+  final List<WorkoutRecord> _history;
   final DateTime today;
   final TrainingPeriod period;
 
   late final weekStart = DateTime(today.year, today.month, today.day - 6);
   late final dailyCounts = List<int>.unmodifiable(_dailyCounts());
   late final weekCount = dailyCounts.fold(0, (sum, count) => sum + count);
-  late final monthCount = records.where((record) {
+  late final monthCount = _history.where((record) {
     final date = record.date.toLocal();
-    return date.year == today.year && date.month == today.month;
+    return date.year == today.year &&
+        date.month == today.month &&
+        !_day(date).isAfter(today);
   }).length;
   late final totalMinutes = records.fold(0, (sum, item) => sum + item.minutes);
   late final averageMinutes = records.isEmpty
@@ -37,7 +41,9 @@ class TrainingReport {
       : (totalMinutes / records.length).round();
 
   late final trainedMuscleGroupCount = {
-    for (final record in records) ...?record.muscleGroups,
+    for (final record in records)
+      for (final group in record.muscleGroups ?? const <String>[])
+        ...muscleGroupsFromFocus(group),
   }.length;
   late final _unknownMuscleSessions = records
       .where((record) => record.muscleGroups == null)
@@ -56,7 +62,7 @@ class TrainingReport {
   List<int> _dailyCounts() {
     final days = List.generate(7, (index) => weekDay(index));
     final counts = List.filled(days.length, 0);
-    for (final record in records) {
+    for (final record in _history) {
       final index = days.indexOf(_day(record.date));
       if (index >= 0) counts[index]++;
     }
@@ -136,9 +142,7 @@ Map<String, int> _muscleCounts(List<Workout> workouts) {
   final counts = <String, int>{};
   for (final workout in workouts) {
     for (final exercise in workout.exercises) {
-      for (final raw in exercise.focus.split(RegExp(r'[·,/;]'))) {
-        final label = raw.trim();
-        if (label.isEmpty || label.toLowerCase() == 'geral') continue;
+      for (final label in muscleGroupsFromFocus(exercise.focus).toSet()) {
         final normalized = label[0].toUpperCase() + label.substring(1);
         counts.update(normalized, (count) => count + 1, ifAbsent: () => 1);
       }
