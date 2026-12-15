@@ -49,7 +49,9 @@ class _PwaInstallNoticeState extends State<PwaInstallNotice> {
       return widget.inSettings
           ? const ListTile(
               title: Text('Instalar na tela inicial'),
-              subtitle: Text('Se o navegador não oferecer instalação aqui, use a opção de adicionar à tela inicial no menu do navegador.'),
+              subtitle: Text(
+                'Se o navegador não oferecer instalação aqui, use a opção de adicionar à tela inicial no menu do navegador.',
+              ),
             )
           : const SizedBox.shrink();
     }
@@ -83,7 +85,10 @@ class _PwaInstallNoticeState extends State<PwaInstallNotice> {
             ),
             Align(
               alignment: Alignment.centerRight,
-              child: TextButton(onPressed: _prompt, child: const Text('Instalar app')),
+              child: TextButton(
+                onPressed: _prompt,
+                child: const Text('Instalar app'),
+              ),
             ),
           ],
         ),

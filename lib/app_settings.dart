@@ -139,7 +139,12 @@ class AppSettings {
   }) async {
     if (kIsWeb) {
       final prefs = await SharedPreferences.getInstance();
-      return prefs.setString(reminderBackupKey, jsonEncode(TrainingReminder(minuteOfDay, days.toList()..sort()).toJson()));
+      return prefs.setString(
+        reminderBackupKey,
+        jsonEncode(
+          TrainingReminder(minuteOfDay, days.toList()..sort()).toJson(),
+        ),
+      );
     }
     if (minuteOfDay != null) {
       final permitted = await _channel.invokeMethod<bool>(

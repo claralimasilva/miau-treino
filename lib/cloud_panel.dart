@@ -11,7 +11,13 @@ import 'cloud_payload.dart';
 import 'training_store.dart';
 
 class CloudPanel extends StatefulWidget {
-  const CloudPanel({super.key, required this.store, required this.onRestored, this.compact = false, this.additionalChildren = const []});
+  const CloudPanel({
+    super.key,
+    required this.store,
+    required this.onRestored,
+    this.compact = false,
+    this.additionalChildren = const [],
+  });
   final bool compact;
   final List<Widget> additionalChildren;
   final TrainingStore store;
@@ -54,7 +60,10 @@ class _CloudPanelState extends State<CloudPanel> {
 
   void _readLastSync(SharedPreferences prefs) {
     final millis = prefs.getInt(trainingLastSyncKey);
-    _lastSync = _cloud.userId != null && prefs.getString(trainingOwnerKey) == _cloud.userId && millis != null
+    _lastSync =
+        _cloud.userId != null &&
+            prefs.getString(trainingOwnerKey) == _cloud.userId &&
+            millis != null
         ? DateTime.fromMillisecondsSinceEpoch(millis)
         : null;
   }
@@ -413,7 +422,10 @@ class _CloudPanelState extends State<CloudPanel> {
       children: [
         Padding(padding: const EdgeInsets.all(12), child: Text(_message)),
         if (_lastSync case final date?)
-          ListTile(title: const Text('Última sincronização'), subtitle: Text(DateFormat('dd/MM/yyyy HH:mm').format(date))),
+          ListTile(
+            title: const Text('Última sincronização'),
+            subtitle: Text(DateFormat('dd/MM/yyyy HH:mm').format(date)),
+          ),
         if (_busy || _loading) const LinearProgressIndicator(),
         if (_loading)
           ...[]

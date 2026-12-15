@@ -234,12 +234,15 @@ class PerformedSet {
     );
   }
 
-  static String identity(Map item) => jsonEncode([item['exerciseId'], item['timed'], item['ordinal']]);
+  static String identity(Map item) =>
+      jsonEncode([item['exerciseId'], item['timed'], item['ordinal']]);
 
   static bool validList(Object? raw) {
     if (raw is! List) return false;
     final identities = <String>{};
-    return raw.every((item) => valid(item) && identities.add(identity(item as Map)));
+    return raw.every(
+      (item) => valid(item) && identities.add(identity(item as Map)),
+    );
   }
 
   static List<PerformedSet>? read(Object? raw) {
@@ -321,7 +324,8 @@ class WorkoutRecord {
     if (rating != null) 'rating': rating!.name,
     if (workoutId != null) 'workoutId': workoutId,
     if (performedExercises != null) 'performedExercises': performedExercises,
-    if (performedSets != null) 'performedSets': performedSets!.map((set) => set.toJson()).toList(),
+    if (performedSets != null)
+      'performedSets': performedSets!.map((set) => set.toJson()).toList(),
     if (weeklyPlan != null) 'weeklyPlan': weeklyPlan!.toJson(),
     'completedWorkout': completedWorkout,
   };

@@ -25,7 +25,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('ajustes iniciam compactos e exibem controles ao expandir', (tester) async {
+  testWidgets('ajustes iniciam compactos e exibem controles ao expandir', (
+    tester,
+  ) async {
     await _launch(tester);
     await tester.tap(find.text('Ajustes'));
     await tester.pumpAndSettle();

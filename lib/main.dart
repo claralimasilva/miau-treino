@@ -1575,40 +1575,49 @@ class _SettingsScreenState extends State<_SettingsScreen>
                 onRestored: _loadSettings,
                 compact: true,
                 additionalChildren: [
-                  DataBackupCard(store: widget.store, onRestored: _loadSettings),
+                  DataBackupCard(
+                    store: widget.store,
+                    onRestored: _loadSettings,
+                  ),
                 ],
               ),
               const Divider(height: 1),
               _category(
                 title: 'Treino e notificações',
-                subtitle: kIsWeb ? 'Horários e dias de treino' : 'Lembretes e avisos',
+                subtitle: kIsWeb
+                    ? 'Horários e dias de treino'
+                    : 'Lembretes e avisos',
                 icon: Icons.notifications_rounded,
                 children: [
                   if (kIsWeb)
                     const ListTile(
                       title: Text('Lembretes do Android'),
-                      subtitle: Text('Alarmes em segundo plano estão disponíveis apenas no APK. Os horários sincronizados são preservados.'),
+                      subtitle: Text(
+                        'Alarmes em segundo plano estão disponíveis apenas no APK. Os horários sincronizados são preservados.',
+                      ),
                     ),
                   if (!kIsWeb) ...[
-                  SwitchListTile.adaptive(
-                    contentPadding: EdgeInsets.zero,
-                    value: _notificationsEnabled,
-                    onChanged: _loading || _busy ? null : _toggleNotifications,
-                    title: const Text('Ativar notificações'),
-                    subtitle: const Text('Para avisos de fim do descanso.'),
-                    activeTrackColor: _pink,
-                  ),
-                  if ((_notificationsEnabled || _reminderTime != null) &&
-                      _needsRestAlarmPermission)
-                    ListTile(
+                    SwitchListTile.adaptive(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text('Permitir alarmes exatos'),
-                      subtitle: const Text(
-                        'Sem essa permissão, os avisos programados podem atrasar.',
-                      ),
-                      trailing: const Icon(Icons.open_in_new),
-                      onTap: _openRestAlarmSettings,
+                      value: _notificationsEnabled,
+                      onChanged: _loading || _busy
+                          ? null
+                          : _toggleNotifications,
+                      title: const Text('Ativar notificações'),
+                      subtitle: const Text('Para avisos de fim do descanso.'),
+                      activeTrackColor: _pink,
                     ),
+                    if ((_notificationsEnabled || _reminderTime != null) &&
+                        _needsRestAlarmPermission)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Permitir alarmes exatos'),
+                        subtitle: const Text(
+                          'Sem essa permissão, os avisos programados podem atrasar.',
+                        ),
+                        trailing: const Icon(Icons.open_in_new),
+                        onTap: _openRestAlarmSettings,
+                      ),
                   ],
                   if (isAndroidPlatform || kIsWeb) ...[
                     SwitchListTile.adaptive(
@@ -1617,8 +1626,16 @@ class _SettingsScreenState extends State<_SettingsScreen>
                       onChanged: _loading || _reminderBusy
                           ? null
                           : _changeReminder,
-                      title: Text(kIsWeb ? 'Horário habitual de treino' : 'Lembrete de treino'),
-                      subtitle: Text(kIsWeb ? 'Planeje seus dias de treino, sem alarmes no navegador.' : 'Receba um aviso 1 hora antes do horário habitual.'),
+                      title: Text(
+                        kIsWeb
+                            ? 'Horário habitual de treino'
+                            : 'Lembrete de treino',
+                      ),
+                      subtitle: Text(
+                        kIsWeb
+                            ? 'Planeje seus dias de treino, sem alarmes no navegador.'
+                            : 'Receba um aviso 1 hora antes do horário habitual.',
+                      ),
                       activeTrackColor: _pink,
                     ),
                     if (_reminderTime case final minute?)
@@ -1658,8 +1675,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
                     ],
                   ],
 
-                    if (_updateMessage != null && !_busy)
-                      Text(_updateMessage!),
+                  if (_updateMessage != null && !_busy) Text(_updateMessage!),
                 ],
               ),
               const Divider(height: 1),
@@ -1684,14 +1700,21 @@ class _SettingsScreenState extends State<_SettingsScreen>
                 children: [
                   const ListTile(
                     title: Text('Seus dados ficam no aparelho'),
-                    subtitle: Text('A Conta Miau é opcional. Excluir a conta ou o backup na nuvem é uma ação diferente de apagar os dados locais.'),
+                    subtitle: Text(
+                      'A Conta Miau é opcional. Excluir a conta ou o backup na nuvem é uma ação diferente de apagar os dados locais.',
+                    ),
                   ),
                   if (kIsWeb)
                     const ListTile(
-                      subtitle: Text('Limpar os dados do site pode apagar o histórico local. Exporte um backup ou sincronize com a Conta Miau.'),
+                      subtitle: Text(
+                        'Limpar os dados do site pode apagar o histórico local. Exporte um backup ou sincronize com a Conta Miau.',
+                      ),
                     ),
                   ListTile(
-                    leading: Icon(Icons.delete_forever_rounded, color: Theme.of(context).colorScheme.error),
+                    leading: Icon(
+                      Icons.delete_forever_rounded,
+                      color: Theme.of(context).colorScheme.error,
+                    ),
                     title: const Text('Apagar todos os dados'),
                     subtitle: const Text('Voltar ao primeiro uso do app'),
                     enabled: !_loading && !_busy,
@@ -1710,53 +1733,57 @@ class _SettingsScreenState extends State<_SettingsScreen>
                     title: const Text('Novidades'),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(builder: (_) => const WhatsNewScreen()),
+                      MaterialPageRoute<void>(
+                        builder: (_) => const WhatsNewScreen(),
+                      ),
                     ),
                   ),
                   if (kIsWeb) ...[
                     const PwaInstallNotice(inSettings: true),
                     const ListTile(
-                      subtitle: Text('Para atualizar a versão web, salve o treino, feche todas as abas do Miau Treino e abra novamente.'),
-                    ),
-                  ] else ...[
-                  SwitchListTile.adaptive(
-                    contentPadding: EdgeInsets.zero,
-                    value: _automaticUpdatesEnabled,
-                    onChanged: _loading || _busy
-                        ? null
-                        : _toggleAutomaticUpdates,
-                    title: const Text('Avisar sobre novas versões'),
-                    subtitle: const Text(
-                      'Verifica ao abrir o app e mostra as novidades quando há uma atualização.',
-                    ),
-                    activeTrackColor: _pink,
-                  ),
-                  if (_loading || _busy) ...[
-                    const SizedBox(height: 8),
-                    const LinearProgressIndicator(),
-                  ],
-                  if (_updateMessage != null) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      _currentVersion == null
-                          ? _updateMessage!
-                          : '$_updateMessage\nVersão instalada: $_currentVersion',
-                      style: TextStyle(
-                        fontSize: 12,
-                        height: 1.4,
-                        color: context.workoutInk.withValues(alpha: 0.72),
+                      subtitle: Text(
+                        'Para atualizar a versão web, salve o treino, feche todas as abas do Miau Treino e abra novamente.',
                       ),
                     ),
-                  ],
-                  const SizedBox(height: 4),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: _loading || _busy ? null : _checkForUpdate,
-                      icon: const Icon(Icons.system_update_alt_rounded),
-                      label: const Text('Verificar atualização'),
+                  ] else ...[
+                    SwitchListTile.adaptive(
+                      contentPadding: EdgeInsets.zero,
+                      value: _automaticUpdatesEnabled,
+                      onChanged: _loading || _busy
+                          ? null
+                          : _toggleAutomaticUpdates,
+                      title: const Text('Avisar sobre novas versões'),
+                      subtitle: const Text(
+                        'Verifica ao abrir o app e mostra as novidades quando há uma atualização.',
+                      ),
+                      activeTrackColor: _pink,
                     ),
-                  ),
+                    if (_loading || _busy) ...[
+                      const SizedBox(height: 8),
+                      const LinearProgressIndicator(),
+                    ],
+                    if (_updateMessage != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        _currentVersion == null
+                            ? _updateMessage!
+                            : '$_updateMessage\nVersão instalada: $_currentVersion',
+                        style: TextStyle(
+                          fontSize: 12,
+                          height: 1.4,
+                          color: context.workoutInk.withValues(alpha: 0.72),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 4),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: _loading || _busy ? null : _checkForUpdate,
+                        icon: const Icon(Icons.system_update_alt_rounded),
+                        label: const Text('Verificar atualização'),
+                      ),
+                    ),
                   ],
                   const _AppAboutCard(),
                 ],
@@ -1881,25 +1908,38 @@ Future<void> _startWorkout(
       }
       final groups = {
         for (final item in store.data.workouts)
-          for (final exercise in item.exercises) ...muscleGroupsFromFocus(exercise.focus),
+          for (final exercise in item.exercises)
+            ...muscleGroupsFromFocus(exercise.focus),
       }.toList()..sort();
       final currentDay = clock.now().toLocal();
-      final monday = DateTime.utc(currentDay.year, currentDay.month, currentDay.day)
-          .subtract(Duration(days: currentDay.weekday - 1));
+      final monday = DateTime.utc(
+        currentDay.year,
+        currentDay.month,
+        currentDay.day,
+      ).subtract(Duration(days: currentDay.weekday - 1));
       final prior = store.data.history.where((record) {
         final day = record.date.toLocal();
         final calendar = DateTime.utc(day.year, day.month, day.day);
-        return record.weeklyPlan != null && !calendar.isBefore(monday) &&
+        return record.weeklyPlan != null &&
+            !calendar.isBefore(monday) &&
             calendar.isBefore(monday.add(const Duration(days: 7)));
       }).toList()..sort((a, b) => a.date.compareTo(b.date));
-      plan = prior.firstOrNull?.weeklyPlan ??
-          WeeklyPlanSnapshot(days: reminder?.minute == null ? [] : reminder!.days, groups: groups);
+      plan =
+          prior.firstOrNull?.weeklyPlan ??
+          WeeklyPlanSnapshot(
+            days: reminder?.minute == null ? [] : reminder!.days,
+            groups: groups,
+          );
     }
     if (!context.mounted) return;
     await Navigator.of(context).push(
       PageRouteBuilder<void>(
-        pageBuilder: (_, animation, secondaryAnimation) =>
-            _SessionScreen(store: store, workout: workout, resume: resume, weeklyPlan: plan),
+        pageBuilder: (_, animation, secondaryAnimation) => _SessionScreen(
+          store: store,
+          workout: workout,
+          resume: resume,
+          weeklyPlan: plan,
+        ),
         transitionDuration: reduceMotion
             ? Duration.zero
             : const Duration(milliseconds: 260),
@@ -2761,16 +2801,39 @@ class _SessionScreenState extends State<_SessionScreen>
     }
   }
 
-  void _recordSet(Exercise exercise, int ordinal, {required bool detailed, bool timerCompleted = false}) {
-    _performedSets.removeWhere((set) => set.exerciseId == exercise.id && set.timed == exercise.isTimed && set.ordinal == ordinal);
-    _performedSets.add(PerformedSet(
-      exerciseId: exercise.id, name: exercise.name, focus: exercise.focus,
-      ordinal: ordinal, timed: exercise.isTimed,
-      weight: detailed && !exercise.isTimed ? exercise.weight : null,
-      reps: detailed && !exercise.isTimed ? exercise.reps : null,
-      seconds: detailed && exercise.isTimed && timerCompleted ? exercise.durationSeconds : null,
-      speed: detailed && exercise.isTimed && timerCompleted && exercise.speedKmh > 0 ? exercise.speedKmh : null,
-    ));
+  void _recordSet(
+    Exercise exercise,
+    int ordinal, {
+    required bool detailed,
+    bool timerCompleted = false,
+  }) {
+    _performedSets.removeWhere(
+      (set) =>
+          set.exerciseId == exercise.id &&
+          set.timed == exercise.isTimed &&
+          set.ordinal == ordinal,
+    );
+    _performedSets.add(
+      PerformedSet(
+        exerciseId: exercise.id,
+        name: exercise.name,
+        focus: exercise.focus,
+        ordinal: ordinal,
+        timed: exercise.isTimed,
+        weight: detailed && !exercise.isTimed ? exercise.weight : null,
+        reps: detailed && !exercise.isTimed ? exercise.reps : null,
+        seconds: detailed && exercise.isTimed && timerCompleted
+            ? exercise.durationSeconds
+            : null,
+        speed:
+            detailed &&
+                exercise.isTimed &&
+                timerCompleted &&
+                exercise.speedKmh > 0
+            ? exercise.speedKmh
+            : null,
+      ),
+    );
   }
 
   void _markSet() {
@@ -2783,7 +2846,13 @@ class _SessionScreenState extends State<_SessionScreen>
     _lastActivity = _now();
     setState(() {
       if (_done < _exercise.completionCount) {
-        _recordSet(_exercise, _done + 1, detailed: true, timerCompleted: timerDeadline != null && !timerDeadline.isAfter(_now()));
+        _recordSet(
+          _exercise,
+          _done + 1,
+          detailed: true,
+          timerCompleted:
+              timerDeadline != null && !timerDeadline.isAfter(_now()),
+        );
         _completed[_exerciseIndex] = _done + 1;
       }
       if (restSeconds > 0) {
@@ -3113,7 +3182,11 @@ class _SessionScreenState extends State<_SessionScreen>
         _lastActivity = _now();
         _timedDeadlines.remove(exercise.id);
         _beforeCheck[exercise.id] = _completed[index];
-        for (var ordinal = _completed[index] + 1; ordinal <= exercise.completionCount; ordinal++) {
+        for (
+          var ordinal = _completed[index] + 1;
+          ordinal <= exercise.completionCount;
+          ordinal++
+        ) {
           _recordSet(exercise, ordinal, detailed: false);
         }
         _completed[index] = exercise.completionCount;
@@ -3121,7 +3194,12 @@ class _SessionScreenState extends State<_SessionScreen>
         _completed[index] = (_beforeCheck.remove(exercise.id) ?? 0)
             .clamp(0, exercise.completionCount - 1)
             .toInt();
-        _performedSets.removeWhere((set) => set.exerciseId == exercise.id && set.timed == exercise.isTimed && set.ordinal > _completed[index]);
+        _performedSets.removeWhere(
+          (set) =>
+              set.exerciseId == exercise.id &&
+              set.timed == exercise.isTimed &&
+              set.ordinal > _completed[index],
+        );
       }
       if (_restRemaining > 0 &&
           (index == _exerciseIndex ||

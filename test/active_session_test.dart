@@ -48,9 +48,20 @@ List<WorkoutRecord> _history(SharedPreferences prefs) {
 void main() {
   test('performed sets and weekly plan survive session recovery', () {
     final session = ActiveSession(
-      workout: _workout, started: DateTime(2026, 12, 14), completed: [1, 0, 0], exerciseIndex: 0,
+      workout: _workout,
+      started: DateTime(2026, 12, 14),
+      completed: [1, 0, 0],
+      exerciseIndex: 0,
       performedSets: const [
-        PerformedSet(exerciseId: 'a1', name: 'Agachamento sumô', focus: 'coxas', ordinal: 1, timed: false, weight: 12, reps: 10),
+        PerformedSet(
+          exerciseId: 'a1',
+          name: 'Agachamento sumô',
+          focus: 'coxas',
+          ordinal: 1,
+          timed: false,
+          weight: 12,
+          reps: 10,
+        ),
       ],
       weeklyPlan: const WeeklyPlanSnapshot(days: [1, 3], groups: ['coxas']),
     );

@@ -238,7 +238,10 @@ DateTime _weekOf(DateTime date) {
 
 String _weekKey(DateTime week) => week.toIso8601String().substring(0, 10);
 
-List<Achievement> _weeklyAchievements(List<WorkoutRecord> records, DateTime today) {
+List<Achievement> _weeklyAchievements(
+  List<WorkoutRecord> records,
+  DateTime today,
+) {
   final weeks = <DateTime, List<WorkoutRecord>>{};
   for (final record in records) {
     weeks.putIfAbsent(_weekOf(record.date), () => []).add(record);
@@ -254,7 +257,9 @@ List<Achievement> _weeklyAchievements(List<WorkoutRecord> records, DateTime toda
     if (week.isAfter(current)) continue;
     // Freeze the first saved session's plan for this calendar week.
     // No plan is inferred from later settings or older legacy records.
-    final firstPlanned = entry.value.indexWhere((record) => record.weeklyPlan != null);
+    final firstPlanned = entry.value.indexWhere(
+      (record) => record.weeklyPlan != null,
+    );
     if (firstPlanned < 0) {
       streak = 0;
       previous = null;
@@ -262,10 +267,13 @@ List<Achievement> _weeklyAchievements(List<WorkoutRecord> records, DateTime toda
     }
     final eligible = entry.value.skip(firstPlanned).toList();
     final plan = eligible.first.weeklyPlan;
-    final days = eligible.map((record) => record.date.toLocal().weekday).toSet();
+    final days = eligible
+        .map((record) => record.date.toLocal().weekday)
+        .toSet();
     final plannedDays = plan?.days.toSet() ?? <int>{};
     final matchingDays = plannedDays.intersection(days);
-    final met = plannedDays.isNotEmpty && matchingDays.length == plannedDays.length;
+    final met =
+        plannedDays.isNotEmpty && matchingDays.length == plannedDays.length;
     if (plannedDays.isNotEmpty && (met || week == current)) {
       DateTime? date;
       final seen = <int>{};
@@ -277,26 +285,34 @@ List<Achievement> _weeklyAchievements(List<WorkoutRecord> records, DateTime toda
           break;
         }
       }
-      awards.add(Achievement(
-        'weekly:${_weekKey(week)}', 'Rotina de gato',
-        'Cumpra os dias planejados na semana de ${DateFormat('dd/MM').format(week)}.',
-        matchingDays.length, plannedDays.length, Icons.calendar_month_rounded, date: date,
-      ));
+      awards.add(
+        Achievement(
+          'weekly:${_weekKey(week)}',
+          'Rotina de gato',
+          'Cumpra os dias planejados na semana de ${DateFormat('dd/MM').format(week)}.',
+          matchingDays.length,
+          plannedDays.length,
+          Icons.calendar_month_rounded,
+          date: date,
+        ),
+      );
     }
     if (met) {
-      streak = previous != null && week.difference(previous).inDays == 7 ? streak + 1 : 1;
+      streak = previous != null && week.difference(previous).inDays == 7
+          ? streak + 1
+          : 1;
       previous = week;
       if (streak > best) best = streak;
       for (final target in [2, 4, 8, 12]) {
         if (streak >= target) {
           milestones.putIfAbsent(target, () {
-          final seen = <int>{};
-          for (final row in eligible) {
-            final day = row.date.toLocal().weekday;
-            if (plannedDays.contains(day)) seen.add(day);
-            if (seen.length == plannedDays.length) return row.date;
-          }
-          return eligible.last.date;
+            final seen = <int>{};
+            for (final row in eligible) {
+              final day = row.date.toLocal().weekday;
+              if (plannedDays.contains(day)) seen.add(day);
+              if (seen.length == plannedDays.length) return row.date;
+            }
+            return eligible.last.date;
           });
         }
       }
@@ -307,10 +323,13 @@ List<Achievement> _weeklyAchievements(List<WorkoutRecord> records, DateTime toda
     final plannedGroups = plan?.groups.toSet() ?? <String>{};
     final actualGroups = {
       for (final record in eligible)
-        for (final group in record.muscleGroups ?? const <String>[]) ...muscleGroupsFromFocus(group),
+        for (final group in record.muscleGroups ?? const <String>[])
+          ...muscleGroupsFromFocus(group),
     };
     final matchingGroups = plannedGroups.intersection(actualGroups);
-    final balanced = plannedGroups.isNotEmpty && matchingGroups.length == plannedGroups.length;
+    final balanced =
+        plannedGroups.isNotEmpty &&
+        matchingGroups.length == plannedGroups.length;
     if (plannedGroups.isNotEmpty && (balanced || week == current)) {
       DateTime? date;
       final seen = <String>{};
@@ -323,20 +342,31 @@ List<Achievement> _weeklyAchievements(List<WorkoutRecord> records, DateTime toda
           break;
         }
       }
-      awards.add(Achievement(
-        'balanced:${_weekKey(week)}', 'Gato equilibrado',
-        'Treine todos os grupos previstos na semana de ${DateFormat('dd/MM').format(week)}.',
-        matchingGroups.length, plannedGroups.length, Icons.balance_rounded,
-        date: date,
-      ));
+      awards.add(
+        Achievement(
+          'balanced:${_weekKey(week)}',
+          'Gato equilibrado',
+          'Treine todos os grupos previstos na semana de ${DateFormat('dd/MM').format(week)}.',
+          matchingGroups.length,
+          plannedGroups.length,
+          Icons.balance_rounded,
+          date: date,
+        ),
+      );
     }
   }
   for (final target in [2, 4, 8, 12]) {
-    awards.add(Achievement(
-      'streak:$target', 'Rotina de gato',
-      '$target semanas consecutivas cumprindo o planejamento.',
-      best, target, Icons.event_available_rounded, date: milestones[target],
-    ));
+    awards.add(
+      Achievement(
+        'streak:$target',
+        'Rotina de gato',
+        '$target semanas consecutivas cumprindo o planejamento.',
+        best,
+        target,
+        Icons.event_available_rounded,
+        date: milestones[target],
+      ),
+    );
   }
   return awards;
 }
@@ -349,8 +379,15 @@ List<Achievement> _personalRecords(List<WorkoutRecord> records) {
     // measurement establishes a baseline and is never a record medal.
     final session = <String, ({double value, String name, String label})>{};
     for (final set in record.performedSets ?? const <PerformedSet>[]) {
-      final identity = Uri.encodeComponent('${record.workoutId ?? record.name}:${set.exerciseId}');
-      void observe(String metric, String configuration, double? value, String label) {
+      final identity = Uri.encodeComponent(
+        '${record.workoutId ?? record.name}:${set.exerciseId}',
+      );
+      void observe(
+        String metric,
+        String configuration,
+        double? value,
+        String label,
+      ) {
         if (value == null || !value.isFinite || value <= 0) return;
         final key = '$identity:$metric:$configuration';
         final old = session[key];
@@ -358,14 +395,25 @@ List<Achievement> _personalRecords(List<WorkoutRecord> records) {
           session[key] = (value: value, name: set.name, label: label);
         }
       }
+
       if (set.timed) {
         if (set.seconds != null) {
-          observe('duration', 'speed=${set.speed ?? 0}', set.seconds!.toDouble(), 'duração');
+          observe(
+            'duration',
+            'speed=${set.speed ?? 0}',
+            set.seconds!.toDouble(),
+            'duração',
+          );
           observe('speed', 'seconds=${set.seconds}', set.speed, 'velocidade');
         }
       } else if (set.reps != null && set.weight != null) {
         observe('weight', 'reps=${set.reps}', set.weight, 'carga');
-        observe('reps', 'weight=${set.weight}', set.reps!.toDouble(), 'repetições');
+        observe(
+          'reps',
+          'weight=${set.weight}',
+          set.reps!.toDouble(),
+          'repetições',
+        );
       }
     }
     for (final entry in session.entries) {
@@ -374,10 +422,18 @@ List<Achievement> _personalRecords(List<WorkoutRecord> records) {
       if (old == null || current.value > old) best[entry.key] = current.value;
       if (old != null && current.value > old) {
         final id = 'personal:${entry.key}';
-        awards.putIfAbsent(id, () => Achievement(
-          id, 'Patinha mais forte', 'Novo recorde de ${current.label}: ${current.name}.',
-          1, 1, Icons.emoji_events_rounded, date: record.date,
-        ));
+        awards.putIfAbsent(
+          id,
+          () => Achievement(
+            id,
+            'Patinha mais forte',
+            'Novo recorde de ${current.label}: ${current.name}.',
+            1,
+            1,
+            Icons.emoji_events_rounded,
+            date: record.date,
+          ),
+        );
       }
     }
   }

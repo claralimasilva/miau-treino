@@ -64,7 +64,10 @@ class TrainingMerge {
     Set<String> useRemote,
   ) {
     if (cloudEqual(l, r)) return l;
-    if ((path == '/workoutReminder' || path.endsWith('/performedSets') || path.endsWith('/weeklyPlan')) && (l == null || r == null)) {
+    if ((path == '/workoutReminder' ||
+            path.endsWith('/performedSets') ||
+            path.endsWith('/weeklyPlan')) &&
+        (l == null || r == null)) {
       return l ?? r;
     }
     if (base != null && cloudEqual(l, b)) return r;

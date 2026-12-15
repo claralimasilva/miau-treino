@@ -45,7 +45,8 @@ class ActiveSession {
     'completed': completed,
     'exerciseIndex': exerciseIndex,
     if (id != null) 'id': id,
-    if (performedSets != null) 'performedSets': performedSets!.map((set) => set.toJson()).toList(),
+    if (performedSets != null)
+      'performedSets': performedSets!.map((set) => set.toJson()).toList(),
     if (weeklyPlan != null) 'weeklyPlan': weeklyPlan!.toJson(),
     if (lastActivity != null) 'lastActivity': lastActivity!.toIso8601String(),
     if (restEndsAt != null) 'restEndsAt': restEndsAt!.toIso8601String(),
