@@ -249,6 +249,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
             ),
           ],
           fileNameOverrides: ['miau-conquista.png'],
+          downloadFallbackEnabled: true,
           text: '${award.title} — Miau Treino',
         ),
       );

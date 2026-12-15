@@ -316,27 +316,37 @@ class _HomeShellState extends State<HomeShell> {
       ),
       body: SafeArea(
         top: false,
-        child: ListenableBuilder(
-          listenable: widget.store,
-          builder: (context, _) => AbsorbPointer(
-            absorbing: widget.store.cloudApplying,
-            child: AnimatedSwitcher(
-              duration: reduceMotion
-                  ? Duration.zero
-                  : const Duration(milliseconds: 220),
-              switchInCurve: Curves.easeOutCubic,
-              switchOutCurve: Curves.easeInCubic,
-              transitionBuilder: (child, animation) => FadeTransition(
-                opacity: animation,
-                child: SlideTransition(
-                  position: Tween<Offset>(
-                    begin: const Offset(0, 0.025),
-                    end: Offset.zero,
-                  ).animate(animation),
-                  child: child,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 840),
+            child: SizedBox.expand(
+              child: ListenableBuilder(
+                listenable: widget.store,
+                builder: (context, _) => AbsorbPointer(
+                  absorbing: widget.store.cloudApplying,
+                  child: AnimatedSwitcher(
+                    duration: reduceMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (child, animation) => FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(
+                        position: Tween<Offset>(
+                          begin: const Offset(0, 0.025),
+                          end: Offset.zero,
+                        ).animate(animation),
+                        child: child,
+                      ),
+                    ),
+                    child: KeyedSubtree(
+                      key: ValueKey(_tab),
+                      child: pages[_tab],
+                    ),
+                  ),
                 ),
               ),
-              child: KeyedSubtree(key: ValueKey(_tab), child: pages[_tab]),
             ),
           ),
         ),
@@ -1535,6 +1545,15 @@ class _SettingsScreenState extends State<_SettingsScreen>
         ),
         const SizedBox(height: 12),
         DataBackupCard(store: widget.store, onRestored: _loadSettings),
+        if (kIsWeb)
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                'No navegador, seus dados ficam neste perfil e podem ser removidos ao limpar os dados do site. Exporte um backup ou sincronize com a Conta Miau. Lembretes em segundo plano e instalação de APK são exclusivos do Android. Para atualizar a versão web, feche todas as abas do Miau Treino após salvar o treino e abra novamente.',
+              ),
+            ),
+          ),
         const SizedBox(height: 12),
         Card(
           child: ListTile(
@@ -1705,7 +1724,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
               ),
               SizedBox(height: 5),
               Text(
-                'Treinos, cargas e histórico são salvos localmente. Sem conta e sem vínculo com a academia.',
+                'Treinos, cargas e histórico são salvos localmente. A Conta Miau é opcional e permite manter uma cópia na nuvem.',
                 style: TextStyle(fontSize: 13, height: 1.4),
               ),
             ],
@@ -2985,6 +3004,8 @@ class _SessionScreenState extends State<_SessionScreen>
               name: 'miau-treino-${DateTime.now().microsecondsSinceEpoch}.png',
             ),
           ],
+          fileNameOverrides: ['miau-treino.png'],
+          downloadFallbackEnabled: true,
           text: 'Treino concluído no Miau Treino 🐾',
           title: 'Compartilhar treino',
         ),

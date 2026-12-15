@@ -83,3 +83,9 @@ Após cada push aprovado em `main`, o workflow [Automatic Android release](.gith
 ## Conta Miau (em desenvolvimento)
 
 Em Ajustes > Conta e backup, use a mesma conta dos outros aplicativos Miau. O uso offline continua disponível. A sincronização usa o identificador `miau-treino`; inclui fichas, histórico, preferências, mensalidade e horário habitual de treino. O backup automático é opcional, após a primeira sincronização manual, a cada sete dias quando o app está aberto. A troca de conta não envia dados associados à conta anterior: exporte e apague os dados locais antes de trocar. No Android, a sessão é armazenada com proteção do sistema e, na web, somente em memória. A exclusão da conta afeta todos os aplicativos Miau.
+
+## Versão web (PWA)
+
+O destino planejado é https://claralimasilva.github.io/miau-treino/. Para publicar, em Settings > Pages selecione GitHub Actions como Source. O workflow Flutter Web publica a main somente após a conclusão bem-sucedida do Flutter quality checks e do build web. Para republicar, execute manualmente o Flutter quality checks na main. O build web manual é apenas validação.
+
+No iPhone, abra pelo Safari, Compartilhar > Adicionar à Tela de Início; no Android/desktop, use a opção de instalar do navegador quando disponível. Após o primeiro carregamento online e conclusão do cache, reabra o app para usar offline. A atualização aguarda fechar todas as abas: salve o treino antes de fechar. Dados locais podem ser removidos pelo navegador; use Ajustes > Exportar backup ou Conta Miau. O backup JSON é compatível com Android e web. Relatórios são baixados; cards usam compartilhamento ou download quando suportado. Alarmes nativos, widgets Android e instalação de APK não estão disponíveis na web. A sessão da Conta Miau na web é mantida em memória, exigindo novo login após recarregar. A publicação e a instalação real ainda precisam ser verificadas.
