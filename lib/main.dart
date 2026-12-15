@@ -6,8 +6,6 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:clock/clock.dart';
-import 'package:flutter/rendering.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -19,6 +17,8 @@ import 'miau_icon.dart';
 import 'models.dart';
 import 'platform_support.dart';
 import 'pwa_install.dart';
+import 'pwa_update.dart';
+import 'exercise_illustration.dart';
 import 'achievements_screen.dart';
 import 'training_store.dart';
 import 'training_theme.dart';
@@ -155,6 +155,40 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
   Timer? _cloudTimer;
+  bool _checkingUpdates = false;
+  Map<String, dynamic>? _pendingUpdate;
+
+  Future<void> _checkUpdatesWhenIdle() async {
+    bool idle() =>
+        mounted &&
+        isAndroidPlatform &&
+        _tab == 0 &&
+        !widget.store.workoutActive &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+        ModalRoute.of(context)?.isCurrent == true;
+    if (_checkingUpdates || !idle()) return;
+    _checkingUpdates = true;
+    try {
+      final settings = AppSettings();
+      _pendingUpdate ??= await settings.checkForUpdatesIfEnabled();
+      if (idle() && _pendingUpdate != null) {
+        final release = _pendingUpdate!;
+        final enabled = (await settings.load()).automaticUpdatesEnabled;
+        if (!mounted) return;
+        if (!enabled) {
+          _pendingUpdate = null;
+          return;
+        }
+        if (!idle()) return;
+        _pendingUpdate = null;
+        await showUpdateDialog(context, settings, release);
+      }
+    } catch (_) {
+      // Preferences or network failures must not interrupt the current screen.
+    } finally {
+      _checkingUpdates = false;
+    }
+  }
 
   void _syncCloud() {
     if (!mounted ||
@@ -185,10 +219,10 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
-    _cloudTimer = Timer.periodic(
-      const Duration(minutes: 5),
-      (_) => _syncCloud(),
-    );
+    _cloudTimer = Timer.periodic(const Duration(minutes: 5), (_) {
+      _syncCloud();
+      unawaited(_checkUpdatesWhenIdle());
+    });
     if (isAndroidPlatform) {
       homeWidgetChannel.setMethodCallHandler((call) async {
         if (call.method == 'showToday' && mounted) {
@@ -259,10 +293,7 @@ class _HomeShellState extends State<HomeShell> {
       }
     }
     if (!mounted) return;
-    final release = await settings.checkForUpdatesIfEnabled();
-    if (mounted && release != null) {
-      await showUpdateDialog(context, settings, release);
-    }
+    await _checkUpdatesWhenIdle();
   }
 
   /// Offers to continue a workout interrupted by the app being closed.
@@ -464,6 +495,7 @@ class _TodayScreen extends StatelessWidget {
             DateFormat("EEEE, d 'de' MMMM", 'pt_BR').format(now),
             style: TextStyle(color: context.workoutInk.withValues(alpha: 0.62)),
           ),
+          PwaUpdateNotice(store: store),
           const PwaInstallNotice(),
           const SizedBox(height: 18),
           if (workout == null)
@@ -1219,6 +1251,12 @@ class _HistoryScreen extends StatelessWidget {
                   ),
                 ),
                 IconButton(
+                  tooltip: 'Compartilhar treino',
+                  onPressed: () =>
+                      showWorkoutShareDialog(context, item, store.gender),
+                  icon: const Icon(Icons.share_rounded),
+                ),
+                IconButton(
                   tooltip: 'Excluir registro',
                   onPressed: () =>
                       unawaited(_confirmDeleteRecord(context, store, item)),
@@ -1530,9 +1568,16 @@ class _SettingsScreenState extends State<_SettingsScreen>
       }
     } on PlatformException catch (error) {
       if (mounted) {
-        final message = error.code == 'missing_apk'
-            ? 'A release mais recente não contém o APK para Android.'
-            : 'Não foi possível verificar a atualização. Confira sua conexão e tente novamente.';
+        final message = switch (error.code) {
+          'missing_apk' =>
+            'A release mais recente não contém o APK para Android.',
+          'rate_limited' =>
+            'O GitHub limitou as consultas. Tente mais tarde ou abra as releases no navegador.',
+          'release_unavailable' =>
+            'A release está temporariamente indisponível no GitHub.',
+          _ =>
+            'Não foi possível verificar a atualização. Confira sua conexão e tente novamente.',
+        };
         setState(() => _updateMessage = message);
       }
     } catch (_) {
@@ -1853,11 +1898,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
                   ),
                   if (kIsWeb) ...[
                     const PwaInstallNotice(inSettings: true),
-                    const ListTile(
-                      subtitle: Text(
-                        'Para atualizar a versão web, salve o treino, feche todas as abas do Miau Treino e abra novamente.',
-                      ),
-                    ),
+                    PwaUpdateNotice(store: widget.store, inSettings: true),
                   ] else ...[
                     SwitchListTile.adaptive(
                       contentPadding: EdgeInsets.zero,
@@ -1895,6 +1936,16 @@ class _SettingsScreenState extends State<_SettingsScreen>
                         onPressed: _loading || _busy ? null : _checkForUpdate,
                         icon: const Icon(Icons.system_update_alt_rounded),
                         label: const Text('Verificar atualização'),
+                      ),
+                    ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: _busy
+                            ? null
+                            : () => openOfficialReleasePage(context, _settings),
+                        icon: const Icon(Icons.open_in_new_rounded),
+                        label: const Text('Abrir releases no navegador'),
                       ),
                     ),
                   ],
@@ -2716,7 +2767,6 @@ class _SessionScreenState extends State<_SessionScreen>
   int _exerciseIndex = 0;
   bool _finished = false;
   bool _finishing = false;
-  final GlobalKey _shareCardKey = GlobalKey();
   Future<void>? _sessionOverlay;
 
   DateTime? _lastActivity;
@@ -3242,49 +3292,18 @@ class _SessionScreenState extends State<_SessionScreen>
       }
     }
     if (!mounted) return;
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Treino concluído! 🎉'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Você concluiu ${_workout.name} em $minutes min. Mandou bem!',
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 14),
-              RepaintBoundary(
-                key: _shareCardKey,
-                child: ShareWorkoutCard(
-                  workoutName: _workout.name,
-                  muscleGroups: _trainedMuscleGroups
-                      .map(
-                        (group) => group[0].toUpperCase() + group.substring(1),
-                      )
-                      .toList(),
-                  rating: rating,
-                  gender: widget.store.gender,
-                  durationMinutes: minutes,
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Feito'),
-          ),
-          FilledButton.icon(
-            onPressed: _shareWorkoutCard,
-            icon: const Icon(Icons.ios_share_rounded),
-            label: const Text('Compartilhar card'),
-          ),
-        ],
-      ),
+    final shareRecord = WorkoutRecord(
+      name: record.name,
+      date: record.date,
+      minutes: record.minutes,
+      muscleGroups: record.muscleGroups,
+      rating: rating,
+    );
+    await showWorkoutShareDialog(
+      context,
+      shareRecord,
+      widget.store.gender,
+      justFinished: true,
     );
     if (!mounted) return;
     await showUnlockedAchievements(context, newAwards);
@@ -3358,39 +3377,6 @@ class _SessionScreenState extends State<_SessionScreen>
       ],
     ),
   );
-
-  Future<void> _shareWorkoutCard() async {
-    final renderObject = _shareCardKey.currentContext?.findRenderObject();
-    if (renderObject is! RenderRepaintBoundary) return;
-    try {
-      final image = await renderObject.toImage(pixelRatio: 3);
-      final data = await image.toByteData(format: ui.ImageByteFormat.png);
-      image.dispose();
-      if (data == null) throw StateError('Não foi possível gerar a imagem.');
-      await SharePlus.instance.share(
-        ShareParams(
-          files: [
-            XFile.fromData(
-              data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-              mimeType: 'image/png',
-              name: 'miau-treino-${DateTime.now().microsecondsSinceEpoch}.png',
-            ),
-          ],
-          fileNameOverrides: ['miau-treino.png'],
-          downloadFallbackEnabled: true,
-          text: 'Treino concluído no Miau Treino 🐾',
-          title: 'Compartilhar treino',
-        ),
-      );
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Não foi possível preparar o card agora.'),
-        ),
-      );
-    }
-  }
 
   String get _time =>
       _formatTime(math.max(0, _now().difference(_started).inSeconds));
@@ -3679,10 +3665,9 @@ class _SessionScreenState extends State<_SessionScreen>
                         ),
                         const SizedBox(height: 12),
                         Center(
-                          child: Image.asset(
-                            'assets/images/patinha-treino.png',
+                          child: ExerciseIllustration(
+                            exerciseName: exercise.name,
                             height: 116,
-                            excludeFromSemantics: true,
                           ),
                         ),
                         const SizedBox(height: 12),

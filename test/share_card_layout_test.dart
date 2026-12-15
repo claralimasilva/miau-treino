@@ -1,10 +1,71 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:miau_treino/models.dart';
 import 'package:miau_treino/share_workout_card.dart';
 import 'package:miau_treino/workout_rating.dart';
 
 void main() {
+  testWidgets(
+    'compartilhamento do histórico alterna duração sem alterar a data',
+    (tester) async {
+      final record = WorkoutRecord(
+        name: 'Treino antigo',
+        date: DateTime(2026, 11, 2),
+        minutes: 37,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showWorkoutShareDialog(
+                  context,
+                  record,
+                  GenderPreference.undefined,
+                ),
+                child: const Text('Abrir card'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Abrir card'));
+      await tester.pumpAndSettle();
+      expect(find.text('02/11/2026'), findsOneWidget);
+      expect(find.text('37 min'), findsOneWidget);
+      await tester.tap(find.text('Mostrar duração'));
+      await tester.pumpAndSettle();
+      expect(find.text('37 min'), findsNothing);
+      expect(find.text('02/11/2026'), findsOneWidget);
+      expect(record.minutes, 37);
+      await tester.tap(find.text('Mostrar duração'));
+      await tester.pumpAndSettle();
+      expect(find.text('37 min'), findsOneWidget);
+    },
+  );
+
+  testWidgets('data original permanece quando a duração é ocultada', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ShareWorkoutCard(
+            workoutName: 'Treino A',
+            muscleGroups: const ['Glúteos'],
+            durationMinutes: 45,
+            workoutDate: DateTime(2026, 12, 1),
+            showDuration: false,
+          ),
+        ),
+      ),
+    );
+    expect(find.text('01/12/2026'), findsOneWidget);
+    expect(find.text('45 min'), findsNothing);
+    expect(find.byIcon(Icons.timer_rounded), findsNothing);
+  });
+
   testWidgets('card compacto mantém os espaços marcados proporcionais', (
     tester,
   ) async {

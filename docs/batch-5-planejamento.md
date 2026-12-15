@@ -10,3 +10,10 @@
 
 ## Estado
 Planejamento apenas. Não implementar nem mesclar sem autorização da proprietária.
+
+## Progresso
+- [x] Mapeamento de aliases para chaves canônicas e fallback por manifesto de assets, integrado à execução e descanso.
+- [x] Aviso de versão web preparada e ação de atualização manual, com proteção de treino, sincronização e outras abas.
+- [x] Testes de mapeamento e autorização de ativação do worker.
+- [ ] Artes estáticas aprovadas: não estavam no repositório nem foram localizadas entre os arquivos consultados. Não substituir por imagens não aprovadas. Nomear os arquivos como `assets/images/gatos/exercicio-<chave>.webp` (ou PNG); as chaves estão em `lib/exercise_illustration.dart`. O diretório já consta no pubspec.
+- [ ] CI e validação física Chrome/Safari, atualização de uma versão antiga, modo offline, múltiplas abas e revisão visual das artes.

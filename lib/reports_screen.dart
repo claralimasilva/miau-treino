@@ -264,14 +264,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     ' · ${plan.setCount} séries planejadas',
                 child: plan.workouts.isEmpty
                     ? const Text('Cadastre uma ficha para ver o planejamento.')
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final workout in plan.workouts)
-                            _PlanWorkout(workout: workout),
-                        ],
-                      ),
+                    : const SizedBox.shrink(),
               ),
+              for (final workout in plan.workouts)
+                _PlanWorkout(key: ValueKey(workout.id), workout: workout),
               const SizedBox(height: 14),
               _ReportPanel(
                 title: 'Grupos musculares',
@@ -355,28 +351,45 @@ class _ReportsScreenState extends State<ReportsScreen> {
 }
 
 class _PlanWorkout extends StatelessWidget {
-  const _PlanWorkout({required this.workout});
+  const _PlanWorkout({super.key, required this.workout});
 
   final Workout workout;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 14),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) => Card(
+    margin: const EdgeInsets.only(top: 10),
+    clipBehavior: Clip.antiAlias,
+    child: ExpansionTile(
+      key: PageStorageKey('report-plan-${workout.id}'),
+      title: Text(workout.name, style: Theme.of(context).textTheme.titleMedium),
+      subtitle: Text('${workout.exercises.length} exercícios'),
+      childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(workout.name, style: Theme.of(context).textTheme.titleMedium),
         if (workout.exercises.isEmpty) const Text('Sem exercícios'),
-        for (final exercise in workout.exercises)
+        for (final (index, exercise) in workout.exercises.indexed) ...[
+          if (index > 0) const Divider(),
           Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(
-              exercise.isTimed
-                  ? '${exercise.name} · ${exercise.timedSummary}'
-                  : '${exercise.name} · ${exercise.sets} séries de ${exercise.reps}'
-                        ' repetições · ${exercise.weight} kg · ${exercise.restSeconds} s de descanso',
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  exercise.name,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                Text(
+                  exercise.isTimed
+                      ? exercise.timedSummary
+                      : '${exercise.sets} × ${exercise.reps} rep. · '
+                            '${NumberFormat('0.##', 'pt_BR').format(exercise.weight)} kg'
+                            ' · Descanso: ${exercise.restSeconds} s',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
             ),
           ),
+        ],
       ],
     ),
   );

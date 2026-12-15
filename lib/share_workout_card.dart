@@ -1,6 +1,12 @@
+import 'dart:ui' as ui;
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:intl/intl.dart';
+import 'package:share_plus/share_plus.dart';
 
+import 'models.dart';
 import 'workout_rating.dart';
 
 class ShareWorkoutCard extends StatelessWidget {
@@ -9,6 +15,8 @@ class ShareWorkoutCard extends StatelessWidget {
     required this.muscleGroups,
     required this.durationMinutes,
     this.rating,
+    this.workoutDate,
+    this.showDuration = true,
     this.gender = GenderPreference.undefined,
     super.key,
   });
@@ -16,6 +24,8 @@ class ShareWorkoutCard extends StatelessWidget {
   final String workoutName;
   final List<String> muscleGroups;
   final int durationMinutes;
+  final DateTime? workoutDate;
+  final bool showDuration;
   final WorkoutRating? rating;
   final GenderPreference gender;
 
@@ -28,7 +38,8 @@ class ShareWorkoutCard extends StatelessWidget {
     return Semantics(
       label:
           '$workoutName. Grupos trabalhados: $groups. '
-          'Tempo de treino: $durationMinutes minutos. '
+          '${workoutDate == null ? '' : DateFormat('dd/MM/yyyy').format(workoutDate!.toLocal())}. '
+          '${showDuration ? 'Tempo de treino: $durationMinutes minutos. ' : ''}'
           '${rating?.describe(gender) ?? ''}',
       excludeSemantics: true,
       child: SizedBox(
@@ -122,6 +133,13 @@ class ShareWorkoutCard extends StatelessWidget {
                     height: 1.08,
                   ),
                 ),
+                if (workoutDate != null) ...[
+                  const SizedBox(height: 5),
+                  Text(
+                    DateFormat('dd/MM/yyyy').format(workoutDate!.toLocal()),
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 const Text(
                   'GRUPOS TRABALHADOS',
@@ -166,53 +184,55 @@ class ShareWorkoutCard extends StatelessWidget {
                     ],
                   ),
                 ],
-                const SizedBox(height: 16),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.timer_rounded,
-                        color: Color(0xFFD84678),
-                        size: 22,
-                      ),
-                      const SizedBox(width: 10),
-                      const Expanded(
-                        child: Text(
-                          'TEMPO DE TREINO',
-                          style: TextStyle(
-                            color: Color(0xFF80646F),
-                            fontSize: 9,
-                            fontFamily: 'Nunito',
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: 0.5,
-                          ),
+                if (showDuration) ...[
+                  const SizedBox(height: 16),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.timer_rounded,
+                          color: Color(0xFFD84678),
+                          size: 22,
                         ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: FittedBox(
-                          alignment: Alignment.centerRight,
-                          fit: BoxFit.scaleDown,
+                        const SizedBox(width: 10),
+                        const Expanded(
                           child: Text(
-                            '$durationMinutes min',
-                            style: const TextStyle(
-                              color: Color(0xFF302630),
-                              fontSize: 21,
-                              fontFamily: 'Quicksand',
-                              fontWeight: FontWeight.w700,
+                            'TEMPO DE TREINO',
+                            style: TextStyle(
+                              color: Color(0xFF80646F),
+                              fontSize: 9,
+                              fontFamily: 'Nunito',
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 0.5,
                             ),
                           ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: FittedBox(
+                            alignment: Alignment.centerRight,
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              '$durationMinutes min',
+                              style: const TextStyle(
+                                color: Color(0xFF302630),
+                                fontSize: 21,
+                                fontFamily: 'Quicksand',
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
+                ],
                 const SizedBox(height: 7),
                 const Center(
                   child: Text(
@@ -269,4 +289,139 @@ class _GlowCircle extends StatelessWidget {
       shape: BoxShape.circle,
     ),
   );
+}
+
+Future<void> showWorkoutShareDialog(
+  BuildContext context,
+  WorkoutRecord record,
+  GenderPreference gender, {
+  bool justFinished = false,
+}) => showDialog<void>(
+  context: context,
+  barrierDismissible: !justFinished,
+  builder: (_) => _WorkoutShareDialog(
+    record: record,
+    gender: gender,
+    justFinished: justFinished,
+  ),
+);
+
+class _WorkoutShareDialog extends StatefulWidget {
+  const _WorkoutShareDialog({
+    required this.record,
+    required this.gender,
+    required this.justFinished,
+  });
+
+  final WorkoutRecord record;
+  final GenderPreference gender;
+  final bool justFinished;
+
+  @override
+  State<_WorkoutShareDialog> createState() => _WorkoutShareDialogState();
+}
+
+class _WorkoutShareDialogState extends State<_WorkoutShareDialog> {
+  final _cardKey = GlobalKey();
+  bool _showDuration = true;
+  bool _sharing = false;
+
+  Future<void> _share() async {
+    if (_sharing) return;
+    setState(() => _sharing = true);
+    try {
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+      final boundary = _cardKey.currentContext?.findRenderObject();
+      if (boundary is! RenderRepaintBoundary) return;
+      final image = await boundary.toImage(pixelRatio: 3);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      if (bytes == null) throw StateError('PNG indisponível');
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [
+            XFile.fromData(
+              bytes.buffer.asUint8List(
+                bytes.offsetInBytes,
+                bytes.lengthInBytes,
+              ),
+              mimeType: 'image/png',
+            ),
+          ],
+          fileNameOverrides: ['miau-treino.png'],
+          downloadFallbackEnabled: true,
+          text: 'Treino concluído no Miau Treino 🐾',
+          title: 'Compartilhar treino',
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Não foi possível preparar o card agora.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sharing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final record = widget.record;
+    return AlertDialog(
+      title: Text(
+        widget.justFinished ? 'Treino concluído! 🎉' : 'Compartilhar treino',
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (widget.justFinished)
+              Text(
+                'Você concluiu ${record.name} em ${record.minutes} min. Mandou bem!',
+                textAlign: TextAlign.center,
+              ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Mostrar duração'),
+              value: _showDuration,
+              onChanged: _sharing
+                  ? null
+                  : (value) => setState(() => _showDuration = value),
+            ),
+            RepaintBoundary(
+              key: _cardKey,
+              child: ShareWorkoutCard(
+                workoutName: record.name,
+                muscleGroups: [
+                  for (final group in record.muscleGroups ?? const <String>[])
+                    if (group.isNotEmpty)
+                      group[0].toUpperCase() + group.substring(1),
+                ],
+                rating: record.rating,
+                gender: widget.gender,
+                durationMinutes: record.minutes,
+                workoutDate: record.date,
+                showDuration: _showDuration,
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _sharing ? null : () => Navigator.pop(context),
+          child: const Text('Feito'),
+        ),
+        FilledButton.icon(
+          onPressed: _sharing ? null : _share,
+          icon: const Icon(Icons.ios_share_rounded),
+          label: const Text('Compartilhar card'),
+        ),
+      ],
+    );
+  }
 }

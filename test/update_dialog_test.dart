@@ -82,6 +82,30 @@ void main() {
     expect(calls, ['clearLocalAppData', 'checkForUpdate']);
   });
 
+  testWidgets('consulta automática permite nova tentativa após falha HTTP', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = AppSettings();
+    final messenger = tester.binding.defaultBinaryMessenger;
+    var attempts = 0;
+    messenger.setMockMethodCallHandler(_channel, (call) async {
+      if (call.method == 'checkForUpdate') {
+        if (++attempts == 1) {
+          throw PlatformException(code: 'rate_limited');
+        }
+        return _release;
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(_channel, null));
+    await settings.clearNativeAppData();
+    expect(await settings.checkForUpdatesIfEnabled(), isNull);
+    expect(await settings.checkForUpdatesIfEnabled(), _release);
+    expect(await settings.checkForUpdatesIfEnabled(), isNull);
+    expect(attempts, 2);
+  });
+
   testWidgets('fecha a atualização sem abrir o instalador depois', (
     tester,
   ) async {
