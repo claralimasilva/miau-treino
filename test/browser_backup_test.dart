@@ -19,6 +19,9 @@ void main() {
   });
 
   test('backup inválido não é aceito', () {
-    expect(() => TrainingBackup.decode('{"format":"outro"}'), throwsFormatException);
+    expect(
+      () => TrainingBackup.decode('{"format":"outro"}'),
+      throwsFormatException,
+    );
   });
 }

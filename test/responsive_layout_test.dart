@@ -70,7 +70,11 @@ void main() {
   });
 }
 
-Future<void> _launch(WidgetTester tester, {double textScale = 1, Size size = const Size(320, 640)}) async {
+Future<void> _launch(
+  WidgetTester tester, {
+  double textScale = 1,
+  Size size = const Size(320, 640),
+}) async {
   tester.platformDispatcher.accessibilityFeaturesTestValue =
       const FakeAccessibilityFeatures(disableAnimations: true);
   addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);

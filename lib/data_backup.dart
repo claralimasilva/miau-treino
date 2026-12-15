@@ -19,9 +19,15 @@ const _backupFormat = 'miau-treino-backup';
 const maxBrowserBackupBytes = 32 * 1024 * 1024;
 
 Future<String?> selectBrowserBackup() async {
-  final file = await openFile(acceptedTypeGroups: const [
-    XTypeGroup(label: 'Backup JSON', extensions: ['json'], mimeTypes: ['application/json']),
-  ]);
+  final file = await openFile(
+    acceptedTypeGroups: const [
+      XTypeGroup(
+        label: 'Backup JSON',
+        extensions: ['json'],
+        mimeTypes: ['application/json'],
+      ),
+    ],
+  );
   if (file == null) return null;
   if (await file.length() > maxBrowserBackupBytes) {
     throw const FormatException('Arquivo de backup muito grande.');
@@ -255,7 +261,9 @@ class _DataBackupCardState extends State<DataBackupCard> {
     );
 
     if (confirmed != true || !mounted) return;
-    if (widget.store.workoutActive || widget.store.cloudApplying || trainingCloudBusy) {
+    if (widget.store.workoutActive ||
+        widget.store.cloudApplying ||
+        trainingCloudBusy) {
       _message('Finalize o treino ou a sincronização antes de restaurar.');
       return;
     }

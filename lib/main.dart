@@ -321,28 +321,31 @@ class _HomeShellState extends State<HomeShell> {
             constraints: const BoxConstraints(maxWidth: 840),
             child: SizedBox.expand(
               child: ListenableBuilder(
-          listenable: widget.store,
-          builder: (context, _) => AbsorbPointer(
-            absorbing: widget.store.cloudApplying,
-            child: AnimatedSwitcher(
-              duration: reduceMotion
-                  ? Duration.zero
-                  : const Duration(milliseconds: 220),
-              switchInCurve: Curves.easeOutCubic,
-              switchOutCurve: Curves.easeInCubic,
-              transitionBuilder: (child, animation) => FadeTransition(
-                opacity: animation,
-                child: SlideTransition(
-                  position: Tween<Offset>(
-                    begin: const Offset(0, 0.025),
-                    end: Offset.zero,
-                  ).animate(animation),
-                  child: child,
+                listenable: widget.store,
+                builder: (context, _) => AbsorbPointer(
+                  absorbing: widget.store.cloudApplying,
+                  child: AnimatedSwitcher(
+                    duration: reduceMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (child, animation) => FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(
+                        position: Tween<Offset>(
+                          begin: const Offset(0, 0.025),
+                          end: Offset.zero,
+                        ).animate(animation),
+                        child: child,
+                      ),
+                    ),
+                    child: KeyedSubtree(
+                      key: ValueKey(_tab),
+                      child: pages[_tab],
+                    ),
+                  ),
                 ),
-              ),
-              child: KeyedSubtree(key: ValueKey(_tab), child: pages[_tab]),
-            ),
-          ),
               ),
             ),
           ),
@@ -1546,7 +1549,9 @@ class _SettingsScreenState extends State<_SettingsScreen>
           const Card(
             child: Padding(
               padding: EdgeInsets.all(16),
-              child: Text('No navegador, seus dados ficam neste perfil e podem ser removidos ao limpar os dados do site. Exporte um backup ou sincronize com a Conta Miau. Lembretes em segundo plano e instalação de APK são exclusivos do Android. Para atualizar a versão web, feche todas as abas do Miau Treino após salvar o treino e abra novamente.'),
+              child: Text(
+                'No navegador, seus dados ficam neste perfil e podem ser removidos ao limpar os dados do site. Exporte um backup ou sincronize com a Conta Miau. Lembretes em segundo plano e instalação de APK são exclusivos do Android. Para atualizar a versão web, feche todas as abas do Miau Treino após salvar o treino e abra novamente.',
+              ),
             ),
           ),
         const SizedBox(height: 12),
