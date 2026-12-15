@@ -260,7 +260,8 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 if (!tag.matches(Regex("v[0-9]+[.][0-9]+[.][0-9]+")) ||
-                    apkUrl.isNullOrBlank() || !isTrustedReleaseUrl(apkUrl)) {
+                    apkUrl.isNullOrBlank() || !isTrustedReleaseUrl(apkUrl) ||
+                    apkUrl != "https://github.com/claralimasilva/miau-treino/releases/download/$tag/$APK_ASSET_NAME") {
                     throw IllegalStateException("missing_apk")
                 }
                 val currentVersion = packageManager.getPackageInfo(packageName, 0).versionName ?: "0.0.0"

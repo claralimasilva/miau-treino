@@ -171,11 +171,18 @@ class _HomeShellState extends State<HomeShell> {
       _pendingUpdate ??= await settings.checkForUpdatesIfEnabled();
       if (idle() && _pendingUpdate != null) {
         final release = _pendingUpdate!;
-        _pendingUpdate = null;
-        if ((await settings.load()).automaticUpdatesEnabled && idle()) {
-          await showUpdateDialog(context, settings, release);
+        final enabled = (await settings.load()).automaticUpdatesEnabled;
+        if (!mounted) return;
+        if (!enabled) {
+          _pendingUpdate = null;
+          return;
         }
+        if (!idle()) return;
+        _pendingUpdate = null;
+        await showUpdateDialog(context, settings, release);
       }
+    } catch (_) {
+      // Preferences or network failures must not interrupt the current screen.
     } finally {
       _checkingUpdates = false;
     }

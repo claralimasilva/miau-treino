@@ -484,8 +484,10 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     if (sharing) return;
     setState(() => sharing = true);
     try {
-      final boundary =
-          _cardKey.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || selectedId != award.id) return;
+      final boundary = _cardKey.currentContext?.findRenderObject();
+      if (boundary is! RenderRepaintBoundary) return;
       final image = await boundary.toImage(pixelRatio: 3);
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
       image.dispose();

@@ -1,13 +1,12 @@
-// ignore: deprecated_member_use
 import 'dart:ui' as ui;
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'models.dart';
-
 import 'workout_rating.dart';
 
 class ShareWorkoutCard extends StatelessWidget {
