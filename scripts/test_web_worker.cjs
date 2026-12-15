@@ -50,6 +50,7 @@ const request = (url, {mode = 'cors', method = 'GET', headers = []} = {}) => {
   assert.equal((await request('https://example.test/miau-treino/', {mode: 'navigate'})).body, home);
   assert.equal((await request(home)).body, home);
   assert.equal(request('https://example.test/miau-treino/private-data'), undefined);
+  assert.equal(request('https://example.test/miau-treino/version.json'), undefined);
   assert.equal(request('https://example.test/miau-treino/index.html?token=123'), undefined);
   assert.equal(request(home, {headers: [['authorization', 'secret']]}), undefined);
   assert.equal(request(home, {method: 'POST'}), undefined);

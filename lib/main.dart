@@ -1572,7 +1572,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
           'missing_apk' =>
             'A release mais recente não contém o APK para Android.',
           'rate_limited' =>
-            'O GitHub limitou as consultas. Tente mais tarde ou abra as releases no navegador.',
+            'O serviço de atualizações limitou as consultas. Tente mais tarde ou abra as releases no navegador.',
           'release_unavailable' =>
             'A release está temporariamente indisponível no GitHub.',
           _ =>

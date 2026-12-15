@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: automatic-android-release
@@ -51,7 +52,7 @@ jobs:
               echo "::notice::A newer APK has already been published; skipping this stale run."
               exit 0
             fi
-            if git diff --quiet "$last_tag" HEAD -- lib android assets pubspec.yaml pubspec.lock docs/release-notes.md .github/workflows/automatic-android-release.yml; then
+            if git diff --quiet "$last_tag" HEAD -- lib android assets pubspec.yaml pubspec.lock docs/release-notes.md scripts/android_version_manifest.py .github/workflows/automatic-android-release.yml; then
               echo "publish=false" >> "$GITHUB_OUTPUT"
               echo "::notice::The published APK already contains these app files."
               exit 0
@@ -68,7 +69,7 @@ jobs:
           set -euo pipefail
           git fetch origin main
           target_sha="$(git rev-parse origin/main)"
-          if git diff --quiet "$TESTED_SHA" "$target_sha" -- lib android assets pubspec.yaml pubspec.lock docs/release-notes.md .github/workflows/automatic-android-release.yml; then
+          if git diff --quiet "$TESTED_SHA" "$target_sha" -- lib android assets pubspec.yaml pubspec.lock docs/release-notes.md scripts/android_version_manifest.py .github/workflows/automatic-android-release.yml; then
             echo "current=true" >> "$GITHUB_OUTPUT"
             echo "target_sha=$target_sha" >> "$GITHUB_OUTPUT"
           else
@@ -213,7 +214,7 @@ jobs:
           set -euo pipefail
           git fetch origin main
           target_sha="$(git rev-parse origin/main)"
-          if git diff --quiet HEAD "$target_sha" -- lib android assets pubspec.yaml pubspec.lock docs/release-notes.md .github/workflows/automatic-android-release.yml; then
+          if git diff --quiet HEAD "$target_sha" -- lib android assets pubspec.yaml pubspec.lock docs/release-notes.md scripts/android_version_manifest.py .github/workflows/automatic-android-release.yml; then
             echo "current=true" >> "$GITHUB_OUTPUT"
             echo "target_sha=$target_sha" >> "$GITHUB_OUTPUT"
           else
@@ -233,6 +234,15 @@ jobs:
             printf '%s\n' '<!-- MIAU:START -->' '## O que mudou' '- Melhorias de estabilidade e manutenção do Miau Treino.' '<!-- MIAU:END -->' > "$RUNNER_TEMP/miau-release-notes.md"
           fi
 
+      - name: Generate Android version manifest
+        if: steps.scope.outputs.publish == 'true' && steps.target.outputs.current == 'true' && steps.signing.outputs.configured == 'true' && steps.final_target.outputs.current == 'true'
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          python3 scripts/android_version_manifest.py create \
+            --tag "v$VERSION" --notes "$RUNNER_TEMP/miau-release-notes.md" \
+            --output build/app/outputs/flutter-apk/version.json
+
       - name: Publish GitHub Release
         if: steps.scope.outputs.publish == 'true' && steps.target.outputs.current == 'true' && steps.signing.outputs.configured == 'true' && steps.final_target.outputs.current == 'true'
         uses: softprops/action-gh-release@v2
@@ -246,6 +256,13 @@ jobs:
           files: |
             build/app/outputs/flutter-apk/miau-treino.apk
             build/app/outputs/flutter-apk/miau-treino.apk.sha256
+            build/app/outputs/flutter-apk/version.json
+
+      - name: Refresh the Pages version manifest after publication
+        if: steps.scope.outputs.publish == 'true' && steps.target.outputs.current == 'true' && steps.signing.outputs.configured == 'true' && steps.final_target.outputs.current == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run web-build.yml --ref main -f refresh_release_metadata=true
 
       - name: Remove signing material
         if: always()
