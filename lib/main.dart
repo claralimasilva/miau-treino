@@ -1254,7 +1254,9 @@ class _SettingsScreenState extends State<_SettingsScreen>
   }
 
   Future<void> _refreshRestAlarmPermission() async {
-    if (kIsWeb || (!_notificationsEnabled && _reminderTime == null)) return;
+    if (kIsWeb || (!_notificationsEnabled && _reminderTime == null)) {
+      return;
+    }
     final needsPermission = await _settings.needsRestAlarmPermission();
     if (mounted && (_notificationsEnabled || _reminderTime != null)) {
       setState(() => _needsRestAlarmPermission = needsPermission);

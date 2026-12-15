@@ -288,7 +288,8 @@ List<Achievement> _weeklyAchievements(List<WorkoutRecord> records, DateTime toda
       previous = week;
       if (streak > best) best = streak;
       for (final target in [2, 4, 8, 12]) {
-        if (streak >= target) milestones.putIfAbsent(target, () {
+        if (streak >= target) {
+          milestones.putIfAbsent(target, () {
           final seen = <int>{};
           for (final row in eligible) {
             final day = row.date.toLocal().weekday;
@@ -296,7 +297,8 @@ List<Achievement> _weeklyAchievements(List<WorkoutRecord> records, DateTime toda
             if (seen.length == plannedDays.length) return row.date;
           }
           return eligible.last.date;
-        });
+          });
+        }
       }
     } else {
       streak = 0;

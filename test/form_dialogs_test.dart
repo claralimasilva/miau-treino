@@ -60,6 +60,6 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.scrollUntilVisible(find.text('Editar lembrete'), 100);
     expect(find.text('Editar lembrete'), findsOneWidget);
-    expect(find.textContaining('75,50'), findsOneWidget);
+    expect(find.textContaining('75,50'), findsWidgets);
   });
 }

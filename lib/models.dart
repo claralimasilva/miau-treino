@@ -420,7 +420,9 @@ class TrainingData {
     skipped += countSkipped(rawHistory, history.length);
     for (final row in _maps(rawHistory)) {
       final rawSets = row['performedSets'];
-      if (rawSets != null && !PerformedSet.validList(rawSets)) skipped++;
+      if (rawSets != null && !PerformedSet.validList(rawSets)) {
+        skipped++;
+      }
       final rawPlan = row['weeklyPlan'];
       if (rawPlan != null && !WeeklyPlanSnapshot.valid(rawPlan)) skipped++;
     }
