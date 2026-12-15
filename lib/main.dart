@@ -18,6 +18,7 @@ import 'active_session.dart';
 import 'miau_icon.dart';
 import 'models.dart';
 import 'platform_support.dart';
+import 'pwa_install.dart';
 import 'achievements_screen.dart';
 import 'training_store.dart';
 import 'training_theme.dart';
@@ -426,6 +427,7 @@ class _TodayScreen extends StatelessWidget {
             DateFormat("EEEE, d 'de' MMMM", 'pt_BR').format(DateTime.now()),
             style: TextStyle(color: context.workoutInk.withValues(alpha: 0.62)),
           ),
+          const PwaInstallNotice(),
           const SizedBox(height: 18),
           if (workout == null)
             _InfoCard(
@@ -1523,80 +1525,67 @@ class _SettingsScreenState extends State<_SettingsScreen>
     if (mounted && didReset == true) widget.onReset();
   }
 
+  Widget _category({
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required List<Widget> children,
+  }) => ExpansionTile(
+    key: PageStorageKey<String>('settings-$title'),
+    leading: MiauIcon(icon),
+    title: Text(title),
+    subtitle: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+    tilePadding: const EdgeInsets.symmetric(horizontal: 14),
+    childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+    maintainState: true,
+    children: children,
+  );
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: widget.store,
     builder: (context, _) => ListView(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(12),
       children: [
-        const _SectionTitle(
-          title: 'Ajustes',
-          caption: 'O app é seu. Deixe do seu jeito.',
-        ),
-        const SizedBox(height: 16),
-        _UserNameCard(store: widget.store),
         Card(
-          child: ListTile(
-            title: const Text('Preferência de linguagem'),
-            subtitle: Text(widget.store.gender.label),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => _editGender(context, widget.store),
-          ),
-        ),
-        const SizedBox(height: 12),
-        DataBackupCard(store: widget.store, onRestored: _loadSettings),
-        if (kIsWeb)
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: Text(
-                'No navegador, seus dados ficam neste perfil e podem ser removidos ao limpar os dados do site. Exporte um backup ou sincronize com a Conta Miau. Lembretes em segundo plano e instalação de APK são exclusivos do Android. Para atualizar a versão web, feche todas as abas do Miau Treino após salvar o treino e abra novamente.',
-              ),
-            ),
-          ),
-        const SizedBox(height: 12),
-        Card(
-          child: ListTile(
-            leading: const MiauIcon(Icons.new_releases_rounded),
-            title: const Text('Novidades'),
-            subtitle: const Text('Veja o que mudou no Miau Treino'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const WhatsNewScreen()),
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-        _PaymentCard(
-          data: widget.store.data,
-          onEdit: () => _showPaymentEditor(context, widget.store),
-        ),
-        const SizedBox(height: 14),
-        CloudPanel(store: widget.store, onRestored: _loadSettings),
-        const SizedBox(height: 14),
-        if (!kIsWeb)
-          Material(
-            color: context.workoutCard,
-            borderRadius: BorderRadius.circular(20),
-            clipBehavior: Clip.antiAlias,
-            child: Padding(
-              padding: const EdgeInsets.all(17),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              _category(
+                title: 'Perfil',
+                subtitle: widget.store.userName ?? 'Nome e linguagem',
+                icon: Icons.person_rounded,
                 children: [
-                  const Text(
-                    'Notificações e atualizações',
-                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                  _UserNameCard(store: widget.store),
+                  ListTile(
+                    title: const Text('Preferência de linguagem'),
+                    subtitle: Text(widget.store.gender.label),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => _editGender(context, widget.store),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Escolha quais avisos e atualizações o app pode buscar.',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: context.workoutInk.withValues(alpha: 0.7),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
+                ],
+              ),
+              const Divider(height: 1),
+              CloudPanel(
+                store: widget.store,
+                onRestored: _loadSettings,
+                compact: true,
+                additionalChildren: [
+                  DataBackupCard(store: widget.store, onRestored: _loadSettings),
+                ],
+              ),
+              const Divider(height: 1),
+              _category(
+                title: 'Treino e notificações',
+                subtitle: kIsWeb ? 'Horários e dias de treino' : 'Lembretes e avisos',
+                icon: Icons.notifications_rounded,
+                children: [
+                  if (kIsWeb)
+                    const ListTile(
+                      title: Text('Lembretes do Android'),
+                      subtitle: Text('Alarmes em segundo plano estão disponíveis apenas no APK. Os horários sincronizados são preservados.'),
+                    )
+                  else ...[
                   SwitchListTile.adaptive(
                     contentPadding: EdgeInsets.zero,
                     value: _notificationsEnabled,
@@ -1665,7 +1654,69 @@ class _SettingsScreenState extends State<_SettingsScreen>
                       ),
                     ],
                   ],
-                  const Divider(height: 1),
+
+                    if (_updateMessage != null && !_busy)
+                      Text(_updateMessage!),
+                  ],
+                ],
+              ),
+              const Divider(height: 1),
+              _category(
+                title: 'Mensalidade',
+                subtitle: widget.store.data.paymentDue == null
+                    ? 'Configurar vencimento'
+                    : DateFormat('dd/MM/yyyy').format(widget.store.data.paymentDue!),
+                icon: Icons.calendar_month_rounded,
+                children: [
+                  _PaymentCard(
+                    data: widget.store.data,
+                    onEdit: () => _showPaymentEditor(context, widget.store),
+                  ),
+                ],
+              ),
+              const Divider(height: 1),
+              _category(
+                title: 'Dados e privacidade',
+                subtitle: 'Armazenamento e exclusão local',
+                icon: Icons.shield_outlined,
+                children: [
+                  const ListTile(
+                    title: Text('Seus dados ficam no aparelho'),
+                    subtitle: Text('A Conta Miau é opcional. Excluir a conta ou o backup na nuvem é uma ação diferente de apagar os dados locais.'),
+                  ),
+                  if (kIsWeb)
+                    const ListTile(
+                      subtitle: Text('Limpar os dados do site pode apagar o histórico local. Exporte um backup ou sincronize com a Conta Miau.'),
+                    ),
+                  ListTile(
+                    leading: Icon(Icons.delete_forever_rounded, color: Theme.of(context).colorScheme.error),
+                    title: const Text('Apagar todos os dados'),
+                    subtitle: const Text('Voltar ao primeiro uso do app'),
+                    enabled: !_loading && !_busy,
+                    onTap: _confirmReset,
+                  ),
+                ],
+              ),
+              const Divider(height: 1),
+              _category(
+                title: 'Sobre o Miau Treino',
+                subtitle: 'Versão, novidades e atualizações',
+                icon: Icons.info_outline_rounded,
+                children: [
+                  ListTile(
+                    leading: const MiauIcon(Icons.new_releases_rounded),
+                    title: const Text('Novidades'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(builder: (_) => const WhatsNewScreen()),
+                    ),
+                  ),
+                  if (kIsWeb) ...[
+                    const PwaInstallNotice(inSettings: true),
+                    const ListTile(
+                      subtitle: Text('Para atualizar a versão web, salve o treino, feche todas as abas do Miau Treino e abra novamente.'),
+                    ),
+                  ] else ...[
                   SwitchListTile.adaptive(
                     contentPadding: EdgeInsets.zero,
                     value: _automaticUpdatesEnabled,
@@ -1704,47 +1755,13 @@ class _SettingsScreenState extends State<_SettingsScreen>
                       label: const Text('Verificar atualização'),
                     ),
                   ),
+                  ],
+                  const _AppAboutCard(),
                 ],
-              ),
-            ),
-          ),
-        const SizedBox(height: 14),
-        Container(
-          padding: const EdgeInsets.all(17),
-          decoration: BoxDecoration(
-            color: context.workoutCard,
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Seus dados ficam no aparelho',
-                style: TextStyle(fontWeight: FontWeight.w800),
-              ),
-              SizedBox(height: 5),
-              Text(
-                'Treinos, cargas e histórico são salvos localmente. A Conta Miau é opcional e permite manter uma cópia na nuvem.',
-                style: TextStyle(fontSize: 13, height: 1.4),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 14),
-        Card(
-          child: ListTile(
-            leading: Icon(
-              Icons.delete_forever_rounded,
-              color: Theme.of(context).colorScheme.error,
-            ),
-            title: const Text('Apagar todos os dados'),
-            subtitle: const Text('Voltar ao primeiro uso do app'),
-            enabled: !_loading && !_busy,
-            onTap: _confirmReset,
-          ),
-        ),
-        const SizedBox(height: 14),
-        const _AppAboutCard(),
       ],
     ),
   );

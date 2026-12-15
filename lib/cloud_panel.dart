@@ -10,7 +10,9 @@ import 'cloud_payload.dart';
 import 'training_store.dart';
 
 class CloudPanel extends StatefulWidget {
-  const CloudPanel({super.key, required this.store, required this.onRestored});
+  const CloudPanel({super.key, required this.store, required this.onRestored, this.compact = false, this.additionalChildren = const []});
+  final bool compact;
+  final List<Widget> additionalChildren;
   final TrainingStore store;
   final Future<void> Function() onRestored;
 
@@ -387,9 +389,10 @@ class _CloudPanelState extends State<CloudPanel> {
   }
 
   @override
-  Widget build(BuildContext context) => Card(
-    child: ExpansionTile(
-      title: const Text('Conta e backup'),
+  Widget build(BuildContext context) {
+    final tile = ExpansionTile(
+      maintainState: true,
+      title: const Text('Conta Miau e backup'),
       leading: const Icon(Icons.cloud_outlined),
       subtitle: Text(
         _loading ? 'Verificando conta…' : _cloud.email ?? 'Conta opcional',
@@ -462,7 +465,9 @@ class _CloudPanelState extends State<CloudPanel> {
             onTap: _busy ? null : () => _run(_deleteAccount),
           ),
         ],
+        ...widget.additionalChildren,
       ],
-    ),
-  );
+    );
+    return widget.compact ? tile : Card(child: tile);
+  }
 }

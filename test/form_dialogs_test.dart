@@ -42,6 +42,9 @@ void main() {
     await tester.tap(find.widgetWithText(NavigationDestination, 'Ajustes'));
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.text('Mensalidade'));
+    await tester.tap(find.text('Mensalidade'));
+    await tester.pumpAndSettle();
     final addReminder = find.text('Adicionar lembrete');
     await tester.scrollUntilVisible(addReminder, 160);
     await tester.ensureVisible(addReminder);

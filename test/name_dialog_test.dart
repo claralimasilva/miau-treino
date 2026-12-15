@@ -27,6 +27,9 @@ void main() {
 
     await tester.tap(find.text('Ajustes'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Perfil'));
+    await tester.tap(find.text('Perfil'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Seu nome'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Clara Lima');
