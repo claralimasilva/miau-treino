@@ -20,6 +20,20 @@ void main() {
       2,
     );
     expect(awards.firstWhere((a) => a.id == 'monthly:2026-12:4').progress, 1);
+    expect(awards.where((a) => a.id == 'monthly:2025-12:4'), isEmpty);
+  });
+  test('comeback uses calendar dates rather than 24-hour periods', () {
+    final awards = buildAchievements(
+      TrainingData(
+        workouts: [],
+        history: [
+          WorkoutRecord(name: 'A', date: DateTime(2026, 12, 1, 23), minutes: 10),
+          WorkoutRecord(name: 'B', date: DateTime(2026, 12, 15, 8), minutes: 10),
+        ],
+      ),
+      now: DateTime(2026, 12, 15),
+    );
+    expect(awards.firstWhere((a) => a.id == 'comeback').unlocked, isTrue);
   });
   test(
     'exercise data survives JSON round trip and old history is not guessed',
