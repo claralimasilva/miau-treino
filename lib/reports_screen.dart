@@ -23,16 +23,33 @@ class ReportsScreen extends StatefulWidget {
 class _ReportsScreenState extends State<ReportsScreen> {
   bool _showWorkouts = true;
   TrainingPeriod _period = TrainingPeriod.all;
+  int _visibleRecords = 40;
+  TrainingData? _cachedData;
+  DateTime? _cachedDay;
+  TrainingPeriod? _cachedPeriod;
+  TrainingReport? _cachedReport;
+  WorkoutPlanReport? _cachedPlan;
 
-  TrainingReport _workoutReport() =>
-      TrainingReport(widget.store.data, now: DateTime.now(), period: _period);
+  TrainingReport _workoutReport() {
+    final data = widget.store.data;
+    final now = DateTime.now();
+    final day = DateUtils.dateOnly(now);
+    if (!identical(data, _cachedData) || _cachedDay != day || _cachedPeriod != _period) {
+      _cachedReport = TrainingReport(data, now: now, period: _period);
+      _cachedPlan = WorkoutPlanReport(data);
+      _cachedData = data;
+      _cachedDay = day;
+      _cachedPeriod = _period;
+    }
+    return _cachedReport!;
+  }
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: widget.store,
     builder: (context, _) {
       final report = _workoutReport();
-      final plan = WorkoutPlanReport(widget.store.data);
+      final plan = _cachedPlan!;
       final muscles = plan.muscleCounts;
 
       return Scaffold(
@@ -106,7 +123,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     DropdownMenuItem(value: period, child: Text(period.label)),
                 ],
                 onChanged: (period) {
-                  if (period != null) setState(() => _period = period);
+                  if (period != null) {
+                    setState(() {
+                      _period = period;
+                      _visibleRecords = 40;
+                    });
+                  }
                 },
               ),
               const SizedBox(height: 6),
@@ -214,7 +236,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   'Sessões do histórico',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
-                for (final record in report.records)
+                for (final record in report.records.take(_visibleRecords))
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(record.name),
@@ -224,6 +246,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
                       '${record.ratingLabel(widget.store.gender)}',
                     ),
                   ),
+                if (report.records.length > _visibleRecords)
+                  OutlinedButton(onPressed: () => setState(() => _visibleRecords += 40), child: Text('Ver mais sessões (${report.records.length - _visibleRecords})')),
               ],
             ] else ...[
               _ReportPanel(

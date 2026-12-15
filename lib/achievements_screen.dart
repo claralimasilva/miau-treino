@@ -177,16 +177,22 @@ List<Achievement> buildAchievements(TrainingData data, {DateTime? now}) {
         count,
         data.workouts.length,
         Icons.loop_rounded,
+        date: count == data.workouts.length ? data.workouts.map((w) => completed[w.id]!.date).reduce((a,b) => a.isAfter(b) ? a : b) : null,
       ),
     );
   }
-  for (final n in [1, 5, 10, 25, 50]) {
-    var minutes = 0;
-    DateTime? date;
-    for (final record in records) {
-      minutes += record.minutes;
-      if (minutes >= n * 60) date ??= record.date;
+  const hourTargets = [1, 5, 10, 25, 50];
+  var minutes = 0;
+  final hourDates = <int, DateTime>{};
+  var targetIndex = 0;
+  for (final record in records) {
+    minutes += record.minutes;
+    while (targetIndex < hourTargets.length && minutes >= hourTargets[targetIndex] * 60) {
+      hourDates[hourTargets[targetIndex]] = record.date;
+      targetIndex++;
     }
+  }
+  for (final n in hourTargets) {
     awards.add(
       Achievement(
         'hours:$n',
@@ -195,7 +201,7 @@ List<Achievement> buildAchievements(TrainingData data, {DateTime? now}) {
         minutes,
         n * 60,
         Icons.timer_rounded,
-        date: date,
+        date: hourDates[n],
       ),
     );
   }
@@ -451,6 +457,23 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
   final _cardKey = GlobalKey();
   String? selectedId;
   bool sharing = false;
+  int _visibleUnlocked = 40;
+  int _visiblePending = 40;
+  TrainingData? _cachedData;
+  DateTime? _cachedDay;
+  List<Achievement> _all = const [];
+
+  List<Achievement> _awards() {
+    final data = widget.store.data;
+    final now = DateTime.now();
+    final day = DateUtils.dateOnly(now);
+    if (!identical(_cachedData, data) || _cachedDay != day) {
+      _cachedData = data;
+      _cachedDay = day;
+      _all = buildAchievements(data, now: now);
+    }
+    return _all;
+  }
 
   Future<void> _share(Achievement award) async {
     if (sharing) return;
@@ -506,7 +529,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: widget.store,
     builder: (context, _) {
-      final all = buildAchievements(widget.store.data);
+      final all = _awards();
       final unlocked = all.where((a) => a.unlocked).toList()
         ..sort(
           (a, b) =>
@@ -550,7 +573,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                 padding: EdgeInsets.all(16),
                 child: Text('Seu primeiro treino começa a coleção!'),
               ),
-            for (final a in unlocked)
+            for (final a in unlocked.take(_visibleUnlocked))
               Card(
                 child: ListTile(
                   leading: _medal(a),
@@ -572,6 +595,8 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                   onTap: () => setState(() => selectedId = a.id),
                 ),
               ),
+            if (unlocked.length > _visibleUnlocked)
+              OutlinedButton(onPressed: () => setState(() => _visibleUnlocked += 40), child: Text('Ver mais medalhas (${unlocked.length - _visibleUnlocked})')),
             if (chosen != null) ...[
               const SizedBox(height: 16),
               Text('Compartilhar', style: theme.textTheme.titleLarge),
@@ -587,7 +612,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
             ],
             const SizedBox(height: 16),
             Text('Em progresso', style: theme.textTheme.titleLarge),
-            for (final a in pending)
+            for (final a in pending.take(_visiblePending))
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(12),
@@ -603,6 +628,8 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                             Text(a.description),
                             const SizedBox(height: 6),
                             LinearProgressIndicator(
+                              semanticsLabel: a.title,
+                              semanticsValue: '${a.progress} de ${a.target}',
                               value: (a.progress / a.target)
                                   .clamp(0.0, 1.0)
                                   .toDouble(),
@@ -615,6 +642,8 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                   ),
                 ),
               ),
+            if (pending.length > _visiblePending)
+              OutlinedButton(onPressed: () => setState(() => _visiblePending += 40), child: Text('Ver mais metas (${pending.length - _visiblePending})')),
           ],
         ),
       );
