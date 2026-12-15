@@ -5,6 +5,42 @@ import 'package:miau_treino/achievements_screen.dart';
 
 void main() {
   setUpAll(() => initializeDateFormatting('pt_BR'));
+  test('weekly goals use distinct days and frozen first plan', () {
+    const plan = WeeklyPlanSnapshot(days: [1, 3], groups: ['peito', 'costas']);
+    WorkoutRecord record(int day, List<String> groups, WeeklyPlanSnapshot snapshot) => WorkoutRecord(
+      name: 'A', date: DateTime(2026, 12, day), minutes: 10, muscleGroups: groups, weeklyPlan: snapshot,
+    );
+    final history = [
+      record(7, ['peito'], plan),
+      record(7, ['peito'], plan),
+      record(9, ['costas'], const WeeklyPlanSnapshot(days: [7], groups: ['pernas'])),
+      record(14, ['peito'], plan),
+      record(16, ['costas'], plan),
+    ];
+    final awards = buildAchievements(TrainingData(workouts: [], history: history), now: DateTime(2026, 12, 16));
+    expect(awards.firstWhere((a) => a.id == 'weekly:2026-12-07').unlocked, isTrue);
+    expect(awards.firstWhere((a) => a.id == 'balanced:2026-12-07').unlocked, isTrue);
+    expect(awards.firstWhere((a) => a.id == 'streak:2').unlocked, isTrue);
+  });
+
+  test('records require a comparable earlier session and ignore quick check', () {
+    WorkoutRecord record(int day, double? weight, int? reps, {String name = 'Supino'}) => WorkoutRecord(
+      name: 'A', workoutId: 'A', date: DateTime(2026, 12, day), minutes: 10,
+      performedSets: [PerformedSet(exerciseId: 'x', name: name, focus: 'peito', ordinal: 1, timed: false, weight: weight, reps: reps)],
+    );
+    final history = [record(1, 10, 12), record(2, 10, 12), record(3, null, null), record(4, 20, 10)];
+    List<Achievement> awards(List<WorkoutRecord> rows) => buildAchievements(TrainingData(workouts: [], history: rows), now: DateTime(2026, 12, 5));
+    expect(awards(history).where((a) => a.id.startsWith('personal:')), isEmpty);
+    final improved = [...history, record(5, 15, 12, name: 'Supino reto')];
+    final earned = awards(improved).where((a) => a.id.startsWith('personal:')).toList();
+    expect(earned, hasLength(1));
+    expect(earned.single.date, DateTime(2026, 12, 5));
+    expect(awards(improved).where((a) => a.id.startsWith('exercise:')), hasLength(1));
+    expect(awards(history).where((a) => a.id.startsWith('personal:')), isEmpty);
+    final restored = TrainingData.decode(TrainingData(workouts: [], history: improved).encode());
+    expect(restored.history.last.performedSets!.single.weight, 15);
+  });
+
   test('monthly check-ins distinguish years and count unique days', () {
     final history = [
       WorkoutRecord(name: 'A', date: DateTime(2025, 12, 1), minutes: 10),

@@ -1254,7 +1254,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
   }
 
   Future<void> _refreshRestAlarmPermission() async {
-    if (!_notificationsEnabled && _reminderTime == null) return;
+    if (kIsWeb || (!_notificationsEnabled && _reminderTime == null)) return;
     final needsPermission = await _settings.needsRestAlarmPermission();
     if (mounted && (_notificationsEnabled || _reminderTime != null)) {
       setState(() => _needsRestAlarmPermission = needsPermission);
@@ -1275,7 +1275,12 @@ class _SettingsScreenState extends State<_SettingsScreen>
 
   Future<void> _loadSettings() async {
     final values = await _settings.load();
-    final reminder = await _settings.backupReminder();
+    TrainingReminder? reminder;
+    try {
+      reminder = await _settings.backupReminder();
+    } catch (_) {
+      // An unavailable schedule does not block the rest of Settings.
+    }
     final reminderTime = reminder?.minute;
     final reminderDays = reminder?.days.toSet() ?? <int>{1, 2, 3, 4, 5, 6, 7};
     if (!mounted) return;
@@ -1581,7 +1586,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
                     const ListTile(
                       title: Text('Lembretes do Android'),
                       subtitle: Text('Alarmes em segundo plano estão disponíveis apenas no APK. Os horários sincronizados são preservados.'),
-                    )
+                    ),
                   if (!kIsWeb) ...[
                   SwitchListTile.adaptive(
                     contentPadding: EdgeInsets.zero,
