@@ -113,26 +113,29 @@ void main() {
     expect(restored.data.history.last.name, 'Treino 0');
   });
 
-  test('paid membership advances a single month and retains billing day', () async {
-    final store = TrainingStore();
-    addTearDown(store.dispose);
-    final january = DateTime(2027, 1, 30);
-    await store.savePayment(dueDate: january, amount: 120);
-    await store.markPaymentPaid(january);
-    expect(store.data.paymentDue, DateTime(2027, 2, 28));
-    await expectLater(store.markPaymentPaid(january), throwsStateError);
-    final restored = TrainingStore();
-    addTearDown(restored.dispose);
-    await restored.load();
-    expect(restored.data.paymentDay, 30);
-    await restored.addRecord(
-      WorkoutRecord(name: 'Treino A', date: january, minutes: 20),
-    );
-    await restored.markPaymentPaid(DateTime(2027, 2, 28));
-    expect(restored.data.paymentDue, DateTime(2027, 3, 30));
-    expect(restored.data.monthlyAmount, 120);
-    expect(restored.data.history, hasLength(1));
-  });
+  test(
+    'paid membership advances a single month and retains billing day',
+    () async {
+      final store = TrainingStore();
+      addTearDown(store.dispose);
+      final january = DateTime(2027, 1, 30);
+      await store.savePayment(dueDate: january, amount: 120);
+      await store.markPaymentPaid(january);
+      expect(store.data.paymentDue, DateTime(2027, 2, 28));
+      await expectLater(store.markPaymentPaid(january), throwsStateError);
+      final restored = TrainingStore();
+      addTearDown(restored.dispose);
+      await restored.load();
+      expect(restored.data.paymentDay, 30);
+      await restored.addRecord(
+        WorkoutRecord(name: 'Treino A', date: january, minutes: 20),
+      );
+      await restored.markPaymentPaid(DateTime(2027, 2, 28));
+      expect(restored.data.paymentDue, DateTime(2027, 3, 30));
+      expect(restored.data.monthlyAmount, 120);
+      expect(restored.data.history, hasLength(1));
+    },
+  );
 
   test('legacy payment date rolls over the year without skipping months', () {
     final data = TrainingData(
@@ -140,9 +143,16 @@ void main() {
       history: [],
       paymentDue: DateTime(2026, 12, 31),
     );
-    expect(TrainingData.decode(data.encode()).nextPaymentDue, DateTime(2027, 1, 31));
     expect(
-      TrainingData(workouts: [], history: [], paymentDue: DateTime(2028, 1, 31)).nextPaymentDue,
+      TrainingData.decode(data.encode()).nextPaymentDue,
+      DateTime(2027, 1, 31),
+    );
+    expect(
+      TrainingData(
+        workouts: [],
+        history: [],
+        paymentDue: DateTime(2028, 1, 31),
+      ).nextPaymentDue,
       DateTime(2028, 2, 29),
     );
   });

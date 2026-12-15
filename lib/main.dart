@@ -2545,10 +2545,7 @@ Future<void> _addWorkout(BuildContext context, TrainingStore store) async {
   if (name != null && name.isNotEmpty) await store.addWorkout(name);
 }
 
-Future<void> _confirmPayment(
-  BuildContext context,
-  TrainingStore store,
-) async {
+Future<void> _confirmPayment(BuildContext context, TrainingStore store) async {
   final due = store.data.paymentDue;
   final next = store.data.nextPaymentDue;
   if (due == null || next == null) return;
@@ -2575,13 +2572,17 @@ Future<void> _confirmPayment(
     await store.markPaymentPaid(due);
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Mensalidade paga! Próximo vencimento: $formatted.')),
+      SnackBar(
+        content: Text('Mensalidade paga! Próximo vencimento: $formatted.'),
+      ),
     );
   } catch (_) {
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Não foi possível registrar o pagamento. Confira o vencimento e tente novamente.'),
+        content: Text(
+          'Não foi possível registrar o pagamento. Confira o vencimento e tente novamente.',
+        ),
       ),
     );
   }

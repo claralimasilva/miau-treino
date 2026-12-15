@@ -447,9 +447,8 @@ class TrainingData {
         workouts: workouts,
         history: history,
         paymentDue: DateTime.tryParse(_text(json['paymentDue']) ?? ''),
-        paymentDay: rawPaymentDay is int &&
-                rawPaymentDay >= 1 &&
-                rawPaymentDay <= 31
+        paymentDay:
+            rawPaymentDay is int && rawPaymentDay >= 1 && rawPaymentDay <= 31
             ? rawPaymentDay
             : null,
         monthlyAmount: _double(json['monthlyAmount']) ?? 0,
