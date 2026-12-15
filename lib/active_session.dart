@@ -10,6 +10,7 @@ class ActiveSession {
     required this.started,
     required this.completed,
     required this.exerciseIndex,
+    this.id,
     this.lastActivity,
     this.restEndsAt,
     this.restNotificationId,
@@ -21,6 +22,7 @@ class ActiveSession {
   final DateTime started;
   final List<int> completed;
   final int exerciseIndex;
+  final String? id;
 
   /// When the last set was marked. Used to offer saving only up to that
   /// moment when a session was left open for a long time.
@@ -38,6 +40,7 @@ class ActiveSession {
     'started': started.toIso8601String(),
     'completed': completed,
     'exerciseIndex': exerciseIndex,
+    if (id != null) 'id': id,
     if (lastActivity != null) 'lastActivity': lastActivity!.toIso8601String(),
     if (restEndsAt != null) 'restEndsAt': restEndsAt!.toIso8601String(),
     if (restNotificationId != null) 'restNotificationId': restNotificationId,
@@ -67,6 +70,7 @@ class ActiveSession {
       return ActiveSession(
         workout: workout,
         started: started,
+        id: json['id'] is String ? json['id'] as String : null,
         completed: [
           for (final (i, sets) in completed.indexed)
             sets.clamp(0, workout.exercises[i].completionCount).toInt(),

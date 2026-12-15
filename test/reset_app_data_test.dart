@@ -33,13 +33,23 @@ void main() {
       );
 
       const channel = MethodChannel('com.clara.miautreino/app_settings');
+      const secureStorageChannel = MethodChannel(
+        'plugins.it_nomads.com/flutter_secure_storage',
+      );
       final messenger = tester.binding.defaultBinaryMessenger;
       var clearCount = 0;
       messenger.setMockMethodCallHandler(channel, (call) async {
         if (call.method == 'clearLocalAppData') clearCount++;
         return null;
       });
+      messenger.setMockMethodCallHandler(
+        secureStorageChannel,
+        (call) async => null,
+      );
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(secureStorageChannel, null),
+      );
 
       await tester.pumpWidget(const MiauTreinoApp());
       await tester.pumpAndSettle();
@@ -67,7 +77,11 @@ void main() {
       await tester.tap(resetAction);
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Apagar dados'));
-      await tester.pumpAndSettle();
+      final resetDialog = find.text('Apagar todos os dados?');
+      for (var i = 0; i < 50 && resetDialog.evaluate().isNotEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(resetDialog, findsNothing);
 
       final restoredStore = TrainingStore();
       addTearDown(restoredStore.dispose);

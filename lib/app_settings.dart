@@ -1,5 +1,32 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'platform_support.dart';
+
+class TrainingReminder {
+  const TrainingReminder(this.minute, this.days);
+  final int? minute;
+  final List<int> days;
+
+  Map<String, Object?> toJson() => {'minute': minute, 'days': days};
+
+  factory TrainingReminder.fromJson(Object? json) {
+    if (json is! Map) throw const FormatException('Lembrete inválido.');
+    final minute = json['minute'];
+    final days = json['days'];
+    if (!json.containsKey('minute') ||
+        (minute != null && (minute is! int || minute < 0 || minute > 1439)) ||
+        days is! List ||
+        days.isEmpty ||
+        days.any((day) => day is! int || day < 1 || day > 7) ||
+        days.toSet().length != days.length) {
+      throw const FormatException('Horário ou dias do lembrete inválidos.');
+    }
+    return TrainingReminder(minute as int?, days.cast<int>().toList()..sort());
+  }
+}
 
 class AppSettingsValues {
   const AppSettingsValues({
@@ -18,6 +45,28 @@ class AppSettings {
 
   static const notificationsKey = _notificationsKey;
   static const automaticUpdatesKey = _automaticUpdatesKey;
+  static const reminderBackupKey = 'miau_treino_reminder_backup_v1';
+
+  Future<TrainingReminder?> backupReminder() async {
+    if (isAndroidPlatform) {
+      final minute = await workoutReminderTime();
+      final days = await workoutReminderDays();
+      return TrainingReminder(minute, days.toList()..sort());
+    }
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(reminderBackupKey);
+    if (raw == null) return null;
+    return TrainingReminder.fromJson(jsonDecode(raw));
+  }
+
+  Future<void> applyRestoredReminder(TrainingReminder reminder) async {
+    if (!isAndroidPlatform) return;
+    // Restore the schedule without requesting OS permissions in the background.
+    await _channel.invokeMethod<void>('configureWorkoutReminder', {
+      'minuteOfDay': reminder.minute,
+      'days': reminder.days,
+    });
+  }
 
   Future<AppSettingsValues> load() async {
     final preferences = await SharedPreferences.getInstance();

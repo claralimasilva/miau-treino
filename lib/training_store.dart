@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -70,6 +71,23 @@ class TrainingStore extends ChangeNotifier {
     history: const [],
   );
   TrainingData get data => _data;
+  bool workoutRouteActive = false;
+  bool get workoutActive => workoutRouteActive || _activeSession != null;
+  bool _cloudApplying = false;
+  bool _disposed = false;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  bool get cloudApplying => _cloudApplying;
+  set cloudApplying(bool value) {
+    if (_cloudApplying == value) return;
+    _cloudApplying = value;
+    if (!_disposed) notifyListeners();
+  }
 
   Future<void> _refreshHomeWidget() async {
     try {
@@ -112,7 +130,13 @@ class TrainingStore extends ChangeNotifier {
     // The app may have stopped right after saving the record but before
     // clearing the session: never offer to resume a session already saved.
     if (_activeSession case final session?
-        when _data.history.any((record) => record.date == session.started)) {
+        when _data.history.any(
+          (record) => session.id != null && record.id != null
+              ? record.id == session.id
+              : record.date == session.started &&
+                    (record.workoutId == null ||
+                        record.workoutId == session.workout.id),
+        )) {
       await clearActiveSession();
     }
     notifyListeners();
@@ -130,6 +154,9 @@ class TrainingStore extends ChangeNotifier {
   }
 
   Future<void> reset() async {
+    if (cloudApplying || workoutActive) {
+      throw StateError('Treino ou sincronização em andamento.');
+    }
     final preferences = await SharedPreferences.getInstance();
     try {
       if (!await preferences.clear()) {
@@ -237,7 +264,9 @@ class TrainingStore extends ChangeNotifier {
 
   Future<Map<String, Object?>> backupPreferences() async {
     final preferences = await SharedPreferences.getInstance();
+    final reminder = await AppSettings().backupReminder();
     return {
+      if (reminder != null) 'workoutReminder': reminder.toJson(),
       'userName': _userName,
       'namePrompted': _namePrompted,
       'gender': _gender?.name,
@@ -254,9 +283,18 @@ class TrainingStore extends ChangeNotifier {
     required bool? notificationsEnabled,
     required bool automaticUpdatesEnabled,
     GenderPreference? gender,
+    TrainingReminder? reminder,
   }) async {
+    if (workoutActive) {
+      throw StateError('Finalize o treino antes de restaurar.');
+    }
     final preferences = await SharedPreferences.getInstance();
+    final previousReminder = reminder == null
+        ? null
+        : await AppSettings().backupReminder();
     final values = <String, Object?>{
+      if (reminder != null)
+        AppSettings.reminderBackupKey: jsonEncode(reminder.toJson()),
       _storageKey: data.encode(),
       _userNameKey: userName,
       _namePromptedKey: namePrompted,
@@ -280,7 +318,15 @@ class TrainingStore extends ChangeNotifier {
         attempted.add(entry.key);
         await write(entry.key, entry.value);
       }
+      if (reminder != null) await AppSettings().applyRestoredReminder(reminder);
     } catch (_) {
+      if (previousReminder != null) {
+        try {
+          await AppSettings().applyRestoredReminder(previousReminder);
+        } catch (_) {
+          // Still restore the preferences below.
+        }
+      }
       for (final key in attempted.reversed) {
         try {
           await write(key, original[key]);
@@ -304,6 +350,7 @@ class TrainingStore extends ChangeNotifier {
     final history = [..._data.history];
     history[index] = WorkoutRecord(
       name: record.name,
+      id: record.id,
       workoutId: record.workoutId,
       date: record.date,
       minutes: record.minutes,

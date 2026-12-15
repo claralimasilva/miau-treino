@@ -79,3 +79,7 @@ Após cada push aprovado em `main`, o workflow [Automatic Android release](.gith
 ## Créditos
 
 Ícones da interface nas variantes Regular Rounded e Bold Rounded. [UIcons by Flaticon](https://www.flaticon.com/uicons).
+
+## Conta Miau (em desenvolvimento)
+
+Em Ajustes > Conta e backup, use a mesma conta dos outros aplicativos Miau. O uso offline continua disponível. A sincronização usa o identificador `miau-treino`; inclui fichas, histórico, preferências, mensalidade e horário habitual de treino. O backup automático é opcional, após a primeira sincronização manual, a cada sete dias quando o app está aberto. A troca de conta não envia dados associados à conta anterior: exporte e apague os dados locais antes de trocar. No Android, a sessão é armazenada com proteção do sistema e, na web, somente em memória. A exclusão da conta afeta todos os aplicativos Miau.

@@ -26,6 +26,8 @@ import 'reports_screen.dart';
 import 'share_workout_card.dart';
 import 'app_settings.dart';
 import 'data_backup.dart';
+import 'cloud_panel.dart';
+import 'cloud_auto.dart';
 import 'exercise_picker.dart';
 import 'workout_rating.dart';
 import 'update_dialog.dart';
@@ -128,9 +130,30 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
+  Timer? _cloudTimer;
+
+  void _syncCloud() {
+    if (!mounted ||
+        widget.store.workoutActive ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    unawaited(
+      automaticTrainingSync(
+        widget.store,
+        () =>
+            mounted &&
+            _tab == 0 &&
+            WidgetsBinding.instance.lifecycleState ==
+                AppLifecycleState.resumed &&
+            ModalRoute.of(context)?.isCurrent == true,
+      ),
+    );
+  }
 
   @override
   void dispose() {
+    _cloudTimer?.cancel();
     if (isAndroidPlatform) homeWidgetChannel.setMethodCallHandler(null);
     super.dispose();
   }
@@ -138,6 +161,10 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
+    _cloudTimer = Timer.periodic(
+      const Duration(minutes: 5),
+      (_) => _syncCloud(),
+    );
     if (isAndroidPlatform) {
       homeWidgetChannel.setMethodCallHandler((call) async {
         if (call.method == 'showToday' && mounted) {
@@ -146,7 +173,7 @@ class _HomeShellState extends State<HomeShell> {
       });
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_runStartup());
+      if (mounted) unawaited(_runStartup().whenComplete(_syncCloud));
     });
   }
 
@@ -289,28 +316,36 @@ class _HomeShellState extends State<HomeShell> {
       ),
       body: SafeArea(
         top: false,
-        child: AnimatedSwitcher(
-          duration: reduceMotion
-              ? Duration.zero
-              : const Duration(milliseconds: 220),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          transitionBuilder: (child, animation) => FadeTransition(
-            opacity: animation,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0, 0.025),
-                end: Offset.zero,
-              ).animate(animation),
-              child: child,
+        child: ListenableBuilder(
+          listenable: widget.store,
+          builder: (context, _) => AbsorbPointer(
+            absorbing: widget.store.cloudApplying,
+            child: AnimatedSwitcher(
+              duration: reduceMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 220),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation,
+                child: SlideTransition(
+                  position: Tween<Offset>(
+                    begin: const Offset(0, 0.025),
+                    end: Offset.zero,
+                  ).animate(animation),
+                  child: child,
+                ),
+              ),
+              child: KeyedSubtree(key: ValueKey(_tab), child: pages[_tab]),
             ),
           ),
-          child: KeyedSubtree(key: ValueKey(_tab), child: pages[_tab]),
         ),
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
-        onDestinationSelected: (value) => setState(() => _tab = value),
+        onDestinationSelected: (value) {
+          if (!widget.store.cloudApplying) setState(() => _tab = value);
+        },
         labelBehavior: MediaQuery.textScalerOf(context).scale(12) > 18
             ? NavigationDestinationLabelBehavior.onlyShowSelected
             : NavigationDestinationLabelBehavior.alwaysShow,
@@ -1396,6 +1431,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
   }
 
   Future<void> _confirmReset() async {
+    if (trainingCloudBusy || widget.store.workoutActive) return;
     var resetting = false;
     String? error;
     final didReset = await showDialog<bool>(
@@ -1445,6 +1481,12 @@ class _SettingsScreenState extends State<_SettingsScreen>
                           error = null;
                         });
                         try {
+                          if (trainingCloudBusy || widget.store.workoutActive) {
+                            throw StateError(
+                              'Sincronização ou treino em andamento.',
+                            );
+                          }
+                          await signOutTrainingForReset();
                           await _settings.clearNativeAppData();
                           await widget.store.reset();
                           if (dialogContext.mounted) {
@@ -1510,6 +1552,8 @@ class _SettingsScreenState extends State<_SettingsScreen>
           data: widget.store.data,
           onEdit: () => _showPaymentEditor(context, widget.store),
         ),
+        const SizedBox(height: 14),
+        CloudPanel(store: widget.store, onRestored: _loadSettings),
         const SizedBox(height: 14),
         if (!kIsWeb)
           Material(
@@ -1780,37 +1824,47 @@ Future<void> _startWorkout(
   TrainingStore store,
   Workout workout, {
   ActiveSession? resume,
-}) {
+}) async {
+  if (store.cloudApplying ||
+      store.workoutRouteActive ||
+      (store.activeSession != null && resume == null)) {
+    return;
+  }
+  store.workoutRouteActive = true;
   final reduceMotion = MediaQuery.of(context).disableAnimations;
-  return Navigator.of(context).push(
-    PageRouteBuilder<void>(
-      pageBuilder: (_, animation, secondaryAnimation) =>
-          _SessionScreen(store: store, workout: workout, resume: resume),
-      transitionDuration: reduceMotion
-          ? Duration.zero
-          : const Duration(milliseconds: 260),
-      reverseTransitionDuration: reduceMotion
-          ? Duration.zero
-          : const Duration(milliseconds: 220),
-      transitionsBuilder: (_, animation, secondaryAnimation, child) {
-        final curved = CurvedAnimation(
-          parent: animation,
-          curve: Curves.easeOutCubic,
-          reverseCurve: Curves.easeInCubic,
-        );
-        return FadeTransition(
-          opacity: curved,
-          child: SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(0, 0.035),
-              end: Offset.zero,
-            ).animate(curved),
-            child: child,
-          ),
-        );
-      },
-    ),
-  );
+  try {
+    await Navigator.of(context).push(
+      PageRouteBuilder<void>(
+        pageBuilder: (_, animation, secondaryAnimation) =>
+            _SessionScreen(store: store, workout: workout, resume: resume),
+        transitionDuration: reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 260),
+        reverseTransitionDuration: reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 220),
+        transitionsBuilder: (_, animation, secondaryAnimation, child) {
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+            reverseCurve: Curves.easeInCubic,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.035),
+                end: Offset.zero,
+              ).animate(curved),
+              child: child,
+            ),
+          );
+        },
+      ),
+    );
+  } finally {
+    store.workoutRouteActive = false;
+  }
 }
 
 Future<void> _showWorkoutEditor(
@@ -2389,6 +2443,7 @@ class _SessionScreenState extends State<_SessionScreen>
   };
   final _now = clock.now;
   late final DateTime _started;
+  late final String _sessionId;
   Timer? _clock;
   static int _nextRestId = 0;
   DateTime? _restEndsAt;
@@ -2408,6 +2463,13 @@ class _SessionScreenState extends State<_SessionScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     final resume = widget.resume;
+    final random = math.Random.secure();
+    _sessionId =
+        resume?.id ??
+        List.generate(
+          16,
+          (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+        ).join();
     if (resume == null) {
       _started = _now();
       _workout = widget.workout;
@@ -2441,6 +2503,7 @@ class _SessionScreenState extends State<_SessionScreen>
         ActiveSession(
           workout: _workout,
           started: _started,
+          id: _sessionId,
           completed: [..._completed],
           exerciseIndex: _exerciseIndex,
           lastActivity: _lastActivity,
@@ -2761,6 +2824,7 @@ class _SessionScreenState extends State<_SessionScreen>
       name: _workout.name,
       workoutId: _workout.id,
       date: _started,
+      id: _sessionId,
       minutes: minutes,
       muscleGroups: _trainedMuscleGroups.toList(),
       performedExercises: [

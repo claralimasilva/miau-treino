@@ -1,0 +1,468 @@
+import 'dart:convert';
+
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'cloud_client.dart';
+import 'cloud_auto.dart';
+import 'cloud_payload.dart';
+import 'training_store.dart';
+
+class CloudPanel extends StatefulWidget {
+  const CloudPanel({super.key, required this.store, required this.onRestored});
+  final TrainingStore store;
+  final Future<void> Function() onRestored;
+
+  @override
+  State<CloudPanel> createState() => _CloudPanelState();
+}
+
+class _CloudPanelState extends State<CloudPanel> {
+  static final _cloud = trainingCloudClient;
+  bool _busy = false;
+  bool _loading = true;
+  bool _automatic = false;
+  String _message = 'Use a mesma conta dos seus aplicativos Miau.';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      if (_cloud.session == null) await _cloud.readSession();
+      final prefs = await SharedPreferences.getInstance();
+      _automatic =
+          _cloud.userId != null &&
+          prefs.getString(trainingOwnerKey) == _cloud.userId &&
+          (prefs.getBool(trainingAutoKey) ?? false);
+      if (mounted) setState(() {});
+    } catch (_) {
+      if (mounted) setState(() => _message = 'Entre novamente na sua conta.');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _run(Future<void> Function() action) async {
+    if (_busy || _loading || trainingCloudBusy) return;
+    trainingCloudBusy = true;
+    setState(() => _busy = true);
+    try {
+      await action();
+    } catch (error) {
+      _message = error is CloudFailure
+          ? error.message
+          : 'Não foi possível concluir. Seus dados locais foram preservados.';
+    } finally {
+      trainingCloudBusy = false;
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<bool> _confirm(String title, String text) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(title),
+          content: Text(text),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Confirmar'),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+
+  Future<void> _login(bool signup) async {
+    var email = '';
+    var password = '';
+    {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(signup ? 'Criar Conta Miau' : 'Entrar na Conta Miau'),
+          scrollable: true,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                onChanged: (value) => email = value,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(labelText: 'E-mail'),
+              ),
+              TextField(
+                onChanged: (value) => password = value,
+                obscureText: true,
+                decoration: const InputDecoration(labelText: 'Senha'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Continuar'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+      email = email.trim();
+      if (email.isEmpty || password.isEmpty) {
+        throw const CloudFailure('Informe e-mail e senha.');
+      }
+      if (signup) {
+        final entered = await _cloud.signUp(email, password);
+        if (!entered) {
+          _message = 'Confirme seu e-mail pelo link ou código recebido.';
+          if (mounted) await _confirmEmail(initialEmail: email);
+        } else {
+          _message = 'Conta conectada.';
+        }
+      } else {
+        await _cloud.signIn(email, password);
+        _message = 'Conta conectada. Sincronize quando desejar.';
+      }
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getString(trainingOwnerKey) != _cloud.userId) {
+        await prefs.setBool(trainingAutoKey, false);
+        _automatic = false;
+      }
+    }
+  }
+
+  Future<void> _confirmEmail({String initialEmail = ''}) async {
+    var email = initialEmail;
+    var code = '';
+    final action = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: const Text('Confirmar e-mail'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextFormField(
+              initialValue: initialEmail,
+              onChanged: (value) => email = value,
+              keyboardType: TextInputType.emailAddress,
+              decoration: const InputDecoration(labelText: 'E-mail'),
+            ),
+            TextField(
+              onChanged: (value) => code = value,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Código do e-mail'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, 'resend'),
+            child: const Text('Reenviar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, 'verify'),
+            child: const Text('Confirmar'),
+          ),
+        ],
+      ),
+    );
+    if (action == null || !mounted) return;
+    if (email.trim().isEmpty) throw const CloudFailure('Informe o e-mail.');
+    if (action == 'resend') {
+      await _cloud.resendConfirmation(email.trim());
+      _message = 'Confira seu e-mail e confirme o código ou link recebido.';
+    } else {
+      if (code.trim().isEmpty) throw const CloudFailure('Informe o código.');
+      await _cloud.verifyEmail(email.trim(), code.trim());
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getString(trainingOwnerKey) != _cloud.userId) {
+        await prefs.setBool(trainingAutoKey, false);
+        _automatic = false;
+      }
+      _message = 'Conta conectada. Sincronize quando desejar.';
+    }
+  }
+
+  String get _baseKey => 'miau_treino_cloud_base_${_cloud.userId}';
+
+  Future<void> _sync({bool restoreOnly = false}) async {
+    if (widget.store.workoutActive || widget.store.cloudApplying) {
+      throw const CloudFailure(
+        'Finalize ou descarte o treino antes de sincronizar.',
+      );
+    }
+    widget.store.cloudApplying = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final local = await trainingCloudPayload(widget.store);
+      final key = _baseKey;
+      final owner = prefs.getString(trainingOwnerKey);
+      if (owner != null && owner != _cloud.userId) {
+        throw const CloudFailure(
+          'Os dados locais estão associados a outra conta. Exporte e apague os dados locais antes de trocar de conta.',
+        );
+      }
+      final remote = await _cloud.fetch();
+      if (!mounted) return;
+      final raw = prefs.getString(key);
+      final base = raw == null ? null : jsonDecode(raw) as CloudMap;
+      CloudMap next = local;
+      if (restoreOnly) {
+        if (remote == null) throw const CloudFailure('Não há backup na nuvem.');
+        if (!await _confirm(
+          'Restaurar backup?',
+          'Substituir os dados locais pela cópia na nuvem?',
+        )) {
+          return;
+        }
+        next = remote.payload;
+      } else if (remote == null) {
+        if (!await _confirm(
+          'Enviar backup?',
+          'Guardar uma cópia dos seus treinos nesta conta?',
+        )) {
+          return;
+        }
+      } else {
+        final plan = TrainingMerge(local, remote.payload, base: base);
+        next = plan.resolve({});
+        final choices = <String>{};
+        for (final conflict in List<String>.of(plan.conflicts)) {
+          if (!mounted) return;
+          final choice = await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('Escolha a versão do registro'),
+              content: Text(conflict),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancelar'),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Neste aparelho'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Na nuvem'),
+                ),
+              ],
+            ),
+          );
+          if (choice == null) return;
+          if (choice) choices.add(conflict);
+        }
+        next = plan.resolve(choices);
+        if (base == null) {
+          if (!mounted) return;
+          if (!await _confirm(
+            'Mesclar dispositivos?',
+            'Combinar os registros existentes nesta conta e neste aparelho?',
+          )) {
+            return;
+          }
+        }
+      }
+      if (!mounted ||
+          widget.store.workoutActive ||
+          !cloudEqual(local, await trainingCloudPayload(widget.store))) {
+        throw const CloudFailure('Os dados locais mudaram. Tente novamente.');
+      }
+      final backup = validateTrainingCloud(next);
+      // Establish ownership before sending data or applying another device's backup.
+      if (!await prefs.setString(trainingOwnerKey, _cloud.userId!)) {
+        throw const CloudFailure(
+          'Não foi possível vincular os dados locais à conta.',
+        );
+      }
+      if (!restoreOnly && !cloudEqual(next, remote?.payload)) {
+        await _cloud.upload(next, expectedRevision: remote?.revision);
+      }
+      if (!mounted ||
+          widget.store.workoutActive ||
+          !cloudEqual(local, await trainingCloudPayload(widget.store))) {
+        throw const CloudFailure('Dados locais mudaram. Sincronize novamente.');
+      }
+      if (!cloudEqual(local, next)) {
+        await backup.restore(widget.store);
+      }
+      await prefs.setString(key, jsonEncode(next));
+      await prefs.setInt(
+        trainingLastSyncKey,
+        DateTime.now().millisecondsSinceEpoch,
+      );
+      if (mounted && !cloudEqual(local, next)) await widget.onRestored();
+      _message = restoreOnly ? 'Backup restaurado.' : 'Dados sincronizados.';
+    } finally {
+      widget.store.cloudApplying = false;
+    }
+  }
+
+  Future<void> _deleteBackup() async {
+    if (!await _confirm(
+      'Excluir backup do Miau Treino?',
+      'Os dados locais e os backups dos outros aplicativos serão mantidos.',
+    )) {
+      return;
+    }
+    final remote = await _cloud.fetch();
+    if (remote != null) await _cloud.delete(remote.revision);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(trainingAutoKey, false);
+    _automatic = false;
+    await prefs.remove(_baseKey);
+    await prefs.remove(trainingLastSyncKey);
+    _message = 'Backup do Miau Treino excluído.';
+  }
+
+  Future<void> _deleteAccount() async {
+    var password = '';
+    var confirmation = '';
+    {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Excluir Conta Miau'),
+          scrollable: true,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Isso exclui a conta e os backups de TODOS os aplicativos Miau. Os dados locais permanecem. Digite EXCLUIR CONTA MIAU para confirmar.',
+              ),
+              TextField(onChanged: (value) => confirmation = value),
+              TextField(
+                onChanged: (value) => password = value,
+                obscureText: true,
+                decoration: const InputDecoration(labelText: 'Senha'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Excluir conta'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true) return;
+      if (confirmation != 'EXCLUIR CONTA MIAU' || password.isEmpty) {
+        throw const CloudFailure(
+          'Informe a senha e digite a confirmação exatamente como indicado.',
+        );
+      }
+      final key = _baseKey;
+      await _cloud.deleteAccount(password);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(trainingAutoKey, false);
+      _automatic = false;
+      await prefs.remove(key);
+      await prefs.remove(trainingLastSyncKey);
+      _message = 'Conta excluída. Seus dados locais foram mantidos.';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: ExpansionTile(
+      title: const Text('Conta e backup'),
+      leading: const Icon(Icons.cloud_outlined),
+      subtitle: Text(
+        _loading ? 'Verificando conta…' : _cloud.email ?? 'Conta opcional',
+      ),
+      children: [
+        Padding(padding: const EdgeInsets.all(12), child: Text(_message)),
+        if (_busy || _loading) const LinearProgressIndicator(),
+        if (_loading)
+          ...[]
+        else if (_cloud.userId == null) ...[
+          ListTile(
+            title: const Text('Entrar'),
+            onTap: _busy ? null : () => _run(() => _login(false)),
+          ),
+          ListTile(
+            title: const Text('Criar conta'),
+            onTap: _busy ? null : () => _run(() => _login(true)),
+          ),
+          ListTile(
+            title: const Text('Confirmar e-mail'),
+            onTap: _busy ? null : () => _run(() => _confirmEmail()),
+          ),
+        ] else if (!_loading) ...[
+          SwitchListTile(
+            title: const Text('Sincronização automática'),
+            subtitle: const Text('A cada 7 dias, com o app aberto.'),
+            value: _automatic,
+            onChanged: _busy
+                ? null
+                : (value) => _run(() async {
+                    final prefs = await SharedPreferences.getInstance();
+                    if (value &&
+                        (prefs.getString(trainingOwnerKey) != _cloud.userId ||
+                            prefs.getString(_baseKey) == null)) {
+                      throw const CloudFailure(
+                        'Sincronize manualmente primeiro.',
+                      );
+                    }
+                    await prefs.setBool(trainingAutoKey, value);
+                    _automatic = value;
+                  }),
+          ),
+          ListTile(
+            title: const Text('Sincronizar agora'),
+            onTap: _busy ? null : () => _run(_sync),
+          ),
+          ListTile(
+            title: const Text('Restaurar da nuvem'),
+            onTap: _busy ? null : () => _run(() => _sync(restoreOnly: true)),
+          ),
+          ListTile(
+            title: const Text('Excluir backup na nuvem'),
+            onTap: _busy ? null : () => _run(_deleteBackup),
+          ),
+          ListTile(
+            title: const Text('Sair da conta'),
+            onTap: _busy
+                ? null
+                : () => _run(() async {
+                    final prefs = await SharedPreferences.getInstance();
+                    await prefs.setBool(trainingAutoKey, false);
+                    _automatic = false;
+                    await _cloud.signOut();
+                    _message =
+                        'Conta desconectada. Seus dados locais foram mantidos.';
+                  }),
+          ),
+          ListTile(
+            title: const Text('Excluir Conta Miau'),
+            onTap: _busy ? null : () => _run(_deleteAccount),
+          ),
+        ],
+      ],
+    ),
+  );
+}

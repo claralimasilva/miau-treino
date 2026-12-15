@@ -1,0 +1,193 @@
+import 'dart:convert';
+
+import 'data_backup.dart';
+import 'training_store.dart';
+
+typedef CloudMap = Map<String, dynamic>;
+
+Future<CloudMap> trainingCloudPayload(TrainingStore store) async =>
+    jsonDecode(await TrainingBackup.encode(store)) as CloudMap;
+
+TrainingBackup validateTrainingCloud(CloudMap payload) {
+  final backup = TrainingBackup.decode(jsonEncode(payload));
+  final history = (payload['data'] as Map)['history'] as List;
+  final identities = <String>{};
+  for (final row in history) {
+    if (!identities.add(recordIdentity(CloudMap.from(row as Map)))) {
+      throw const FormatException(
+        'O histórico contém sessões com identificadores repetidos. Nenhum dado foi sobrescrito.',
+      );
+    }
+  }
+  return backup;
+}
+
+Object? canonicalCloud(Object? value) {
+  if (value is Map) {
+    final keys = value.keys.cast<String>().toList()..sort();
+    return {for (final key in keys) key: canonicalCloud(value[key])};
+  }
+  if (value is List) return value.map(canonicalCloud).toList();
+  return value;
+}
+
+bool cloudEqual(Object? a, Object? b) =>
+    jsonEncode(canonicalCloud(a)) == jsonEncode(canonicalCloud(b));
+
+String recordIdentity(CloudMap row) => row['id'] is String
+    ? jsonEncode(['id', row['id']])
+    : jsonEncode(['legacy', row['workoutId'] ?? row['name'], row['date']]);
+
+class TrainingMerge {
+  TrainingMerge(this.local, this.remote, {this.base});
+  final CloudMap local;
+  final CloudMap remote;
+  final CloudMap? base;
+
+  final conflicts = <String>[];
+
+  CloudMap resolve(Set<String> useRemote) {
+    conflicts.clear();
+    validateTrainingCloud(local);
+    validateTrainingCloud(remote);
+    if (base != null) validateTrainingCloud(base!);
+    final result = _mergeMap('', local, remote, base, useRemote);
+    validateTrainingCloud(result);
+    return result;
+  }
+
+  Object? _choose(
+    String path,
+    Object? l,
+    Object? r,
+    Object? b,
+    Set<String> useRemote,
+  ) {
+    if (cloudEqual(l, r)) return l;
+    if (path == '/workoutReminder' && (l == null || r == null)) return l ?? r;
+    if (base != null && cloudEqual(l, b)) return r;
+    if (base != null && cloudEqual(r, b)) return l;
+    if (base == null && (l == null || r == null)) return l ?? r;
+    if (l is Map && r is Map && (b == null || b is Map)) {
+      return _mergeMap(
+        path,
+        CloudMap.from(l),
+        CloudMap.from(r),
+        b == null ? null : CloudMap.from(b as Map),
+        useRemote,
+      );
+    }
+    if (l is List &&
+        r is List &&
+        (path.endsWith('/workouts') ||
+            path.endsWith('/exercises') ||
+            path.endsWith('/history'))) {
+      return _mergeRows(path, l, r, b as List?, useRemote);
+    }
+    conflicts.add(path);
+    return useRemote.contains(path) ? r : l;
+  }
+
+  CloudMap _mergeMap(
+    String path,
+    CloudMap l,
+    CloudMap r,
+    CloudMap? b,
+    Set<String> useRemote,
+  ) {
+    final result = <String, dynamic>{};
+    for (final key in {...l.keys, ...r.keys, ...?b?.keys}) {
+      final value = _choose('$path/$key', l[key], r[key], b?[key], useRemote);
+      if (value != null ||
+          (l.containsKey(key) && l[key] == null) ||
+          (r.containsKey(key) && r[key] == null)) {
+        result[key] = value;
+      }
+    }
+    return result;
+  }
+
+  List<dynamic> _mergeRows(
+    String path,
+    List l,
+    List r,
+    List? b,
+    Set<String> useRemote,
+  ) {
+    CloudMap index(List? values) => {
+      for (final value in values ?? [])
+        if (value is Map)
+          (path.endsWith('/history')
+                  ? recordIdentity(CloudMap.from(value))
+                  : value['id'] as String):
+              value,
+    };
+    final a = index(l), z = index(r), old = index(b);
+    final rows = <String, dynamic>{};
+    for (final id in {...a.keys, ...z.keys, ...old.keys}) {
+      final row = _choose(
+        '$path/${Uri.encodeComponent(id)}',
+        a[id],
+        z[id],
+        old[id],
+        useRemote,
+      );
+      if (row != null) rows[id] = row;
+    }
+    if (path.endsWith('/history')) {
+      final result = rows.values.toList();
+      result.sort(
+        (a, b) => DateTime.parse(
+          b['date'] as String,
+        ).compareTo(DateTime.parse(a['date'] as String)),
+      );
+      return result;
+    }
+
+    // Compare only surviving IDs common to the two devices: additions and
+    // deletions are merged independently of a deliberate order change.
+    final common = a.keys
+        .toSet()
+        .intersection(z.keys.toSet())
+        .intersection(rows.keys.toSet());
+    List<String> orderOf(CloudMap map) =>
+        map.keys.where(common.contains).toList();
+    final left = orderOf(a), right = orderOf(z), before = orderOf(old);
+    bool remoteOrder = false;
+    if (!cloudEqual(left, right)) {
+      if (b != null && cloudEqual(left, before)) {
+        remoteOrder = true;
+      } else if (b == null || !cloudEqual(right, before)) {
+        final orderPath = '$path/@order';
+        conflicts.add(orderPath);
+        remoteOrder = useRemote.contains(orderPath);
+      }
+    }
+    final preferred = remoteOrder ? z : a;
+    final other = remoteOrder ? a : z;
+    final ids = preferred.keys.where(rows.containsKey).toList();
+    // Preserve newly added rows from the other device, using their nearest
+    // existing neighbour as an insertion point rather than losing them.
+    final secondary = other.keys.where(rows.containsKey).toList();
+    for (var i = 0; i < secondary.length; i++) {
+      final id = secondary[i];
+      if (ids.contains(id)) continue;
+      var insertAt = 0;
+      if (i > 0 && ids.contains(secondary[i - 1])) {
+        insertAt = ids.indexOf(secondary[i - 1]) + 1;
+      } else {
+        final after = secondary.skip(i + 1).where(ids.contains).firstOrNull;
+        if (after != null) {
+          insertAt = ids.indexOf(after);
+        } else {
+          insertAt = ids.length;
+        }
+      }
+      ids.insert(insertAt, id);
+    }
+    for (final id in rows.keys) {
+      if (!ids.contains(id)) ids.add(id);
+    }
+    return [for (final id in ids) rows[id]];
+  }
+}

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'app_settings.dart';
 import 'models.dart';
 import 'platform_support.dart';
 import 'training_store.dart';
@@ -20,6 +21,7 @@ class TrainingBackup {
     required this.notificationsEnabled,
     required this.automaticUpdatesEnabled,
     this.gender,
+    this.reminder,
   });
 
   final TrainingData data;
@@ -28,6 +30,7 @@ class TrainingBackup {
   final bool? notificationsEnabled;
   final bool automaticUpdatesEnabled;
   final GenderPreference? gender;
+  final TrainingReminder? reminder;
 
   static Future<String> encode(TrainingStore store) async => jsonEncode({
     'format': _backupFormat,
@@ -49,6 +52,10 @@ class TrainingBackup {
     final prompted = document['namePrompted'];
     final notifications = document['notificationsEnabled'];
     final updates = document['automaticUpdatesEnabled'];
+    final rawReminder = document['workoutReminder'];
+    final reminder = rawReminder == null
+        ? null
+        : TrainingReminder.fromJson(rawReminder);
     if (data is! Map<String, dynamic> ||
         (name != null && name is! String) ||
         prompted is! bool ||
@@ -65,6 +72,7 @@ class TrainingBackup {
       notificationsEnabled: notifications as bool?,
       automaticUpdatesEnabled: updates,
       gender: GenderPreference.values.asNameMap()[document['gender']],
+      reminder: reminder,
     );
   }
 
@@ -86,12 +94,19 @@ class TrainingBackup {
     return workouts.every((workout) {
           if (workout is! Map<String, dynamic> ||
               workout['id'] is! String ||
+              (workout['id'] as String).trim().isEmpty ||
               !ids.add(workout['id'] as String) ||
               workout['name'] is! String) {
             return false;
           }
           final exercises = workout['exercises'];
-          return exercises is List && exercises.every(_validExercise);
+          final exerciseIds = <String>{};
+          return exercises is List &&
+              exercises.every(
+                (exercise) =>
+                    _validExercise(exercise) &&
+                    exerciseIds.add((exercise as Map)['id'] as String),
+              );
         }) &&
         history.every(_validRecord);
   }
@@ -104,6 +119,7 @@ class TrainingBackup {
     final minutes = record['minutes'];
     final rating = record['rating'];
     final workoutId = record['workoutId'];
+    final id = record['id'];
     final completed = record['completedWorkout'];
     return record['name'] is String &&
         _isDate(record['date']) &&
@@ -114,6 +130,7 @@ class TrainingBackup {
         (rating == null ||
             WorkoutRating.values.asNameMap().containsKey(rating)) &&
         (workoutId == null || workoutId is String) &&
+        (id == null || id is String && id.trim().isNotEmpty) &&
         (completed == null || completed is bool);
   }
 
@@ -127,6 +144,7 @@ class TrainingBackup {
     final timedSets = exercise['timedSets'];
     final speed = exercise['speedKmh'];
     return exercise['id'] is String &&
+        (exercise['id'] as String).trim().isNotEmpty &&
         exercise['name'] is String &&
         exercise['focus'] is String &&
         _isPositiveInt(exercise['sets']) &&
@@ -153,6 +171,7 @@ class TrainingBackup {
     notificationsEnabled: notificationsEnabled,
     automaticUpdatesEnabled: automaticUpdatesEnabled,
     gender: gender,
+    reminder: reminder,
   );
 }
 
@@ -208,10 +227,19 @@ class _DataBackupCardState extends State<DataBackupCard> {
     );
 
     if (confirmed != true || !mounted) return;
-    await backup.restore(widget.store);
-    if (!mounted) return;
-    await widget.onRestored();
-    _message('Backup restaurado.');
+    if (widget.store.workoutActive || widget.store.cloudApplying) {
+      _message('Finalize o treino ou a sincronização antes de restaurar.');
+      return;
+    }
+    widget.store.cloudApplying = true;
+    try {
+      await backup.restore(widget.store);
+      if (!mounted) return;
+      await widget.onRestored();
+      _message('Backup restaurado.');
+    } finally {
+      widget.store.cloudApplying = false;
+    }
   }
 
   Future<void> _run(Future<void> Function() action) async {
