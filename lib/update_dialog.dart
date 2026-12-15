@@ -39,6 +39,7 @@ class _UpdateDialog extends StatefulWidget {
 
 class _UpdateDialogState extends State<_UpdateDialog> {
   bool _busy = false;
+  bool _dismissed = false;
   double? _progress;
   int? _readyId;
   String? _error;
@@ -64,9 +65,9 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         final id = await widget.settings.startUpdateDownload(
           widget.release['downloadUrl'] as String,
         );
-        while (mounted) {
+        while (mounted && !_dismissed) {
           final snapshot = await widget.settings.updateDownloadStatus(id);
-          if (!mounted) return;
+          if (!mounted || _dismissed) return;
           switch (snapshot['status']) {
             case 'complete':
               _readyId = id;
@@ -74,17 +75,17 @@ class _UpdateDialogState extends State<_UpdateDialog> {
               throw PlatformException(code: 'download_failed');
           }
           if (_readyId != null) break;
-          final received = snapshot['received'] as num;
-          final total = snapshot['total'] as num;
+          final received = snapshot['received'] as num? ?? 0;
+          final total = snapshot['total'] as num? ?? 0;
           setState(() {
             _progress = total > 0 ? (received / total).clamp(0.0, 1.0) : null;
           });
           await Future<void>.delayed(const Duration(milliseconds: 500));
         }
       }
-      if (!mounted) return;
+      if (!mounted || _dismissed) return;
       await widget.settings.installUpdate(_readyId!);
-      if (mounted) {
+      if (mounted && !_dismissed && ModalRoute.of(context)?.isCurrent == true) {
         setState(() => _busy = false);
         Navigator.pop(context);
       }
@@ -115,7 +116,10 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   Widget build(BuildContext context) {
     final notes = releaseNotes(widget.release['notes'] as String? ?? '');
     return PopScope(
-      canPop: !_busy,
+      canPop: true,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) _dismissed = true;
+      },
       child: AlertDialog(
         icon: const Icon(Icons.system_update_rounded),
         title: Text('Nova versão ${widget.release['tag']}'),
@@ -155,8 +159,11 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         ),
         actions: [
           TextButton(
-            onPressed: _busy ? null : () => Navigator.pop(context),
-            child: const Text('Agora não'),
+            onPressed: () {
+              _dismissed = true;
+              Navigator.pop(context);
+            },
+            child: Text(_busy ? 'Fechar' : 'Agora não'),
           ),
           FilledButton(
             onPressed: _busy ? null : _update,

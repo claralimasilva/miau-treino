@@ -1,6 +1,19 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'workout_rating.dart';
+
+// Tolerant readers: a field with an unexpected type falls back to its default
+// instead of throwing, so one odd value never discards the whole save.
+String? _text(Object? value) => value is String ? value : null;
+int? _int(Object? value) =>
+    value is num && value.isFinite ? value.toInt() : null;
+double? _double(Object? value) =>
+    value is num && value.isFinite ? value.toDouble() : null;
+List<String>? _texts(Object? value) =>
+    value is List ? value.whereType<String>().toList() : null;
+Iterable<Map<String, dynamic>> _maps(Object? value) =>
+    value is List ? value.whereType<Map<String, dynamic>>() : const [];
 
 class Exercise {
   const Exercise({
@@ -86,19 +99,22 @@ class Exercise {
     if (isTimed && speedKmh > 0) 'speedKmh': speedKmh,
   };
 
-  factory Exercise.fromJson(Map<String, dynamic> json) => Exercise(
-    id:
-        json['id'] as String? ??
-        DateTime.now().microsecondsSinceEpoch.toString(),
-    name: json['name'] as String? ?? 'Exercício',
-    focus: json['focus'] as String? ?? 'Geral',
-    sets: (json['sets'] as num?)?.toInt() ?? 3,
-    reps: (json['reps'] as num?)?.toInt() ?? 12,
-    weight: (json['weight'] as num?)?.toDouble() ?? 0,
-    restSeconds: (json['restSeconds'] as num?)?.toInt() ?? 60,
-    durationSeconds: (json['durationSeconds'] as num?)?.toInt() ?? 0,
-    timedSets: ((json['timedSets'] as num?)?.toInt() ?? 1).clamp(1, 20).toInt(),
-    speedKmh: (json['speedKmh'] as num?)?.toDouble() ?? 0,
+  /// [fallbackId] must be deterministic (derived from the position in the
+  /// saved data) so a record without an id keeps the same id on every load.
+  factory Exercise.fromJson(
+    Map<String, dynamic> json, {
+    String fallbackId = 'exercise',
+  }) => Exercise(
+    id: _text(json['id']) ?? fallbackId,
+    name: _text(json['name']) ?? 'Exercício',
+    focus: _text(json['focus']) ?? 'Geral',
+    sets: _int(json['sets']) ?? 3,
+    reps: _int(json['reps']) ?? 12,
+    weight: _double(json['weight']) ?? 0,
+    restSeconds: _int(json['restSeconds']) ?? 60,
+    durationSeconds: _int(json['durationSeconds']) ?? 0,
+    timedSets: (_int(json['timedSets']) ?? 1).clamp(1, 20).toInt(),
+    speedKmh: _double(json['speedKmh']) ?? 0,
   );
 }
 
@@ -125,16 +141,20 @@ class Workout {
     'exercises': exercises.map((exercise) => exercise.toJson()).toList(),
   };
 
-  factory Workout.fromJson(Map<String, dynamic> json) => Workout(
-    id:
-        json['id'] as String? ??
-        DateTime.now().microsecondsSinceEpoch.toString(),
-    name: json['name'] as String? ?? 'Meu treino',
-    exercises: (json['exercises'] as List<dynamic>? ?? const [])
-        .whereType<Map<String, dynamic>>()
-        .map(Exercise.fromJson)
-        .toList(),
-  );
+  factory Workout.fromJson(
+    Map<String, dynamic> json, {
+    String fallbackId = 'workout',
+  }) {
+    final id = _text(json['id']) ?? fallbackId;
+    return Workout(
+      id: id,
+      name: _text(json['name']) ?? 'Meu treino',
+      exercises: [
+        for (final (index, exercise) in _maps(json['exercises']).indexed)
+          Exercise.fromJson(exercise, fallbackId: '$id-e${index + 1}'),
+      ],
+    );
+  }
 }
 
 Iterable<String> muscleGroupsFromFocus(String focus) sync* {
@@ -182,17 +202,26 @@ class WorkoutRecord {
     'completedWorkout': completedWorkout,
   };
 
-  factory WorkoutRecord.fromJson(Map<String, dynamic> json) => WorkoutRecord(
-    name: json['name'] as String? ?? 'Treino',
-    date: DateTime.tryParse(json['date'] as String? ?? '') ?? DateTime.now(),
-    minutes: (json['minutes'] as num?)?.toInt() ?? 0,
-    muscleGroups: (json['muscleGroups'] as List<dynamic>?)?.cast<String>(),
-    rating: WorkoutRating.values.asNameMap()[json['rating']],
-    workoutId: json['workoutId'] as String?,
-    performedExercises: (json['performedExercises'] as List<dynamic>?)
-        ?.cast<String>(),
-    completedWorkout: json['completedWorkout'] == true,
-  );
+  /// Returns null when the record has no readable date: without it the
+  /// record cannot be placed in the history.
+  static WorkoutRecord? tryFromJson(Map<String, dynamic> json) {
+    final date = DateTime.tryParse(_text(json['date']) ?? '');
+    if (date == null) return null;
+    return WorkoutRecord(
+      name: _text(json['name']) ?? 'Treino',
+      date: date,
+      minutes: math.max(0, _int(json['minutes']) ?? 0),
+      muscleGroups: _texts(json['muscleGroups']),
+      rating: WorkoutRating.values.asNameMap()[json['rating']],
+      workoutId: _text(json['workoutId']),
+      performedExercises: _texts(json['performedExercises']),
+      completedWorkout: json['completedWorkout'] == true,
+    );
+  }
+
+  factory WorkoutRecord.fromJson(Map<String, dynamic> json) =>
+      tryFromJson(json) ??
+      (throw const FormatException('Registro de treino sem data válida.'));
 }
 
 class TrainingData {
@@ -228,19 +257,48 @@ class TrainingData {
     'monthlyAmount': monthlyAmount,
   });
 
-  factory TrainingData.decode(String source) {
-    final json = jsonDecode(source) as Map<String, dynamic>;
-    return TrainingData(
-      workouts: (json['workouts'] as List<dynamic>? ?? const [])
-          .whereType<Map<String, dynamic>>()
-          .map(Workout.fromJson)
-          .toList(),
-      history: (json['history'] as List<dynamic>? ?? const [])
-          .whereType<Map<String, dynamic>>()
-          .map(WorkoutRecord.fromJson)
-          .toList(),
-      paymentDue: DateTime.tryParse(json['paymentDue'] as String? ?? ''),
-      monthlyAmount: (json['monthlyAmount'] as num?)?.toDouble() ?? 0,
+  factory TrainingData.decode(String source) => decodeReport(source).data;
+
+  /// Decodes as much as possible. [skipped] counts workouts, exercises and
+  /// records that could not be read, so the caller can keep a copy of the
+  /// original text before anything overwrites it.
+  static ({TrainingData data, int skipped}) decodeReport(String source) {
+    final json = jsonDecode(source);
+    if (json is! Map<String, dynamic>) {
+      throw const FormatException('Dados de treino em formato inesperado.');
+    }
+    var skipped = 0;
+    int countSkipped(Object? list, int kept) {
+      final total = list is List ? list.length : 0;
+      return total - kept;
+    }
+
+    final rawWorkouts = json['workouts'];
+    final workouts = [
+      for (final (index, workout) in _maps(rawWorkouts).indexed)
+        Workout.fromJson(workout, fallbackId: 'w${index + 1}'),
+    ];
+    skipped += countSkipped(rawWorkouts, workouts.length);
+    for (final (index, workout) in _maps(rawWorkouts).indexed) {
+      skipped += countSkipped(
+        workout['exercises'],
+        workouts[index].exercises.length,
+      );
+    }
+    final rawHistory = json['history'];
+    final history = [
+      for (final record in _maps(rawHistory))
+        ?WorkoutRecord.tryFromJson(record),
+    ];
+    skipped += countSkipped(rawHistory, history.length);
+    return (
+      data: TrainingData(
+        workouts: workouts,
+        history: history,
+        paymentDue: DateTime.tryParse(_text(json['paymentDue']) ?? ''),
+        monthlyAmount: _double(json['monthlyAmount']) ?? 0,
+      ),
+      skipped: skipped,
     );
   }
 }

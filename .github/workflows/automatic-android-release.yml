@@ -27,15 +27,34 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
 
-      - name: Check whether app files changed
+      - name: Check changes since the last published APK
         id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if git diff --quiet HEAD^ HEAD -- lib android assets pubspec.yaml pubspec.lock .github/workflows/automatic-android-release.yml; then
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::No app or build files changed; skipping the APK release."
-          else
-            echo "publish=true" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          last_tag="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -r '
+            add
+            | map(select((.draft | not) and (.prerelease | not)
+                and (.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))
+                and any(.assets[]; .name == "miau-treino.apk")
+                and any(.assets[]; .name == "miau-treino.apk.sha256")))
+            | sort_by(.published_at) | last | .tag_name // empty
+          ')"
+          if [[ -n "$last_tag" ]]; then
+            git fetch origin "refs/tags/$last_tag:refs/tags/$last_tag"
+            if ! git merge-base --is-ancestor "$last_tag" HEAD; then
+              echo "publish=false" >> "$GITHUB_OUTPUT"
+              echo "::notice::A newer APK has already been published; skipping this stale run."
+              exit 0
+            fi
+            if git diff --quiet "$last_tag" HEAD -- lib android assets pubspec.yaml pubspec.lock .github/workflows/automatic-android-release.yml; then
+              echo "publish=false" >> "$GITHUB_OUTPUT"
+              echo "::notice::The published APK already contains these app files."
+              exit 0
+            fi
           fi
+          echo "publish=true" >> "$GITHUB_OUTPUT"
 
       - name: Confirm the tested app still matches main
         id: target
@@ -184,12 +203,27 @@ jobs:
           sha256sum build/app/outputs/flutter-apk/miau-treino.apk \
             > build/app/outputs/flutter-apk/miau-treino.apk.sha256
 
-      - name: Publish GitHub Release
+      - name: Recheck main before publication
+        id: final_target
         if: steps.scope.outputs.publish == 'true' && steps.target.outputs.current == 'true' && steps.signing.outputs.configured == 'true'
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          target_sha="$(git rev-parse origin/main)"
+          if git diff --quiet HEAD "$target_sha" -- lib android assets pubspec.yaml pubspec.lock .github/workflows/automatic-android-release.yml; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+            echo "target_sha=$target_sha" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::App changed during the build; the newer quality run will publish it."
+          fi
+
+      - name: Publish GitHub Release
+        if: steps.scope.outputs.publish == 'true' && steps.target.outputs.current == 'true' && steps.signing.outputs.configured == 'true' && steps.final_target.outputs.current == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.release.outputs.version }}
-          target_commitish: ${{ steps.target.outputs.target_sha }}
+          target_commitish: ${{ steps.final_target.outputs.target_sha }}
           name: Miau Treino v${{ steps.release.outputs.version }}
           generate_release_notes: true
           fail_on_unmatched_files: true

@@ -26,6 +26,7 @@ internal object RestAlarm {
     private const val CHANNEL_ID = "workout_rest_miau"
     private const val NOTIFICATION_ID = 4101
     private const val PENDING_REST = "pending_rest"
+    private const val PENDING_DEADLINE = "pending_deadline"
 
     fun canScheduleExactly(context: Context): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager(context).canScheduleExactAlarms()
@@ -41,7 +42,7 @@ internal object RestAlarm {
             intent(context, id),
             PendingIntent.FLAG_IMMUTABLE,
         ) ?: return
-        preferences.edit().putString(PENDING_REST, id).apply()
+        preferences.edit().putString(PENDING_REST, id).putLong(PENDING_DEADLINE, deadline).apply()
         if (canScheduleExactly(context)) {
             try {
                 alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, deadline, pending)
@@ -51,6 +52,15 @@ internal object RestAlarm {
             }
         }
         alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, deadline, pending)
+    }
+
+    // The exact-alarm grant can arrive while an inexact rest alarm is pending.
+    fun reschedulePending(context: Context) {
+        if (!canScheduleExactly(context)) return
+        val preferences = preferences(context)
+        val id = preferences.getString(PENDING_REST, null) ?: return
+        val deadline = preferences.getLong(PENDING_DEADLINE, 0L)
+        if (deadline > System.currentTimeMillis()) schedule(context, id, deadline)
     }
 
     fun cancel(context: Context, id: String) {
@@ -134,7 +144,7 @@ internal object RestAlarm {
     private fun consume(context: Context, id: String): Boolean {
         val preferences = preferences(context)
         if (preferences.getString(PENDING_REST, null) != id) return false
-        preferences.edit().remove(PENDING_REST).apply()
+        preferences.edit().remove(PENDING_REST).remove(PENDING_DEADLINE).apply()
         val pending = PendingIntent.getBroadcast(
             context,
             0,

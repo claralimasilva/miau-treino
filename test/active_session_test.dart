@@ -1,0 +1,174 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:miau_treino/active_session.dart';
+import 'package:miau_treino/main.dart';
+import 'package:miau_treino/models.dart';
+import 'package:miau_treino/training_store.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+final _workout = starterWorkouts().first;
+
+ActiveSession _session({
+  required DateTime started,
+  List<int>? completed,
+  DateTime? lastActivity,
+}) => ActiveSession(
+  workout: _workout,
+  started: started,
+  completed: completed ?? [3, 0, 0],
+  exerciseIndex: 1,
+  lastActivity: lastActivity,
+);
+
+Future<SharedPreferences> _prefs() => SharedPreferences.getInstance();
+
+Future<void> _openApp(WidgetTester tester, {ActiveSession? saved}) async {
+  SharedPreferences.setMockInitialValues({
+    'miau_treino_name_prompted_v1': true,
+    'miau_notifications_offered': true,
+    'miau_notifications_enabled': false,
+    'miau_automatic_updates_enabled': false,
+    if (saved != null) TrainingStore.activeSessionKey: saved.encode(),
+  });
+  tester.platformDispatcher.accessibilityFeaturesTestValue =
+      const FakeAccessibilityFeatures(disableAnimations: true);
+  addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+  await initializeDateFormatting('pt_BR');
+  await tester.pumpWidget(const MiauTreinoApp());
+  await tester.pumpAndSettle();
+}
+
+List<WorkoutRecord> _history(SharedPreferences prefs) {
+  final saved = prefs.getString('miau_treino_data_v1');
+  return saved == null ? const [] : TrainingData.decode(saved).history;
+}
+
+void main() {
+  test('round-trips through its saved form', () {
+    final session = ActiveSession(
+      workout: _workout,
+      started: DateTime(2026, 12, 14, 18, 5),
+      completed: const [3, 1, 0],
+      exerciseIndex: 1,
+      lastActivity: DateTime(2026, 12, 14, 18, 20),
+      restEndsAt: DateTime(2026, 12, 14, 18, 21),
+      restNotificationId: 'rest-1',
+    );
+    final decoded = ActiveSession.tryDecode(session.encode())!;
+    expect(decoded.encode(), session.encode());
+    expect(decoded.hasProgress, isTrue);
+  });
+
+  test('a session that does not match its workout is not resumed', () {
+    final broken = ActiveSession(
+      workout: _workout,
+      started: DateTime(2026, 12, 14),
+      completed: const [1],
+      exerciseIndex: 0,
+    );
+    expect(ActiveSession.tryDecode(broken.encode()), isNull);
+    expect(ActiveSession.tryDecode('{'), isNull);
+    expect(ActiveSession.tryDecode(null), isNull);
+  });
+
+  test('a session already saved in the history is cleared on load', () async {
+    final started = DateTime(2026, 12, 14, 18, 5);
+    SharedPreferences.setMockInitialValues({
+      'miau_treino_data_v1': TrainingData(
+        workouts: [_workout],
+        history: [WorkoutRecord(name: 'Treino A', date: started, minutes: 40)],
+      ).encode(),
+      TrainingStore.activeSessionKey: _session(started: started).encode(),
+    });
+    final store = TrainingStore();
+    addTearDown(store.dispose);
+    await store.load();
+    expect(store.activeSession, isNull);
+    expect((await _prefs()).getString(TrainingStore.activeSessionKey), isNull);
+  });
+
+  testWidgets('progress is saved while training and cleared when finished', (
+    tester,
+  ) async {
+    await _openApp(tester);
+    await tester.tap(find.text('Começar treino'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Switch).first);
+    await tester.pump();
+
+    final saved = ActiveSession.tryDecode(
+      (await _prefs()).getString(TrainingStore.activeSessionKey),
+    );
+    expect(saved?.completed.first, saved?.workout.exercises.first.sets);
+
+    await tester.tap(find.text('Finalizar treino'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Salvar no histórico'));
+    await tester.pumpAndSettle();
+    expect((await _prefs()).getString(TrainingStore.activeSessionKey), isNull);
+  });
+
+  testWidgets('offers to continue an interrupted workout', (tester) async {
+    final started = DateTime.now().subtract(const Duration(minutes: 5));
+    await _openApp(tester, saved: _session(started: started));
+
+    expect(find.text('Treino em andamento'), findsOneWidget);
+    await tester.tap(find.text('Continuar treino'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Finalizar treino'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Salvar no histórico'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pular avaliação'));
+    await tester.pumpAndSettle();
+
+    final prefs = await _prefs();
+    final record = _history(prefs).single;
+    expect(record.date, started);
+    expect(record.performedExercises, [_workout.exercises.first.name]);
+    expect(prefs.getString(TrainingStore.activeSessionKey), isNull);
+  });
+
+  testWidgets('discarding an interrupted workout saves nothing', (
+    tester,
+  ) async {
+    await _openApp(tester, saved: _session(started: DateTime.now()));
+    await tester.tap(find.text('Descartar'));
+    await tester.pumpAndSettle();
+
+    final prefs = await _prefs();
+    expect(prefs.getString(TrainingStore.activeSessionKey), isNull);
+    expect(_history(prefs), isEmpty);
+    expect(find.text('Treino em andamento'), findsNothing);
+  });
+
+  testWidgets('a session left open can be saved up to the last set', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    await _openApp(
+      tester,
+      saved: _session(
+        started: now.subtract(const Duration(hours: 3)),
+        lastActivity: now.subtract(const Duration(hours: 2)),
+      ),
+    );
+    await tester.tap(find.text('Continuar treino'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Finalizar treino'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Encerrar'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Até quando foi o treino?'), findsOneWidget);
+    await tester.tap(find.textContaining('Até às'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pular avaliação'));
+    await tester.pumpAndSettle();
+
+    expect(_history(await _prefs()).single.minutes, 60);
+  });
+}

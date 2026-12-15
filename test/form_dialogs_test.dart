@@ -44,6 +44,8 @@ void main() {
 
     final addReminder = find.text('Adicionar lembrete');
     await tester.scrollUntilVisible(addReminder, 160);
+    await tester.ensureVisible(addReminder);
+    await tester.pumpAndSettle();
     await tester.tap(addReminder);
     await tester.pumpAndSettle();
 
@@ -53,6 +55,7 @@ void main() {
 
     expect(find.byType(AlertDialog), findsNothing);
     expect(tester.takeException(), isNull);
+    await tester.scrollUntilVisible(find.text('Editar lembrete'), 100);
     expect(find.text('Editar lembrete'), findsOneWidget);
     expect(find.textContaining('75,50'), findsOneWidget);
   });
