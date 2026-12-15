@@ -114,7 +114,7 @@ class _PwaUpdateNoticeState extends State<PwaUpdateNotice> {
                 )
               else
                 TextButton(
-                  onPressed: _busy ? null : _check,
+                  onPressed: _busy ? null : () => _check(),
                   child: const Text('Verificar atualização web'),
                 ),
             ],
