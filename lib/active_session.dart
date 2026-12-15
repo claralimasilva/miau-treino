@@ -11,6 +11,8 @@ class ActiveSession {
     required this.completed,
     required this.exerciseIndex,
     this.id,
+    this.performedSets,
+    this.weeklyPlan,
     this.lastActivity,
     this.restEndsAt,
     this.restNotificationId,
@@ -23,6 +25,8 @@ class ActiveSession {
   final List<int> completed;
   final int exerciseIndex;
   final String? id;
+  final List<PerformedSet>? performedSets;
+  final WeeklyPlanSnapshot? weeklyPlan;
 
   /// When the last set was marked. Used to offer saving only up to that
   /// moment when a session was left open for a long time.
@@ -41,6 +45,8 @@ class ActiveSession {
     'completed': completed,
     'exerciseIndex': exerciseIndex,
     if (id != null) 'id': id,
+    if (performedSets != null) 'performedSets': performedSets!.map((set) => set.toJson()).toList(),
+    if (weeklyPlan != null) 'weeklyPlan': weeklyPlan!.toJson(),
     if (lastActivity != null) 'lastActivity': lastActivity!.toIso8601String(),
     if (restEndsAt != null) 'restEndsAt': restEndsAt!.toIso8601String(),
     if (restNotificationId != null) 'restNotificationId': restNotificationId,
@@ -78,6 +84,8 @@ class ActiveSession {
         exerciseIndex: index is int && index >= 0 && index < completed.length
             ? index
             : 0,
+        performedSets: PerformedSet.read(json['performedSets']),
+        weeklyPlan: WeeklyPlanSnapshot.read(json['weeklyPlan']),
         lastActivity: DateTime.tryParse('${json['lastActivity']}'),
         restEndsAt: DateTime.tryParse('${json['restEndsAt']}'),
         restNotificationId: json['restNotificationId'] as String?,

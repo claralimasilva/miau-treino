@@ -356,6 +356,8 @@ class TrainingStore extends ChangeNotifier {
       minutes: record.minutes,
       muscleGroups: record.muscleGroups,
       performedExercises: record.performedExercises,
+      performedSets: record.performedSets,
+      weeklyPlan: record.weeklyPlan,
       completedWorkout: record.completedWorkout,
       rating: rating,
     );

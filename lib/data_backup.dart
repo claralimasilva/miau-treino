@@ -149,6 +149,8 @@ class TrainingBackup {
         minutes >= 0 &&
         _isOptionalTextList(record['muscleGroups']) &&
         _isOptionalTextList(record['performedExercises']) &&
+        (record['performedSets'] == null || record['performedSets'] is List && (record['performedSets'] as List).every(PerformedSet.valid)) &&
+        (record['weeklyPlan'] == null || WeeklyPlanSnapshot.valid(record['weeklyPlan'])) &&
         (rating == null ||
             WorkoutRating.values.asNameMap().containsKey(rating)) &&
         (workoutId == null || workoutId is String) &&

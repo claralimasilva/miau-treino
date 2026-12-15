@@ -167,6 +167,111 @@ Iterable<String> muscleGroupsFromFocus(String focus) sync* {
   }
 }
 
+/// A confirmed set, not a copy of the current training plan. Null metrics
+/// mean that the user marked the exercise as done without recording a value.
+class PerformedSet {
+  const PerformedSet({
+    required this.exerciseId,
+    required this.name,
+    required this.focus,
+    required this.ordinal,
+    required this.timed,
+    this.weight,
+    this.reps,
+    this.seconds,
+    this.speed,
+  });
+
+  final String exerciseId, name, focus;
+  final int ordinal;
+  final bool timed;
+  final double? weight, speed;
+  final int? reps, seconds;
+
+  Map<String, Object?> toJson() => {
+    'exerciseId': exerciseId,
+    'name': name,
+    'focus': focus,
+    'ordinal': ordinal,
+    'timed': timed,
+    if (weight != null) 'weight': weight,
+    if (reps != null) 'reps': reps,
+    if (seconds != null) 'seconds': seconds,
+    if (speed != null) 'speed': speed,
+  };
+
+  static bool valid(Object? value) {
+    if (value is! Map) return false;
+    bool positiveInt(Object? n) => n is int && n > 0;
+    bool nonnegative(Object? n) => n is num && n.isFinite && n >= 0;
+    return value['exerciseId'] is String &&
+        (value['exerciseId'] as String).trim().isNotEmpty &&
+        value['name'] is String &&
+        value['focus'] is String &&
+        positiveInt(value['ordinal']) &&
+        value['timed'] is bool &&
+        (value['weight'] == null || nonnegative(value['weight'])) &&
+        (value['reps'] == null || positiveInt(value['reps'])) &&
+        (value['seconds'] == null || positiveInt(value['seconds'])) &&
+        (value['speed'] == null || nonnegative(value['speed'])) &&
+        (value['timed'] == true
+            ? value['weight'] == null && value['reps'] == null
+            : value['seconds'] == null && value['speed'] == null);
+  }
+
+  factory PerformedSet.fromJson(Map<String, dynamic> json) {
+    if (!valid(json)) throw const FormatException('Série realizada inválida.');
+    return PerformedSet(
+      exerciseId: json['exerciseId'] as String,
+      name: json['name'] as String,
+      focus: json['focus'] as String,
+      ordinal: json['ordinal'] as int,
+      timed: json['timed'] as bool,
+      weight: _double(json['weight']),
+      reps: json['reps'] as int?,
+      seconds: json['seconds'] as int?,
+      speed: _double(json['speed']),
+    );
+  }
+
+  static List<PerformedSet>? read(Object? raw) {
+    if (raw is! List) return null;
+    return [
+      for (final item in raw)
+        if (valid(item)) PerformedSet.fromJson(Map<String, dynamic>.from(item as Map)),
+    ];
+  }
+}
+
+class WeeklyPlanSnapshot {
+  const WeeklyPlanSnapshot({required this.days, required this.groups});
+  final List<int> days;
+  final List<String> groups;
+
+  Map<String, Object?> toJson() => {'days': days, 'groups': groups};
+
+  static bool valid(Object? raw) {
+    if (raw is! Map) return false;
+    final days = raw['days'];
+    final groups = raw['groups'];
+    return days is List &&
+        days.every((day) => day is int && day >= 1 && day <= 7) &&
+        days.toSet().length == days.length &&
+        groups is List &&
+        groups.every((group) => group is String && group.trim().isNotEmpty) &&
+        groups.toSet().length == groups.length;
+  }
+
+  static WeeklyPlanSnapshot? read(Object? raw) {
+    if (!valid(raw)) return null;
+    final map = raw as Map;
+    return WeeklyPlanSnapshot(
+      days: (map['days'] as List).cast<int>().toList(),
+      groups: (map['groups'] as List).cast<String>().toList(),
+    );
+  }
+}
+
 class WorkoutRecord {
   const WorkoutRecord({
     required this.name,
@@ -177,6 +282,8 @@ class WorkoutRecord {
     this.rating,
     this.workoutId,
     this.performedExercises,
+    this.performedSets,
+    this.weeklyPlan,
     this.completedWorkout = false,
   });
 
@@ -188,6 +295,8 @@ class WorkoutRecord {
   final WorkoutRating? rating;
   final String? workoutId;
   final List<String>? performedExercises;
+  final List<PerformedSet>? performedSets;
+  final WeeklyPlanSnapshot? weeklyPlan;
   final bool completedWorkout;
 
   String ratingLabel(GenderPreference preference) =>
@@ -202,6 +311,8 @@ class WorkoutRecord {
     if (rating != null) 'rating': rating!.name,
     if (workoutId != null) 'workoutId': workoutId,
     if (performedExercises != null) 'performedExercises': performedExercises,
+    if (performedSets != null) 'performedSets': performedSets!.map((set) => set.toJson()).toList(),
+    if (weeklyPlan != null) 'weeklyPlan': weeklyPlan!.toJson(),
     'completedWorkout': completedWorkout,
   };
 
@@ -219,6 +330,8 @@ class WorkoutRecord {
       rating: WorkoutRating.values.asNameMap()[json['rating']],
       workoutId: _text(json['workoutId']),
       performedExercises: _texts(json['performedExercises']),
+      performedSets: PerformedSet.read(json['performedSets']),
+      weeklyPlan: WeeklyPlanSnapshot.read(json['weeklyPlan']),
       completedWorkout: json['completedWorkout'] == true,
     );
   }
