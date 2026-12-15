@@ -481,9 +481,12 @@ class _TodayScreen extends StatelessWidget {
               onAll: onTrainings,
             ),
           const SizedBox(height: 17),
-          LayoutBuilder(builder: (context, constraints) {
-            final singleColumn = constraints.maxWidth < MediaQuery.textScalerOf(context).scale(150) * 2 + 12;
-            final cards = <Widget>[
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final singleColumn =
+                  constraints.maxWidth <
+                  MediaQuery.textScalerOf(context).scale(150) * 2 + 12;
+              final cards = <Widget>[
                 _MetricCard(
                   icon: Icons.local_fire_department_rounded,
                   title: '$doneToday',
@@ -496,10 +499,19 @@ class _TodayScreen extends StatelessWidget {
                   subtitle: 'treinos feitos',
                   color: context.workoutPrimary,
                 ),
-            ];
-            final width = singleColumn ? constraints.maxWidth : (constraints.maxWidth - 12) / 2;
-            return Wrap(spacing: 12, runSpacing: 10, children: [for (final card in cards) SizedBox(width: width, child: card)]);
-          }),
+              ];
+              final width = singleColumn
+                  ? constraints.maxWidth
+                  : (constraints.maxWidth - 12) / 2;
+              return Wrap(
+                spacing: 12,
+                runSpacing: 10,
+                children: [
+                  for (final card in cards) SizedBox(width: width, child: card),
+                ],
+              );
+            },
+          ),
           const SizedBox(height: 24),
           Card(
             child: ListTile(
@@ -729,7 +741,10 @@ class _AppAboutCard extends StatelessWidget {
 
   Future<String> _version() async {
     if (kIsWeb) {
-      const build = String.fromEnvironment('MIAU_WEB_BUILD', defaultValue: 'local');
+      const build = String.fromEnvironment(
+        'MIAU_WEB_BUILD',
+        defaultValue: 'local',
+      );
       return 'web ($build)';
     }
     try {
@@ -759,7 +774,11 @@ class _AppAboutCard extends StatelessWidget {
           padding: const EdgeInsets.all(18),
           child: Column(
             children: [
-              Image.asset('assets/images/miau-treino-logo.webp', height: 42, semanticLabel: 'Miau Treino'),
+              Image.asset(
+                'assets/images/miau-treino-logo.webp',
+                height: 42,
+                semanticLabel: 'Miau Treino',
+              ),
               const SizedBox(height: 8),
               const Text(
                 'Miau Treino',
@@ -780,7 +799,10 @@ class _AppAboutCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              const SelectableText('github.com/claralimasilva/miau-treino', textAlign: TextAlign.center),
+              const SelectableText(
+                'github.com/claralimasilva/miau-treino',
+                textAlign: TextAlign.center,
+              ),
               const SizedBox(height: 8),
               SelectableText(
                 'UIcons by Flaticon · flaticon.com/uicons',
@@ -1093,34 +1115,34 @@ class _HistoryScreen extends StatelessWidget {
     builder: (context, _) {
       final history = store.data.history;
       final header = <Widget>[
-          const _SectionTitle(
-            title: 'Histórico',
-            caption: 'Cada treino conta. 💪',
-          ),
-          const SizedBox(height: 16),
-          OutlinedButton.icon(
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => ReportsScreen(store: store),
-              ),
-            ),
-            icon: const Icon(Icons.insights_rounded),
-            label: const Text('Ver relatórios'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: context.workoutPrimary,
-              side: BorderSide(color: context.workoutPrimary),
-              padding: const EdgeInsets.symmetric(vertical: 13),
+        const _SectionTitle(
+          title: 'Histórico',
+          caption: 'Cada treino conta. 💪',
+        ),
+        const SizedBox(height: 16),
+        OutlinedButton.icon(
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => ReportsScreen(store: store),
             ),
           ),
-          const SizedBox(height: 12),
-          if (history.isEmpty)
-            const _InfoCard(
-              icon: Icons.event_note_rounded,
-              title: 'Seu primeiro treino está esperando',
-              message:
-                  'Quando terminar um treino, ele aparece aqui para você acompanhar sua constância.',
-              action: 'Vamos começar?',
-            )
+          icon: const Icon(Icons.insights_rounded),
+          label: const Text('Ver relatórios'),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: context.workoutPrimary,
+            side: BorderSide(color: context.workoutPrimary),
+            padding: const EdgeInsets.symmetric(vertical: 13),
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (history.isEmpty)
+          const _InfoCard(
+            icon: Icons.event_note_rounded,
+            title: 'Seu primeiro treino está esperando',
+            message:
+                'Quando terminar um treino, ele aparece aqui para você acompanhar sua constância.',
+            action: 'Vamos começar?',
+          ),
       ];
       return ListView.builder(
         padding: const EdgeInsets.all(18),
@@ -1129,62 +1151,65 @@ class _HistoryScreen extends StatelessWidget {
           if (index < header.length) return header[index];
           final item = history[index - header.length];
           return Container(
-                margin: const EdgeInsets.only(bottom: 10),
-                padding: const EdgeInsets.all(15),
-                decoration: BoxDecoration(
-                  color: context.workoutCard,
-                  borderRadius: BorderRadius.circular(18),
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(15),
+            decoration: BoxDecoration(
+              color: context.workoutCard,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: context.workoutTint,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.check_rounded,
+                    color: context.workoutPrimary,
+                  ),
                 ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        color: context.workoutTint,
-                        shape: BoxShape.circle,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.name,
+                        style: const TextStyle(fontWeight: FontWeight.w800),
                       ),
-                      child: Icon(
-                        Icons.check_rounded,
-                        color: context.workoutPrimary,
+                      Text(
+                        DateFormat(
+                          "d MMM · HH:mm",
+                          'pt_BR',
+                        ).format(item.date.toLocal()),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: context.workoutInk.withValues(alpha: 0.62),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            item.name,
-                            style: const TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                          Text(
-                            DateFormat(
-                              "d MMM · HH:mm",
-                              'pt_BR',
-                            ).format(item.date.toLocal()),
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: context.workoutInk.withValues(alpha: 0.62),
-                            ),
-                          ),
-                          Text(item.ratingLabel(store.gender)),
-                          Text('${item.minutes} min', style: TextStyle(color: context.workoutPrimary, fontWeight: FontWeight.w800)),
-                        ],
+                      Text(item.ratingLabel(store.gender)),
+                      Text(
+                        '${item.minutes} min',
+                        style: TextStyle(
+                          color: context.workoutPrimary,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
-                    ),
-                    IconButton(
-                      tooltip: 'Excluir registro',
-                      onPressed: () =>
-                          unawaited(_confirmDeleteRecord(context, store, item)),
-                      icon: const Icon(
-                        Icons.delete_outline_rounded,
-                        color: _pink,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              );
+                IconButton(
+                  tooltip: 'Excluir registro',
+                  onPressed: () =>
+                      unawaited(_confirmDeleteRecord(context, store, item)),
+                  icon: const Icon(Icons.delete_outline_rounded, color: _pink),
+                ),
+              ],
+            ),
+          );
         },
       );
     },
@@ -1220,7 +1245,11 @@ Future<void> _confirmDeleteWorkout(
       await store.deleteWorkout(workout.id);
     } catch (_) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Não foi possível excluir a ficha. Tente novamente.')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Não foi possível excluir a ficha. Tente novamente.'),
+          ),
+        );
       }
     }
   }
@@ -1253,7 +1282,13 @@ Future<void> _confirmDeleteRecord(
       await store.deleteRecord(record);
     } catch (_) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Não foi possível excluir o registro. Tente novamente.')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Não foi possível excluir o registro. Tente novamente.',
+            ),
+          ),
+        );
       }
     }
   }

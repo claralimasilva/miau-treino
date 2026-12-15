@@ -177,7 +177,11 @@ List<Achievement> buildAchievements(TrainingData data, {DateTime? now}) {
         count,
         data.workouts.length,
         Icons.loop_rounded,
-        date: count == data.workouts.length ? data.workouts.map((w) => completed[w.id]!.date).reduce((a,b) => a.isAfter(b) ? a : b) : null,
+        date: count == data.workouts.length
+            ? data.workouts
+                  .map((w) => completed[w.id]!.date)
+                  .reduce((a, b) => a.isAfter(b) ? a : b)
+            : null,
       ),
     );
   }
@@ -187,7 +191,8 @@ List<Achievement> buildAchievements(TrainingData data, {DateTime? now}) {
   var targetIndex = 0;
   for (final record in records) {
     minutes += record.minutes;
-    while (targetIndex < hourTargets.length && minutes >= hourTargets[targetIndex] * 60) {
+    while (targetIndex < hourTargets.length &&
+        minutes >= hourTargets[targetIndex] * 60) {
       hourDates[hourTargets[targetIndex]] = record.date;
       targetIndex++;
     }
@@ -596,7 +601,12 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                 ),
               ),
             if (unlocked.length > _visibleUnlocked)
-              OutlinedButton(onPressed: () => setState(() => _visibleUnlocked += 40), child: Text('Ver mais medalhas (${unlocked.length - _visibleUnlocked})')),
+              OutlinedButton(
+                onPressed: () => setState(() => _visibleUnlocked += 40),
+                child: Text(
+                  'Ver mais medalhas (${unlocked.length - _visibleUnlocked})',
+                ),
+              ),
             if (chosen != null) ...[
               const SizedBox(height: 16),
               Text('Compartilhar', style: theme.textTheme.titleLarge),
@@ -643,7 +653,12 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                 ),
               ),
             if (pending.length > _visiblePending)
-              OutlinedButton(onPressed: () => setState(() => _visiblePending += 40), child: Text('Ver mais metas (${pending.length - _visiblePending})')),
+              OutlinedButton(
+                onPressed: () => setState(() => _visiblePending += 40),
+                child: Text(
+                  'Ver mais metas (${pending.length - _visiblePending})',
+                ),
+              ),
           ],
         ),
       );

@@ -40,7 +40,11 @@ ThemeData trainingTheme(Brightness brightness) {
         letterSpacing: -0.4,
         fontFamily: 'Quicksand',
       ),
-      titleLarge: TextStyle(color: ink, fontWeight: FontWeight.w800, fontFamily: 'Quicksand'),
+      titleLarge: TextStyle(
+        color: ink,
+        fontWeight: FontWeight.w800,
+        fontFamily: 'Quicksand',
+      ),
       titleMedium: TextStyle(color: ink, fontWeight: FontWeight.w700),
       bodyMedium: TextStyle(color: ink),
     ),

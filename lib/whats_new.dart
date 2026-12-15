@@ -8,22 +8,26 @@ class WhatsNewScreen extends StatelessWidget {
     (
       icon: Icons.history_rounded,
       title: 'Histórico mais leve',
-      description: 'As sessões aparecem conforme você rola a tela, mesmo quando o histórico é grande.',
+      description:
+          'As sessões aparecem conforme você rola a tela, mesmo quando o histórico é grande.',
     ),
     (
       icon: Icons.emoji_events_rounded,
       title: 'Relatórios e conquistas mais leves',
-      description: 'Veja os itens em etapas. Os relatórios exportados continuam incluindo todas as sessões do período selecionado.',
+      description:
+          'Veja os itens em etapas. Os relatórios exportados continuam incluindo todas as sessões do período selecionado.',
     ),
     (
       icon: Icons.text_fields_rounded,
       title: 'Leitura mais confortável',
-      description: 'Os indicadores da tela inicial se adaptam melhor à largura e ao tamanho do texto.',
+      description:
+          'Os indicadores da tela inicial se adaptam melhor à largura e ao tamanho do texto.',
     ),
     (
       icon: Icons.info_outline_rounded,
       title: 'Versão nos Ajustes',
-      description: 'Confira a versão instalada na seção Sobre do Miau Treino, tanto no Android quanto na web.',
+      description:
+          'Confira a versão instalada na seção Sobre do Miau Treino, tanto no Android quanto na web.',
     ),
   ];
 

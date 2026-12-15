@@ -13,9 +13,18 @@ void main() {
   for (final brightness in Brightness.values) {
     test('contraste das cores principais: ${brightness.name}', () {
       final scheme = trainingTheme(brightness).colorScheme;
-      expect(contrast(scheme.onSurface, scheme.surface), greaterThanOrEqualTo(4.5));
-      expect(contrast(scheme.onPrimary, scheme.primary), greaterThanOrEqualTo(4.5));
-      expect(contrast(scheme.onPrimaryContainer, scheme.primaryContainer), greaterThanOrEqualTo(4.5));
+      expect(
+        contrast(scheme.onSurface, scheme.surface),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        contrast(scheme.onPrimary, scheme.primary),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        contrast(scheme.onPrimaryContainer, scheme.primaryContainer),
+        greaterThanOrEqualTo(4.5),
+      );
     });
   }
 }

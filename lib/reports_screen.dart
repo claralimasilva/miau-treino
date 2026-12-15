@@ -34,7 +34,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final data = widget.store.data;
     final now = DateTime.now();
     final day = DateUtils.dateOnly(now);
-    if (!identical(data, _cachedData) || _cachedDay != day || _cachedPeriod != _period) {
+    if (!identical(data, _cachedData) ||
+        _cachedDay != day ||
+        _cachedPeriod != _period) {
       _cachedReport = TrainingReport(data, now: now, period: _period);
       _cachedPlan = WorkoutPlanReport(data);
       _cachedData = data;
@@ -247,7 +249,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     ),
                   ),
                 if (report.records.length > _visibleRecords)
-                  OutlinedButton(onPressed: () => setState(() => _visibleRecords += 40), child: Text('Ver mais sessões (${report.records.length - _visibleRecords})')),
+                  OutlinedButton(
+                    onPressed: () => setState(() => _visibleRecords += 40),
+                    child: Text(
+                      'Ver mais sessões (${report.records.length - _visibleRecords})',
+                    ),
+                  ),
               ],
             ] else ...[
               _ReportPanel(

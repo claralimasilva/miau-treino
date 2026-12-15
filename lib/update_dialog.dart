@@ -203,22 +203,33 @@ List<String> releaseNotes(String markdown) {
   for (final raw in source.split('\n')) {
     final line = raw.trim();
     final lower = line.toLowerCase();
-    if (lower.contains('full changelog') || lower.contains('changelog completo')) {
+    if (lower.contains('full changelog') ||
+        lower.contains('changelog completo')) {
       break;
     }
-    if (line.isEmpty || line.startsWith('#') || line.startsWith('<!--') ||
-        line.contains('/compare/') || lower.startsWith('**new contributors**')) {
+    if (line.isEmpty ||
+        line.startsWith('#') ||
+        line.startsWith('<!--') ||
+        line.contains('/compare/') ||
+        lower.startsWith('**new contributors**')) {
       continue;
     }
     final cleaned = line
         .replaceFirst(RegExp(r'^[-*]\s+'), '')
         .replaceFirst(RegExp(r'\s+by @.+$'), '')
-        .replaceAllMapped(RegExp(r'\[([^\]]+)\]\([^)]+\)'), (match) => match[1]!)
+        .replaceAllMapped(
+          RegExp(r'\[([^\]]+)\]\([^)]+\)'),
+          (match) => match[1]!,
+        )
         .replaceAll(RegExp(r'[*\x60_]'), '')
         .trim();
     if (cleaned.isEmpty ||
-        RegExp(r'^(chore|ci|test|build|style|refactor|merge)\b', caseSensitive: false).hasMatch(cleaned) ||
-        cleaned.startsWith('https://') || cleaned.startsWith('http://')) {
+        RegExp(
+          r'^(chore|ci|test|build|style|refactor|merge)\b',
+          caseSensitive: false,
+        ).hasMatch(cleaned) ||
+        cleaned.startsWith('https://') ||
+        cleaned.startsWith('http://')) {
       continue;
     }
     if (!result.contains(cleaned)) result.add(cleaned);

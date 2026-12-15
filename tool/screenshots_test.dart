@@ -12,9 +12,14 @@ import 'package:miau_treino/models.dart';
 import 'package:miau_treino/workout_rating.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-Future<void> capture(WidgetTester tester, GlobalKey boundary, String name) async {
+Future<void> capture(
+  WidgetTester tester,
+  GlobalKey boundary,
+  String name,
+) async {
   await tester.pumpAndSettle();
-  final render = boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+  final render =
+      boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
   await tester.runAsync(() async {
     final image = await render.toImage(pixelRatio: 2);
     try {
@@ -22,7 +27,9 @@ Future<void> capture(WidgetTester tester, GlobalKey boundary, String name) async
       if (bytes == null) throw StateError('PNG indisponível');
       final target = File('build/screenshots/$name.png');
       await target.parent.create(recursive: true);
-      await target.writeAsBytes(bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes));
+      await target.writeAsBytes(
+        bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+      );
     } finally {
       image.dispose();
     }
@@ -47,18 +54,31 @@ void main() {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 844);
       tester.platformDispatcher.platformBrightnessTestValue = brightness;
-      tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
-      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
       final now = DateTime.now();
       final workout = starterWorkouts().first;
       final data = TrainingData(
         workouts: [workout],
         history: [
           for (var i = 0; i < 4; i++)
-            WorkoutRecord(id: 'demo-$i', name: workout.name, workoutId: workout.id, date: now.subtract(Duration(days: i * 2 + 1)), minutes: 42 - i * 3, muscleGroups: const ['coxas', 'glúteos'], performedExercises: const ['Agachamento sumô'], completedWorkout: true, rating: WorkoutRating.stretch),
+            WorkoutRecord(
+              id: 'demo-$i',
+              name: workout.name,
+              workoutId: workout.id,
+              date: now.subtract(Duration(days: i * 2 + 1)),
+              minutes: 42 - i * 3,
+              muscleGroups: const ['coxas', 'glúteos'],
+              performedExercises: const ['Agachamento sumô'],
+              completedWorkout: true,
+              rating: WorkoutRating.stretch,
+            ),
         ],
         paymentDue: now.add(const Duration(days: 5)),
         monthlyAmount: 89.90,
@@ -72,7 +92,9 @@ void main() {
         'miau_automatic_updates_enabled': false,
       });
       final boundary = GlobalKey();
-      await tester.pumpWidget(RepaintBoundary(key: boundary, child: const MiauTreinoApp()));
+      await tester.pumpWidget(
+        RepaintBoundary(key: boundary, child: const MiauTreinoApp()),
+      );
       await capture(tester, boundary, '$mode-hoje');
       await tester.ensureVisible(find.text('Conquistas'));
       await tester.tap(find.text('Conquistas'));

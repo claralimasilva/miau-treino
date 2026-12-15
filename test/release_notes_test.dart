@@ -29,6 +29,11 @@ void main() {
   });
 
   test('preserva notas antigas de funcionalidades', () {
-    expect(releaseNotes('## O que mudou\n* Novo lembrete de treino by @miau in https://example.com/pull/1'), ['Novo lembrete de treino']);
+    expect(
+      releaseNotes(
+        '## O que mudou\n* Novo lembrete de treino by @miau in https://example.com/pull/1',
+      ),
+      ['Novo lembrete de treino'],
+    );
   });
 }
