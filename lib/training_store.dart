@@ -59,6 +59,8 @@ class TrainingStore extends ChangeNotifier {
   static const recoveryKey = 'miau_treino_data_v1_recovery';
 
   static const activeSessionKey = 'miau_treino_active_session_v1';
+  static const restoreJournalKey = 'miau_treino_restore_journal_v1';
+  static const _restoreKeys = <String>{_storageKey, _userNameKey, _namePromptedKey, _genderKey, AppSettings.notificationsKey, AppSettings.automaticUpdatesKey, AppSettings.reminderBackupKey};
 
   ActiveSession? _activeSession;
 
@@ -141,6 +143,7 @@ class TrainingStore extends ChangeNotifier {
 
   Future<void> load() async {
     final preferences = await SharedPreferences.getInstance();
+    await _recoverRestore(preferences);
     _userName = preferences.getString(_userNameKey)?.trim();
     if (_userName?.isEmpty ?? false) _userName = null;
     _namePrompted = preferences.getBool(_namePromptedKey) ?? false;
@@ -341,6 +344,7 @@ class TrainingStore extends ChangeNotifier {
       throw StateError('Finalize o treino antes de restaurar.');
     }
     final preferences = await SharedPreferences.getInstance();
+    await _recoverRestore(preferences);
     final previousReminder = reminder == null
         ? null
         : await AppSettings().backupReminder();
@@ -355,36 +359,34 @@ class TrainingStore extends ChangeNotifier {
       AppSettings.automaticUpdatesKey: automaticUpdatesEnabled,
     };
     final original = {for (final key in values.keys) key: preferences.get(key)};
+    await _checkedString(preferences, restoreJournalKey, jsonEncode({
+      'original': original,
+      'reminder': previousReminder?.toJson(),
+    }));
     Future<void> write(String key, Object? value) async {
       final saved = switch (value) {
-        String text => await preferences.setString(key, text),
+        String text => await _writeString(preferences, key, text),
         bool flag => await preferences.setBool(key, flag),
         _ => await preferences.remove(key),
       };
       if (!saved) throw StateError('Falha ao salvar dados do backup.');
     }
 
-    final attempted = <String>[];
     try {
       for (final entry in values.entries) {
-        attempted.add(entry.key);
         await write(entry.key, entry.value);
       }
       if (reminder != null) await AppSettings().applyRestoredReminder(reminder);
-    } catch (_) {
-      if (previousReminder != null) {
-        try {
-          await AppSettings().applyRestoredReminder(previousReminder);
-        } catch (_) {
-          // Still restore the preferences below.
-        }
+      if (!await preferences.remove(restoreJournalKey)) {
+        throw StateError('Não foi possível confirmar a restauração.');
       }
-      for (final key in attempted.reversed) {
-        try {
-          await write(key, original[key]);
-        } catch (_) {
-          // Attempt to restore the other keys even if one write fails.
-        }
+    } catch (_) {
+      // If rollback also fails, retain the journal for recovery on next launch.
+      try {
+        await preferences.reload();
+        await _recoverRestore(preferences);
+      } catch (_) {
+        // Keep the original exception; the journal remains on disk.
       }
       rethrow;
     }
@@ -395,6 +397,37 @@ class TrainingStore extends ChangeNotifier {
     _changed();
     if (isAndroidPlatform) unawaited(_refreshHomeWidget());
   });
+
+  Future<void> _recoverRestore(SharedPreferences preferences) async {
+    final raw = preferences.getString(restoreJournalKey);
+    if (raw == null) return;
+    final journal = jsonDecode(raw);
+    if (journal is! Map || journal['original'] is! Map) {
+      throw const FormatException('Recuperação de backup inválida.');
+    }
+    final original = journal['original'] as Map;
+    if (original.keys.any((key) => !_restoreKeys.contains(key)) ||
+        original.values.any((value) => value != null && value is! String && value is! bool)) {
+      throw const FormatException('Recuperação de backup inválida.');
+    }
+    for (final entry in original.entries) {
+      final key = entry.key as String;
+      final saved = switch (entry.value) {
+        String text => await _writeString(preferences, key, text),
+        bool flag => await preferences.setBool(key, flag),
+        _ => await preferences.remove(key),
+      };
+      if (!saved) throw StateError('Não foi possível recuperar o backup anterior.');
+    }
+    final reminder = journal['reminder'];
+    if (reminder != null) {
+      final parsed = TrainingReminder.fromJson(reminder);
+      await AppSettings().applyRestoredReminder(parsed);
+    }
+    if (!await preferences.remove(restoreJournalKey)) {
+      throw StateError('Não foi possível concluir a recuperação.');
+    }
+  }
 
   Future<void> rateRecord(WorkoutRecord record, WorkoutRating rating) => _serial(() async {
     final index = _data.history.indexOf(record);
