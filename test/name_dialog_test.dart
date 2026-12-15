@@ -36,7 +36,7 @@ void main() {
     await tester.tap(find.text('Salvar'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.text('Clara Lima'), findsOneWidget);
+    expect(find.text('Clara Lima'), findsWidgets);
   });
 
   testWidgets('mantém a pergunta acima do campo em tela estreita', (

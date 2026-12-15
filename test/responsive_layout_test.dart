@@ -25,6 +25,22 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('ajustes iniciam compactos e exibem controles ao expandir', (tester) async {
+    await _launch(tester);
+    await tester.tap(find.text('Ajustes'));
+    await tester.pumpAndSettle();
+    expect(find.text('Seu nome'), findsNothing);
+    expect(find.text('Apagar todos os dados'), findsNothing);
+    await tester.tap(find.text('Perfil'));
+    await tester.pumpAndSettle();
+    expect(find.text('Seu nome'), findsOneWidget);
+    await tester.tap(find.text('Perfil'));
+    await tester.pumpAndSettle();
+    expect(find.text('Seu nome'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('conteúdo centralizado em tela desktop', (tester) async {
     await _launch(tester, size: const Size(1440, 900));
     final scroll = find.byType(ListView).first;

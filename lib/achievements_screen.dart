@@ -254,13 +254,29 @@ List<Achievement> _weeklyAchievements(List<WorkoutRecord> records, DateTime toda
     if (week.isAfter(current)) continue;
     // Freeze the first saved session's plan for this calendar week.
     // No plan is inferred from later settings or older legacy records.
-    final plan = entry.value.first.weeklyPlan;
-    final days = entry.value.map((record) => record.date.toLocal().weekday).toSet();
+    final firstPlanned = entry.value.indexWhere((record) => record.weeklyPlan != null);
+    if (firstPlanned < 0) {
+      streak = 0;
+      previous = null;
+      continue;
+    }
+    final eligible = entry.value.skip(firstPlanned).toList();
+    final plan = eligible.first.weeklyPlan;
+    final days = eligible.map((record) => record.date.toLocal().weekday).toSet();
     final plannedDays = plan?.days.toSet() ?? <int>{};
     final matchingDays = plannedDays.intersection(days);
     final met = plannedDays.isNotEmpty && matchingDays.length == plannedDays.length;
     if (plannedDays.isNotEmpty && (met || week == current)) {
-      final date = met ? entry.value.lastWhere((r) => plannedDays.contains(r.date.toLocal().weekday)).date : null;
+      DateTime? date;
+      final seen = <int>{};
+      for (final row in eligible) {
+        final day = row.date.toLocal().weekday;
+        if (plannedDays.contains(day)) seen.add(day);
+        if (seen.length == plannedDays.length) {
+          date = row.date;
+          break;
+        }
+      }
       awards.add(Achievement(
         'weekly:${_weekKey(week)}', 'Rotina de gato',
         'Cumpra os dias planejados na semana de ${DateFormat('dd/MM').format(week)}.',
@@ -272,7 +288,15 @@ List<Achievement> _weeklyAchievements(List<WorkoutRecord> records, DateTime toda
       previous = week;
       if (streak > best) best = streak;
       for (final target in [2, 4, 8, 12]) {
-        if (streak >= target) milestones.putIfAbsent(target, () => entry.value.last.date);
+        if (streak >= target) milestones.putIfAbsent(target, () {
+          final seen = <int>{};
+          for (final row in eligible) {
+            final day = row.date.toLocal().weekday;
+            if (plannedDays.contains(day)) seen.add(day);
+            if (seen.length == plannedDays.length) return row.date;
+          }
+          return eligible.last.date;
+        });
       }
     } else {
       streak = 0;
@@ -280,17 +304,28 @@ List<Achievement> _weeklyAchievements(List<WorkoutRecord> records, DateTime toda
     }
     final plannedGroups = plan?.groups.toSet() ?? <String>{};
     final actualGroups = {
-      for (final record in entry.value)
+      for (final record in eligible)
         for (final group in record.muscleGroups ?? const <String>[]) ...muscleGroupsFromFocus(group),
     };
     final matchingGroups = plannedGroups.intersection(actualGroups);
     final balanced = plannedGroups.isNotEmpty && matchingGroups.length == plannedGroups.length;
     if (plannedGroups.isNotEmpty && (balanced || week == current)) {
+      DateTime? date;
+      final seen = <String>{};
+      for (final row in eligible) {
+        for (final group in row.muscleGroups ?? const <String>[]) {
+          seen.addAll(muscleGroupsFromFocus(group));
+        }
+        if (seen.containsAll(plannedGroups)) {
+          date = row.date;
+          break;
+        }
+      }
       awards.add(Achievement(
         'balanced:${_weekKey(week)}', 'Gato equilibrado',
         'Treine todos os grupos previstos na semana de ${DateFormat('dd/MM').format(week)}.',
         matchingGroups.length, plannedGroups.length, Icons.balance_rounded,
-        date: balanced ? entry.value.last.date : null,
+        date: date,
       ));
     }
   }

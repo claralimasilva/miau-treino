@@ -1665,7 +1665,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
                 title: 'Mensalidade',
                 subtitle: widget.store.data.paymentDue == null
                     ? 'Configurar vencimento'
-                    : DateFormat('dd/MM/yyyy').format(widget.store.data.paymentDue!),
+                    : '${DateFormat('dd/MM/yyyy').format(widget.store.data.paymentDue!)} · ${NumberFormat.simpleCurrency(locale: 'pt_BR').format(widget.store.data.monthlyAmount)}',
                 icon: Icons.calendar_month_rounded,
                 children: [
                   _PaymentCard(
@@ -1881,7 +1881,17 @@ Future<void> _startWorkout(
         for (final item in store.data.workouts)
           for (final exercise in item.exercises) ...muscleGroupsFromFocus(exercise.focus),
       }.toList()..sort();
-      plan = WeeklyPlanSnapshot(days: reminder?.minute == null ? [] : reminder!.days, groups: groups);
+      final currentDay = clock.now().toLocal();
+      final monday = DateTime.utc(currentDay.year, currentDay.month, currentDay.day)
+          .subtract(Duration(days: currentDay.weekday - 1));
+      final prior = store.data.history.where((record) {
+        final day = record.date.toLocal();
+        final calendar = DateTime.utc(day.year, day.month, day.day);
+        return record.weeklyPlan != null && !calendar.isBefore(monday) &&
+            calendar.isBefore(monday.add(const Duration(days: 7)));
+      }).toList()..sort((a, b) => a.date.compareTo(b.date));
+      plan = prior.firstOrNull?.weeklyPlan ??
+          WeeklyPlanSnapshot(days: reminder?.minute == null ? [] : reminder!.days, groups: groups);
     }
     if (!context.mounted) return;
     await Navigator.of(context).push(

@@ -61,6 +61,8 @@ void main() {
       await tester.pumpAndSettle();
       final resetAction = find.text('Apagar todos os dados');
       await tester.scrollUntilVisible(resetAction, 300);
+      await tester.ensureVisible(resetAction);
+      await tester.pumpAndSettle();
       await tester.tap(resetAction);
       await tester.pumpAndSettle();
       expect(find.text('Apagar todos os dados?'), findsOneWidget);

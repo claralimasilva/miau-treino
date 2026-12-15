@@ -234,11 +234,21 @@ class PerformedSet {
     );
   }
 
+  static String identity(Map item) => jsonEncode([item['exerciseId'], item['timed'], item['ordinal']]);
+
+  static bool validList(Object? raw) {
+    if (raw is! List) return false;
+    final identities = <String>{};
+    return raw.every((item) => valid(item) && identities.add(identity(item as Map)));
+  }
+
   static List<PerformedSet>? read(Object? raw) {
     if (raw is! List) return null;
+    final identities = <String>{};
     return [
       for (final item in raw)
-        if (valid(item)) PerformedSet.fromJson(Map<String, dynamic>.from(item as Map)),
+        if (valid(item) && identities.add(identity(item as Map)))
+          PerformedSet.fromJson(Map<String, dynamic>.from(item)),
     ];
   }
 }
@@ -408,6 +418,12 @@ class TrainingData {
         ?WorkoutRecord.tryFromJson(record),
     ];
     skipped += countSkipped(rawHistory, history.length);
+    for (final row in _maps(rawHistory)) {
+      final rawSets = row['performedSets'];
+      if (rawSets != null && !PerformedSet.validList(rawSets)) skipped++;
+      final rawPlan = row['weeklyPlan'];
+      if (rawPlan != null && !WeeklyPlanSnapshot.valid(rawPlan)) skipped++;
+    }
     return (
       data: TrainingData(
         workouts: workouts,
