@@ -83,6 +83,8 @@ void main() {
         paymentDue: now.add(const Duration(days: 5)),
         monthlyAmount: 89.90,
       );
+      // This opt-in Flutter widget test lives outside the default suite.
+      // ignore: invalid_use_of_visible_for_testing_member
       SharedPreferences.setMockInitialValues({
         'miau_treino_data_v1': data.encode(),
         'miau_treino_user_name_v1': 'Miau',
