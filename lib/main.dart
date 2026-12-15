@@ -535,6 +535,7 @@ class _TodayScreen extends StatelessWidget {
           _PaymentCard(
             data: data,
             onEdit: () => _showPaymentEditor(context, store),
+            onPaid: () => _confirmPayment(context, store),
           ),
         ],
       );
@@ -818,9 +819,14 @@ class _AppAboutCard extends StatelessWidget {
 }
 
 class _PaymentCard extends StatelessWidget {
-  const _PaymentCard({required this.data, required this.onEdit});
+  const _PaymentCard({
+    required this.data,
+    required this.onEdit,
+    required this.onPaid,
+  });
   final TrainingData data;
   final VoidCallback onEdit;
+  final VoidCallback onPaid;
 
   @override
   Widget build(BuildContext context) {
@@ -846,13 +852,24 @@ class _PaymentCard extends StatelessWidget {
     final money = data.monthlyAmount > 0
         ? ' · ${NumberFormat.simpleCurrency(locale: 'pt_BR').format(data.monthlyAmount)}'
         : '';
-    return _InfoCard(
-      icon: Icons.calendar_month_rounded,
-      title: '${DateFormat("d 'de' MMMM", 'pt_BR').format(due)}$money',
-      message: message,
-      action: 'Editar lembrete',
-      onTap: onEdit,
-      highlight: days <= 3,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _InfoCard(
+          icon: Icons.calendar_month_rounded,
+          title: '${DateFormat("d 'de' MMMM", 'pt_BR').format(due)}$money',
+          message: message,
+          action: 'Editar lembrete',
+          onTap: onEdit,
+          highlight: days <= 3,
+        ),
+        const SizedBox(height: 8),
+        FilledButton.icon(
+          onPressed: onPaid,
+          icon: const Icon(Icons.check_rounded),
+          label: const Text('Marcar como paga'),
+        ),
+      ],
     );
   }
 }
@@ -1784,6 +1801,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
                   _PaymentCard(
                     data: widget.store.data,
                     onEdit: () => _showPaymentEditor(context, widget.store),
+                    onPaid: () => _confirmPayment(context, widget.store),
                   ),
                 ],
               ),
@@ -2525,6 +2543,48 @@ Future<void> _addWorkout(BuildContext context, TrainingStore store) async {
     ),
   );
   if (name != null && name.isNotEmpty) await store.addWorkout(name);
+}
+
+Future<void> _confirmPayment(
+  BuildContext context,
+  TrainingStore store,
+) async {
+  final due = store.data.paymentDue;
+  final next = store.data.nextPaymentDue;
+  if (due == null || next == null) return;
+  final formatted = DateFormat('dd/MM/yyyy').format(next);
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('Mensalidade paga?'),
+      content: Text('O próximo vencimento será em $formatted.'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(dialogContext, true),
+          child: const Text('Confirmar pagamento'),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true || !context.mounted) return;
+  try {
+    await store.markPaymentPaid(due);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Mensalidade paga! Próximo vencimento: $formatted.')),
+    );
+  } catch (_) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Não foi possível registrar o pagamento. Confira o vencimento e tente novamente.'),
+      ),
+    );
+  }
 }
 
 Future<void> _showPaymentEditor(
