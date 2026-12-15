@@ -1626,12 +1626,12 @@ class _SettingsScreenState extends State<_SettingsScreen>
                       onChanged: _loading || _reminderBusy
                           ? null
                           : _changeReminder,
-                      title: Text(
+                      title: const Text(
                         kIsWeb
                             ? 'Horário habitual de treino'
                             : 'Lembrete de treino',
                       ),
-                      subtitle: Text(
+                      subtitle: const Text(
                         kIsWeb
                             ? 'Planeje seus dias de treino, sem alarmes no navegador.'
                             : 'Receba um aviso 1 hora antes do horário habitual.',

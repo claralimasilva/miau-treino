@@ -59,7 +59,7 @@ class _PwaInstallNoticeState extends State<PwaInstallNotice> {
       return ListTile(
         leading: const Icon(Icons.install_mobile_rounded),
         title: const Text('Instalar app'),
-        onTap: _prompt,
+        onTap: () => _prompt(),
       );
     }
     if (_hidden || _dismissed()) return const SizedBox.shrink();
@@ -86,7 +86,7 @@ class _PwaInstallNoticeState extends State<PwaInstallNotice> {
             Align(
               alignment: Alignment.centerRight,
               child: TextButton(
-                onPressed: _prompt,
+                onPressed: () => _prompt(),
                 child: const Text('Instalar app'),
               ),
             ),
