@@ -18,6 +18,16 @@ class TrainingStore extends ChangeNotifier {
 
   static const _genderKey = 'miau_treino_gender';
 
+  /// Copy of a saved text that could not be read completely. Kept until the
+  /// user erases all data, so nothing is lost if a later version (or manual
+  /// recovery) can read it.
+  static const recoveryKey = 'miau_treino_data_v1_recovery';
+
+  /// True when the last [load] skipped unreadable data (a copy was kept under
+  /// [recoveryKey]). The UI tells the user once.
+  bool get loadSkippedData => _loadSkippedData;
+  bool _loadSkippedData = false;
+
   GenderPreference? _gender;
   GenderPreference get gender => _gender ?? GenderPreference.undefined;
   bool get shouldAskForGender => _gender == null;
@@ -58,18 +68,30 @@ class TrainingStore extends ChangeNotifier {
     _gender = GenderPreference.values
         .asNameMap()[preferences.getString(_genderKey)];
     final saved = preferences.getString(_storageKey);
+    _loadSkippedData = false;
     if (saved != null) {
       try {
-        final restored = TrainingData.decode(saved);
-        _data = restored;
+        final restored = TrainingData.decodeReport(saved);
+        _data = restored.data;
+        if (restored.skipped > 0) await _keepRecoveryCopy(preferences, saved);
       } on FormatException {
-        // An invalid local save should not prevent the app from opening.
-      } on TypeError {
-        // Older or incomplete records fall back to the starter plan.
+        // An unreadable save must not stop the app from opening, and must
+        // not be lost when the starter plan is saved over it.
+        await _keepRecoveryCopy(preferences, saved);
       }
     }
     notifyListeners();
     if (isAndroidPlatform) unawaited(_refreshHomeWidget());
+  }
+
+  Future<void> _keepRecoveryCopy(
+    SharedPreferences preferences,
+    String saved,
+  ) async {
+    _loadSkippedData = true;
+    // Keep the first unreadable copy: a later save has already lost data.
+    if (preferences.getString(recoveryKey) != null) return;
+    await preferences.setString(recoveryKey, saved);
   }
 
   Future<void> reset() async {
@@ -155,8 +177,11 @@ class TrainingStore extends ChangeNotifier {
     await _save();
   }
 
-  Future<void> deleteRecordAt(int index) async {
-    if (index < 0 || index >= _data.history.length) return;
+  /// Deletes this exact record (by identity), so a history that changed while
+  /// a confirmation was open never loses a different record.
+  Future<void> deleteRecord(WorkoutRecord record) async {
+    final index = _data.history.indexWhere((item) => identical(item, record));
+    if (index == -1) return;
     final history = [..._data.history]..removeAt(index);
     await _saveHistory(history);
   }

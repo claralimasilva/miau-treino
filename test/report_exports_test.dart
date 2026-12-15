@@ -117,7 +117,7 @@ void main() {
     await store.addRecord(
       WorkoutRecord(name: 'Removido', date: today, minutes: 40),
     );
-    await store.deleteRecordAt(0);
+    await store.deleteRecord(store.data.history.first);
 
     final reopened = TrainingStore();
     addTearDown(reopened.dispose);

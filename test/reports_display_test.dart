@@ -73,7 +73,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('40m'), findsOneWidget);
 
-    await tester.runAsync(() => store.deleteRecordAt(0));
+    await tester.runAsync(() => store.deleteRecord(store.data.history.first));
     await tester.pumpAndSettle();
     expect(find.text('40m'), findsNothing);
     expect(

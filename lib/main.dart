@@ -135,6 +135,16 @@ class _HomeShellState extends State<HomeShell> {
 
   Future<void> _runStartup() async {
     final settings = AppSettings();
+    if (widget.store.loadSkippedData) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          duration: Duration(seconds: 8),
+          content: Text(
+            'Parte dos dados salvos não pôde ser lida. Uma cópia foi guardada no aparelho.',
+          ),
+        ),
+      );
+    }
     if (widget.store.shouldAskForName) {
       await _showUserNameEditor(context, widget.store, firstUse: true);
       if (mounted && widget.store.shouldAskForGender) {
@@ -967,9 +977,7 @@ class _HistoryScreen extends StatelessWidget {
               action: 'Vamos começar?',
             )
           else
-            ...history.asMap().entries.map((entry) {
-              final index = entry.key;
-              final item = entry.value;
+            ...history.map((item) {
               return Container(
                 margin: const EdgeInsets.only(bottom: 10),
                 padding: const EdgeInsets.all(15),
@@ -1023,9 +1031,8 @@ class _HistoryScreen extends StatelessWidget {
                     ),
                     IconButton(
                       tooltip: 'Excluir registro',
-                      onPressed: () => unawaited(
-                        _confirmDeleteRecord(context, store, index, item),
-                      ),
+                      onPressed: () =>
+                          unawaited(_confirmDeleteRecord(context, store, item)),
                       icon: const Icon(
                         Icons.delete_outline_rounded,
                         color: _pink,
@@ -1071,7 +1078,6 @@ Future<void> _confirmDeleteWorkout(
 Future<void> _confirmDeleteRecord(
   BuildContext context,
   TrainingStore store,
-  int index,
   WorkoutRecord record,
 ) async {
   final confirmed = await showDialog<bool>(
@@ -1091,7 +1097,7 @@ Future<void> _confirmDeleteRecord(
       ],
     ),
   );
-  if (confirmed == true) await store.deleteRecordAt(index);
+  if (confirmed == true) await store.deleteRecord(record);
 }
 
 class _SettingsScreen extends StatefulWidget {
