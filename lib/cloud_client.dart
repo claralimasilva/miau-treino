@@ -93,16 +93,14 @@ class MiauCloud {
       } on FormatException {
         // Do not display raw server responses.
       }
-      throw CloudFailure(
-        switch (code) {
-          'email_not_confirmed' => 'Confirme o e-mail antes de entrar.',
-          'invalid_credentials' => 'E-mail ou senha incorretos.',
-          'over_email_send_rate_limit' => 'Limite de e-mails atingido. Tente mais tarde.',
-          'otp_expired' => 'Código expirado ou inválido. Solicite outro.',
-          _ => 'Não foi possível autenticar. Confira os dados ou a conexão.',
-        },
-        code: code,
-      );
+      throw CloudFailure(switch (code) {
+        'email_not_confirmed' => 'Confirme o e-mail antes de entrar.',
+        'invalid_credentials' => 'E-mail ou senha incorretos.',
+        'over_email_send_rate_limit' =>
+          'Limite de e-mails atingido. Tente mais tarde.',
+        'otp_expired' => 'Código expirado ou inválido. Solicite outro.',
+        _ => 'Não foi possível autenticar. Confira os dados ou a conexão.',
+      }, code: code);
     }
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
@@ -158,7 +156,12 @@ class MiauCloud {
         }
         await _save(refreshed);
       } on CloudFailure catch (error) {
-        if (const {'refresh_token_not_found', 'refresh_token_already_used', 'session_not_found', 'session_expired'}.contains(error.code)) {
+        if (const {
+          'refresh_token_not_found',
+          'refresh_token_already_used',
+          'session_not_found',
+          'session_expired',
+        }.contains(error.code)) {
           await signOut();
         }
         rethrow;

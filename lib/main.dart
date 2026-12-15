@@ -133,13 +133,18 @@ class _HomeShellState extends State<HomeShell> {
   Timer? _cloudTimer;
 
   void _syncCloud() {
-    if (!mounted || widget.store.workoutActive ||
-        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+    if (!mounted ||
+        widget.store.workoutActive ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed)
+      return;
     unawaited(
       automaticTrainingSync(
         widget.store,
-        () => mounted && _tab == 0 &&
-            WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+        () =>
+            mounted &&
+            _tab == 0 &&
+            WidgetsBinding.instance.lifecycleState ==
+                AppLifecycleState.resumed &&
             ModalRoute.of(context)?.isCurrent == true,
       ),
     );
@@ -315,22 +320,22 @@ class _HomeShellState extends State<HomeShell> {
           builder: (context, _) => AbsorbPointer(
             absorbing: widget.store.cloudApplying,
             child: AnimatedSwitcher(
-          duration: reduceMotion
-              ? Duration.zero
-              : const Duration(milliseconds: 220),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          transitionBuilder: (child, animation) => FadeTransition(
-            opacity: animation,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0, 0.025),
-                end: Offset.zero,
-              ).animate(animation),
-              child: child,
-            ),
-          ),
-          child: KeyedSubtree(key: ValueKey(_tab), child: pages[_tab]),
+              duration: reduceMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 220),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation,
+                child: SlideTransition(
+                  position: Tween<Offset>(
+                    begin: const Offset(0, 0.025),
+                    end: Offset.zero,
+                  ).animate(animation),
+                  child: child,
+                ),
+              ),
+              child: KeyedSubtree(key: ValueKey(_tab), child: pages[_tab]),
             ),
           ),
         ),

@@ -34,7 +34,8 @@ class _CloudPanelState extends State<CloudPanel> {
     try {
       if (_cloud.session == null) await _cloud.readSession();
       final prefs = await SharedPreferences.getInstance();
-      _automatic = _cloud.userId != null &&
+      _automatic =
+          _cloud.userId != null &&
           prefs.getString(trainingOwnerKey) == _cloud.userId &&
           (prefs.getBool(trainingAutoKey) ?? false);
       if (mounted) setState(() {});
@@ -165,9 +166,18 @@ class _CloudPanelState extends State<CloudPanel> {
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
-          TextButton(onPressed: () => Navigator.pop(context, 'resend'), child: const Text('Reenviar')),
-          FilledButton(onPressed: () => Navigator.pop(context, 'verify'), child: const Text('Confirmar')),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, 'resend'),
+            child: const Text('Reenviar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, 'verify'),
+            child: const Text('Confirmar'),
+          ),
         ],
       ),
     );
@@ -260,7 +270,8 @@ class _CloudPanelState extends State<CloudPanel> {
           }
         }
       }
-      if (!mounted || widget.store.workoutActive ||
+      if (!mounted ||
+          widget.store.workoutActive ||
           !cloudEqual(local, await trainingCloudPayload(widget.store))) {
         throw const CloudFailure('Os dados locais mudaram. Tente novamente.');
       }
@@ -278,7 +289,10 @@ class _CloudPanelState extends State<CloudPanel> {
       }
       await prefs.setString(key, jsonEncode(next));
       await prefs.setString(trainingOwnerKey, _cloud.userId!);
-      await prefs.setInt(trainingLastSyncKey, DateTime.now().millisecondsSinceEpoch);
+      await prefs.setInt(
+        trainingLastSyncKey,
+        DateTime.now().millisecondsSinceEpoch,
+      );
       _message = restoreOnly ? 'Backup restaurado.' : 'Dados sincronizados.';
     } finally {
       widget.store.cloudApplying = false;
@@ -412,7 +426,8 @@ class _CloudPanelState extends State<CloudPanel> {
                     await prefs.setBool(trainingAutoKey, false);
                     _automatic = false;
                     await _cloud.signOut();
-                    _message = 'Conta desconectada. Seus dados locais foram mantidos.';
+                    _message =
+                        'Conta desconectada. Seus dados locais foram mantidos.';
                   }),
           ),
           ListTile(

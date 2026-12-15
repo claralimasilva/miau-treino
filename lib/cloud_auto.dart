@@ -29,7 +29,8 @@ Future<void> automaticTrainingSync(
     if (user == null || prefs.getString(trainingOwnerKey) != user) return;
     final lastSync = prefs.getInt(trainingLastSyncKey) ?? 0;
     if (DateTime.now().millisecondsSinceEpoch - lastSync <
-        trainingSyncInterval.inMilliseconds) return;
+        trainingSyncInterval.inMilliseconds)
+      return;
     final key = 'miau_treino_cloud_base_$user';
     final raw = prefs.getString(key);
     if (raw == null) return;
@@ -62,7 +63,10 @@ Future<void> automaticTrainingSync(
         await validateTrainingCloud(next).restore(store);
       }
       await prefs.setString(key, jsonEncode(next));
-      await prefs.setInt(trainingLastSyncKey, DateTime.now().millisecondsSinceEpoch);
+      await prefs.setInt(
+        trainingLastSyncKey,
+        DateTime.now().millisecondsSinceEpoch,
+      );
     } finally {
       store.cloudApplying = false;
     }
