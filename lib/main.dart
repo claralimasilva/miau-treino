@@ -70,7 +70,7 @@ class MiauTreinoApp extends StatefulWidget {
 
 class _MiauTreinoAppState extends State<MiauTreinoApp> {
   final _store = TrainingStore();
-  late final Future<void> _ready = _store.load();
+  late Future<void> _ready = _store.load();
 
   @override
   void dispose() {
@@ -94,6 +94,23 @@ class _MiauTreinoAppState extends State<MiauTreinoApp> {
         if (snapshot.connectionState != ConnectionState.done) {
           return const Scaffold(
             body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        if (snapshot.hasError) {
+          return Scaffold(
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('Não foi possível carregar os dados locais. Nenhum dado será substituído. Tente novamente.', textAlign: TextAlign.center),
+                    const SizedBox(height: 12),
+                    FilledButton(onPressed: () => setState(() => _ready = _store.load()), child: const Text('Tentar novamente')),
+                  ],
+                ),
+              ),
+            ),
           );
         }
         return HomeShell(store: _store);
@@ -2569,6 +2586,13 @@ class _SessionScreenState extends State<_SessionScreen>
   Future<void>? _sessionOverlay;
 
   DateTime? _lastActivity;
+  bool _saveWarningShown = false;
+
+  void _sessionSaveWarning(Object error) {
+    if (!mounted || _saveWarningShown) return;
+    _saveWarningShown = true;
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Não foi possível salvar o progresso no aparelho. Evite fechar o app e tente novamente.')));
+  }
 
   @override
   void initState() {
@@ -2627,7 +2651,7 @@ class _SessionScreenState extends State<_SessionScreen>
               ? _restNotificationId
               : null,
         ),
-      ),
+      ).catchError(_sessionSaveWarning),
     );
   }
 
@@ -2713,7 +2737,7 @@ class _SessionScreenState extends State<_SessionScreen>
     final exercises = [..._workout.exercises];
     exercises[_exerciseIndex] = _exercise.copyWith(weight: weight, reps: reps);
     setState(() => _workout = _workout.copyWith(exercises: exercises));
-    unawaited(widget.store.saveWorkout(_workout));
+    unawaited(widget.store.saveWorkout(_workout).catchError(_sessionSaveWarning));
     _persist();
   }
 
@@ -2969,8 +2993,20 @@ class _SessionScreenState extends State<_SessionScreen>
       if (!save) {
         _clock?.cancel();
         _endRestNotification('cancelRestFinished');
-        unawaited(widget.store.clearActiveSession());
-        Navigator.pop(context);
+        try {
+          await widget.store.clearActiveSession();
+        } catch (_) {
+          if (!mounted) return;
+          setState(() {
+            _finishing = false;
+            _finished = false;
+            _showList = true;
+          });
+          _startClock();
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Não foi possível descartar a sessão. Tente novamente.')));
+          return;
+        }
+        if (mounted) Navigator.pop(context);
         return;
       }
     }
@@ -3001,15 +3037,41 @@ class _SessionScreenState extends State<_SessionScreen>
     final previousAwards = buildAchievements(
       widget.store.data,
     ).where((a) => a.unlocked).map((a) => a.id).toSet();
-    await widget.store.addRecord(record);
-    await widget.store.clearActiveSession();
+    try {
+      await widget.store.addRecord(record);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _finishing = false;
+        _finished = false;
+        _showList = true;
+      });
+      _startClock();
+      _persist();
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Não foi possível salvar o treino. Seu progresso continua aberto; tente finalizar novamente.')));
+      return;
+    }
+    try {
+      await widget.store.clearActiveSession();
+    } catch (_) {
+      // The record is durable and has a stable ID; do not create it twice.
+      widget.store.forgetSavedSession(record.id);
+    }
     final newAwards = buildAchievements(
       widget.store.data,
     ).where((a) => a.unlocked && !previousAwards.contains(a.id)).toList();
     await _sessionOverlay;
     if (!mounted) return;
     final rating = await _askForRating();
-    if (rating != null) await widget.store.rateRecord(record, rating);
+    if (rating != null) {
+      try {
+        await widget.store.rateRecord(record, rating);
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Treino salvo, mas não foi possível guardar a avaliação.')));
+        }
+      }
+    }
     if (!mounted) return;
     await showDialog<void>(
       context: context,

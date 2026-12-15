@@ -116,6 +116,7 @@ class TrainingBackup {
     }
 
     final ids = <String>{};
+    final sessions = <String>{};
     return workouts.every((workout) {
           if (workout is! Map<String, dynamic> ||
               workout['id'] is! String ||
@@ -133,7 +134,12 @@ class TrainingBackup {
                     exerciseIds.add((exercise as Map)['id'] as String),
               );
         }) &&
-        history.every(_validRecord);
+        history.every((record) {
+          if (!_validRecord(record)) return false;
+          final row = record as Map;
+          final id = row['id'];
+          return id == null || sessions.add(id as String);
+        });
   }
 
   // Every field the app reads later is checked here: a value of the wrong

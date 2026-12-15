@@ -82,6 +82,12 @@ class TrainingStore extends ChangeNotifier {
     _activeSession = null;
   });
 
+  void forgetSavedSession(String? id) {
+    if (id != null && _data.history.any((record) => record.id == id)) {
+      _activeSession = null;
+    }
+  }
+
   /// True when the last [load] skipped unreadable data (a copy was kept under
   /// [recoveryKey]). The UI tells the user once.
   bool get loadSkippedData => _loadSkippedData;

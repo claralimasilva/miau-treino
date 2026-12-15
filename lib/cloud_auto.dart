@@ -38,6 +38,7 @@ Future<void> automaticTrainingSync(
     final base = jsonDecode(raw) as CloudMap;
     final local = await trainingCloudPayload(store);
     final remote = await cloud.fetch();
+    if (cloud.userId != user || prefs.getString(trainingOwnerKey) != user) return;
     // A removed backup must not be silently recreated.
     if (remote == null) {
       await prefs.setBool(trainingAutoKey, false);
@@ -55,7 +56,7 @@ Future<void> automaticTrainingSync(
       if (!cloudEqual(next, remote.payload)) {
         await cloud.upload(next, expectedRevision: remote.revision);
       }
-      if (!canApply() ||
+      if (cloud.userId != user || prefs.getString(trainingOwnerKey) != user || !canApply() ||
           store.workoutActive ||
           !cloudEqual(local, await trainingCloudPayload(store))) {
         return;
@@ -63,8 +64,12 @@ Future<void> automaticTrainingSync(
       if (!cloudEqual(local, next)) {
         await validateTrainingCloud(next).restore(store);
       }
-      await prefs.setString(key, jsonEncode(next));
-      await prefs.setInt(trainingLastSyncKey, currentTime);
+      if (!await prefs.setString(key, jsonEncode(next))) {
+        throw const CloudFailure('Não foi possível registrar a sincronização.');
+      }
+      if (!await prefs.setInt(trainingLastSyncKey, currentTime)) {
+        throw const CloudFailure('Não foi possível registrar a data da sincronização.');
+      }
     } finally {
       store.cloudApplying = false;
     }
