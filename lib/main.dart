@@ -14,6 +14,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
+import 'active_session.dart';
 import 'miau_icon.dart';
 import 'models.dart';
 import 'platform_support.dart';
@@ -34,6 +35,22 @@ const _appInfoChannel = MethodChannel('miau_treino/app_info');
 const _restNotificationChannel = MethodChannel(
   'com.clara.miautreino/workout_notifications',
 );
+
+Future<void> _sendRestCommand(
+  String method,
+  Map<String, Object> arguments,
+) async {
+  try {
+    await _restNotificationChannel.invokeMethod<void>(method, arguments);
+  } on PlatformException {
+    // Notification failure must not interrupt the workout.
+  } on MissingPluginException {
+    // Native notification support is optional on other platforms.
+  }
+}
+
+Future<void> _cancelRestAlarm(String id) =>
+    _sendRestCommand('cancelRestFinished', {'id': id});
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -135,6 +152,20 @@ class _HomeShellState extends State<HomeShell> {
 
   Future<void> _runStartup() async {
     final settings = AppSettings();
+    if (widget.store.activeSession case final session?) {
+      if (await _offerResume(session)) return;
+      if (!mounted) return;
+    }
+    if (widget.store.loadSkippedData) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          duration: Duration(seconds: 8),
+          content: Text(
+            'Parte dos dados salvos não pôde ser lida. Uma cópia foi guardada no aparelho.',
+          ),
+        ),
+      );
+    }
     if (widget.store.shouldAskForName) {
       await _showUserNameEditor(context, widget.store, firstUse: true);
       if (mounted && widget.store.shouldAskForGender) {
@@ -181,6 +212,48 @@ class _HomeShellState extends State<HomeShell> {
     if (mounted && release != null) {
       await showUpdateDialog(context, settings, release);
     }
+  }
+
+  /// Offers to continue a workout interrupted by the app being closed.
+  /// Returns true when the session was resumed.
+  Future<bool> _offerResume(ActiveSession session) async {
+    final time = MaterialLocalizations.of(
+      context,
+    ).formatTimeOfDay(TimeOfDay.fromDateTime(session.started));
+    final resume = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        icon: const MiauIcon(Icons.fitness_center_rounded, size: 46),
+        title: const Text('Treino em andamento'),
+        content: Text(
+          '${session.workout.name} começou às $time e não foi encerrado. '
+          'Quer continuar de onde parou?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Descartar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Continuar treino'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return false;
+    if (resume != true) {
+      if (session.restNotificationId case final id?) {
+        unawaited(_cancelRestAlarm(id));
+      }
+      await widget.store.clearActiveSession();
+      return false;
+    }
+    unawaited(
+      _startWorkout(context, widget.store, session.workout, resume: session),
+    );
+    return true;
   }
 
   void _restartAfterReset() {
@@ -967,9 +1040,7 @@ class _HistoryScreen extends StatelessWidget {
               action: 'Vamos começar?',
             )
           else
-            ...history.asMap().entries.map((entry) {
-              final index = entry.key;
-              final item = entry.value;
+            ...history.map((item) {
               return Container(
                 margin: const EdgeInsets.only(bottom: 10),
                 padding: const EdgeInsets.all(15),
@@ -1023,9 +1094,8 @@ class _HistoryScreen extends StatelessWidget {
                     ),
                     IconButton(
                       tooltip: 'Excluir registro',
-                      onPressed: () => unawaited(
-                        _confirmDeleteRecord(context, store, index, item),
-                      ),
+                      onPressed: () =>
+                          unawaited(_confirmDeleteRecord(context, store, item)),
                       icon: const Icon(
                         Icons.delete_outline_rounded,
                         color: _pink,
@@ -1071,7 +1141,6 @@ Future<void> _confirmDeleteWorkout(
 Future<void> _confirmDeleteRecord(
   BuildContext context,
   TrainingStore store,
-  int index,
   WorkoutRecord record,
 ) async {
   final confirmed = await showDialog<bool>(
@@ -1091,7 +1160,7 @@ Future<void> _confirmDeleteRecord(
       ],
     ),
   );
-  if (confirmed == true) await store.deleteRecordAt(index);
+  if (confirmed == true) await store.deleteRecord(record);
 }
 
 class _SettingsScreen extends StatefulWidget {
@@ -1706,12 +1775,17 @@ Future<void> _showUserNameEditor(
   if (name != null) await store.saveUserName(name);
 }
 
-void _startWorkout(BuildContext context, TrainingStore store, Workout workout) {
+Future<void> _startWorkout(
+  BuildContext context,
+  TrainingStore store,
+  Workout workout, {
+  ActiveSession? resume,
+}) {
   final reduceMotion = MediaQuery.of(context).disableAnimations;
-  Navigator.of(context).push(
+  return Navigator.of(context).push(
     PageRouteBuilder<void>(
       pageBuilder: (_, animation, secondaryAnimation) =>
-          _SessionScreen(store: store, workout: workout),
+          _SessionScreen(store: store, workout: workout, resume: resume),
       transitionDuration: reduceMotion
           ? Duration.zero
           : const Duration(milliseconds: 260),
@@ -2285,9 +2359,16 @@ Future<void> _showPaymentEditor(
 }
 
 class _SessionScreen extends StatefulWidget {
-  const _SessionScreen({required this.store, required this.workout});
+  const _SessionScreen({
+    required this.store,
+    required this.workout,
+    this.resume,
+  });
   final TrainingStore store;
   final Workout workout;
+
+  /// A saved session to continue (after the app was closed mid-workout).
+  final ActiveSession? resume;
 
   @override
   State<_SessionScreen> createState() => _SessionScreenState();
@@ -2320,14 +2401,56 @@ class _SessionScreenState extends State<_SessionScreen>
   final GlobalKey _shareCardKey = GlobalKey();
   Future<void>? _sessionOverlay;
 
+  DateTime? _lastActivity;
+
   @override
   void initState() {
     super.initState();
-    _started = _now();
     WidgetsBinding.instance.addObserver(this);
-    _workout = widget.workout;
-    _completed = _workout.exercises.map((_) => 0).toList();
+    final resume = widget.resume;
+    if (resume == null) {
+      _started = _now();
+      _workout = widget.workout;
+      _completed = _workout.exercises.map((_) => 0).toList();
+    } else {
+      _started = resume.started;
+      _workout = resume.workout;
+      _completed = [...resume.completed];
+      _exerciseIndex = resume.exerciseIndex;
+      _lastActivity = resume.lastActivity;
+      _restNotificationId = resume.restNotificationId;
+      _restNotificationScheduled = resume.restNotificationId != null;
+      if (resume.restEndsAt case final restEndsAt?) {
+        // The first clock tick either resumes the countdown or, if the rest
+        // already ended while the app was closed, moves on.
+        _restEndsAt = restEndsAt;
+        _restRemaining = 1;
+        _showList = false;
+      }
+    }
+    _persist();
     _startClock();
+  }
+
+  /// Saves the session after every change so it survives the app being
+  /// closed by the system in the background.
+  void _persist() {
+    if (_finishing || _finished) return;
+    unawaited(
+      widget.store.saveActiveSession(
+        ActiveSession(
+          workout: _workout,
+          started: _started,
+          completed: [..._completed],
+          exerciseIndex: _exerciseIndex,
+          lastActivity: _lastActivity,
+          restEndsAt: _restEndsAt,
+          restNotificationId: _restNotificationScheduled
+              ? _restNotificationId
+              : null,
+        ),
+      ),
+    );
   }
 
   void _startClock() {
@@ -2353,7 +2476,11 @@ class _SessionScreenState extends State<_SessionScreen>
     });
     if (restEndsAt != null && _restEndsAt == null) {
       _endRestNotification('deliverRestFinished');
-      if (_finished) unawaited(_finish(endedAt: restEndsAt));
+      if (_finished) {
+        unawaited(_finish(endedAt: restEndsAt));
+      } else {
+        _persist();
+      }
     }
   }
 
@@ -2409,6 +2536,7 @@ class _SessionScreenState extends State<_SessionScreen>
     exercises[_exerciseIndex] = _exercise.copyWith(weight: weight, reps: reps);
     setState(() => _workout = _workout.copyWith(exercises: exercises));
     unawaited(widget.store.saveWorkout(_workout));
+    _persist();
   }
 
   Future<void> _editCurrentWorkout() async {
@@ -2477,6 +2605,7 @@ class _SessionScreenState extends State<_SessionScreen>
         _showList = pendingIndex == null;
       }
     });
+    _persist();
   }
 
   int? get _nextPending {
@@ -2506,6 +2635,7 @@ class _SessionScreenState extends State<_SessionScreen>
         ? 0
         : _exercise.restSeconds;
     _timedDeadlines.remove(_exercise.id);
+    _lastActivity = _now();
     setState(() {
       if (_done < _exercise.completionCount) {
         _completed[_exerciseIndex] = _done + 1;
@@ -2523,7 +2653,11 @@ class _SessionScreenState extends State<_SessionScreen>
       _restNotificationId = id;
       unawaited(_scheduleRestNotification(id, deadline));
     }
-    if (_finished) unawaited(_finish());
+    if (_finished) {
+      unawaited(_finish());
+    } else {
+      _persist();
+    }
   }
 
   void _skipRest() {
@@ -2534,7 +2668,11 @@ class _SessionScreenState extends State<_SessionScreen>
       _restRemaining = 0;
       _advanceAfterRest();
     });
-    if (_finished) unawaited(_finish());
+    if (_finished) {
+      unawaited(_finish());
+    } else {
+      _persist();
+    }
   }
 
   Future<void> _scheduleRestNotification(String id, DateTime deadline) async {
@@ -2544,6 +2682,7 @@ class _SessionScreenState extends State<_SessionScreen>
       return;
     }
     _restNotificationScheduled = true;
+    _persist();
     await _sendRestCommand('scheduleRestFinished', {
       'id': id,
       'deadline': deadline.millisecondsSinceEpoch,
@@ -2559,25 +2698,24 @@ class _SessionScreenState extends State<_SessionScreen>
     }
   }
 
-  Future<void> _sendRestCommand(
-    String method,
-    Map<String, Object> arguments,
-  ) async {
-    try {
-      await _restNotificationChannel.invokeMethod<void>(method, arguments);
-    } on PlatformException {
-      // Notification failure must not interrupt the workout.
-    } on MissingPluginException {
-      // Native notification support is optional on other platforms.
-    }
-  }
-
   Future<void> _finish({DateTime? endedAt}) async {
     if (_finishing) return;
     _finishing = true;
-    final end = endedAt ?? _now();
+    var end = endedAt ?? _now();
     await _sessionOverlay;
     if (!mounted) return;
+    final lastActivity = _lastActivity;
+    if (lastActivity != null &&
+        end.difference(lastActivity) > const Duration(minutes: 30)) {
+      final untilLast = await _askSessionEnd(lastActivity, end);
+      if (!mounted) return;
+      if (untilLast == null) {
+        setState(() => _finishing = false);
+        _startClock();
+        return;
+      }
+      if (untilLast) end = lastActivity;
+    }
     if (end.difference(_started) < const Duration(minutes: 10)) {
       final save = await showDialog<bool>(
         context: context,
@@ -2605,11 +2743,13 @@ class _SessionScreenState extends State<_SessionScreen>
           _finished = false;
         });
         _startClock();
+        _persist();
         return;
       }
       if (!save) {
         _clock?.cancel();
         _endRestNotification('cancelRestFinished');
+        unawaited(widget.store.clearActiveSession());
         Navigator.pop(context);
         return;
       }
@@ -2638,6 +2778,7 @@ class _SessionScreenState extends State<_SessionScreen>
       widget.store.data,
     ).where((a) => a.unlocked).map((a) => a.id).toSet();
     await widget.store.addRecord(record);
+    await widget.store.clearActiveSession();
     final newAwards = buildAchievements(
       widget.store.data,
     ).where((a) => a.unlocked && !previousAwards.contains(a.id)).toList();
@@ -2693,6 +2834,41 @@ class _SessionScreenState extends State<_SessionScreen>
     if (!mounted) return;
     await showUnlockedAchievements(context, newAwards);
     if (mounted) Navigator.pop(context);
+  }
+
+  /// Asks how to count a session left open long after the last set.
+  /// Returns true to end at [lastActivity], false to keep [end], null to
+  /// go back to the workout.
+  Future<bool?> _askSessionEnd(DateTime lastActivity, DateTime end) {
+    final time = MaterialLocalizations.of(
+      context,
+    ).formatTimeOfDay(TimeOfDay.fromDateTime(lastActivity));
+    final untilLast = _durationMinutes(lastActivity);
+    final total = _durationMinutes(end);
+    return showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Até quando foi o treino?'),
+        content: Text(
+          'A última série foi marcada às $time. Quer salvar o treino até lá '
+          '($untilLast min) ou com o tempo total ($total min)?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Voltar ao treino'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text('$total min'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text('Até às $time'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<WorkoutRating?> _askForRating() => showDialog<WorkoutRating>(
@@ -2782,6 +2958,7 @@ class _SessionScreenState extends State<_SessionScreen>
     final exercise = _workout.exercises[index];
     setState(() {
       if (checked) {
+        _lastActivity = _now();
         _timedDeadlines.remove(exercise.id);
         _beforeCheck[exercise.id] = _completed[index];
         _completed[index] = exercise.completionCount;
@@ -2798,6 +2975,7 @@ class _SessionScreenState extends State<_SessionScreen>
         _restRemaining = 0;
       }
     });
+    _persist();
   }
 
   void _selectExercise(int index) {
@@ -2811,6 +2989,7 @@ class _SessionScreenState extends State<_SessionScreen>
       _showList = false;
       _showDetails = false;
     });
+    _persist();
   }
 
   @override

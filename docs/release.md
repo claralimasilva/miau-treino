@@ -17,8 +17,8 @@ Mantenha uma cópia segura e offline do keystore e das credenciais. Se a chave f
 
 ## Fluxo de publicação
 
-1. Um push para `main` executa formatação, análise estática e compilação de debug.
-2. Se esses checks passarem e arquivos do app ou do build tiverem mudado, o workflow de release configura a assinatura e compila o APK release.
+1. Um push para `main` executa formatação, análise estática, testes Flutter e testes unitários Android.
+2. Se esses checks passarem e arquivos do app ou do build tiverem mudado desde a última release que contém o APK e seu checksum, o workflow de release configura a assinatura e compila o APK release.
 3. A release é criada com uma tag semântica automática, o APK e o arquivo `.sha256`.
 
-Mudanças apenas em documentação não geram uma nova versão do APK.
+Mudanças apenas em documentação não geram uma nova versão do APK se todos os arquivos do app já estiverem publicados. Um push com vários commits ou uma publicação anterior que falhou não perde alterações: a comparação usa a última release completa, em vez de apenas o último commit. O workflow verifica novamente a `main` antes de publicar para não distribuir uma versão desatualizada.

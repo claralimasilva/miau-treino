@@ -93,20 +93,32 @@ class TrainingBackup {
           final exercises = workout['exercises'];
           return exercises is List && exercises.every(_validExercise);
         }) &&
-        history.every(
-          (record) =>
-              record is Map<String, dynamic> &&
-              record['name'] is String &&
-              _isDate(record['date']) &&
-              record['minutes'] is int &&
-              (record['minutes'] as int) >= 0 &&
-              (record['muscleGroups'] == null ||
-                  (record['muscleGroups'] is List &&
-                      (record['muscleGroups'] as List).every(
-                        (group) => group is String,
-                      ))),
-        );
+        history.every(_validRecord);
   }
+
+  // Every field the app reads later is checked here: a value of the wrong
+  // type would otherwise be restored and only fail later (in reports or
+  // when saving the next workout).
+  static bool _validRecord(Object? record) {
+    if (record is! Map<String, dynamic>) return false;
+    final minutes = record['minutes'];
+    final rating = record['rating'];
+    final workoutId = record['workoutId'];
+    final completed = record['completedWorkout'];
+    return record['name'] is String &&
+        _isDate(record['date']) &&
+        minutes is int &&
+        minutes >= 0 &&
+        _isOptionalTextList(record['muscleGroups']) &&
+        _isOptionalTextList(record['performedExercises']) &&
+        (rating == null ||
+            WorkoutRating.values.asNameMap().containsKey(rating)) &&
+        (workoutId == null || workoutId is String) &&
+        (completed == null || completed is bool);
+  }
+
+  static bool _isOptionalTextList(Object? value) =>
+      value == null || value is List && value.every((item) => item is String);
 
   static bool _validExercise(Object? exercise) {
     if (exercise is! Map<String, dynamic>) return false;

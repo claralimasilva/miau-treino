@@ -117,7 +117,7 @@ void main() {
     await store.addRecord(
       WorkoutRecord(name: 'Removido', date: today, minutes: 40),
     );
-    await store.deleteRecordAt(0);
+    await store.deleteRecord(store.data.history.first);
 
     final reopened = TrainingStore();
     addTearDown(reopened.dispose);
@@ -176,9 +176,62 @@ void main() {
     expect(report.periodLabel, '03/12/2026 a 09/12/2026');
     expect(report.records, hasLength(1));
     expect(report.totalMinutes, 20);
+    expect(report.monthCount, 2);
+    expect(report.weekCount, 1);
     expect(csv, contains('Atual'));
     expect(csv, isNot(contains('Antigo')));
     expect(csv, isNot(contains('Agachamento sumô')));
+  });
+
+  test('gráfico semanal inclui dias do mês anterior ao filtro', () {
+    final report = TrainingReport(
+      TrainingData(
+        workouts: [],
+        history: [
+          WorkoutRecord(
+            name: 'Novembro',
+            date: DateTime(2026, 11, 30),
+            minutes: 20,
+          ),
+          WorkoutRecord(
+            name: 'Dezembro',
+            date: DateTime(2026, 12, 1),
+            minutes: 10,
+          ),
+        ],
+      ),
+      now: DateTime(2026, 12, 2),
+      period: TrainingPeriod.month,
+    );
+    expect(report.records, hasLength(1));
+    expect(report.monthCount, 1);
+    expect(report.weekCount, 2);
+    expect(report.totalMinutes, 10);
+  });
+
+  test('rótulos genéricos não são grupos musculares', () {
+    final data = TrainingData(
+      workouts: const [
+        Workout(
+          id: 'a',
+          name: 'A',
+          exercises: [
+            Exercise(id: 'b', name: 'Novo', focus: 'Grupo muscular / Geral'),
+            Exercise(id: 'c', name: 'Outro', focus: 'Glúteos / GLÚTEOS'),
+          ],
+        ),
+      ],
+      history: [
+        WorkoutRecord(
+          name: 'A',
+          date: today,
+          minutes: 10,
+          muscleGroups: ['Grupo muscular', 'Geral', 'glúteos'],
+        ),
+      ],
+    );
+    expect(WorkoutPlanReport(data).muscleCounts, {'Glúteos': 1});
+    expect(TrainingReport(data, now: today).trainedMuscleGroupCount, 1);
   });
 
   test('exporta relatório vazio e detalhamento em várias páginas', () async {

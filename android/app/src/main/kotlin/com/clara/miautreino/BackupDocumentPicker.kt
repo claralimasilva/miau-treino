@@ -1,7 +1,6 @@
 package com.clara.miautreino
 
 import android.app.Activity
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
@@ -28,6 +27,7 @@ internal class BackupDocumentPicker(private val activity: Activity) {
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private var pending: Operation? = null
+    private var closed = false
 
     fun bind(messenger: BinaryMessenger) {
         MethodChannel(messenger, "com.clara.miautreino/backup")
@@ -60,6 +60,10 @@ internal class BackupDocumentPicker(private val activity: Activity) {
 
     @Suppress("DEPRECATION")
     private fun launch(operation: Operation, intent: Intent) {
+        if (closed) {
+            operation.result.error("backup_closed", "Seletor de arquivos indisponível.", null)
+            return
+        }
         if (pending != null) {
             operation.result.error("backup_busy", "Já existe uma operação de backup em andamento.", null)
             return
@@ -68,7 +72,7 @@ internal class BackupDocumentPicker(private val activity: Activity) {
         pending = operation
         try {
             activity.startActivityForResult(intent, operation.request)
-        } catch (_: ActivityNotFoundException) {
+        } catch (_: RuntimeException) {
             pending = null
             operation.result.error("no_picker", "Seletor de arquivos indisponível.", null)
         }
@@ -110,12 +114,14 @@ internal class BackupDocumentPicker(private val activity: Activity) {
                     }
                 }
                 mainHandler.post {
-                    pending = null
-                    operation.result.success(value)
+                    if (pending === operation) {
+                        pending = null
+                        operation.result.success(value)
+                    }
                 }
             } catch (_: IOException) {
                 fail(operation)
-            } catch (_: SecurityException) {
+            } catch (_: RuntimeException) {
                 fail(operation)
             }
         }
@@ -123,12 +129,18 @@ internal class BackupDocumentPicker(private val activity: Activity) {
 
     private fun fail(operation: Operation) {
         mainHandler.post {
-            pending = null
-            operation.result.error("backup_io", "Não foi possível acessar o arquivo de backup.", null)
+            if (pending === operation) {
+                pending = null
+                operation.result.error("backup_io", "Não foi possível acessar o arquivo de backup.", null)
+            }
         }
     }
 
     fun close() {
-        executor.shutdown()
+        closed = true
+        val operation = pending
+        pending = null
+        operation?.result?.error("backup_closed", "Operação interrompida.", null)
+        executor.shutdownNow()
     }
 }
