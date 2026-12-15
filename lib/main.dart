@@ -2855,8 +2855,9 @@ class _SessionScreenState extends State<_SessionScreen>
 
   String get _restMessage {
     if (_done < _exercise.completionCount) return 'Próxima: série ${_done + 1}';
-    if (_nextPending != null) {
-      return 'Próximo exercício';
+    final next = _nextPending;
+    if (next != null) {
+      return 'Próximo exercício: ${_workout.exercises[next].name}';
     }
     return 'Fim do treino';
   }
@@ -2869,6 +2870,7 @@ class _SessionScreenState extends State<_SessionScreen>
 
   String get _primaryActionLabel {
     if (_restRemaining > 0) return 'Pular descanso';
+    if (_done >= _exercise.completionCount) return 'Exercício concluído';
     if (_done + 1 >= _exercise.completionCount && _nextPending == null) {
       return 'Concluir treino';
     }
@@ -3010,7 +3012,12 @@ class _SessionScreenState extends State<_SessionScreen>
   }
 
   void _markSet() {
-    if (_finished || _restRemaining > 0) return;
+    if (_finished ||
+        _finishing ||
+        _restRemaining > 0 ||
+        _done >= _exercise.completionCount) {
+      return;
+    }
     final lastSet = _done + 1 >= _exercise.completionCount;
     final restSeconds = _exercise.isTimed && lastSet
         ? 0
@@ -3442,6 +3449,7 @@ class _SessionScreenState extends State<_SessionScreen>
   }
 
   void _selectExercise(int index) {
+    if (_finished || _finishing) return;
     if (index != _exerciseIndex) _endRestNotification('cancelRestFinished');
     setState(() {
       if (index != _exerciseIndex) {
@@ -3593,16 +3601,19 @@ class _SessionScreenState extends State<_SessionScreen>
             child: Row(
               children: [
                 IconButton.filledTonal(
-                  tooltip: 'Consultar exercício anterior',
-                  onPressed: _exerciseIndex > 0
-                      ? () => _previewExercise(_exerciseIndex - 1)
+                  tooltip: 'Exercício anterior',
+                  onPressed: !_finished && !_finishing && _exerciseIndex > 0
+                      ? () => _selectExercise(_exerciseIndex - 1)
                       : null,
                   icon: const Icon(Icons.chevron_left_rounded),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: FilledButton.icon(
-                    onPressed: _finished
+                    onPressed:
+                        _finished ||
+                            _finishing ||
+                            (!resting && _done >= exercise.completionCount)
                         ? null
                         : (resting ? _skipRest : _markSet),
                     style: FilledButton.styleFrom(
@@ -3621,9 +3632,12 @@ class _SessionScreenState extends State<_SessionScreen>
                 ),
                 const SizedBox(width: 8),
                 IconButton.filledTonal(
-                  tooltip: 'Consultar próximo exercício',
-                  onPressed: _exerciseIndex + 1 < _workout.exercises.length
-                      ? () => _previewExercise(_exerciseIndex + 1)
+                  tooltip: 'Próximo exercício',
+                  onPressed:
+                      !_finished &&
+                          !_finishing &&
+                          _exerciseIndex + 1 < _workout.exercises.length
+                      ? () => _selectExercise(_exerciseIndex + 1)
                       : null,
                   icon: const Icon(Icons.chevron_right_rounded),
                 ),
@@ -3672,7 +3686,9 @@ class _SessionScreenState extends State<_SessionScreen>
                           ),
                         ),
                         const SizedBox(height: 12),
-                        if (exercise.isTimed && !resting)
+                        if (exercise.isTimed &&
+                            !resting &&
+                            _done < exercise.completionCount)
                           _buildTimedExercise(exercise),
                         if (!exercise.isTimed)
                           Text(
@@ -3740,7 +3756,11 @@ class _SessionScreenState extends State<_SessionScreen>
                           else if (!_finished && !exercise.isTimed)
                             Align(
                               child: Chip(
-                                label: const Text('Em andamento'),
+                                label: Text(
+                                  _done >= exercise.completionCount
+                                      ? 'Concluído'
+                                      : 'Em andamento',
+                                ),
                                 shape: const StadiumBorder(),
                                 labelStyle: const TextStyle(
                                   fontWeight: FontWeight.w800,
