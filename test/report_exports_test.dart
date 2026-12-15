@@ -176,6 +176,8 @@ void main() {
     expect(report.periodLabel, '03/12/2026 a 09/12/2026');
     expect(report.records, hasLength(1));
     expect(report.totalMinutes, 20);
+    expect(report.monthCount, 2);
+    expect(report.weekCount, 1);
     expect(csv, contains('Atual'));
     expect(csv, isNot(contains('Antigo')));
     expect(csv, isNot(contains('Agachamento sumô')));
