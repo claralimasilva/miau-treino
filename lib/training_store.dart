@@ -24,22 +24,37 @@ class TrainingStore extends ChangeNotifier {
     String key,
     String value,
   ) => prefs.setString(key, value);
-  Future<void> _tail = Future<void>.value();
+  Future<void>? _tail;
   bool _restoreBlocked = false;
 
   // Serialise writes so delayed snapshots cannot resurrect finished sessions.
+  // An idle queue has no pending Future tied to the zone that created the store.
   Future<void> _serial(Future<void> Function() action) {
-    final operation = _tail.then((_) {
+    Future<void> run() {
       if (_restoreBlocked) {
         throw StateError('Reabra o app para recuperar a restauração anterior.');
       }
       return action();
-    });
-    _tail = operation.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    }
+
+    final previous = _tail;
+    final operation = previous == null
+        ? Future<void>.sync(run)
+        : previous.then((_) => run());
+    late final Future<void> tail;
+    void release() {
+      if (identical(_tail, tail)) _tail = null;
+    }
+
+    tail = operation.then<void>(
+      (_) => release(),
+      onError: (Object _, StackTrace _) => release(),
+    );
+    _tail = tail;
     return operation;
   }
 
-  Future<void> waitForWrites() => _tail;
+  Future<void> waitForWrites() => _tail ?? Future<void>.value();
 
   Future<void> _checkedString(
     SharedPreferences prefs,
