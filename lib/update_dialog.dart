@@ -185,7 +185,9 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         actions: [
           if (_error != null)
             TextButton(
-              onPressed: _busy ? null : () => openOfficialReleasePage(context, widget.settings),
+              onPressed: _busy
+                  ? null
+                  : () => openOfficialReleasePage(context, widget.settings),
               child: const Text('Abrir no navegador'),
             ),
           TextButton(

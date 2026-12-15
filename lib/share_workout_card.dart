@@ -186,53 +186,53 @@ class ShareWorkoutCard extends StatelessWidget {
                   ),
                 ],
                 if (showDuration) ...[
-                const SizedBox(height: 16),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.timer_rounded,
-                        color: Color(0xFFD84678),
-                        size: 22,
-                      ),
-                      const SizedBox(width: 10),
-                      const Expanded(
-                        child: Text(
-                          'TEMPO DE TREINO',
-                          style: TextStyle(
-                            color: Color(0xFF80646F),
-                            fontSize: 9,
-                            fontFamily: 'Nunito',
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: 0.5,
-                          ),
+                  const SizedBox(height: 16),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.timer_rounded,
+                          color: Color(0xFFD84678),
+                          size: 22,
                         ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: FittedBox(
-                          alignment: Alignment.centerRight,
-                          fit: BoxFit.scaleDown,
+                        const SizedBox(width: 10),
+                        const Expanded(
                           child: Text(
-                            '$durationMinutes min',
-                            style: const TextStyle(
-                              color: Color(0xFF302630),
-                              fontSize: 21,
-                              fontFamily: 'Quicksand',
-                              fontWeight: FontWeight.w700,
+                            'TEMPO DE TREINO',
+                            style: TextStyle(
+                              color: Color(0xFF80646F),
+                              fontSize: 9,
+                              fontFamily: 'Nunito',
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 0.5,
                             ),
                           ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: FittedBox(
+                            alignment: Alignment.centerRight,
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              '$durationMinutes min',
+                              style: const TextStyle(
+                                color: Color(0xFF302630),
+                                fontSize: 21,
+                                fontFamily: 'Quicksand',
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
                 ],
                 const SizedBox(height: 7),
                 const Center(
@@ -343,7 +343,10 @@ class _WorkoutShareDialogState extends State<_WorkoutShareDialog> {
         ShareParams(
           files: [
             XFile.fromData(
-              bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+              bytes.buffer.asUint8List(
+                bytes.offsetInBytes,
+                bytes.lengthInBytes,
+              ),
               mimeType: 'image/png',
             ),
           ],
@@ -356,7 +359,9 @@ class _WorkoutShareDialogState extends State<_WorkoutShareDialog> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Não foi possível preparar o card agora.')),
+          const SnackBar(
+            content: Text('Não foi possível preparar o card agora.'),
+          ),
         );
       }
     } finally {
@@ -368,7 +373,9 @@ class _WorkoutShareDialogState extends State<_WorkoutShareDialog> {
   Widget build(BuildContext context) {
     final record = widget.record;
     return AlertDialog(
-      title: Text(widget.justFinished ? 'Treino concluído! 🎉' : 'Compartilhar treino'),
+      title: Text(
+        widget.justFinished ? 'Treino concluído! 🎉' : 'Compartilhar treino',
+      ),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -382,7 +389,9 @@ class _WorkoutShareDialogState extends State<_WorkoutShareDialog> {
               contentPadding: EdgeInsets.zero,
               title: const Text('Mostrar duração'),
               value: _showDuration,
-              onChanged: _sharing ? null : (value) => setState(() => _showDuration = value),
+              onChanged: _sharing
+                  ? null
+                  : (value) => setState(() => _showDuration = value),
             ),
             RepaintBoundary(
               key: _cardKey,
@@ -390,7 +399,8 @@ class _WorkoutShareDialogState extends State<_WorkoutShareDialog> {
                 workoutName: record.name,
                 muscleGroups: [
                   for (final group in record.muscleGroups ?? const <String>[])
-                    if (group.isNotEmpty) group[0].toUpperCase() + group.substring(1),
+                    if (group.isNotEmpty)
+                      group[0].toUpperCase() + group.substring(1),
                 ],
                 rating: record.rating,
                 gender: widget.gender,

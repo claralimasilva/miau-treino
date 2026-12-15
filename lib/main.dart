@@ -157,7 +157,8 @@ class _HomeShellState extends State<HomeShell> {
   Map<String, dynamic>? _pendingUpdate;
 
   Future<void> _checkUpdatesWhenIdle() async {
-    bool idle() => mounted &&
+    bool idle() =>
+        mounted &&
         isAndroidPlatform &&
         _tab == 0 &&
         !widget.store.workoutActive &&
@@ -209,13 +210,10 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
-    _cloudTimer = Timer.periodic(
-      const Duration(minutes: 5),
-      (_) {
-        _syncCloud();
-        unawaited(_checkUpdatesWhenIdle());
-      },
-    );
+    _cloudTimer = Timer.periodic(const Duration(minutes: 5), (_) {
+      _syncCloud();
+      unawaited(_checkUpdatesWhenIdle());
+    });
     if (isAndroidPlatform) {
       homeWidgetChannel.setMethodCallHandler((call) async {
         if (call.method == 'showToday' && mounted) {
@@ -1244,7 +1242,8 @@ class _HistoryScreen extends StatelessWidget {
                 ),
                 IconButton(
                   tooltip: 'Compartilhar treino',
-                  onPressed: () => showWorkoutShareDialog(context, item, store.gender),
+                  onPressed: () =>
+                      showWorkoutShareDialog(context, item, store.gender),
                   icon: const Icon(Icons.share_rounded),
                 ),
                 IconButton(
@@ -1560,10 +1559,14 @@ class _SettingsScreenState extends State<_SettingsScreen>
     } on PlatformException catch (error) {
       if (mounted) {
         final message = switch (error.code) {
-          'missing_apk' => 'A release mais recente não contém o APK para Android.',
-          'rate_limited' => 'O GitHub limitou as consultas. Tente mais tarde ou abra as releases no navegador.',
-          'release_unavailable' => 'A release está temporariamente indisponível no GitHub.',
-          _ => 'Não foi possível verificar a atualização. Confira sua conexão e tente novamente.',
+          'missing_apk' =>
+            'A release mais recente não contém o APK para Android.',
+          'rate_limited' =>
+            'O GitHub limitou as consultas. Tente mais tarde ou abra as releases no navegador.',
+          'release_unavailable' =>
+            'A release está temporariamente indisponível no GitHub.',
+          _ =>
+            'Não foi possível verificar a atualização. Confira sua conexão e tente novamente.',
         };
         setState(() => _updateMessage = message);
       }
@@ -1932,7 +1935,9 @@ class _SettingsScreenState extends State<_SettingsScreen>
                     Align(
                       alignment: Alignment.centerLeft,
                       child: TextButton.icon(
-                        onPressed: _busy ? null : () => openOfficialReleasePage(context, _settings),
+                        onPressed: _busy
+                            ? null
+                            : () => openOfficialReleasePage(context, _settings),
                         icon: const Icon(Icons.open_in_new_rounded),
                         label: const Text('Abrir releases no navegador'),
                       ),

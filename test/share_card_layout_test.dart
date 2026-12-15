@@ -5,14 +5,22 @@ import 'package:miau_treino/share_workout_card.dart';
 import 'package:miau_treino/workout_rating.dart';
 
 void main() {
-  testWidgets('data original permanece quando a duração é ocultada', (tester) async {
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ShareWorkoutCard(
-      workoutName: 'Treino A',
-      muscleGroups: const ['Glúteos'],
-      durationMinutes: 45,
-      workoutDate: DateTime(2026, 12, 1),
-      showDuration: false,
-    ))));
+  testWidgets('data original permanece quando a duração é ocultada', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ShareWorkoutCard(
+            workoutName: 'Treino A',
+            muscleGroups: const ['Glúteos'],
+            durationMinutes: 45,
+            workoutDate: DateTime(2026, 12, 1),
+            showDuration: false,
+          ),
+        ),
+      ),
+    );
     expect(find.text('01/12/2026'), findsOneWidget);
     expect(find.text('45 min'), findsNothing);
     expect(find.byIcon(Icons.timer_rounded), findsNothing);

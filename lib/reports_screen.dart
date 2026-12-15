@@ -361,10 +361,7 @@ class _PlanWorkout extends StatelessWidget {
     clipBehavior: Clip.antiAlias,
     child: ExpansionTile(
       key: PageStorageKey('report-plan-${workout.id}'),
-      title: Text(
-        workout.name,
-        style: Theme.of(context).textTheme.titleMedium,
-      ),
+      title: Text(workout.name, style: Theme.of(context).textTheme.titleMedium),
       subtitle: Text('${workout.exercises.length} exercícios'),
       childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
