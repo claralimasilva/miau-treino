@@ -1,8 +1,8 @@
 import 'dart:convert';
 
-// ignore: deprecated_member_use
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
