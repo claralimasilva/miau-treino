@@ -45,6 +45,7 @@ class MainActivity : FlutterActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var permissionResult: MethodChannel.Result? = null
     private var pendingInstall: Pair<Long, MethodChannel.Result>? = null
+    @Volatile private var verifiedDownloadId: Long = -1L
 
     private var homeWidgetChannel: MethodChannel? = null
 
@@ -174,11 +175,9 @@ class MainActivity : FlutterActivity() {
                             enqueueUpdateDownload(downloadUrl, result)
                         }
                     }
-                    "updateDownloadStatus" -> try {
-                        result.success(downloadStatus((call.argument<Number>("id") ?: -1).toLong()))
-                    } catch (error: Exception) {
-                        result.error("download_failed", error.message, null)
-                    }
+                    "updateDownloadStatus" -> verifyDownloadStatus(
+                        (call.argument<Number>("id") ?: -1).toLong(), result
+                    )
                     "installUpdate" -> installDownloadedApk(
                         (call.argument<Number>("id") ?: -1).toLong(), result
                     )
@@ -269,6 +268,7 @@ class MainActivity : FlutterActivity() {
             val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             manager.remove(downloadId)
         }
+        verifiedDownloadId = -1L
         downloads.edit().clear().apply()
     }
 
@@ -297,6 +297,7 @@ class MainActivity : FlutterActivity() {
                 )
             val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             val id = manager.enqueue(request)
+            verifiedDownloadId = -1L
             downloads.edit().putLong("download_id", id).putString("download_url", downloadUrl).apply()
             if (previousId > 0 && previousId != id) {
                 // The previous ID belongs to this app's update download.
@@ -328,11 +329,68 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun verifyDownloadStatus(id: Long, result: MethodChannel.Result) {
+        executor.execute {
+            try {
+                val status = downloadStatus(id)
+                if (status["status"] != "complete" || verifiedDownloadId == id) {
+                    mainHandler.post { result.success(status) }
+                    return@execute
+                }
+                val downloads = getSharedPreferences("miau_updates", Context.MODE_PRIVATE)
+                val url = downloads.getString("download_url", null)
+                if (url == null || !isTrustedReleaseUrl(url)) {
+                    mainHandler.post { result.error("invalid_url", null, null) }
+                    return@execute
+                }
+                val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                val apkUri = manager.getUriForDownloadedFile(id)
+                    ?: throw IllegalStateException("missing_download")
+                val connection = URL("$url.sha256").openConnection() as HttpURLConnection
+                val expected = try {
+                    connection.connectTimeout = 10000
+                    connection.readTimeout = 10000
+                    connection.setRequestProperty("User-Agent", "Miau-Treino-Android")
+                    connection.inputStream.use { stream ->
+                        val bytes = ByteArray(513)
+                        var offset = 0
+                        while (offset < bytes.size) {
+                            val count = stream.read(bytes, offset, bytes.size - offset)
+                            if (count < 0) break
+                            offset += count
+                        }
+                        if (offset > 512) throw IllegalArgumentException("checksum size")
+                        parseUpdateChecksum(String(bytes, 0, offset, Charsets.UTF_8))
+                    }
+                } finally {
+                    connection.disconnect()
+                }
+                val actual = contentResolver.openInputStream(apkUri)?.use { sha256Stream(it) }
+                    ?: throw IllegalStateException("missing_download")
+                if (downloads.getLong("download_id", -1L) != id) {
+                    mainHandler.post { result.error("missing_download", null, null) }
+                    return@execute
+                }
+                if (actual != expected) {
+                    manager.remove(id)
+                    verifiedDownloadId = -1L
+                    mainHandler.post { result.error("checksum_mismatch", null, null) }
+                    return@execute
+                }
+                verifiedDownloadId = id
+                mainHandler.post { result.success(status) }
+            } catch (_: Exception) {
+                // A missing checksum or network failure must never authorize installation.
+                mainHandler.post { result.error("checksum_unavailable", null, null) }
+            }
+        }
+    }
+
     @Suppress("DEPRECATION")
     private fun installDownloadedApk(downloadId: Long, result: MethodChannel.Result) {
         try {
             val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            val apkUri = if (downloadStatus(downloadId)["status"] == "complete") {
+            val apkUri = if (verifiedDownloadId == downloadId && downloadStatus(downloadId)["status"] == "complete") {
                 manager.getUriForDownloadedFile(downloadId)
             } else null
             if (apkUri == null) {
@@ -359,7 +417,8 @@ class MainActivity : FlutterActivity() {
         val uri = Uri.parse(value)
         return uri.scheme == "https" &&
             uri.host == "github.com" &&
-            uri.path?.startsWith("/claralimasilva/miau-treino/releases/download/") == true
+            uri.userInfo == null && uri.port == -1 && uri.query == null && uri.fragment == null &&
+            uri.path?.matches(Regex("/claralimasilva/miau-treino/releases/download/v[0-9]+[.][0-9]+[.][0-9]+/miau-treino[.]apk")) == true
     }
 
     private fun compareVersions(left: String, right: String): Int {
