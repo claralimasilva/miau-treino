@@ -18,7 +18,8 @@ class TrainingReminder {
     final days = json['days'];
     if (!json.containsKey('minute') ||
         (minute != null && (minute is! int || minute < 0 || minute > 1439)) ||
-        days is! List || days.isEmpty ||
+        days is! List ||
+        days.isEmpty ||
         days.any((day) => day is! int || day < 1 || day > 7) ||
         days.toSet().length != days.length) {
       throw const FormatException('Horário ou dias do lembrete inválidos.');

@@ -53,7 +53,9 @@ class TrainingBackup {
     final notifications = document['notificationsEnabled'];
     final updates = document['automaticUpdatesEnabled'];
     final rawReminder = document['workoutReminder'];
-    final reminder = rawReminder == null ? null : TrainingReminder.fromJson(rawReminder);
+    final reminder = rawReminder == null
+        ? null
+        : TrainingReminder.fromJson(rawReminder);
     if (data is! Map<String, dynamic> ||
         (name != null && name is! String) ||
         prompted is! bool ||

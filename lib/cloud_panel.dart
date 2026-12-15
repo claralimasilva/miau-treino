@@ -290,7 +290,9 @@ class _CloudPanelState extends State<CloudPanel> {
       final backup = validateTrainingCloud(next);
       // Establish ownership before sending data or applying another device's backup.
       if (!await prefs.setString(trainingOwnerKey, _cloud.userId!)) {
-        throw const CloudFailure('Não foi possível vincular os dados locais à conta.');
+        throw const CloudFailure(
+          'Não foi possível vincular os dados locais à conta.',
+        );
       }
       if (!restoreOnly && !cloudEqual(next, remote?.payload)) {
         await _cloud.upload(next, expectedRevision: remote?.revision);
@@ -393,11 +395,15 @@ class _CloudPanelState extends State<CloudPanel> {
     child: ExpansionTile(
       title: const Text('Conta e backup'),
       leading: const Icon(Icons.cloud_outlined),
-      subtitle: Text(_loading ? 'Verificando conta…' : _cloud.email ?? 'Conta opcional'),
+      subtitle: Text(
+        _loading ? 'Verificando conta…' : _cloud.email ?? 'Conta opcional',
+      ),
       children: [
         Padding(padding: const EdgeInsets.all(12), child: Text(_message)),
         if (_busy || _loading) const LinearProgressIndicator(),
-        if (_loading) ...[] else if (_cloud.userId == null) ...[
+        if (_loading)
+          ...[]
+        else if (_cloud.userId == null) ...[
           ListTile(
             title: const Text('Entrar'),
             onTap: _busy ? null : () => _run(() => _login(false)),

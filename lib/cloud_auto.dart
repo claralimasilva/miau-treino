@@ -31,9 +31,7 @@ Future<void> automaticTrainingSync(
     if (user == null || prefs.getString(trainingOwnerKey) != user) return;
     final currentTime = (now ?? DateTime.now()).millisecondsSinceEpoch;
     final lastSync = prefs.getInt(trainingLastSyncKey) ?? 0;
-    if (currentTime - lastSync <
-        trainingSyncInterval.inMilliseconds)
-      return;
+    if (currentTime - lastSync < trainingSyncInterval.inMilliseconds) return;
     final key = 'miau_treino_cloud_base_$user';
     final raw = prefs.getString(key);
     if (raw == null) return;

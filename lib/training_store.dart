@@ -81,6 +81,7 @@ class TrainingStore extends ChangeNotifier {
     _disposed = true;
     super.dispose();
   }
+
   bool get cloudApplying => _cloudApplying;
   set cloudApplying(bool value) {
     if (_cloudApplying == value) return;
@@ -287,9 +288,12 @@ class TrainingStore extends ChangeNotifier {
     if (workoutActive)
       throw StateError('Finalize o treino antes de restaurar.');
     final preferences = await SharedPreferences.getInstance();
-    final previousReminder = reminder == null ? null : await AppSettings().backupReminder();
+    final previousReminder = reminder == null
+        ? null
+        : await AppSettings().backupReminder();
     final values = <String, Object?>{
-      if (reminder != null) AppSettings.reminderBackupKey: jsonEncode(reminder.toJson()),
+      if (reminder != null)
+        AppSettings.reminderBackupKey: jsonEncode(reminder.toJson()),
       _storageKey: data.encode(),
       _userNameKey: userName,
       _namePromptedKey: namePrompted,
