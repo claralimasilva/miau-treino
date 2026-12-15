@@ -302,11 +302,6 @@ class _CloudPanelState extends State<CloudPanel> {
           !cloudEqual(local, await trainingCloudPayload(widget.store))) {
         throw const CloudFailure('Dados locais mudaram. Sincronize novamente.');
       }
-      if (!await prefs.setString(trainingOwnerKey, _cloud.userId!)) {
-        throw const CloudFailure(
-          'Não foi possível vincular os dados locais à conta.',
-        );
-      }
       if (!cloudEqual(local, next)) {
         await backup.restore(widget.store);
       }
@@ -315,6 +310,7 @@ class _CloudPanelState extends State<CloudPanel> {
         trainingLastSyncKey,
         DateTime.now().millisecondsSinceEpoch,
       );
+      if (mounted && !cloudEqual(local, next)) await widget.onRestored();
       _message = restoreOnly ? 'Backup restaurado.' : 'Dados sincronizados.';
     } finally {
       widget.store.cloudApplying = false;
@@ -416,7 +412,7 @@ class _CloudPanelState extends State<CloudPanel> {
             title: const Text('Confirmar e-mail'),
             onTap: _busy ? null : () => _run(() => _confirmEmail()),
           ),
-        ] else ...[
+        ] else if (!_loading) ...[
           SwitchListTile(
             title: const Text('Sincronização automática'),
             subtitle: const Text('A cada 7 dias, com o app aberto.'),

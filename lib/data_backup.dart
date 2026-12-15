@@ -227,10 +227,19 @@ class _DataBackupCardState extends State<DataBackupCard> {
     );
 
     if (confirmed != true || !mounted) return;
-    await backup.restore(widget.store);
-    if (!mounted) return;
-    await widget.onRestored();
-    _message('Backup restaurado.');
+    if (widget.store.workoutActive || widget.store.cloudApplying) {
+      _message('Finalize o treino ou a sincronização antes de restaurar.');
+      return;
+    }
+    widget.store.cloudApplying = true;
+    try {
+      await backup.restore(widget.store);
+      if (!mounted) return;
+      await widget.onRestored();
+      _message('Backup restaurado.');
+    } finally {
+      widget.store.cloudApplying = false;
+    }
   }
 
   Future<void> _run(Future<void> Function() action) async {

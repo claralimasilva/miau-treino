@@ -64,10 +64,7 @@ Future<void> automaticTrainingSync(
         await validateTrainingCloud(next).restore(store);
       }
       await prefs.setString(key, jsonEncode(next));
-      await prefs.setInt(
-        trainingLastSyncKey,
-        DateTime.now().millisecondsSinceEpoch,
-      );
+      await prefs.setInt(trainingLastSyncKey, currentTime);
     } finally {
       store.cloudApplying = false;
     }
@@ -83,10 +80,7 @@ Future<void> signOutTrainingForReset() async {
     throw const CloudFailure('Sincronização em andamento.');
   trainingCloudBusy = true;
   try {
-    if (trainingCloudClient.session == null)
-      await trainingCloudClient.readSession();
-    if (trainingCloudClient.session != null)
-      await trainingCloudClient.signOut();
+    await trainingCloudClient.signOut();
   } finally {
     trainingCloudBusy = false;
   }
