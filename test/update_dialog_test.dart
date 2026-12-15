@@ -47,7 +47,6 @@ void main() {
       await tester.tap(find.text('Sobre o Miau Treino'));
       await tester.pumpAndSettle();
       final check = find.text('Verificar atualização');
-      await tester.scrollUntilVisible(check, 240);
       await tester.ensureVisible(check);
       await tester.pumpAndSettle();
       await tester.tap(check);

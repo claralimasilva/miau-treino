@@ -21,7 +21,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(NavigationDestination, 'Ajustes'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Novidades'));
+    final about = find.text('Sobre o Miau Treino');
+    await tester.ensureVisible(about);
+    await tester.tap(about);
+    await tester.pumpAndSettle();
+    final news = find.text('Novidades');
+    await tester.ensureVisible(news);
+    await tester.pumpAndSettle();
+    await tester.tap(news);
     await tester.pumpAndSettle();
 
     expect(find.byType(WhatsNewScreen), findsOneWidget);
