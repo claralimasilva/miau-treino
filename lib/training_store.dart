@@ -21,10 +21,16 @@ class TrainingStore extends ChangeNotifier {
   static Future<bool> _defaultWriteString(SharedPreferences prefs, String key, String value) =>
       prefs.setString(key, value);
   Future<void> _tail = Future<void>.value();
+  bool _restoreBlocked = false;
 
   // Serialise writes so delayed snapshots cannot resurrect finished sessions.
   Future<void> _serial(Future<void> Function() action) {
-    final operation = _tail.then((_) => action());
+    final operation = _tail.then((_) {
+      if (_restoreBlocked) {
+        throw StateError('Reabra o app para recuperar a restauração anterior.');
+      }
+      return action();
+    });
     _tail = operation.then<void>((_) {}, onError: (Object _, StackTrace _) {});
     return operation;
   }
@@ -150,6 +156,7 @@ class TrainingStore extends ChangeNotifier {
   Future<void> load() async {
     final preferences = await SharedPreferences.getInstance();
     await _recoverRestore(preferences);
+    _restoreBlocked = false;
     _userName = preferences.getString(_userNameKey)?.trim();
     if (_userName?.isEmpty ?? false) _userName = null;
     _namePrompted = preferences.getBool(_namePromptedKey) ?? false;
@@ -393,6 +400,7 @@ class TrainingStore extends ChangeNotifier {
         await _recoverRestore(preferences);
       } catch (_) {
         // Keep the original exception; the journal remains on disk.
+        _restoreBlocked = true;
       }
       rethrow;
     }

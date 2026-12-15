@@ -66,6 +66,32 @@ void main() {
     expect((await SharedPreferences.getInstance()).getString(TrainingStore.activeSessionKey), isNull);
   });
 
+  test('a failed restore rolls back data and preferences', () async {
+    SharedPreferences.setMockInitialValues({});
+    var fail = false;
+    final store = TrainingStore(writeString: (prefs, key, value) async {
+      if (fail && key == 'miau_treino_user_name_v1') {
+        fail = false;
+        return false;
+      }
+      return prefs.setString(key, value);
+    });
+    addTearDown(store.dispose);
+    await store.load();
+    await store.saveUserName('Clara');
+    await store.addRecord(WorkoutRecord(id: 'old', name: 'A', date: DateTime(2026, 12, 15), minutes: 20));
+    fail = true;
+    await expectLater(store.restoreBackup(data: const TrainingData(workouts: [], history: []), userName: 'Outra', namePrompted: true, notificationsEnabled: false, automaticUpdatesEnabled: false), throwsStateError);
+    expect(store.data.history.single.id, 'old');
+    expect(store.userName, 'Clara');
+    final reloaded = TrainingStore();
+    addTearDown(reloaded.dispose);
+    await reloaded.load();
+    expect(reloaded.data.history.single.id, 'old');
+    expect(reloaded.userName, 'Clara');
+    expect((await SharedPreferences.getInstance()).getString(TrainingStore.restoreJournalKey), isNull);
+  });
+
   test('interrupted restore is rolled back before loading local data', () async {
     final original = TrainingData(workouts: starterWorkouts(), history: [WorkoutRecord(id: 'old', name: 'Original', date: DateTime(2026, 12, 15), minutes: 20)]).encode();
     final replaced = const TrainingData(workouts: [], history: []).encode();

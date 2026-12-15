@@ -292,7 +292,14 @@ class _HomeShellState extends State<HomeShell> {
       if (session.restNotificationId case final id?) {
         unawaited(_cancelRestAlarm(id));
       }
-      await widget.store.clearActiveSession();
+      try {
+        await widget.store.clearActiveSession();
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Não foi possível descartar a sessão. Reabra o app para tentar novamente.')));
+        }
+        return true;
+      }
       return false;
     }
     unawaited(
