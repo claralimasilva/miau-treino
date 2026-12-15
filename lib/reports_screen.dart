@@ -191,16 +191,21 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     );
                   },
                 ),
+              ],
+              if (widget.store.data.history.isNotEmpty) ...[
                 const SizedBox(height: 14),
                 _ReportPanel(
                   title: 'Últimos 7 dias',
                   caption:
-                      '${report.weekCount} ${report.weekCount == 1 ? 'treino' : 'treinos'} concluídos',
+                      '${report.weekCount} ${report.weekCount == 1 ? 'treino' : 'treinos'} concluídos'
+                      ' · Este mês: ${report.monthCount}',
                   child: _WeeklyBars(
                     values: report.dailyCounts,
                     start: report.weekStart,
                   ),
                 ),
+              ],
+              if (report.records.isNotEmpty) ...[
                 const SizedBox(height: 14),
                 Text(
                   'Sessões do histórico',

@@ -22,6 +22,19 @@ void main() {
     expect(awards.firstWhere((a) => a.id == 'monthly:2026-12:4').progress, 1);
     expect(awards.where((a) => a.id == 'monthly:2025-12:4'), isEmpty);
   });
+  test('past months keep only medals already earned', () {
+    final history = [
+      for (var day = 1; day <= 4; day++)
+        WorkoutRecord(name: 'A', date: DateTime(2026, 11, day), minutes: 10),
+    ];
+    final awards = buildAchievements(
+      TrainingData(workouts: [], history: history),
+      now: DateTime(2026, 12, 2),
+    );
+    expect(awards.firstWhere((a) => a.id == 'monthly:2026-11:4').unlocked, isTrue);
+    expect(awards.where((a) => a.id == 'monthly:2026-11:8'), isEmpty);
+    expect(awards.firstWhere((a) => a.id == 'monthly:2026-12:4').progress, 0);
+  });
   test('comeback uses calendar dates rather than 24-hour periods', () {
     final awards = buildAchievements(
       TrainingData(

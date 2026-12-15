@@ -80,6 +80,53 @@ void main() {
     expect(calls, ['clearLocalAppData', 'checkForUpdate']);
   });
 
+  testWidgets('fecha a atualização sem abrir o instalador depois', (
+    tester,
+  ) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    var polls = 0;
+    var installed = false;
+    messenger.setMockMethodCallHandler(_channel, (call) async {
+      switch (call.method) {
+        case 'startUpdateDownload':
+          return 42;
+        case 'updateDownloadStatus':
+          return polls++ == 0
+              ? {'status': 'pending', 'received': 0, 'total': 10}
+              : {'status': 'complete'};
+        case 'installUpdate':
+          installed = true;
+          return null;
+        default:
+          fail('Chamada inesperada: ${call.method}');
+      }
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(_channel, null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showUpdateDialog(context, AppSettings(), _release),
+              child: const Text('Abrir atualização'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Abrir atualização'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Atualizar'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Fechar'), findsOneWidget);
+    await tester.tap(find.text('Fechar'));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+    expect(find.text('Nova versão v1.0.10'), findsNothing);
+    expect(installed, isFalse);
+  });
+
   testWidgets('mostra progresso, permite tentar de novo e abre o instalador', (
     tester,
   ) async {
