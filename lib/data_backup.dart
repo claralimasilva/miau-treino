@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'app_settings.dart';
 import 'models.dart';
 import 'platform_support.dart';
 import 'training_store.dart';
@@ -20,6 +21,7 @@ class TrainingBackup {
     required this.notificationsEnabled,
     required this.automaticUpdatesEnabled,
     this.gender,
+    this.reminder,
   });
 
   final TrainingData data;
@@ -28,6 +30,7 @@ class TrainingBackup {
   final bool? notificationsEnabled;
   final bool automaticUpdatesEnabled;
   final GenderPreference? gender;
+  final TrainingReminder? reminder;
 
   static Future<String> encode(TrainingStore store) async => jsonEncode({
     'format': _backupFormat,
@@ -49,6 +52,8 @@ class TrainingBackup {
     final prompted = document['namePrompted'];
     final notifications = document['notificationsEnabled'];
     final updates = document['automaticUpdatesEnabled'];
+    final rawReminder = document['workoutReminder'];
+    final reminder = rawReminder == null ? null : TrainingReminder.fromJson(rawReminder);
     if (data is! Map<String, dynamic> ||
         (name != null && name is! String) ||
         prompted is! bool ||
@@ -65,6 +70,7 @@ class TrainingBackup {
       notificationsEnabled: notifications as bool?,
       automaticUpdatesEnabled: updates,
       gender: GenderPreference.values.asNameMap()[document['gender']],
+      reminder: reminder,
     );
   }
 
@@ -163,6 +169,7 @@ class TrainingBackup {
     notificationsEnabled: notificationsEnabled,
     automaticUpdatesEnabled: automaticUpdatesEnabled,
     gender: gender,
+    reminder: reminder,
   );
 }
 

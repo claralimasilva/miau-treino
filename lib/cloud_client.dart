@@ -26,8 +26,10 @@ class CloudSnapshot {
 }
 
 class MiauCloud {
-  MiauCloud(this.client, {FlutterSecureStorage? secure})
-    : secure = secure ?? const FlutterSecureStorage();
+  MiauCloud(this.client, {FlutterSecureStorage? secure, bool? persistSession})
+    : secure = secure ?? const FlutterSecureStorage(),
+      persistSession = persistSession ?? !kIsWeb;
+  final bool persistSession;
   final http.Client client;
   final FlutterSecureStorage secure;
   static const sessionKey = 'miau_treino_cloud_session_v1';
@@ -35,7 +37,7 @@ class MiauCloud {
   String? get userId => (session?['user'] as Map?)?['id'] as String?;
   String? get email => (session?['user'] as Map?)?['email'] as String?;
   Future<void> readSession() async {
-    if (kIsWeb || session != null) return;
+    if (!persistSession || session != null) return;
     try {
       final raw = await secure.read(key: sessionKey);
       if (raw == null) return;
@@ -56,7 +58,8 @@ class MiauCloud {
       data['access_token'] is String &&
       data['refresh_token'] is String &&
       data['user'] is Map &&
-      (data['user'] as Map)['id'] is String;
+      (data['user'] as Map)['id'] is String &&
+      (data['local_expiry'] == null || data['local_expiry'] is num);
 
   Future<void> _save(Map<String, dynamic> data) async {
     if (!_validSession(data)) {
@@ -65,7 +68,7 @@ class MiauCloud {
     data['local_expiry'] =
         DateTime.now().millisecondsSinceEpoch +
         ((data['expires_in'] as num? ?? 3600) * 1000).toInt();
-    if (!kIsWeb) {
+    if (persistSession) {
       await secure.write(key: sessionKey, value: jsonEncode(data));
     }
     session = data;
@@ -128,7 +131,7 @@ class MiauCloud {
   }
 
   Future<void> signOut() async {
-    if (!kIsWeb) {
+    if (persistSession) {
       try {
         await secure.delete(key: sessionKey);
       } on MissingPluginException {

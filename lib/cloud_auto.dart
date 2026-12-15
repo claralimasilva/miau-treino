@@ -16,19 +16,22 @@ const trainingSyncInterval = Duration(days: 7);
 
 Future<void> automaticTrainingSync(
   TrainingStore store,
-  bool Function() canApply,
-) async {
+  bool Function() canApply, {
+  MiauCloud? client,
+  DateTime? now,
+}) async {
   if (trainingCloudBusy || store.workoutActive || !canApply()) return;
   trainingCloudBusy = true;
   try {
     final prefs = await SharedPreferences.getInstance();
     if (!(prefs.getBool(trainingAutoKey) ?? false)) return;
-    final cloud = trainingCloudClient;
+    final cloud = client ?? trainingCloudClient;
     if (cloud.session == null) await cloud.readSession();
     final user = cloud.userId;
     if (user == null || prefs.getString(trainingOwnerKey) != user) return;
+    final currentTime = (now ?? DateTime.now()).millisecondsSinceEpoch;
     final lastSync = prefs.getInt(trainingLastSyncKey) ?? 0;
-    if (DateTime.now().millisecondsSinceEpoch - lastSync <
+    if (currentTime - lastSync <
         trainingSyncInterval.inMilliseconds)
       return;
     final key = 'miau_treino_cloud_base_$user';

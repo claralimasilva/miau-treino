@@ -21,6 +21,7 @@ class CloudPanel extends StatefulWidget {
 class _CloudPanelState extends State<CloudPanel> {
   static final _cloud = trainingCloudClient;
   bool _busy = false;
+  bool _loading = true;
   bool _automatic = false;
   String _message = 'Use a mesma conta dos seus aplicativos Miau.';
 
@@ -41,11 +42,13 @@ class _CloudPanelState extends State<CloudPanel> {
       if (mounted) setState(() {});
     } catch (_) {
       if (mounted) setState(() => _message = 'Entre novamente na sua conta.');
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
   }
 
   Future<void> _run(Future<void> Function() action) async {
-    if (_busy || trainingCloudBusy) return;
+    if (_busy || _loading || trainingCloudBusy) return;
     trainingCloudBusy = true;
     setState(() => _busy = true);
     try {
@@ -189,6 +192,11 @@ class _CloudPanelState extends State<CloudPanel> {
     } else {
       if (code.trim().isEmpty) throw const CloudFailure('Informe o código.');
       await _cloud.verifyEmail(email.trim(), code.trim());
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getString(trainingOwnerKey) != _cloud.userId) {
+        await prefs.setBool(trainingAutoKey, false);
+        _automatic = false;
+      }
       _message = 'Conta conectada. Sincronize quando desejar.';
     }
   }
@@ -280,6 +288,10 @@ class _CloudPanelState extends State<CloudPanel> {
         throw const CloudFailure('Os dados locais mudaram. Tente novamente.');
       }
       final backup = validateTrainingCloud(next);
+      // Establish ownership before sending data or applying another device's backup.
+      if (!await prefs.setString(trainingOwnerKey, _cloud.userId!)) {
+        throw const CloudFailure('Não foi possível vincular os dados locais à conta.');
+      }
       if (!restoreOnly && !cloudEqual(next, remote?.payload)) {
         await _cloud.upload(next, expectedRevision: remote?.revision);
       }
@@ -295,7 +307,6 @@ class _CloudPanelState extends State<CloudPanel> {
       }
       if (!cloudEqual(local, next)) {
         await backup.restore(widget.store);
-        await widget.onRestored();
       }
       await prefs.setString(key, jsonEncode(next));
       await prefs.setInt(
@@ -382,11 +393,11 @@ class _CloudPanelState extends State<CloudPanel> {
     child: ExpansionTile(
       title: const Text('Conta e backup'),
       leading: const Icon(Icons.cloud_outlined),
-      subtitle: Text(_cloud.email ?? 'Conta opcional'),
+      subtitle: Text(_loading ? 'Verificando conta…' : _cloud.email ?? 'Conta opcional'),
       children: [
         Padding(padding: const EdgeInsets.all(12), child: Text(_message)),
-        if (_busy) const LinearProgressIndicator(),
-        if (_cloud.userId == null) ...[
+        if (_busy || _loading) const LinearProgressIndicator(),
+        if (_loading) ...[] else if (_cloud.userId == null) ...[
           ListTile(
             title: const Text('Entrar'),
             onTap: _busy ? null : () => _run(() => _login(false)),

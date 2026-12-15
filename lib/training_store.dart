@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -73,11 +74,18 @@ class TrainingStore extends ChangeNotifier {
   bool workoutRouteActive = false;
   bool get workoutActive => workoutRouteActive || _activeSession != null;
   bool _cloudApplying = false;
+  bool _disposed = false;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
   bool get cloudApplying => _cloudApplying;
   set cloudApplying(bool value) {
     if (_cloudApplying == value) return;
     _cloudApplying = value;
-    notifyListeners();
+    if (!_disposed) notifyListeners();
   }
 
   Future<void> _refreshHomeWidget() async {
@@ -255,7 +263,9 @@ class TrainingStore extends ChangeNotifier {
 
   Future<Map<String, Object?>> backupPreferences() async {
     final preferences = await SharedPreferences.getInstance();
+    final reminder = await AppSettings().backupReminder();
     return {
+      if (reminder != null) 'workoutReminder': reminder.toJson(),
       'userName': _userName,
       'namePrompted': _namePrompted,
       'gender': _gender?.name,
@@ -272,11 +282,14 @@ class TrainingStore extends ChangeNotifier {
     required bool? notificationsEnabled,
     required bool automaticUpdatesEnabled,
     GenderPreference? gender,
+    TrainingReminder? reminder,
   }) async {
     if (workoutActive)
       throw StateError('Finalize o treino antes de restaurar.');
     final preferences = await SharedPreferences.getInstance();
+    final previousReminder = reminder == null ? null : await AppSettings().backupReminder();
     final values = <String, Object?>{
+      if (reminder != null) AppSettings.reminderBackupKey: jsonEncode(reminder.toJson()),
       _storageKey: data.encode(),
       _userNameKey: userName,
       _namePromptedKey: namePrompted,
@@ -300,7 +313,15 @@ class TrainingStore extends ChangeNotifier {
         attempted.add(entry.key);
         await write(entry.key, entry.value);
       }
+      if (reminder != null) await AppSettings().applyRestoredReminder(reminder);
     } catch (_) {
+      if (previousReminder != null) {
+        try {
+          await AppSettings().applyRestoredReminder(previousReminder);
+        } catch (_) {
+          // Still restore the preferences below.
+        }
+      }
       for (final key in attempted.reversed) {
         try {
           await write(key, original[key]);

@@ -46,7 +46,7 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Check Dart formatting
+      - name: Check Dart formatting and dependency lockfile
         id: format
         env:
           EVENT: ${{ github.event_name }}
@@ -57,26 +57,26 @@ jobs:
         run: |
           set -euo pipefail
           dart format lib test
-          if git diff --quiet -- lib test; then
+          if git diff --quiet -- lib test pubspec.lock; then
             exit 0
           fi
-          git diff -- lib test > "$RUNNER_TEMP/dart-format.patch"
+          git diff -- lib test pubspec.lock > "$RUNNER_TEMP/dart-format.patch"
           if [[ "$EVENT" == pull_request && "$SAME_REPO" == true && "$PR_BRANCH" != main && -n "$GH_TOKEN" ]]; then
-            git restore -- lib test
+            git restore -- lib test pubspec.lock
             git checkout --detach "$PR_SHA"
             if git apply --check "$RUNNER_TEMP/dart-format.patch"; then
               git apply "$RUNNER_TEMP/dart-format.patch"
               git config user.name 'Miau formatter'
               git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-              git add -- lib test
-              git commit -m 'style: format Dart source'
+              git add -- lib test pubspec.lock
+              git commit -m 'chore: format Dart and resolve dependency lockfile'
               gh auth setup-git
               git push origin "HEAD:refs/heads/$PR_BRANCH"
-              echo '::error::Formatting committed; validation will run on the updated commit.'
+              echo '::error::Formatting or dependency lockfile committed; validation will run on the updated commit.'
               exit 1
             fi
           fi
-          echo '::error::Apply the uploaded formatting patch or configure MIAU_FORMAT_TOKEN for automatic formatting.'
+          echo '::error::Apply the uploaded formatting/lockfile patch or configure MIAU_FORMAT_TOKEN.'
           exit 1
 
       - uses: actions/upload-artifact@v4
