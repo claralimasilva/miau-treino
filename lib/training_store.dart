@@ -459,8 +459,9 @@ class TrainingStore extends ChangeNotifier {
         bool flag => await preferences.setBool(key, flag),
         _ => await preferences.remove(key),
       };
-      if (!saved)
+      if (!saved) {
         throw StateError('Não foi possível recuperar o backup anterior.');
+      }
     }
     final reminder = journal['reminder'];
     if (reminder != null) {

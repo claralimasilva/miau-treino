@@ -1485,8 +1485,9 @@ class _SettingsScreenState extends State<_SettingsScreen>
   Future<void> _confirmReset() async {
     if (trainingCloudBusy ||
         widget.store.cloudApplying ||
-        widget.store.workoutActive)
+        widget.store.workoutActive) {
       return;
+    }
     var resetting = false;
     String? error;
     final didReset = await showDialog<bool>(

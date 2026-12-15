@@ -23,8 +23,9 @@ Future<void> automaticTrainingSync(
   if (trainingCloudBusy ||
       store.cloudApplying ||
       store.workoutActive ||
-      !canApply())
+      !canApply()) {
     return;
+  }
   trainingCloudBusy = true;
   try {
     final prefs = await SharedPreferences.getInstance();
@@ -42,8 +43,9 @@ Future<void> automaticTrainingSync(
     final base = jsonDecode(raw) as CloudMap;
     final local = await trainingCloudPayload(store);
     final remote = await cloud.fetch();
-    if (cloud.userId != user || prefs.getString(trainingOwnerKey) != user)
+    if (cloud.userId != user || prefs.getString(trainingOwnerKey) != user) {
       return;
+    }
     // A removed backup must not be silently recreated.
     if (remote == null) {
       await prefs.setBool(trainingAutoKey, false);

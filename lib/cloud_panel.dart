@@ -69,8 +69,9 @@ class _CloudPanelState extends State<CloudPanel> {
   }
 
   Future<void> _run(Future<void> Function() action) async {
-    if (_busy || _loading || trainingCloudBusy || widget.store.cloudApplying)
+    if (_busy || _loading || trainingCloudBusy || widget.store.cloudApplying) {
       return;
+    }
     trainingCloudBusy = true;
     setState(() => _busy = true);
     try {
@@ -349,8 +350,9 @@ class _CloudPanelState extends State<CloudPanel> {
   }
 
   Future<void> _deleteBackup() async {
-    if (widget.store.workoutActive)
+    if (widget.store.workoutActive) {
       throw const CloudFailure('Finalize o treino antes de excluir o backup.');
+    }
     if (!await _confirm(
       'Excluir backup do Miau Treino?',
       'Os dados locais e os backups dos outros aplicativos serão mantidos.',
@@ -368,8 +370,9 @@ class _CloudPanelState extends State<CloudPanel> {
   }
 
   Future<void> _deleteAccount() async {
-    if (widget.store.workoutActive)
+    if (widget.store.workoutActive) {
       throw const CloudFailure('Finalize o treino antes de excluir a conta.');
+    }
     var password = '';
     var confirmation = '';
     {
