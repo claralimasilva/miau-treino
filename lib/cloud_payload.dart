@@ -177,10 +177,11 @@ class TrainingMerge {
         insertAt = ids.indexOf(secondary[i - 1]) + 1;
       } else {
         final after = secondary.skip(i + 1).where(ids.contains).firstOrNull;
-        if (after != null)
+        if (after != null) {
           insertAt = ids.indexOf(after);
-        else
+        } else {
           insertAt = ids.length;
+        }
       }
       ids.insert(insertAt, id);
     }

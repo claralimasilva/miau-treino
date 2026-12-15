@@ -76,8 +76,9 @@ Future<void> automaticTrainingSync(
 }
 
 Future<void> signOutTrainingForReset() async {
-  if (trainingCloudBusy)
+  if (trainingCloudBusy) {
     throw const CloudFailure('Sincronização em andamento.');
+  }
   trainingCloudBusy = true;
   try {
     await trainingCloudClient.signOut();

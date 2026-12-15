@@ -135,8 +135,9 @@ class _HomeShellState extends State<HomeShell> {
   void _syncCloud() {
     if (!mounted ||
         widget.store.workoutActive ||
-        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed)
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
       return;
+    }
     unawaited(
       automaticTrainingSync(
         widget.store,
@@ -1826,8 +1827,9 @@ Future<void> _startWorkout(
 }) async {
   if (store.cloudApplying ||
       store.workoutRouteActive ||
-      (store.activeSession != null && resume == null))
+      (store.activeSession != null && resume == null)) {
     return;
+  }
   store.workoutRouteActive = true;
   final reduceMotion = MediaQuery.of(context).disableAnimations;
   try {

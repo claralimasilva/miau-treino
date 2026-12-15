@@ -285,8 +285,9 @@ class TrainingStore extends ChangeNotifier {
     GenderPreference? gender,
     TrainingReminder? reminder,
   }) async {
-    if (workoutActive)
+    if (workoutActive) {
       throw StateError('Finalize o treino antes de restaurar.');
+    }
     final preferences = await SharedPreferences.getInstance();
     final previousReminder = reminder == null
         ? null
