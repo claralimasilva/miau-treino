@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'active_session.dart';
 import 'app_settings.dart';
 import 'models.dart';
 import 'platform_support.dart';
@@ -22,6 +23,25 @@ class TrainingStore extends ChangeNotifier {
   /// user erases all data, so nothing is lost if a later version (or manual
   /// recovery) can read it.
   static const recoveryKey = 'miau_treino_data_v1_recovery';
+
+  static const activeSessionKey = 'miau_treino_active_session_v1';
+
+  ActiveSession? _activeSession;
+
+  /// A workout that was in progress when the app last stopped, if any.
+  ActiveSession? get activeSession => _activeSession;
+
+  Future<void> saveActiveSession(ActiveSession session) async {
+    _activeSession = session;
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString(activeSessionKey, session.encode());
+  }
+
+  Future<void> clearActiveSession() async {
+    _activeSession = null;
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.remove(activeSessionKey);
+  }
 
   /// True when the last [load] skipped unreadable data (a copy was kept under
   /// [recoveryKey]). The UI tells the user once.
@@ -80,6 +100,15 @@ class TrainingStore extends ChangeNotifier {
         await _keepRecoveryCopy(preferences, saved);
       }
     }
+    _activeSession = ActiveSession.tryDecode(
+      preferences.getString(activeSessionKey),
+    );
+    // The app may have stopped right after saving the record but before
+    // clearing the session: never offer to resume a session already saved.
+    if (_activeSession case final session?
+        when _data.history.any((record) => record.date == session.started)) {
+      await clearActiveSession();
+    }
     notifyListeners();
     if (isAndroidPlatform) unawaited(_refreshHomeWidget());
   }
@@ -107,6 +136,7 @@ class TrainingStore extends ChangeNotifier {
     _userName = null;
     _namePrompted = false;
     _gender = null;
+    _activeSession = null;
     _data = TrainingData(workouts: starterWorkouts(), history: const []);
     notifyListeners();
     if (isAndroidPlatform) unawaited(_refreshHomeWidget());
