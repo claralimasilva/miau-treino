@@ -18,6 +18,7 @@ class TrainingStore extends ChangeNotifier {
   static const _namePromptedKey = 'miau_treino_name_prompted_v1';
 
   static const _genderKey = 'miau_treino_gender';
+  static const _widgetNextWorkoutKey = 'miau_treino_widget_next_workout_v1';
 
   /// Copy of a saved text that could not be read completely. Kept until the
   /// user erases all data, so nothing is lost if a later version (or manual
@@ -72,7 +73,12 @@ class TrainingStore extends ChangeNotifier {
 
   Future<void> _refreshHomeWidget() async {
     try {
-      await homeWidgetChannel.invokeMethod<void>('refresh');
+      final preferences = await SharedPreferences.getInstance();
+      final saved = await preferences.setString(
+        _widgetNextWorkoutKey,
+        _data.nextWorkout?.name ?? '',
+      );
+      if (saved) await homeWidgetChannel.invokeMethod<void>('refresh');
     } on PlatformException {
       // Widget updates are independent of saving training data.
     } on MissingPluginException {

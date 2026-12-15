@@ -8,7 +8,7 @@ Aplicativo Android para planejar treinos pessoais, acompanhar cada sessão e gua
 
 - Organize fichas de treino e crie novas rotinas.
 - Personalize exercícios, séries, repetições, carga e tempo de descanso.
-- Acompanhe a sessão com cronômetro, marcação de séries e contador de descanso.
+- Acompanhe a sessão com cronômetro, marcação de séries e contador de descanso; retome uma sessão interrompida pelo Android.
 - Ajuste carga e repetições durante o exercício; as alterações ficam salvas na ficha.
 - Avalie como você se sentiu ao terminar o treino e leve a avaliação para o histórico e os relatórios em CSV e PDF.
 - Compartilhe um card com o tempo de treino, os grupos musculares trabalhados e a avaliação da sessão.
@@ -16,6 +16,9 @@ Aplicativo Android para planejar treinos pessoais, acompanhar cada sessão e gua
 - Confira as novidades e baixe novas versões pelo app.
 - Cadastre a data e o valor da mensalidade para ver um lembrete dentro do app.
 - Use o app sem criar conta: fichas, ajustes e histórico ficam armazenados localmente no aparelho.
+- Exporte um backup JSON manual para guardar seus dados. As preferências internas, incluindo nome, gênero, mensalidade e histórico, são excluídas do backup automático e da transferência de dados do Android; mantenha uma cópia manual antes de trocar de aparelho.
+
+O widget usa a mesma sugestão de próximo treino da tela Hoje. Após uma atualização, abra o aplicativo uma vez para atualizar o widget.
 
 O Treino A vem como exemplo inicial e pode ser adaptado ou substituído por fichas próprias.
 

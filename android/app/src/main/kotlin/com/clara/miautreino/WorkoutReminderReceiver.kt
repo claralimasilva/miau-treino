@@ -17,6 +17,9 @@ import java.util.Calendar
 
 class WorkoutReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED) {
+            RestAlarm.reschedulePending(context)
+        }
         WorkoutReminder.reschedule(context, firedAt = intent.getLongExtra("deadline", 0))
     }
 }
