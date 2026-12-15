@@ -360,13 +360,23 @@ class TrainingData {
     required this.workouts,
     required this.history,
     this.paymentDue,
+    this.paymentDay,
     this.monthlyAmount = 0,
   });
 
   final List<Workout> workouts;
   final List<WorkoutRecord> history;
   final DateTime? paymentDue;
+  final int? paymentDay;
   final double monthlyAmount;
+
+  DateTime? get nextPaymentDue {
+    final due = paymentDue;
+    if (due == null) return null;
+    final day = paymentDay ?? due.day;
+    final lastDay = DateTime(due.year, due.month + 2, 0).day;
+    return DateTime(due.year, due.month + 1, day > lastDay ? lastDay : day);
+  }
 
   Workout? get nextWorkout {
     if (workouts.isEmpty) return null;
@@ -385,6 +395,7 @@ class TrainingData {
     'workouts': workouts.map((workout) => workout.toJson()).toList(),
     'history': history.map((record) => record.toJson()).toList(),
     'paymentDue': paymentDue?.toIso8601String(),
+    if (paymentDay != null) 'paymentDay': paymentDay,
     'monthlyAmount': monthlyAmount,
   });
 
@@ -430,11 +441,16 @@ class TrainingData {
       final rawPlan = row['weeklyPlan'];
       if (rawPlan != null && !WeeklyPlanSnapshot.valid(rawPlan)) skipped++;
     }
+    final rawPaymentDay = json['paymentDay'];
     return (
       data: TrainingData(
         workouts: workouts,
         history: history,
         paymentDue: DateTime.tryParse(_text(json['paymentDue']) ?? ''),
+        paymentDay:
+            rawPaymentDay is int && rawPaymentDay >= 1 && rawPaymentDay <= 31
+            ? rawPaymentDay
+            : null,
         monthlyAmount: _double(json['monthlyAmount']) ?? 0,
       ),
       skipped: skipped,
