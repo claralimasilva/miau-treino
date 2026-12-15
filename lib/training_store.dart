@@ -261,7 +261,8 @@ class TrainingStore extends ChangeNotifier {
     required bool automaticUpdatesEnabled,
     GenderPreference? gender,
   }) async {
-    if (workoutActive) throw StateError('Finalize o treino antes de restaurar.');
+    if (workoutActive)
+      throw StateError('Finalize o treino antes de restaurar.');
     final preferences = await SharedPreferences.getInstance();
     final values = <String, Object?>{
       _storageKey: data.encode(),

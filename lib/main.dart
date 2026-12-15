@@ -152,7 +152,10 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
-    _cloudTimer = Timer.periodic(const Duration(minutes: 5), (_) => _syncCloud());
+    _cloudTimer = Timer.periodic(
+      const Duration(minutes: 5),
+      (_) => _syncCloud(),
+    );
     if (isAndroidPlatform) {
       homeWidgetChannel.setMethodCallHandler((call) async {
         if (call.method == 'showToday' && mounted) {
@@ -1462,7 +1465,9 @@ class _SettingsScreenState extends State<_SettingsScreen>
                         });
                         try {
                           if (trainingCloudBusy || widget.store.workoutActive) {
-                            throw StateError('Sincronização ou treino em andamento.');
+                            throw StateError(
+                              'Sincronização ou treino em andamento.',
+                            );
                           }
                           await signOutTrainingForReset();
                           await _settings.clearNativeAppData();
@@ -1803,39 +1808,41 @@ Future<void> _startWorkout(
   Workout workout, {
   ActiveSession? resume,
 }) async {
-  if (store.cloudApplying || store.workoutRouteActive ||
-      (store.activeSession != null && resume == null)) return;
+  if (store.cloudApplying ||
+      store.workoutRouteActive ||
+      (store.activeSession != null && resume == null))
+    return;
   store.workoutRouteActive = true;
   final reduceMotion = MediaQuery.of(context).disableAnimations;
   try {
     await Navigator.of(context).push(
-    PageRouteBuilder<void>(
-      pageBuilder: (_, animation, secondaryAnimation) =>
-          _SessionScreen(store: store, workout: workout, resume: resume),
-      transitionDuration: reduceMotion
-          ? Duration.zero
-          : const Duration(milliseconds: 260),
-      reverseTransitionDuration: reduceMotion
-          ? Duration.zero
-          : const Duration(milliseconds: 220),
-      transitionsBuilder: (_, animation, secondaryAnimation, child) {
-        final curved = CurvedAnimation(
-          parent: animation,
-          curve: Curves.easeOutCubic,
-          reverseCurve: Curves.easeInCubic,
-        );
-        return FadeTransition(
-          opacity: curved,
-          child: SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(0, 0.035),
-              end: Offset.zero,
-            ).animate(curved),
-            child: child,
-          ),
-        );
-      },
-    ),
+      PageRouteBuilder<void>(
+        pageBuilder: (_, animation, secondaryAnimation) =>
+            _SessionScreen(store: store, workout: workout, resume: resume),
+        transitionDuration: reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 260),
+        reverseTransitionDuration: reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 220),
+        transitionsBuilder: (_, animation, secondaryAnimation, child) {
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+            reverseCurve: Curves.easeInCubic,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.035),
+                end: Offset.zero,
+              ).animate(curved),
+              child: child,
+            ),
+          );
+        },
+      ),
     );
   } finally {
     store.workoutRouteActive = false;
