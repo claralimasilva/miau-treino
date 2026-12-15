@@ -107,7 +107,8 @@ void main() {
         home: Scaffold(
           body: Builder(
             builder: (context) => TextButton(
-              onPressed: () => showUpdateDialog(context, AppSettings(), _release),
+              onPressed: () =>
+                  showUpdateDialog(context, AppSettings(), _release),
               child: const Text('Abrir atualização'),
             ),
           ),

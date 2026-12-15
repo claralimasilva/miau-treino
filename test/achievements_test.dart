@@ -31,7 +31,10 @@ void main() {
       TrainingData(workouts: [], history: history),
       now: DateTime(2026, 12, 2),
     );
-    expect(awards.firstWhere((a) => a.id == 'monthly:2026-11:4').unlocked, isTrue);
+    expect(
+      awards.firstWhere((a) => a.id == 'monthly:2026-11:4').unlocked,
+      isTrue,
+    );
     expect(awards.where((a) => a.id == 'monthly:2026-11:8'), isEmpty);
     expect(awards.firstWhere((a) => a.id == 'monthly:2026-12:4').progress, 0);
   });
@@ -40,8 +43,16 @@ void main() {
       TrainingData(
         workouts: [],
         history: [
-          WorkoutRecord(name: 'A', date: DateTime(2026, 12, 1, 23), minutes: 10),
-          WorkoutRecord(name: 'B', date: DateTime(2026, 12, 15, 8), minutes: 10),
+          WorkoutRecord(
+            name: 'A',
+            date: DateTime(2026, 12, 1, 23),
+            minutes: 10,
+          ),
+          WorkoutRecord(
+            name: 'B',
+            date: DateTime(2026, 12, 15, 8),
+            minutes: 10,
+          ),
         ],
       ),
       now: DateTime(2026, 12, 15),

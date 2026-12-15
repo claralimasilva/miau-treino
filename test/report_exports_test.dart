@@ -231,10 +231,7 @@ void main() {
       ],
     );
     expect(WorkoutPlanReport(data).muscleCounts, {'Glúteos': 1});
-    expect(
-      TrainingReport(data, now: today).trainedMuscleGroupCount,
-      1,
-    );
+    expect(TrainingReport(data, now: today).trainedMuscleGroupCount, 1);
   });
 
   test('exporta relatório vazio e detalhamento em várias páginas', () async {
