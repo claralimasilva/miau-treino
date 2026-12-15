@@ -1169,14 +1169,8 @@ class _HistoryScreen extends StatelessWidget {
                             ),
                           ),
                           Text(item.ratingLabel(store.gender)),
+                          Text('${item.minutes} min', style: TextStyle(color: context.workoutPrimary, fontWeight: FontWeight.w800)),
                         ],
-                      ),
-                    ),
-                    Text(
-                      '${item.minutes} min',
-                      style: TextStyle(
-                        color: context.workoutPrimary,
-                        fontWeight: FontWeight.w800,
                       ),
                     ),
                     IconButton(
