@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
@@ -11,8 +12,9 @@ const cloudKey = 'sb_publishable_s_rss8MaInl5RhnhbaltRQ_ey0oqBMM';
 const cloudApp = 'miau-treino';
 
 class CloudFailure implements Exception {
-  const CloudFailure(this.message);
+  const CloudFailure(this.message, {this.code});
   final String message;
+  final String? code;
   @override
   String toString() => message;
 }
@@ -33,13 +35,31 @@ class MiauCloud {
   String? get userId => (session?['user'] as Map?)?['id'] as String?;
   String? get email => (session?['user'] as Map?)?['email'] as String?;
   Future<void> readSession() async {
-    if (kIsWeb) return;
-    final raw = await secure.read(key: sessionKey);
-    if (raw != null) session = jsonDecode(raw) as Map<String, dynamic>;
+    if (kIsWeb || session != null) return;
+    try {
+      final raw = await secure.read(key: sessionKey);
+      if (raw == null) return;
+      final data = jsonDecode(raw);
+      if (data is! Map<String, dynamic> || !_validSession(data)) {
+        await secure.delete(key: sessionKey);
+        return;
+      }
+      session = data;
+    } on FormatException {
+      await secure.delete(key: sessionKey);
+    } on MissingPluginException {
+      // No secure storage on the test host; never use plaintext fallback.
+    }
   }
 
+  bool _validSession(Map<String, dynamic> data) =>
+      data['access_token'] is String &&
+      data['refresh_token'] is String &&
+      data['user'] is Map &&
+      (data['user'] as Map)['id'] is String;
+
   Future<void> _save(Map<String, dynamic> data) async {
-    if (data['access_token'] is! String || data['refresh_token'] is! String) {
+    if (!_validSession(data)) {
       throw const CloudFailure('Confirme seu e-mail antes de entrar.');
     }
     data['local_expiry'] =
@@ -64,8 +84,24 @@ class MiauCloud {
         )
         .timeout(const Duration(seconds: 20));
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw const CloudFailure(
-        'Não foi possível autenticar. Confira os dados ou a conexão.',
+      String? code;
+      try {
+        final error = jsonDecode(response.body);
+        if (error is Map && error['error_code'] is String) {
+          code = error['error_code'] as String;
+        }
+      } on FormatException {
+        // Do not display raw server responses.
+      }
+      throw CloudFailure(
+        switch (code) {
+          'email_not_confirmed' => 'Confirme o e-mail antes de entrar.',
+          'invalid_credentials' => 'E-mail ou senha incorretos.',
+          'over_email_send_rate_limit' => 'Limite de e-mails atingido. Tente mais tarde.',
+          'otp_expired' => 'Código expirado ou inválido. Solicite outro.',
+          _ => 'Não foi possível autenticar. Confira os dados ou a conexão.',
+        },
+        code: code,
       );
     }
     return jsonDecode(response.body) as Map<String, dynamic>;
@@ -85,8 +121,22 @@ class MiauCloud {
     return true;
   }
 
+  Future<void> verifyEmail(String email, String token) async => _save(
+    await _auth('verify', {'email': email, 'token': token, 'type': 'email'}),
+  );
+
+  Future<void> resendConfirmation(String email) async {
+    await _auth('resend', {'email': email, 'type': 'signup'});
+  }
+
   Future<void> signOut() async {
-    if (!kIsWeb) await secure.delete(key: sessionKey);
+    if (!kIsWeb) {
+      try {
+        await secure.delete(key: sessionKey);
+      } on MissingPluginException {
+        // On the test host only; no persisted session exists there.
+      }
+    }
     session = null;
   }
 
@@ -95,13 +145,24 @@ class MiauCloud {
     if (session == null) throw const CloudFailure('Entre na sua conta.');
     if ((session!['local_expiry'] as num? ?? 0) <
         DateTime.now().millisecondsSinceEpoch + 60000) {
-      await _save(
-        await _auth(
+      final previousUser = userId;
+      try {
+        final refreshed = await _auth(
           'token',
           {'refresh_token': session!['refresh_token']},
           query: {'grant_type': 'refresh_token'},
-        ),
-      );
+        );
+        if ((refreshed['user'] as Map?)?['id'] != previousUser) {
+          await signOut();
+          throw const CloudFailure('Entre novamente na conta.');
+        }
+        await _save(refreshed);
+      } on CloudFailure catch (error) {
+        if (const {'refresh_token_not_found', 'refresh_token_already_used', 'session_not_found', 'session_expired'}.contains(error.code)) {
+          await signOut();
+        }
+        rethrow;
+      }
     }
     return {
       'apikey': cloudKey,
@@ -130,10 +191,9 @@ class MiauCloud {
     final rows = jsonDecode(response.body) as List;
     if (rows.isEmpty) return null;
     final row = rows.single as Map;
-    return CloudSnapshot(
-      row['revision'] as int,
-      Map<String, dynamic>.from(row['payload'] as Map),
-    );
+    final payload = Map<String, dynamic>.from(row['payload'] as Map);
+    validateTrainingCloud(payload);
+    return CloudSnapshot(row['revision'] as int, payload);
   }
 
   Future<int> upload(

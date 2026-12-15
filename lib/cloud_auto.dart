@@ -11,6 +11,8 @@ final trainingCloudClient = MiauCloud(http.Client());
 bool trainingCloudBusy = false;
 const trainingAutoKey = 'miau_treino_cloud_auto_v1';
 const trainingOwnerKey = 'miau_treino_cloud_owner_v1';
+const trainingLastSyncKey = 'miau_treino_cloud_last_sync_v1';
+const trainingSyncInterval = Duration(days: 7);
 
 Future<void> automaticTrainingSync(
   TrainingStore store,
@@ -25,6 +27,9 @@ Future<void> automaticTrainingSync(
     if (cloud.session == null) await cloud.readSession();
     final user = cloud.userId;
     if (user == null || prefs.getString(trainingOwnerKey) != user) return;
+    final lastSync = prefs.getInt(trainingLastSyncKey) ?? 0;
+    if (DateTime.now().millisecondsSinceEpoch - lastSync <
+        trainingSyncInterval.inMilliseconds) return;
     final key = 'miau_treino_cloud_base_$user';
     final raw = prefs.getString(key);
     if (raw == null) return;
@@ -57,6 +62,7 @@ Future<void> automaticTrainingSync(
         await validateTrainingCloud(next).restore(store);
       }
       await prefs.setString(key, jsonEncode(next));
+      await prefs.setInt(trainingLastSyncKey, DateTime.now().millisecondsSinceEpoch);
     } finally {
       store.cloudApplying = false;
     }

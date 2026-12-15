@@ -34,7 +34,9 @@ class _CloudPanelState extends State<CloudPanel> {
     try {
       if (_cloud.session == null) await _cloud.readSession();
       final prefs = await SharedPreferences.getInstance();
-      _automatic = prefs.getBool(trainingAutoKey) ?? false;
+      _automatic = _cloud.userId != null &&
+          prefs.getString(trainingOwnerKey) == _cloud.userId &&
+          (prefs.getBool(trainingAutoKey) ?? false);
       if (mounted) setState(() {});
     } catch (_) {
       if (mounted) setState(() => _message = 'Entre novamente na sua conta.');
@@ -78,23 +80,24 @@ class _CloudPanelState extends State<CloudPanel> {
       false;
 
   Future<void> _login(bool signup) async {
-    final email = TextEditingController();
-    final password = TextEditingController();
-    try {
+    var email = '';
+    var password = '';
+    {
       final ok = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: Text(signup ? 'Criar Conta Miau' : 'Entrar na Conta Miau'),
+          scrollable: true,
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               TextField(
-                controller: email,
+                onChanged: (value) => email = value,
                 keyboardType: TextInputType.emailAddress,
                 decoration: const InputDecoration(labelText: 'E-mail'),
               ),
               TextField(
-                controller: password,
+                onChanged: (value) => password = value,
                 obscureText: true,
                 decoration: const InputDecoration(labelText: 'Senha'),
               ),
@@ -112,19 +115,71 @@ class _CloudPanelState extends State<CloudPanel> {
           ],
         ),
       );
-      if (ok != true) return;
+      if (ok != true || !mounted) return;
+      email = email.trim();
+      if (email.isEmpty || password.isEmpty) {
+        throw const CloudFailure('Informe e-mail e senha.');
+      }
       if (signup) {
-        final entered = await _cloud.signUp(email.text.trim(), password.text);
-        _message = entered
-            ? 'Conta conectada.'
-            : 'Confirme seu e-mail para entrar.';
+        final entered = await _cloud.signUp(email, password);
+        if (!entered) {
+          _message = 'Confirme seu e-mail pelo link ou código recebido.';
+          if (mounted) await _confirmEmail(initialEmail: email);
+        } else {
+          _message = 'Conta conectada.';
+        }
       } else {
-        await _cloud.signIn(email.text.trim(), password.text);
+        await _cloud.signIn(email, password);
         _message = 'Conta conectada. Sincronize quando desejar.';
       }
-    } finally {
-      email.dispose();
-      password.dispose();
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getString(trainingOwnerKey) != _cloud.userId) {
+        await prefs.setBool(trainingAutoKey, false);
+        _automatic = false;
+      }
+    }
+  }
+
+  Future<void> _confirmEmail({String initialEmail = ''}) async {
+    var email = initialEmail;
+    var code = '';
+    final action = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: const Text('Confirmar e-mail'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextFormField(
+              initialValue: initialEmail,
+              onChanged: (value) => email = value,
+              keyboardType: TextInputType.emailAddress,
+              decoration: const InputDecoration(labelText: 'E-mail'),
+            ),
+            TextField(
+              onChanged: (value) => code = value,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Código do e-mail'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
+          TextButton(onPressed: () => Navigator.pop(context, 'resend'), child: const Text('Reenviar')),
+          FilledButton(onPressed: () => Navigator.pop(context, 'verify'), child: const Text('Confirmar')),
+        ],
+      ),
+    );
+    if (action == null || !mounted) return;
+    if (email.trim().isEmpty) throw const CloudFailure('Informe o e-mail.');
+    if (action == 'resend') {
+      await _cloud.resendConfirmation(email.trim());
+      _message = 'Confira seu e-mail e confirme o código ou link recebido.';
+    } else {
+      if (code.trim().isEmpty) throw const CloudFailure('Informe o código.');
+      await _cloud.verifyEmail(email.trim(), code.trim());
+      _message = 'Conta conectada. Sincronize quando desejar.';
     }
   }
 
@@ -136,8 +191,6 @@ class _CloudPanelState extends State<CloudPanel> {
     try {
       final prefs = await SharedPreferences.getInstance();
       final local = await trainingCloudPayload(widget.store);
-      final remote = await _cloud.fetch();
-      if (!mounted) return;
       final key = _baseKey;
       final owner = prefs.getString(trainingOwnerKey);
       if (owner != null && owner != _cloud.userId) {
@@ -145,6 +198,8 @@ class _CloudPanelState extends State<CloudPanel> {
           'Os dados locais estão associados a outra conta. Exporte e apague os dados locais antes de trocar de conta.',
         );
       }
+      final remote = await _cloud.fetch();
+      if (!mounted) return;
       final raw = prefs.getString(key);
       final base = raw == null ? null : jsonDecode(raw) as CloudMap;
       CloudMap next = local;
@@ -205,7 +260,7 @@ class _CloudPanelState extends State<CloudPanel> {
           }
         }
       }
-      if (!mounted ||
+      if (!mounted || widget.store.workoutActive ||
           !cloudEqual(local, await trainingCloudPayload(widget.store))) {
         throw const CloudFailure('Os dados locais mudaram. Tente novamente.');
       }
@@ -223,6 +278,7 @@ class _CloudPanelState extends State<CloudPanel> {
       }
       await prefs.setString(key, jsonEncode(next));
       await prefs.setString(trainingOwnerKey, _cloud.userId!);
+      await prefs.setInt(trainingLastSyncKey, DateTime.now().millisecondsSinceEpoch);
       _message = restoreOnly ? 'Backup restaurado.' : 'Dados sincronizados.';
     } finally {
       widget.store.cloudApplying = false;
@@ -242,24 +298,26 @@ class _CloudPanelState extends State<CloudPanel> {
     await prefs.setBool(trainingAutoKey, false);
     _automatic = false;
     await prefs.remove(_baseKey);
+    await prefs.remove(trainingLastSyncKey);
     _message = 'Backup do Miau Treino excluído.';
   }
 
   Future<void> _deleteAccount() async {
-    final password = TextEditingController();
-    final confirmation = TextEditingController();
-    try {
+    var password = '';
+    var confirmation = '';
+    {
       final ok = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Excluir Conta Miau'),
+          scrollable: true,
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               const Text(
                 'Isso exclui a conta e os backups de TODOS os aplicativos Miau. Os dados locais permanecem. Digite EXCLUIR CONTA MIAU para confirmar.',
               ),
-              TextField(controller: confirmation),
+              TextField(onChanged: (value) => confirmation = value),
               TextField(
                 controller: password,
                 obscureText: true,
@@ -279,17 +337,15 @@ class _CloudPanelState extends State<CloudPanel> {
           ],
         ),
       );
-      if (ok != true || confirmation.text != 'EXCLUIR CONTA MIAU') return;
+      if (ok != true || confirmation != 'EXCLUIR CONTA MIAU') return;
       final key = _baseKey;
-      await _cloud.deleteAccount(password.text);
+      await _cloud.deleteAccount(password);
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool(trainingAutoKey, false);
       _automatic = false;
       await prefs.remove(key);
+      await prefs.remove(trainingLastSyncKey);
       _message = 'Conta excluída. Seus dados locais foram mantidos.';
-    } finally {
-      password.dispose();
-      confirmation.dispose();
     }
   }
 
@@ -311,16 +367,22 @@ class _CloudPanelState extends State<CloudPanel> {
             title: const Text('Criar conta'),
             onTap: _busy ? null : () => _run(() => _login(true)),
           ),
+          ListTile(
+            title: const Text('Confirmar e-mail'),
+            onTap: _busy ? null : () => _run(() => _confirmEmail()),
+          ),
         ] else ...[
           SwitchListTile(
             title: const Text('Sincronização automática'),
+            subtitle: const Text('A cada 7 dias, com o app aberto.'),
             value: _automatic,
             onChanged: _busy
                 ? null
                 : (value) => _run(() async {
                     final prefs = await SharedPreferences.getInstance();
                     if (value &&
-                        prefs.getString(trainingOwnerKey) != _cloud.userId) {
+                        (prefs.getString(trainingOwnerKey) != _cloud.userId ||
+                            prefs.getString(_baseKey) == null)) {
                       throw const CloudFailure(
                         'Sincronize manualmente primeiro.',
                       );
@@ -350,6 +412,7 @@ class _CloudPanelState extends State<CloudPanel> {
                     await prefs.setBool(trainingAutoKey, false);
                     _automatic = false;
                     await _cloud.signOut();
+                    _message = 'Conta desconectada. Seus dados locais foram mantidos.';
                   }),
           ),
           ListTile(

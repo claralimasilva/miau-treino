@@ -72,7 +72,13 @@ class TrainingStore extends ChangeNotifier {
   TrainingData get data => _data;
   bool workoutRouteActive = false;
   bool get workoutActive => workoutRouteActive || _activeSession != null;
-  bool cloudApplying = false;
+  bool _cloudApplying = false;
+  bool get cloudApplying => _cloudApplying;
+  set cloudApplying(bool value) {
+    if (_cloudApplying == value) return;
+    _cloudApplying = value;
+    notifyListeners();
+  }
 
   Future<void> _refreshHomeWidget() async {
     try {

@@ -133,11 +133,14 @@ class _HomeShellState extends State<HomeShell> {
   Timer? _cloudTimer;
 
   void _syncCloud() {
-    if (!mounted || widget.store.workoutActive) return;
+    if (!mounted || widget.store.workoutActive ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
     unawaited(
       automaticTrainingSync(
         widget.store,
-        () => mounted && _tab == 0 && ModalRoute.of(context)?.isCurrent == true,
+        () => mounted && _tab == 0 &&
+            WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+            ModalRoute.of(context)?.isCurrent == true,
       ),
     );
   }
@@ -164,7 +167,7 @@ class _HomeShellState extends State<HomeShell> {
       });
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_runStartup());
+      if (mounted) unawaited(_runStartup().whenComplete(_syncCloud));
     });
   }
 
@@ -307,7 +310,11 @@ class _HomeShellState extends State<HomeShell> {
       ),
       body: SafeArea(
         top: false,
-        child: AnimatedSwitcher(
+        child: ListenableBuilder(
+          listenable: widget.store,
+          builder: (context, _) => AbsorbPointer(
+            absorbing: widget.store.cloudApplying,
+            child: AnimatedSwitcher(
           duration: reduceMotion
               ? Duration.zero
               : const Duration(milliseconds: 220),
@@ -324,11 +331,15 @@ class _HomeShellState extends State<HomeShell> {
             ),
           ),
           child: KeyedSubtree(key: ValueKey(_tab), child: pages[_tab]),
+            ),
+          ),
         ),
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
-        onDestinationSelected: (value) => setState(() => _tab = value),
+        onDestinationSelected: (value) {
+          if (!widget.store.cloudApplying) setState(() => _tab = value);
+        },
         labelBehavior: MediaQuery.textScalerOf(context).scale(12) > 18
             ? NavigationDestinationLabelBehavior.onlyShowSelected
             : NavigationDestinationLabelBehavior.alwaysShow,
