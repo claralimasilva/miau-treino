@@ -196,7 +196,9 @@ class _CloudPanelState extends State<CloudPanel> {
   String get _baseKey => 'miau_treino_cloud_base_${_cloud.userId}';
 
   Future<void> _sync({bool restoreOnly = false}) async {
-    if (widget.store.workoutActive || widget.store.cloudApplying) return;
+    if (widget.store.workoutActive || widget.store.cloudApplying) {
+      throw const CloudFailure('Finalize ou descarte o treino antes de sincronizar.');
+    }
     widget.store.cloudApplying = true;
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -279,16 +281,18 @@ class _CloudPanelState extends State<CloudPanel> {
       if (!restoreOnly && !cloudEqual(next, remote?.payload)) {
         await _cloud.upload(next, expectedRevision: remote?.revision);
       }
-      if (!mounted ||
+      if (!mounted || widget.store.workoutActive ||
           !cloudEqual(local, await trainingCloudPayload(widget.store))) {
         throw const CloudFailure('Dados locais mudaram. Sincronize novamente.');
+      }
+      if (!await prefs.setString(trainingOwnerKey, _cloud.userId!)) {
+        throw const CloudFailure('Não foi possível vincular os dados locais à conta.');
       }
       if (!cloudEqual(local, next)) {
         await backup.restore(widget.store);
         await widget.onRestored();
       }
       await prefs.setString(key, jsonEncode(next));
-      await prefs.setString(trainingOwnerKey, _cloud.userId!);
       await prefs.setInt(
         trainingLastSyncKey,
         DateTime.now().millisecondsSinceEpoch,
@@ -333,7 +337,7 @@ class _CloudPanelState extends State<CloudPanel> {
               ),
               TextField(onChanged: (value) => confirmation = value),
               TextField(
-                controller: password,
+                onChanged: (value) => password = value,
                 obscureText: true,
                 decoration: const InputDecoration(labelText: 'Senha'),
               ),
@@ -351,7 +355,10 @@ class _CloudPanelState extends State<CloudPanel> {
           ],
         ),
       );
-      if (ok != true || confirmation != 'EXCLUIR CONTA MIAU') return;
+      if (ok != true) return;
+      if (confirmation != 'EXCLUIR CONTA MIAU' || password.isEmpty) {
+        throw const CloudFailure('Informe a senha e digite a confirmação exatamente como indicado.');
+      }
       final key = _baseKey;
       await _cloud.deleteAccount(password);
       final prefs = await SharedPreferences.getInstance();

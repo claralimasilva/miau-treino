@@ -2441,6 +2441,7 @@ class _SessionScreenState extends State<_SessionScreen>
   };
   final _now = clock.now;
   late final DateTime _started;
+  late final String _sessionId;
   Timer? _clock;
   static int _nextRestId = 0;
   DateTime? _restEndsAt;
@@ -2460,6 +2461,9 @@ class _SessionScreenState extends State<_SessionScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     final resume = widget.resume;
+    final random = math.Random.secure();
+    _sessionId = resume?.id ?? List.generate(16, (_) =>
+      random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
     if (resume == null) {
       _started = _now();
       _workout = widget.workout;
@@ -2493,6 +2497,7 @@ class _SessionScreenState extends State<_SessionScreen>
         ActiveSession(
           workout: _workout,
           started: _started,
+          id: _sessionId,
           completed: [..._completed],
           exerciseIndex: _exerciseIndex,
           lastActivity: _lastActivity,
@@ -2813,6 +2818,7 @@ class _SessionScreenState extends State<_SessionScreen>
       name: _workout.name,
       workoutId: _workout.id,
       date: _started,
+      id: _sessionId,
       minutes: minutes,
       muscleGroups: _trainedMuscleGroups.toList(),
       performedExercises: [

@@ -172,6 +172,7 @@ class WorkoutRecord {
     required this.name,
     required this.date,
     required this.minutes,
+    this.id,
     this.muscleGroups,
     this.rating,
     this.workoutId,
@@ -182,6 +183,7 @@ class WorkoutRecord {
   final String name;
   final DateTime date;
   final int minutes;
+  final String? id;
   final List<String>? muscleGroups;
   final WorkoutRating? rating;
   final String? workoutId;
@@ -195,6 +197,7 @@ class WorkoutRecord {
     'name': name,
     'date': date.toIso8601String(),
     'minutes': minutes,
+    if (id != null) 'id': id,
     if (muscleGroups != null) 'muscleGroups': muscleGroups,
     if (rating != null) 'rating': rating!.name,
     if (workoutId != null) 'workoutId': workoutId,
@@ -211,6 +214,7 @@ class WorkoutRecord {
       name: _text(json['name']) ?? 'Treino',
       date: date,
       minutes: math.max(0, _int(json['minutes']) ?? 0),
+      id: _text(json['id']),
       muscleGroups: _texts(json['muscleGroups']),
       rating: WorkoutRating.values.asNameMap()[json['rating']],
       workoutId: _text(json['workoutId']),

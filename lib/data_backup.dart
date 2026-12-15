@@ -86,12 +86,16 @@ class TrainingBackup {
     return workouts.every((workout) {
           if (workout is! Map<String, dynamic> ||
               workout['id'] is! String ||
+              (workout['id'] as String).trim().isEmpty ||
               !ids.add(workout['id'] as String) ||
               workout['name'] is! String) {
             return false;
           }
           final exercises = workout['exercises'];
-          return exercises is List && exercises.every(_validExercise);
+          final exerciseIds = <String>{};
+          return exercises is List && exercises.every((exercise) =>
+            _validExercise(exercise) &&
+            exerciseIds.add((exercise as Map)['id'] as String));
         }) &&
         history.every(_validRecord);
   }
@@ -104,6 +108,7 @@ class TrainingBackup {
     final minutes = record['minutes'];
     final rating = record['rating'];
     final workoutId = record['workoutId'];
+    final id = record['id'];
     final completed = record['completedWorkout'];
     return record['name'] is String &&
         _isDate(record['date']) &&
@@ -114,6 +119,7 @@ class TrainingBackup {
         (rating == null ||
             WorkoutRating.values.asNameMap().containsKey(rating)) &&
         (workoutId == null || workoutId is String) &&
+        (id == null || id is String && id.trim().isNotEmpty) &&
         (completed == null || completed is bool);
   }
 
@@ -127,6 +133,7 @@ class TrainingBackup {
     final timedSets = exercise['timedSets'];
     final speed = exercise['speedKmh'];
     return exercise['id'] is String &&
+        (exercise['id'] as String).trim().isNotEmpty &&
         exercise['name'] is String &&
         exercise['focus'] is String &&
         _isPositiveInt(exercise['sets']) &&
