@@ -2,6 +2,9 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+
+import 'browser_download.dart';
 
 import 'models.dart';
 import 'report_exports.dart';
@@ -300,6 +303,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
       if (!context.mounted) return;
       final type = showWorkouts ? 'treinos-realizados' : 'fichas-de-treino';
       final name = 'miau-treino-$type.${file.name}';
+      if (kIsWeb) {
+        downloadBrowserFile(bytes, name, file.mimeType);
+        return;
+      }
       await SharePlus.instance.share(
         ShareParams(
           files: [XFile.fromData(bytes, mimeType: file.mimeType)],

@@ -1,10 +1,14 @@
 import 'dart:convert';
 
 // ignore: deprecated_member_use
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'app_settings.dart';
+import 'browser_download.dart';
+import 'cloud_auto.dart';
 import 'models.dart';
 import 'platform_support.dart';
 import 'training_store.dart';
@@ -12,6 +16,18 @@ import 'workout_rating.dart';
 
 const _backupChannel = MethodChannel('com.clara.miautreino/backup');
 const _backupFormat = 'miau-treino-backup';
+const maxBrowserBackupBytes = 32 * 1024 * 1024;
+
+Future<String?> selectBrowserBackup() async {
+  final file = await openFile(acceptedTypeGroups: const [
+    XTypeGroup(label: 'Backup JSON', extensions: ['json'], mimeTypes: ['application/json']),
+  ]);
+  if (file == null) return null;
+  if (await file.length() > maxBrowserBackupBytes) {
+    throw const FormatException('Arquivo de backup muito grande.');
+  }
+  return utf8.decode(await file.readAsBytes());
+}
 
 class TrainingBackup {
   const TrainingBackup({
@@ -194,6 +210,11 @@ class _DataBackupCardState extends State<DataBackupCard> {
 
   Future<void> _export() async {
     final content = await TrainingBackup.encode(widget.store);
+    if (kIsWeb) {
+      downloadBrowserFile(utf8.encode(content), 'miau-treino-backup.json', 'application/json');
+      _message('Download do backup solicitado.');
+      return;
+    }
     final saved = await _backupChannel.invokeMethod<bool>(
       'export',
       <String, Object>{'content': content},
@@ -202,7 +223,9 @@ class _DataBackupCardState extends State<DataBackupCard> {
   }
 
   Future<void> _import() async {
-    final content = await _backupChannel.invokeMethod<String>('import');
+    final content = kIsWeb
+        ? await selectBrowserBackup()
+        : await _backupChannel.invokeMethod<String>('import');
     if (content == null || !mounted) return;
     final backup = TrainingBackup.decode(content);
 
@@ -227,7 +250,7 @@ class _DataBackupCardState extends State<DataBackupCard> {
     );
 
     if (confirmed != true || !mounted) return;
-    if (widget.store.workoutActive || widget.store.cloudApplying) {
+    if (widget.store.workoutActive || widget.store.cloudApplying || trainingCloudBusy) {
       _message('Finalize o treino ou a sincronização antes de restaurar.');
       return;
     }
@@ -263,7 +286,7 @@ class _DataBackupCardState extends State<DataBackupCard> {
 
   @override
   Widget build(BuildContext context) {
-    if (!isAndroidPlatform) return const SizedBox.shrink();
+    if (!isAndroidPlatform && !kIsWeb) return const SizedBox.shrink();
     return Card(
       child: Column(
         children: [
