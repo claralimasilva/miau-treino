@@ -307,6 +307,7 @@ class TrainingStore extends ChangeNotifier {
         workouts: workouts,
         history: _data.history,
         paymentDue: _data.paymentDue,
+        paymentDay: _data.paymentDay,
         monthlyAmount: _data.monthlyAmount,
       ),
     );
@@ -339,6 +340,7 @@ class TrainingStore extends ChangeNotifier {
         workouts: workouts,
         history: _data.history,
         paymentDue: _data.paymentDue,
+        paymentDay: _data.paymentDay,
         monthlyAmount: _data.monthlyAmount,
       ),
     );
@@ -362,7 +364,26 @@ class TrainingStore extends ChangeNotifier {
         workouts: _data.workouts,
         history: _data.history,
         paymentDue: dueDate,
+        paymentDay: dueDate == _data.paymentDue
+            ? _data.paymentDay ?? dueDate.day
+            : dueDate.day,
         monthlyAmount: amount,
+      ),
+    );
+  });
+
+  /// Advances exactly one billing cycle; a stale confirmation cannot pay twice.
+  Future<void> markPaymentPaid(DateTime expectedDue) => _serial(() async {
+    if (_data.paymentDue != expectedDue) {
+      throw StateError('O vencimento mudou. Confira a mensalidade novamente.');
+    }
+    await _commitData(
+      TrainingData(
+        workouts: _data.workouts,
+        history: _data.history,
+        paymentDue: _data.nextPaymentDue,
+        paymentDay: _data.paymentDay ?? expectedDue.day,
+        monthlyAmount: _data.monthlyAmount,
       ),
     );
   });
@@ -523,6 +544,7 @@ class TrainingStore extends ChangeNotifier {
         workouts: _data.workouts,
         history: history,
         paymentDue: _data.paymentDue,
+        paymentDay: _data.paymentDay,
         monthlyAmount: _data.monthlyAmount,
       ),
     );
