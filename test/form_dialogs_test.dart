@@ -61,5 +61,22 @@ void main() {
     await tester.scrollUntilVisible(find.text('Editar lembrete'), 100);
     expect(find.text('Editar lembrete'), findsOneWidget);
     expect(find.textContaining('75,50'), findsWidgets);
+
+    final paid = find.text('Marcar como paga');
+    await tester.scrollUntilVisible(paid, 100);
+    await tester.ensureVisible(paid);
+    await tester.tap(paid);
+    await tester.pumpAndSettle();
+    expect(find.text('Mensalidade paga?'), findsOneWidget);
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+
+    await tester.tap(paid);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirmar pagamento'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Mensalidade paga!'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }
