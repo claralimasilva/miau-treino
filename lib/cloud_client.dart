@@ -186,11 +186,25 @@ class MiauCloud {
           if (revision != null) 'revision': 'eq.$revision',
         },
       );
+  Future<void> _checkUnauthorized(
+    http.Response response,
+    Map<String, String> h,
+  ) async {
+    if (response.statusCode != 401) return;
+    if (h['Authorization'] == 'Bearer ${session?['access_token']}') {
+      await signOut();
+    }
+    throw const CloudFailure(
+      'Sua sessão expirou. Entre novamente na Conta Miau.',
+    );
+  }
+
   Future<CloudSnapshot?> fetch() async {
     final h = await headers();
     final response = await client
         .get(_uri(), headers: h)
         .timeout(const Duration(seconds: 25));
+    await _checkUnauthorized(response, h);
     if (response.statusCode != 200) {
       throw const CloudFailure('Não foi possível consultar a nuvem.');
     }
@@ -227,6 +241,7 @@ class MiauCloud {
                 body: jsonEncode({'payload': payload}),
               )
               .timeout(const Duration(seconds: 30));
+    await _checkUnauthorized(response, h);
     if (response.statusCode == 409) {
       throw const CloudFailure(
         'Outro dispositivo alterou o backup. Consulte a nuvem novamente.',
@@ -269,6 +284,7 @@ class MiauCloud {
     final response = await client
         .delete(_uri(revision: revision), headers: h)
         .timeout(const Duration(seconds: 20));
+    await _checkUnauthorized(response, h);
     if (response.statusCode != 200 ||
         (jsonDecode(response.body) as List).isEmpty) {
       throw const CloudFailure('O backup mudou ou não pôde ser excluído.');

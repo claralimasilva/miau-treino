@@ -14,6 +14,67 @@ import 'workout_rating.dart';
 const homeWidgetChannel = MethodChannel('com.clara.miautreino/home_widget');
 
 class TrainingStore extends ChangeNotifier {
+  TrainingStore({
+    Future<bool> Function(SharedPreferences, String, String)? writeString,
+  }) : _writeString = writeString ?? _defaultWriteString;
+
+  final Future<bool> Function(SharedPreferences, String, String) _writeString;
+  static Future<bool> _defaultWriteString(
+    SharedPreferences prefs,
+    String key,
+    String value,
+  ) => prefs.setString(key, value);
+  Future<void>? _tail;
+  bool _restoreBlocked = false;
+
+  // Serialise writes so delayed snapshots cannot resurrect finished sessions.
+  // An idle queue has no pending Future tied to the zone that created the store.
+  Future<void> _serial(Future<void> Function() action) {
+    Future<void> run() {
+      if (_restoreBlocked) {
+        throw StateError('Reabra o app para recuperar a restauração anterior.');
+      }
+      return action();
+    }
+
+    final previous = _tail;
+    final operation = previous == null
+        ? Future<void>.sync(run)
+        : previous.then((_) => run());
+    late final Future<void> tail;
+    void release() {
+      if (identical(_tail, tail)) _tail = null;
+    }
+
+    tail = operation.then<void>(
+      (_) => release(),
+      onError: (Object _, StackTrace _) => release(),
+    );
+    _tail = tail;
+    return operation;
+  }
+
+  Future<void> waitForWrites() => _tail ?? Future<void>.value();
+
+  Future<void> _checkedString(
+    SharedPreferences prefs,
+    String key,
+    String value,
+  ) async {
+    try {
+      if (!await _writeString(prefs, key, value)) {
+        throw StateError('Não foi possível salvar os dados.');
+      }
+    } catch (_) {
+      await prefs.reload();
+      rethrow;
+    }
+  }
+
+  void _changed() {
+    if (!_disposed) notifyListeners();
+  }
+
   static const _storageKey = 'miau_treino_data_v1';
   static const _userNameKey = 'miau_treino_user_name_v1';
   static const _namePromptedKey = 'miau_treino_name_prompted_v1';
@@ -27,22 +88,41 @@ class TrainingStore extends ChangeNotifier {
   static const recoveryKey = 'miau_treino_data_v1_recovery';
 
   static const activeSessionKey = 'miau_treino_active_session_v1';
+  static const restoreJournalKey = 'miau_treino_restore_journal_v1';
+  static const _restoreKeys = <String>{
+    _storageKey,
+    _userNameKey,
+    _namePromptedKey,
+    _genderKey,
+    AppSettings.notificationsKey,
+    AppSettings.automaticUpdatesKey,
+    AppSettings.reminderBackupKey,
+  };
 
   ActiveSession? _activeSession;
 
   /// A workout that was in progress when the app last stopped, if any.
   ActiveSession? get activeSession => _activeSession;
 
-  Future<void> saveActiveSession(ActiveSession session) async {
+  Future<void> saveActiveSession(ActiveSession session) => _serial(() async {
+    final preferences = await SharedPreferences.getInstance();
+    await _checkedString(preferences, activeSessionKey, session.encode());
     _activeSession = session;
-    final preferences = await SharedPreferences.getInstance();
-    await preferences.setString(activeSessionKey, session.encode());
-  }
+  });
 
-  Future<void> clearActiveSession() async {
-    _activeSession = null;
+  Future<void> clearActiveSession() => _serial(() async {
     final preferences = await SharedPreferences.getInstance();
-    await preferences.remove(activeSessionKey);
+    if (!await preferences.remove(activeSessionKey)) {
+      await preferences.reload();
+      throw StateError('Não foi possível encerrar a sessão local.');
+    }
+    _activeSession = null;
+  });
+
+  void forgetSavedSession(String? id) {
+    if (id != null && _data.history.any((record) => record.id == id)) {
+      _activeSession = null;
+    }
   }
 
   /// True when the last [load] skipped unreadable data (a copy was kept under
@@ -54,12 +134,12 @@ class TrainingStore extends ChangeNotifier {
   GenderPreference get gender => _gender ?? GenderPreference.undefined;
   bool get shouldAskForGender => _gender == null;
 
-  Future<void> saveGender(GenderPreference gender) async {
+  Future<void> saveGender(GenderPreference gender) => _serial(() async {
     final preferences = await SharedPreferences.getInstance();
-    await preferences.setString(_genderKey, gender.name);
+    await _checkedString(preferences, _genderKey, gender.name);
     _gender = gender;
-    notifyListeners();
-  }
+    _changed();
+  });
 
   String? _userName;
   bool _namePrompted = false;
@@ -106,6 +186,8 @@ class TrainingStore extends ChangeNotifier {
 
   Future<void> load() async {
     final preferences = await SharedPreferences.getInstance();
+    await _recoverRestore(preferences);
+    _restoreBlocked = false;
     _userName = preferences.getString(_userNameKey)?.trim();
     if (_userName?.isEmpty ?? false) _userName = null;
     _namePrompted = preferences.getBool(_namePromptedKey) ?? false;
@@ -137,9 +219,14 @@ class TrainingStore extends ChangeNotifier {
                     (record.workoutId == null ||
                         record.workoutId == session.workout.id),
         )) {
-      await clearActiveSession();
+      try {
+        await clearActiveSession();
+      } catch (_) {
+        // The record is already durable; do not offer to resume it.
+        _activeSession = null;
+      }
     }
-    notifyListeners();
+    _changed();
     if (isAndroidPlatform) unawaited(_refreshHomeWidget());
   }
 
@@ -150,10 +237,10 @@ class TrainingStore extends ChangeNotifier {
     _loadSkippedData = true;
     // Keep the first unreadable copy: a later save has already lost data.
     if (preferences.getString(recoveryKey) != null) return;
-    await preferences.setString(recoveryKey, saved);
+    await _checkedString(preferences, recoveryKey, saved);
   }
 
-  Future<void> reset() async {
+  Future<void> reset() => _serial(() async {
     if (cloudApplying || workoutActive) {
       throw StateError('Treino ou sincronização em andamento.');
     }
@@ -171,28 +258,43 @@ class TrainingStore extends ChangeNotifier {
     _gender = null;
     _activeSession = null;
     _data = TrainingData(workouts: starterWorkouts(), history: const []);
-    notifyListeners();
+    _changed();
+    if (isAndroidPlatform) unawaited(_refreshHomeWidget());
+  });
+
+  Future<void> _commitData(TrainingData next) async {
+    final preferences = await SharedPreferences.getInstance();
+    await _checkedString(preferences, _storageKey, next.encode());
+    _data = next;
+    _changed();
     if (isAndroidPlatform) unawaited(_refreshHomeWidget());
   }
 
-  Future<void> _save() async {
+  Future<void> saveUserName(String value) => _serial(() async {
     final preferences = await SharedPreferences.getInstance();
-    await preferences.setString(_storageKey, _data.encode());
-    notifyListeners();
-    if (isAndroidPlatform) unawaited(_refreshHomeWidget());
-  }
-
-  Future<void> saveUserName(String value) async {
-    final preferences = await SharedPreferences.getInstance();
-    _userName = value.trim().isEmpty ? null : value.trim();
+    final name = value.trim().isEmpty ? null : value.trim();
+    final previous = preferences.getString(_userNameKey);
+    try {
+      await _checkedString(preferences, _userNameKey, name ?? '');
+      if (!await preferences.setBool(_namePromptedKey, true)) {
+        throw StateError('Não foi possível salvar o perfil.');
+      }
+    } catch (_) {
+      if (previous == null) {
+        await preferences.remove(_userNameKey);
+      } else {
+        await preferences.setString(_userNameKey, previous);
+      }
+      await preferences.reload();
+      rethrow;
+    }
+    _userName = name;
     _namePrompted = true;
-    await preferences.setString(_userNameKey, _userName ?? '');
-    await preferences.setBool(_namePromptedKey, true);
-    notifyListeners();
+    _changed();
     if (isAndroidPlatform) unawaited(_refreshHomeWidget());
-  }
+  });
 
-  Future<void> saveWorkout(Workout updated) async {
+  Future<void> saveWorkout(Workout updated) => _serial(() async {
     final workouts = [..._data.workouts];
     final index = workouts.indexWhere((workout) => workout.id == updated.id);
     if (index == -1) {
@@ -200,14 +302,15 @@ class TrainingStore extends ChangeNotifier {
     } else {
       workouts[index] = updated;
     }
-    _data = TrainingData(
-      workouts: workouts,
-      history: _data.history,
-      paymentDue: _data.paymentDue,
-      monthlyAmount: _data.monthlyAmount,
+    await _commitData(
+      TrainingData(
+        workouts: workouts,
+        history: _data.history,
+        paymentDue: _data.paymentDue,
+        monthlyAmount: _data.monthlyAmount,
+      ),
     );
-    await _save();
-  }
+  });
 
   Future<void> addWorkout(String name) async {
     final id = DateTime.now().microsecondsSinceEpoch.toString();
@@ -226,41 +329,43 @@ class TrainingStore extends ChangeNotifier {
     );
   }
 
-  Future<void> deleteWorkout(String id) async {
+  Future<void> deleteWorkout(String id) => _serial(() async {
     final workouts = _data.workouts
         .where((workout) => workout.id != id)
         .toList();
     if (workouts.length == _data.workouts.length) return;
-    _data = TrainingData(
-      workouts: workouts,
-      history: _data.history,
-      paymentDue: _data.paymentDue,
-      monthlyAmount: _data.monthlyAmount,
+    await _commitData(
+      TrainingData(
+        workouts: workouts,
+        history: _data.history,
+        paymentDue: _data.paymentDue,
+        monthlyAmount: _data.monthlyAmount,
+      ),
     );
-    await _save();
-  }
+  });
 
   /// Deletes this exact record (by identity), so a history that changed while
   /// a confirmation was open never loses a different record.
-  Future<void> deleteRecord(WorkoutRecord record) async {
+  Future<void> deleteRecord(WorkoutRecord record) => _serial(() async {
     final index = _data.history.indexWhere((item) => identical(item, record));
     if (index == -1) return;
     final history = [..._data.history]..removeAt(index);
     await _saveHistory(history);
-  }
+  });
 
   Future<void> savePayment({
     required DateTime dueDate,
     required double amount,
-  }) async {
-    _data = TrainingData(
-      workouts: _data.workouts,
-      history: _data.history,
-      paymentDue: dueDate,
-      monthlyAmount: amount,
+  }) => _serial(() async {
+    await _commitData(
+      TrainingData(
+        workouts: _data.workouts,
+        history: _data.history,
+        paymentDue: dueDate,
+        monthlyAmount: amount,
+      ),
     );
-    await _save();
-  }
+  });
 
   Future<Map<String, Object?>> backupPreferences() async {
     final preferences = await SharedPreferences.getInstance();
@@ -284,11 +389,12 @@ class TrainingStore extends ChangeNotifier {
     required bool automaticUpdatesEnabled,
     GenderPreference? gender,
     TrainingReminder? reminder,
-  }) async {
+  }) => _serial(() async {
     if (workoutActive) {
       throw StateError('Finalize o treino antes de restaurar.');
     }
     final preferences = await SharedPreferences.getInstance();
+    await _recoverRestore(preferences);
     final previousReminder = reminder == null
         ? null
         : await AppSettings().backupReminder();
@@ -303,36 +409,39 @@ class TrainingStore extends ChangeNotifier {
       AppSettings.automaticUpdatesKey: automaticUpdatesEnabled,
     };
     final original = {for (final key in values.keys) key: preferences.get(key)};
+    await _checkedString(
+      preferences,
+      restoreJournalKey,
+      jsonEncode({
+        'original': original,
+        'reminder': previousReminder?.toJson(),
+      }),
+    );
     Future<void> write(String key, Object? value) async {
       final saved = switch (value) {
-        String text => await preferences.setString(key, text),
+        String text => await _writeString(preferences, key, text),
         bool flag => await preferences.setBool(key, flag),
         _ => await preferences.remove(key),
       };
       if (!saved) throw StateError('Falha ao salvar dados do backup.');
     }
 
-    final attempted = <String>[];
     try {
       for (final entry in values.entries) {
-        attempted.add(entry.key);
         await write(entry.key, entry.value);
       }
       if (reminder != null) await AppSettings().applyRestoredReminder(reminder);
-    } catch (_) {
-      if (previousReminder != null) {
-        try {
-          await AppSettings().applyRestoredReminder(previousReminder);
-        } catch (_) {
-          // Still restore the preferences below.
-        }
+      if (!await preferences.remove(restoreJournalKey)) {
+        throw StateError('Não foi possível confirmar a restauração.');
       }
-      for (final key in attempted.reversed) {
-        try {
-          await write(key, original[key]);
-        } catch (_) {
-          // Attempt to restore the other keys even if one write fails.
-        }
+    } catch (_) {
+      // If rollback also fails, retain the journal for recovery on next launch.
+      try {
+        await preferences.reload();
+        await _recoverRestore(preferences);
+      } catch (_) {
+        // Keep the original exception; the journal remains on disk.
+        _restoreBlocked = true;
       }
       rethrow;
     }
@@ -340,40 +449,82 @@ class TrainingStore extends ChangeNotifier {
     _userName = userName;
     _namePrompted = namePrompted;
     _gender = gender;
-    notifyListeners();
+    _changed();
     if (isAndroidPlatform) unawaited(_refreshHomeWidget());
+  });
+
+  Future<void> _recoverRestore(SharedPreferences preferences) async {
+    final raw = preferences.getString(restoreJournalKey);
+    if (raw == null) return;
+    final journal = jsonDecode(raw);
+    if (journal is! Map || journal['original'] is! Map) {
+      throw const FormatException('Recuperação de backup inválida.');
+    }
+    final original = journal['original'] as Map;
+    if (original.keys.any((key) => !_restoreKeys.contains(key)) ||
+        original.values.any(
+          (value) => value != null && value is! String && value is! bool,
+        )) {
+      throw const FormatException('Recuperação de backup inválida.');
+    }
+    for (final entry in original.entries) {
+      final key = entry.key as String;
+      final saved = switch (entry.value) {
+        String text => await _writeString(preferences, key, text),
+        bool flag => await preferences.setBool(key, flag),
+        _ => await preferences.remove(key),
+      };
+      if (!saved) {
+        throw StateError('Não foi possível recuperar o backup anterior.');
+      }
+    }
+    final reminder = journal['reminder'];
+    if (reminder != null) {
+      final parsed = TrainingReminder.fromJson(reminder);
+      await AppSettings().applyRestoredReminder(parsed);
+    }
+    if (!await preferences.remove(restoreJournalKey)) {
+      throw StateError('Não foi possível concluir a recuperação.');
+    }
   }
 
-  Future<void> rateRecord(WorkoutRecord record, WorkoutRating rating) async {
-    final index = _data.history.indexOf(record);
-    if (index == -1) return;
-    final history = [..._data.history];
-    history[index] = WorkoutRecord(
-      name: record.name,
-      id: record.id,
-      workoutId: record.workoutId,
-      date: record.date,
-      minutes: record.minutes,
-      muscleGroups: record.muscleGroups,
-      performedExercises: record.performedExercises,
-      performedSets: record.performedSets,
-      weeklyPlan: record.weeklyPlan,
-      completedWorkout: record.completedWorkout,
-      rating: rating,
-    );
-    await _saveHistory(history);
-  }
+  Future<void> rateRecord(WorkoutRecord record, WorkoutRating rating) =>
+      _serial(() async {
+        final index = _data.history.indexOf(record);
+        if (index == -1) return;
+        final history = [..._data.history];
+        history[index] = WorkoutRecord(
+          name: record.name,
+          id: record.id,
+          workoutId: record.workoutId,
+          date: record.date,
+          minutes: record.minutes,
+          muscleGroups: record.muscleGroups,
+          performedExercises: record.performedExercises,
+          performedSets: record.performedSets,
+          weeklyPlan: record.weeklyPlan,
+          completedWorkout: record.completedWorkout,
+          rating: rating,
+        );
+        await _saveHistory(history);
+      });
 
-  Future<void> addRecord(WorkoutRecord record) =>
-      _saveHistory([record, ..._data.history]);
+  Future<void> addRecord(WorkoutRecord record) => _serial(() async {
+    if (record.id != null &&
+        _data.history.any((item) => item.id == record.id)) {
+      return;
+    }
+    await _saveHistory([record, ..._data.history]);
+  });
 
   Future<void> _saveHistory(List<WorkoutRecord> history) async {
-    _data = TrainingData(
-      workouts: _data.workouts,
-      history: history,
-      paymentDue: _data.paymentDue,
-      monthlyAmount: _data.monthlyAmount,
+    await _commitData(
+      TrainingData(
+        workouts: _data.workouts,
+        history: history,
+        paymentDue: _data.paymentDue,
+        monthlyAmount: _data.monthlyAmount,
+      ),
     );
-    await _save();
   }
 }

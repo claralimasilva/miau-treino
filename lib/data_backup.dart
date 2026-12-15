@@ -54,12 +54,15 @@ class TrainingBackup {
   final GenderPreference? gender;
   final TrainingReminder? reminder;
 
-  static Future<String> encode(TrainingStore store) async => jsonEncode({
-    'format': _backupFormat,
-    'version': 1,
-    'data': jsonDecode(store.data.encode()),
-    ...await store.backupPreferences(),
-  });
+  static Future<String> encode(TrainingStore store) async {
+    await store.waitForWrites();
+    return jsonEncode({
+      'format': _backupFormat,
+      'version': 1,
+      'data': jsonDecode(store.data.encode()),
+      ...await store.backupPreferences(),
+    });
+  }
 
   factory TrainingBackup.decode(String source) {
     final document = jsonDecode(source);
@@ -113,6 +116,7 @@ class TrainingBackup {
     }
 
     final ids = <String>{};
+    final sessions = <String>{};
     return workouts.every((workout) {
           if (workout is! Map<String, dynamic> ||
               workout['id'] is! String ||
@@ -130,7 +134,12 @@ class TrainingBackup {
                     exerciseIds.add((exercise as Map)['id'] as String),
               );
         }) &&
-        history.every(_validRecord);
+        history.every((record) {
+          if (!_validRecord(record)) return false;
+          final row = record as Map;
+          final id = row['id'];
+          return id == null || sessions.add(id as String);
+        });
   }
 
   // Every field the app reads later is checked here: a value of the wrong
@@ -271,6 +280,7 @@ class _DataBackupCardState extends State<DataBackupCard> {
       _message('Finalize o treino ou a sincronização antes de restaurar.');
       return;
     }
+    trainingCloudBusy = true;
     widget.store.cloudApplying = true;
     try {
       await backup.restore(widget.store);
@@ -279,6 +289,7 @@ class _DataBackupCardState extends State<DataBackupCard> {
       _message('Backup restaurado.');
     } finally {
       widget.store.cloudApplying = false;
+      trainingCloudBusy = false;
     }
   }
 
