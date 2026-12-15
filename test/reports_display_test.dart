@@ -26,7 +26,12 @@ void main() {
           id: 'test-ficha-a',
           name: 'Ficha teste A',
           exercises: [
-            Exercise(id: 'test-a', name: 'Exercício teste A', focus: 'Pernas', weight: 10.5),
+            Exercise(
+              id: 'test-a',
+              name: 'Exercício teste A',
+              focus: 'Pernas',
+              weight: 10.5,
+            ),
           ],
         ),
       );
@@ -35,7 +40,12 @@ void main() {
           id: 'test-ficha-b',
           name: 'Ficha teste B',
           exercises: [
-            Exercise(id: 'test-b', name: 'Exercício teste B', focus: 'Costas', durationSeconds: 30),
+            Exercise(
+              id: 'test-b',
+              name: 'Exercício teste B',
+              focus: 'Costas',
+              durationSeconds: 30,
+            ),
           ],
         ),
       );
@@ -64,7 +74,6 @@ void main() {
     expect(find.text('Exercício teste B'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
-
 
   testWidgets('relatórios usam tema escuro e cabem com fonte ampliada', (
     tester,
