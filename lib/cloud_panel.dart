@@ -69,7 +69,7 @@ class _CloudPanelState extends State<CloudPanel> {
   }
 
   Future<void> _run(Future<void> Function() action) async {
-    if (_busy || _loading || trainingCloudBusy) return;
+    if (_busy || _loading || trainingCloudBusy || widget.store.cloudApplying) return;
     trainingCloudBusy = true;
     setState(() => _busy = true);
     try {

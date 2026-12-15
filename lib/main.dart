@@ -1447,7 +1447,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
   }
 
   Future<void> _confirmReset() async {
-    if (trainingCloudBusy || widget.store.workoutActive) return;
+    if (trainingCloudBusy || widget.store.cloudApplying || widget.store.workoutActive) return;
     var resetting = false;
     String? error;
     final didReset = await showDialog<bool>(
@@ -1497,14 +1497,19 @@ class _SettingsScreenState extends State<_SettingsScreen>
                           error = null;
                         });
                         try {
-                          if (trainingCloudBusy || widget.store.workoutActive) {
+                          if (trainingCloudBusy || widget.store.cloudApplying || widget.store.workoutActive) {
                             throw StateError(
                               'Sincronização ou treino em andamento.',
                             );
                           }
-                          await signOutTrainingForReset();
-                          await _settings.clearNativeAppData();
-                          await widget.store.reset();
+                          trainingCloudBusy = true;
+                          try {
+                            await trainingCloudClient.signOut();
+                            await _settings.clearNativeAppData();
+                            await widget.store.reset();
+                          } finally {
+                            trainingCloudBusy = false;
+                          }
                           if (dialogContext.mounted) {
                             Navigator.pop(dialogContext, true);
                           }

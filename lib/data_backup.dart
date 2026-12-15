@@ -54,12 +54,15 @@ class TrainingBackup {
   final GenderPreference? gender;
   final TrainingReminder? reminder;
 
-  static Future<String> encode(TrainingStore store) async => jsonEncode({
-    'format': _backupFormat,
-    'version': 1,
-    'data': jsonDecode(store.data.encode()),
-    ...await store.backupPreferences(),
-  });
+  static Future<String> encode(TrainingStore store) async {
+    await store.waitForWrites();
+    return jsonEncode({
+      'format': _backupFormat,
+      'version': 1,
+      'data': jsonDecode(store.data.encode()),
+      ...await store.backupPreferences(),
+    });
+  }
 
   factory TrainingBackup.decode(String source) {
     final document = jsonDecode(source);
@@ -271,6 +274,7 @@ class _DataBackupCardState extends State<DataBackupCard> {
       _message('Finalize o treino ou a sincronização antes de restaurar.');
       return;
     }
+    trainingCloudBusy = true;
     widget.store.cloudApplying = true;
     try {
       await backup.restore(widget.store);
@@ -279,6 +283,7 @@ class _DataBackupCardState extends State<DataBackupCard> {
       _message('Backup restaurado.');
     } finally {
       widget.store.cloudApplying = false;
+      trainingCloudBusy = false;
     }
   }
 

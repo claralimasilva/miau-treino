@@ -20,7 +20,7 @@ Future<void> automaticTrainingSync(
   MiauCloud? client,
   DateTime? now,
 }) async {
-  if (trainingCloudBusy || store.workoutActive || !canApply()) return;
+  if (trainingCloudBusy || store.cloudApplying || store.workoutActive || !canApply()) return;
   trainingCloudBusy = true;
   try {
     final prefs = await SharedPreferences.getInstance();
