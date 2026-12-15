@@ -33,13 +33,23 @@ void main() {
       );
 
       const channel = MethodChannel('com.clara.miautreino/app_settings');
+      const secureStorageChannel = MethodChannel(
+        'plugins.it_nomads.com/flutter_secure_storage',
+      );
       final messenger = tester.binding.defaultBinaryMessenger;
       var clearCount = 0;
       messenger.setMockMethodCallHandler(channel, (call) async {
         if (call.method == 'clearLocalAppData') clearCount++;
         return null;
       });
+      messenger.setMockMethodCallHandler(
+        secureStorageChannel,
+        (call) async => null,
+      );
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(secureStorageChannel, null),
+      );
 
       await tester.pumpWidget(const MiauTreinoApp());
       await tester.pumpAndSettle();
