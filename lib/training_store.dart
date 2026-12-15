@@ -14,12 +14,16 @@ import 'workout_rating.dart';
 const homeWidgetChannel = MethodChannel('com.clara.miautreino/home_widget');
 
 class TrainingStore extends ChangeNotifier {
-  TrainingStore({Future<bool> Function(SharedPreferences, String, String)? writeString})
-    : _writeString = writeString ?? _defaultWriteString;
+  TrainingStore({
+    Future<bool> Function(SharedPreferences, String, String)? writeString,
+  }) : _writeString = writeString ?? _defaultWriteString;
 
   final Future<bool> Function(SharedPreferences, String, String) _writeString;
-  static Future<bool> _defaultWriteString(SharedPreferences prefs, String key, String value) =>
-      prefs.setString(key, value);
+  static Future<bool> _defaultWriteString(
+    SharedPreferences prefs,
+    String key,
+    String value,
+  ) => prefs.setString(key, value);
   Future<void> _tail = Future<void>.value();
   bool _restoreBlocked = false;
 
@@ -37,7 +41,11 @@ class TrainingStore extends ChangeNotifier {
 
   Future<void> waitForWrites() => _tail;
 
-  Future<void> _checkedString(SharedPreferences prefs, String key, String value) async {
+  Future<void> _checkedString(
+    SharedPreferences prefs,
+    String key,
+    String value,
+  ) async {
     try {
       if (!await _writeString(prefs, key, value)) {
         throw StateError('Não foi possível salvar os dados.');
@@ -66,7 +74,15 @@ class TrainingStore extends ChangeNotifier {
 
   static const activeSessionKey = 'miau_treino_active_session_v1';
   static const restoreJournalKey = 'miau_treino_restore_journal_v1';
-  static const _restoreKeys = <String>{_storageKey, _userNameKey, _namePromptedKey, _genderKey, AppSettings.notificationsKey, AppSettings.automaticUpdatesKey, AppSettings.reminderBackupKey};
+  static const _restoreKeys = <String>{
+    _storageKey,
+    _userNameKey,
+    _namePromptedKey,
+    _genderKey,
+    AppSettings.notificationsKey,
+    AppSettings.automaticUpdatesKey,
+    AppSettings.reminderBackupKey,
+  };
 
   ActiveSession? _activeSession;
 
@@ -271,12 +287,14 @@ class TrainingStore extends ChangeNotifier {
     } else {
       workouts[index] = updated;
     }
-    await _commitData(TrainingData(
-      workouts: workouts,
-      history: _data.history,
-      paymentDue: _data.paymentDue,
-      monthlyAmount: _data.monthlyAmount,
-    ));
+    await _commitData(
+      TrainingData(
+        workouts: workouts,
+        history: _data.history,
+        paymentDue: _data.paymentDue,
+        monthlyAmount: _data.monthlyAmount,
+      ),
+    );
   });
 
   Future<void> addWorkout(String name) async {
@@ -301,12 +319,14 @@ class TrainingStore extends ChangeNotifier {
         .where((workout) => workout.id != id)
         .toList();
     if (workouts.length == _data.workouts.length) return;
-    await _commitData(TrainingData(
-      workouts: workouts,
-      history: _data.history,
-      paymentDue: _data.paymentDue,
-      monthlyAmount: _data.monthlyAmount,
-    ));
+    await _commitData(
+      TrainingData(
+        workouts: workouts,
+        history: _data.history,
+        paymentDue: _data.paymentDue,
+        monthlyAmount: _data.monthlyAmount,
+      ),
+    );
   });
 
   /// Deletes this exact record (by identity), so a history that changed while
@@ -322,12 +342,14 @@ class TrainingStore extends ChangeNotifier {
     required DateTime dueDate,
     required double amount,
   }) => _serial(() async {
-    await _commitData(TrainingData(
-      workouts: _data.workouts,
-      history: _data.history,
-      paymentDue: dueDate,
-      monthlyAmount: amount,
-    ));
+    await _commitData(
+      TrainingData(
+        workouts: _data.workouts,
+        history: _data.history,
+        paymentDue: dueDate,
+        monthlyAmount: amount,
+      ),
+    );
   });
 
   Future<Map<String, Object?>> backupPreferences() async {
@@ -372,10 +394,14 @@ class TrainingStore extends ChangeNotifier {
       AppSettings.automaticUpdatesKey: automaticUpdatesEnabled,
     };
     final original = {for (final key in values.keys) key: preferences.get(key)};
-    await _checkedString(preferences, restoreJournalKey, jsonEncode({
-      'original': original,
-      'reminder': previousReminder?.toJson(),
-    }));
+    await _checkedString(
+      preferences,
+      restoreJournalKey,
+      jsonEncode({
+        'original': original,
+        'reminder': previousReminder?.toJson(),
+      }),
+    );
     Future<void> write(String key, Object? value) async {
       final saved = switch (value) {
         String text => await _writeString(preferences, key, text),
@@ -421,7 +447,9 @@ class TrainingStore extends ChangeNotifier {
     }
     final original = journal['original'] as Map;
     if (original.keys.any((key) => !_restoreKeys.contains(key)) ||
-        original.values.any((value) => value != null && value is! String && value is! bool)) {
+        original.values.any(
+          (value) => value != null && value is! String && value is! bool,
+        )) {
       throw const FormatException('Recuperação de backup inválida.');
     }
     for (final entry in original.entries) {
@@ -431,7 +459,8 @@ class TrainingStore extends ChangeNotifier {
         bool flag => await preferences.setBool(key, flag),
         _ => await preferences.remove(key),
       };
-      if (!saved) throw StateError('Não foi possível recuperar o backup anterior.');
+      if (!saved)
+        throw StateError('Não foi possível recuperar o backup anterior.');
     }
     final reminder = journal['reminder'];
     if (reminder != null) {
@@ -443,39 +472,43 @@ class TrainingStore extends ChangeNotifier {
     }
   }
 
-  Future<void> rateRecord(WorkoutRecord record, WorkoutRating rating) => _serial(() async {
-    final index = _data.history.indexOf(record);
-    if (index == -1) return;
-    final history = [..._data.history];
-    history[index] = WorkoutRecord(
-      name: record.name,
-      id: record.id,
-      workoutId: record.workoutId,
-      date: record.date,
-      minutes: record.minutes,
-      muscleGroups: record.muscleGroups,
-      performedExercises: record.performedExercises,
-      performedSets: record.performedSets,
-      weeklyPlan: record.weeklyPlan,
-      completedWorkout: record.completedWorkout,
-      rating: rating,
-    );
-    await _saveHistory(history);
-  });
+  Future<void> rateRecord(WorkoutRecord record, WorkoutRating rating) =>
+      _serial(() async {
+        final index = _data.history.indexOf(record);
+        if (index == -1) return;
+        final history = [..._data.history];
+        history[index] = WorkoutRecord(
+          name: record.name,
+          id: record.id,
+          workoutId: record.workoutId,
+          date: record.date,
+          minutes: record.minutes,
+          muscleGroups: record.muscleGroups,
+          performedExercises: record.performedExercises,
+          performedSets: record.performedSets,
+          weeklyPlan: record.weeklyPlan,
+          completedWorkout: record.completedWorkout,
+          rating: rating,
+        );
+        await _saveHistory(history);
+      });
 
   Future<void> addRecord(WorkoutRecord record) => _serial(() async {
-    if (record.id != null && _data.history.any((item) => item.id == record.id)) {
+    if (record.id != null &&
+        _data.history.any((item) => item.id == record.id)) {
       return;
     }
     await _saveHistory([record, ..._data.history]);
   });
 
   Future<void> _saveHistory(List<WorkoutRecord> history) async {
-    await _commitData(TrainingData(
-      workouts: _data.workouts,
-      history: history,
-      paymentDue: _data.paymentDue,
-      monthlyAmount: _data.monthlyAmount,
-    ));
+    await _commitData(
+      TrainingData(
+        workouts: _data.workouts,
+        history: history,
+        paymentDue: _data.paymentDue,
+        monthlyAmount: _data.monthlyAmount,
+      ),
+    );
   }
 }

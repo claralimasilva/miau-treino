@@ -186,12 +186,17 @@ class MiauCloud {
           if (revision != null) 'revision': 'eq.$revision',
         },
       );
-  Future<void> _checkUnauthorized(http.Response response, Map<String, String> h) async {
+  Future<void> _checkUnauthorized(
+    http.Response response,
+    Map<String, String> h,
+  ) async {
     if (response.statusCode != 401) return;
     if (h['Authorization'] == 'Bearer ${session?['access_token']}') {
       await signOut();
     }
-    throw const CloudFailure('Sua sessão expirou. Entre novamente na Conta Miau.');
+    throw const CloudFailure(
+      'Sua sessão expirou. Entre novamente na Conta Miau.',
+    );
   }
 
   Future<CloudSnapshot?> fetch() async {

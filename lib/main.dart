@@ -104,9 +104,15 @@ class _MiauTreinoAppState extends State<MiauTreinoApp> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text('Não foi possível carregar os dados locais. Nenhum dado será substituído. Tente novamente.', textAlign: TextAlign.center),
+                    const Text(
+                      'Não foi possível carregar os dados locais. Nenhum dado será substituído. Tente novamente.',
+                      textAlign: TextAlign.center,
+                    ),
                     const SizedBox(height: 12),
-                    FilledButton(onPressed: () => setState(() => _ready = _store.load()), child: const Text('Tentar novamente')),
+                    FilledButton(
+                      onPressed: () => setState(() => _ready = _store.load()),
+                      child: const Text('Tentar novamente'),
+                    ),
                   ],
                 ),
               ),
@@ -296,7 +302,13 @@ class _HomeShellState extends State<HomeShell> {
         await widget.store.clearActiveSession();
       } catch (_) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Não foi possível descartar a sessão. Reabra o app para tentar novamente.')));
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Não foi possível descartar a sessão. Reabra o app para tentar novamente.',
+              ),
+            ),
+          );
         }
         return true;
       }
@@ -1471,7 +1483,10 @@ class _SettingsScreenState extends State<_SettingsScreen>
   }
 
   Future<void> _confirmReset() async {
-    if (trainingCloudBusy || widget.store.cloudApplying || widget.store.workoutActive) return;
+    if (trainingCloudBusy ||
+        widget.store.cloudApplying ||
+        widget.store.workoutActive)
+      return;
     var resetting = false;
     String? error;
     final didReset = await showDialog<bool>(
@@ -1521,7 +1536,9 @@ class _SettingsScreenState extends State<_SettingsScreen>
                           error = null;
                         });
                         try {
-                          if (trainingCloudBusy || widget.store.cloudApplying || widget.store.workoutActive) {
+                          if (trainingCloudBusy ||
+                              widget.store.cloudApplying ||
+                              widget.store.workoutActive) {
                             throw StateError(
                               'Sincronização ou treino em andamento.',
                             );
@@ -2598,7 +2615,13 @@ class _SessionScreenState extends State<_SessionScreen>
   void _sessionSaveWarning(Object error) {
     if (!mounted || _saveWarningShown) return;
     _saveWarningShown = true;
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Não foi possível salvar o progresso no aparelho. Evite fechar o app e tente novamente.')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Não foi possível salvar o progresso no aparelho. Evite fechar o app e tente novamente.',
+        ),
+      ),
+    );
   }
 
   @override
@@ -2643,22 +2666,24 @@ class _SessionScreenState extends State<_SessionScreen>
   void _persist() {
     if (_finishing || _finished) return;
     unawaited(
-      widget.store.saveActiveSession(
-        ActiveSession(
-          workout: _workout,
-          started: _started,
-          id: _sessionId,
-          completed: [..._completed],
-          performedSets: [..._performedSets],
-          weeklyPlan: widget.weeklyPlan,
-          exerciseIndex: _exerciseIndex,
-          lastActivity: _lastActivity,
-          restEndsAt: _restEndsAt,
-          restNotificationId: _restNotificationScheduled
-              ? _restNotificationId
-              : null,
-        ),
-      ).catchError(_sessionSaveWarning),
+      widget.store
+          .saveActiveSession(
+            ActiveSession(
+              workout: _workout,
+              started: _started,
+              id: _sessionId,
+              completed: [..._completed],
+              performedSets: [..._performedSets],
+              weeklyPlan: widget.weeklyPlan,
+              exerciseIndex: _exerciseIndex,
+              lastActivity: _lastActivity,
+              restEndsAt: _restEndsAt,
+              restNotificationId: _restNotificationScheduled
+                  ? _restNotificationId
+                  : null,
+            ),
+          )
+          .catchError(_sessionSaveWarning),
     );
   }
 
@@ -2744,7 +2769,9 @@ class _SessionScreenState extends State<_SessionScreen>
     final exercises = [..._workout.exercises];
     exercises[_exerciseIndex] = _exercise.copyWith(weight: weight, reps: reps);
     setState(() => _workout = _workout.copyWith(exercises: exercises));
-    unawaited(widget.store.saveWorkout(_workout).catchError(_sessionSaveWarning));
+    unawaited(
+      widget.store.saveWorkout(_workout).catchError(_sessionSaveWarning),
+    );
     _persist();
   }
 
@@ -3010,7 +3037,13 @@ class _SessionScreenState extends State<_SessionScreen>
             _showList = true;
           });
           _startClock();
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Não foi possível descartar a sessão. Tente novamente.')));
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Não foi possível descartar a sessão. Tente novamente.',
+              ),
+            ),
+          );
           return;
         }
         if (mounted) Navigator.pop(context);
@@ -3055,7 +3088,13 @@ class _SessionScreenState extends State<_SessionScreen>
       });
       _startClock();
       _persist();
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Não foi possível salvar o treino. Seu progresso continua aberto; tente finalizar novamente.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Não foi possível salvar o treino. Seu progresso continua aberto; tente finalizar novamente.',
+          ),
+        ),
+      );
       return;
     }
     try {
@@ -3075,7 +3114,13 @@ class _SessionScreenState extends State<_SessionScreen>
         await widget.store.rateRecord(record, rating);
       } catch (_) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Treino salvo, mas não foi possível guardar a avaliação.')));
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Treino salvo, mas não foi possível guardar a avaliação.',
+              ),
+            ),
+          );
         }
       }
     }

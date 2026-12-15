@@ -69,7 +69,8 @@ class _CloudPanelState extends State<CloudPanel> {
   }
 
   Future<void> _run(Future<void> Function() action) async {
-    if (_busy || _loading || trainingCloudBusy || widget.store.cloudApplying) return;
+    if (_busy || _loading || trainingCloudBusy || widget.store.cloudApplying)
+      return;
     trainingCloudBusy = true;
     setState(() => _busy = true);
     try {
@@ -306,7 +307,8 @@ class _CloudPanelState extends State<CloudPanel> {
           }
         }
       }
-      if (!mounted || _cloud.userId != user ||
+      if (!mounted ||
+          _cloud.userId != user ||
           widget.store.workoutActive ||
           !cloudEqual(local, await trainingCloudPayload(widget.store))) {
         throw const CloudFailure('Os dados locais mudaram. Tente novamente.');
@@ -321,7 +323,8 @@ class _CloudPanelState extends State<CloudPanel> {
       if (!restoreOnly && !cloudEqual(next, remote?.payload)) {
         await _cloud.upload(next, expectedRevision: remote?.revision);
       }
-      if (!mounted || _cloud.userId != user ||
+      if (!mounted ||
+          _cloud.userId != user ||
           widget.store.workoutActive ||
           !cloudEqual(local, await trainingCloudPayload(widget.store))) {
         throw const CloudFailure('Dados locais mudaram. Sincronize novamente.');
@@ -329,8 +332,14 @@ class _CloudPanelState extends State<CloudPanel> {
       if (!cloudEqual(local, next)) {
         await backup.restore(widget.store);
       }
-      if (!await prefs.setString(key, jsonEncode(next)) || !await prefs.setInt(trainingLastSyncKey, DateTime.now().millisecondsSinceEpoch)) {
-        throw const CloudFailure('Dados preservados, mas não foi possível registrar a sincronização. Tente novamente.');
+      if (!await prefs.setString(key, jsonEncode(next)) ||
+          !await prefs.setInt(
+            trainingLastSyncKey,
+            DateTime.now().millisecondsSinceEpoch,
+          )) {
+        throw const CloudFailure(
+          'Dados preservados, mas não foi possível registrar a sincronização. Tente novamente.',
+        );
       }
       if (mounted && !cloudEqual(local, next)) await widget.onRestored();
       _message = restoreOnly ? 'Backup restaurado.' : 'Dados sincronizados.';
@@ -340,7 +349,8 @@ class _CloudPanelState extends State<CloudPanel> {
   }
 
   Future<void> _deleteBackup() async {
-    if (widget.store.workoutActive) throw const CloudFailure('Finalize o treino antes de excluir o backup.');
+    if (widget.store.workoutActive)
+      throw const CloudFailure('Finalize o treino antes de excluir o backup.');
     if (!await _confirm(
       'Excluir backup do Miau Treino?',
       'Os dados locais e os backups dos outros aplicativos serão mantidos.',
@@ -358,7 +368,8 @@ class _CloudPanelState extends State<CloudPanel> {
   }
 
   Future<void> _deleteAccount() async {
-    if (widget.store.workoutActive) throw const CloudFailure('Finalize o treino antes de excluir a conta.');
+    if (widget.store.workoutActive)
+      throw const CloudFailure('Finalize o treino antes de excluir a conta.');
     var password = '';
     var confirmation = '';
     {

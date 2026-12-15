@@ -93,12 +93,18 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        if (const {'missing_download', 'checksum_mismatch', 'checksum_unavailable'}.contains(error.code)) {
+        if (const {
+          'missing_download',
+          'checksum_mismatch',
+          'checksum_unavailable',
+        }.contains(error.code)) {
           _readyId = null;
         }
         _error = switch (error.code) {
-          'checksum_mismatch' => 'O arquivo baixado não passou na verificação de integridade. Baixe novamente.',
-          'checksum_unavailable' => 'Não foi possível verificar a integridade da atualização. Confira a conexão e tente novamente.',
+          'checksum_mismatch' =>
+            'O arquivo baixado não passou na verificação de integridade. Baixe novamente.',
+          'checksum_unavailable' =>
+            'Não foi possível verificar a integridade da atualização. Confira a conexão e tente novamente.',
           'install_permission' =>
             'Permita que o Miau Treino instale apps e tente instalar novamente.',
           'install_failed' =>

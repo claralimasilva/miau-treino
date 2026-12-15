@@ -60,7 +60,8 @@ void main() {
   test('401 on backup clears the expired account', () async {
     final client = MockClient((request) async => http.Response('{}', 401));
     addTearDown(client.close);
-    final cloud = MiauCloud(client, persistSession: false)..session = sessionFor('a');
+    final cloud = MiauCloud(client, persistSession: false)
+      ..session = sessionFor('a');
     await expectLater(cloud.fetch(), throwsA(isA<CloudFailure>()));
     expect(cloud.userId, isNull);
   });
