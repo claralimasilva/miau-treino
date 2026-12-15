@@ -32,7 +32,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(WhatsNewScreen), findsOneWidget);
-    expect(find.text('Descanse no seu ritmo'), findsOneWidget);
+    expect(find.text('Histórico mais leve'), findsOneWidget);
 
     final screen = tester.element(find.byType(WhatsNewScreen));
     final backTooltip = MaterialLocalizations.of(screen).backButtonTooltip;
@@ -61,7 +61,7 @@ void main() {
       ),
     );
 
-    final lastNote = find.text('Atualizações nos Ajustes');
+    final lastNote = find.text('Versão nos Ajustes');
     await tester.scrollUntilVisible(lastNote, 160);
     expect(lastNote, findsOneWidget);
     expect(tester.takeException(), isNull);

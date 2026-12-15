@@ -1,0 +1,34 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:miau_treino/update_dialog.dart';
+
+void main() {
+  test('mostra somente as notas públicas da versão', () {
+    const notes = '''
+<!-- MIAU:START -->
+## O que mudou
+- Histórico mais leve.
+- Novos ajustes.
+<!-- MIAU:END -->
+## What's Changed
+* chore: format Dart
+* fix: internal change
+**Full Changelog**: https://example.com/compare/a...b
+''';
+    expect(releaseNotes(notes), ['Histórico mais leve.', 'Novos ajustes.']);
+  });
+
+  test('notas antigas ignoram manutenção interna e limitam o resumo', () {
+    final notes = [
+      '* chore: format Dart',
+      '* test: new tests',
+      for (var i = 1; i <= 9; i++) '* Melhoria $i',
+      '**Full Changelog**: https://example.com/compare/a...b',
+      'Histórico antigo',
+    ].join('\n');
+    expect(releaseNotes(notes), [for (var i = 1; i <= 6; i++) 'Melhoria $i']);
+  });
+
+  test('preserva notas antigas de funcionalidades', () {
+    expect(releaseNotes('## O que mudou\n* Novo lembrete de treino by @miau in https://example.com/pull/1'), ['Novo lembrete de treino']);
+  });
+}
