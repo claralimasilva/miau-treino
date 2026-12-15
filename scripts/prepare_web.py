@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def icons():
     # Use the same source image as the Android launcher icon, not the header logo.
-    source = ROOT / 'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png'
+    source = ROOT / 'android/app/src/main/res/drawable-nodpi/miau_launcher_art.webp'
     image = Image.open(source).convert('RGBA')
     target = ROOT / 'web/icons'
     target.mkdir(parents=True, exist_ok=True)

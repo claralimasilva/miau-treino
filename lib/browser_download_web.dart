@@ -10,7 +10,7 @@ void downloadBrowserFile(Uint8List bytes, String name, String mimeType) {
     web.BlobPropertyBag(type: mimeType),
   );
   final url = web.URL.createObjectURL(blob);
-  final anchor = web.HTMLAnchorElement()
+  final anchor = (web.document.createElement('a') as web.HTMLAnchorElement)
     ..href = url
     ..download = name
     ..style.display = 'none';

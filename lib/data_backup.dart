@@ -211,7 +211,12 @@ class _DataBackupCardState extends State<DataBackupCard> {
   Future<void> _export() async {
     final content = await TrainingBackup.encode(widget.store);
     if (kIsWeb) {
-      downloadBrowserFile(utf8.encode(content), 'miau-treino-backup.json', 'application/json');
+      final bytes = utf8.encode(content);
+      if (bytes.length > maxBrowserBackupBytes) {
+        _message('O backup excede o limite de 32 MB do navegador.');
+        return;
+      }
+      downloadBrowserFile(bytes, 'miau-treino-backup.json', 'application/json');
       _message('Download do backup solicitado.');
       return;
     }
@@ -271,7 +276,7 @@ class _DataBackupCardState extends State<DataBackupCard> {
     try {
       await action();
     } on FormatException {
-      _message('Arquivo de backup inválido ou incompatível.');
+      _message('Arquivo de backup inválido, incompatível ou muito grande.');
     } catch (_) {
       _message('Não foi possível concluir a operação de backup.');
     } finally {

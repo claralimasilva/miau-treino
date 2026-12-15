@@ -25,6 +25,15 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('conteúdo centralizado em tela desktop', (tester) async {
+    await _launch(tester, size: const Size(1440, 900));
+    final scroll = find.byType(ListView).first;
+    expect(tester.getSize(scroll).width, lessThanOrEqualTo(840));
+    expect(tester.getCenter(scroll).dx, closeTo(720, 1));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('treino e controles cabem em tela estreita com fonte grande', (
     tester,
   ) async {
@@ -61,7 +70,7 @@ void main() {
   });
 }
 
-Future<void> _launch(WidgetTester tester, {double textScale = 1}) async {
+Future<void> _launch(WidgetTester tester, {double textScale = 1, Size size = const Size(320, 640)}) async {
   tester.platformDispatcher.accessibilityFeaturesTestValue =
       const FakeAccessibilityFeatures(disableAnimations: true);
   addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
@@ -70,7 +79,7 @@ Future<void> _launch(WidgetTester tester, {double textScale = 1}) async {
   });
   await initializeDateFormatting('pt_BR');
   tester.view.devicePixelRatio = 1;
-  tester.view.physicalSize = const Size(320, 640);
+  tester.view.physicalSize = size;
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(tester.view.resetPhysicalSize);
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
