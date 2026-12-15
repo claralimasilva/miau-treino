@@ -14,7 +14,9 @@ TrainingBackup validateTrainingCloud(CloudMap payload) {
   final identities = <String>{};
   for (final row in history) {
     if (!identities.add(recordIdentity(CloudMap.from(row as Map)))) {
-      throw const FormatException('O histórico contém sessões com identificadores repetidos. Nenhum dado foi sobrescrito.');
+      throw const FormatException(
+        'O histórico contém sessões com identificadores repetidos. Nenhum dado foi sobrescrito.',
+      );
     }
   }
   return backup;
@@ -96,7 +98,8 @@ class TrainingMerge {
     final result = <String, dynamic>{};
     for (final key in {...l.keys, ...r.keys, ...?b?.keys}) {
       final value = _choose('$path/$key', l[key], r[key], b?[key], useRemote);
-      if (value != null || (l.containsKey(key) && l[key] == null) ||
+      if (value != null ||
+          (l.containsKey(key) && l[key] == null) ||
           (r.containsKey(key) && r[key] == null)) {
         result[key] = value;
       }
@@ -122,19 +125,30 @@ class TrainingMerge {
     final a = index(l), z = index(r), old = index(b);
     final rows = <String, dynamic>{};
     for (final id in {...a.keys, ...z.keys, ...old.keys}) {
-      final row = _choose('$path/${Uri.encodeComponent(id)}', a[id], z[id], old[id], useRemote);
+      final row = _choose(
+        '$path/${Uri.encodeComponent(id)}',
+        a[id],
+        z[id],
+        old[id],
+        useRemote,
+      );
       if (row != null) rows[id] = row;
     }
     if (path.endsWith('/history')) {
       final result = rows.values.toList();
-      result.sort((a, b) => DateTime.parse(b['date'] as String)
-          .compareTo(DateTime.parse(a['date'] as String)));
+      result.sort(
+        (a, b) => DateTime.parse(
+          b['date'] as String,
+        ).compareTo(DateTime.parse(a['date'] as String)),
+      );
       return result;
     }
 
     // Compare only surviving IDs common to the two devices: additions and
     // deletions are merged independently of a deliberate order change.
-    final common = a.keys.toSet().intersection(z.keys.toSet())
+    final common = a.keys
+        .toSet()
+        .intersection(z.keys.toSet())
         .intersection(rows.keys.toSet());
     List<String> orderOf(CloudMap map) =>
         map.keys.where(common.contains).toList();
@@ -163,8 +177,10 @@ class TrainingMerge {
         insertAt = ids.indexOf(secondary[i - 1]) + 1;
       } else {
         final after = secondary.skip(i + 1).where(ids.contains).firstOrNull;
-        if (after != null) insertAt = ids.indexOf(after);
-        else insertAt = ids.length;
+        if (after != null)
+          insertAt = ids.indexOf(after);
+        else
+          insertAt = ids.length;
       }
       ids.insert(insertAt, id);
     }

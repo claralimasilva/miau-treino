@@ -2462,8 +2462,12 @@ class _SessionScreenState extends State<_SessionScreen>
     WidgetsBinding.instance.addObserver(this);
     final resume = widget.resume;
     final random = math.Random.secure();
-    _sessionId = resume?.id ?? List.generate(16, (_) =>
-      random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+    _sessionId =
+        resume?.id ??
+        List.generate(
+          16,
+          (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+        ).join();
     if (resume == null) {
       _started = _now();
       _workout = widget.workout;

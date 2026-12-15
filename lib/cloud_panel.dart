@@ -197,7 +197,9 @@ class _CloudPanelState extends State<CloudPanel> {
 
   Future<void> _sync({bool restoreOnly = false}) async {
     if (widget.store.workoutActive || widget.store.cloudApplying) {
-      throw const CloudFailure('Finalize ou descarte o treino antes de sincronizar.');
+      throw const CloudFailure(
+        'Finalize ou descarte o treino antes de sincronizar.',
+      );
     }
     widget.store.cloudApplying = true;
     try {
@@ -281,12 +283,15 @@ class _CloudPanelState extends State<CloudPanel> {
       if (!restoreOnly && !cloudEqual(next, remote?.payload)) {
         await _cloud.upload(next, expectedRevision: remote?.revision);
       }
-      if (!mounted || widget.store.workoutActive ||
+      if (!mounted ||
+          widget.store.workoutActive ||
           !cloudEqual(local, await trainingCloudPayload(widget.store))) {
         throw const CloudFailure('Dados locais mudaram. Sincronize novamente.');
       }
       if (!await prefs.setString(trainingOwnerKey, _cloud.userId!)) {
-        throw const CloudFailure('Não foi possível vincular os dados locais à conta.');
+        throw const CloudFailure(
+          'Não foi possível vincular os dados locais à conta.',
+        );
       }
       if (!cloudEqual(local, next)) {
         await backup.restore(widget.store);
@@ -357,7 +362,9 @@ class _CloudPanelState extends State<CloudPanel> {
       );
       if (ok != true) return;
       if (confirmation != 'EXCLUIR CONTA MIAU' || password.isEmpty) {
-        throw const CloudFailure('Informe a senha e digite a confirmação exatamente como indicado.');
+        throw const CloudFailure(
+          'Informe a senha e digite a confirmação exatamente como indicado.',
+        );
       }
       final key = _baseKey;
       await _cloud.deleteAccount(password);

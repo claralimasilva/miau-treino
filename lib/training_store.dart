@@ -121,10 +121,13 @@ class TrainingStore extends ChangeNotifier {
     // The app may have stopped right after saving the record but before
     // clearing the session: never offer to resume a session already saved.
     if (_activeSession case final session?
-        when _data.history.any((record) => session.id != null && record.id != null
-            ? record.id == session.id
-            : record.date == session.started &&
-                (record.workoutId == null || record.workoutId == session.workout.id))) {
+        when _data.history.any(
+          (record) => session.id != null && record.id != null
+              ? record.id == session.id
+              : record.date == session.started &&
+                    (record.workoutId == null ||
+                        record.workoutId == session.workout.id),
+        )) {
       await clearActiveSession();
     }
     notifyListeners();

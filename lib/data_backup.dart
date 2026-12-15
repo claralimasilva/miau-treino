@@ -93,9 +93,12 @@ class TrainingBackup {
           }
           final exercises = workout['exercises'];
           final exerciseIds = <String>{};
-          return exercises is List && exercises.every((exercise) =>
-            _validExercise(exercise) &&
-            exerciseIds.add((exercise as Map)['id'] as String));
+          return exercises is List &&
+              exercises.every(
+                (exercise) =>
+                    _validExercise(exercise) &&
+                    exerciseIds.add((exercise as Map)['id'] as String),
+              );
         }) &&
         history.every(_validRecord);
   }
