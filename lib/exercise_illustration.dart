@@ -7,10 +7,14 @@ const exerciseIllustrationFallback = 'assets/images/patinha-treino.png';
 String _normalize(String value) {
   const accented = 'áàâãäéèêëíìîïóòôõöúùûüç';
   const plain = 'aaaaaeeeeiiiiooooouuuuc';
-  return value.toLowerCase().trim().replaceAllMapped(
-    RegExp('[$accented]'),
-    (match) => plain[accented.indexOf(match[0]!)],
-  ).replaceAll(RegExp(r'\s+'), ' ');
+  return value
+      .toLowerCase()
+      .trim()
+      .replaceAllMapped(
+        RegExp('[$accented]'),
+        (match) => plain[accented.indexOf(match[0]!)],
+      )
+      .replaceAll(RegExp(r'\s+'), ' ');
 }
 
 // Canonical artwork keys; do not use the session exercise ID or substring
@@ -83,8 +87,9 @@ class _ExerciseIllustrationState extends State<ExerciseIllustration> {
     final bundle = DefaultAssetBundle.of(context);
     if (!identical(_bundle, bundle)) {
       _bundle = bundle;
-      _assets = AssetManifest.loadFromAssetBundle(bundle)
-          .then((manifest) => manifest.listAssets().toSet());
+      _assets = AssetManifest.loadFromAssetBundle(
+        bundle,
+      ).then((manifest) => manifest.listAssets().toSet());
     }
   }
 

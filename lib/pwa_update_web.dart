@@ -90,7 +90,9 @@ class _PwaUpdateNoticeState extends State<PwaUpdateNotice> {
                   const Icon(Icons.system_update_alt_rounded),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Text(available ? 'Nova versão disponível' : 'Atualização web'),
+                    child: Text(
+                      available ? 'Nova versão disponível' : 'Atualização web',
+                    ),
                   ),
                   if (!widget.inSettings)
                     IconButton(
@@ -102,7 +104,9 @@ class _PwaUpdateNoticeState extends State<PwaUpdateNotice> {
               ),
               if (message.isNotEmpty) Text(message),
               if (available && !_safe)
-                const Text('Finalize o treino ou a sincronização antes de atualizar.'),
+                const Text(
+                  'Finalize o treino ou a sincronização antes de atualizar.',
+                ),
               if (available)
                 TextButton(
                   onPressed: _busy || !_safe ? null : _install,
