@@ -28,60 +28,81 @@ void main() {
     expect(merged.data.workouts.single.exercises.first.weight, 42);
     store.dispose();
   });
-  test('preserves remote exercise order with independent local edits', () async {
-    SharedPreferences.setMockInitialValues({});
-    final store = TrainingStore();
-    addTearDown(store.dispose);
-    await store.load();
-    final base = await trainingCloudPayload(store);
-    final local = await trainingCloudPayload(store);
-    final remote = await trainingCloudPayload(store);
-    final localExercises = local['data']['workouts'][0]['exercises'] as List;
-    final remoteExercises = remote['data']['workouts'][0]['exercises'] as List;
-    final first = localExercises.first['id'] as String;
-    localExercises.first['weight'] = 44;
-    final moved = remoteExercises.removeAt(0);
-    remoteExercises.add(moved);
-    final plan = TrainingMerge(local, remote, base: base);
-    final merged = validateTrainingCloud(plan.resolve({}));
-    expect(plan.conflicts, isEmpty);
-    expect(merged.data.workouts.single.exercises.last.id, first);
-    expect(merged.data.workouts.single.exercises.last.weight, 44);
-  });
+  test(
+    'preserves remote exercise order with independent local edits',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final store = TrainingStore();
+      addTearDown(store.dispose);
+      await store.load();
+      final base = await trainingCloudPayload(store);
+      final local = await trainingCloudPayload(store);
+      final remote = await trainingCloudPayload(store);
+      final localExercises = local['data']['workouts'][0]['exercises'] as List;
+      final remoteExercises =
+          remote['data']['workouts'][0]['exercises'] as List;
+      final first = localExercises.first['id'] as String;
+      localExercises.first['weight'] = 44;
+      final moved = remoteExercises.removeAt(0);
+      remoteExercises.add(moved);
+      final plan = TrainingMerge(local, remote, base: base);
+      final merged = validateTrainingCloud(plan.resolve({}));
+      expect(plan.conflicts, isEmpty);
+      expect(merged.data.workouts.single.exercises.last.id, first);
+      expect(merged.data.workouts.single.exercises.last.weight, 44);
+    },
+  );
 
-  test('session identities survive a round trip and reject duplicates', () async {
-    SharedPreferences.setMockInitialValues({});
-    final store = TrainingStore();
-    addTearDown(store.dispose);
-    await store.load();
-    final date = DateTime(2026, 12, 14);
-    for (final id in ['one', 'two']) {
-      await store.addRecord(WorkoutRecord(id: id, name: 'A', date: date, minutes: 20));
-    }
-    final payload = await trainingCloudPayload(store);
-    expect(validateTrainingCloud(payload).data.history.map((r) => r.id), ['two', 'one']);
-    final history = payload['data']['history'] as List;
-    history.add(Map<String, dynamic>.from(history.first as Map));
-    expect(() => validateTrainingCloud(payload), throwsFormatException);
-  });
+  test(
+    'session identities survive a round trip and reject duplicates',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final store = TrainingStore();
+      addTearDown(store.dispose);
+      await store.load();
+      final date = DateTime(2026, 12, 14);
+      for (final id in ['one', 'two']) {
+        await store.addRecord(
+          WorkoutRecord(id: id, name: 'A', date: date, minutes: 20),
+        );
+      }
+      final payload = await trainingCloudPayload(store);
+      expect(validateTrainingCloud(payload).data.history.map((r) => r.id), [
+        'two',
+        'one',
+      ]);
+      final history = payload['data']['history'] as List;
+      history.add(Map<String, dynamic>.from(history.first as Map));
+      expect(() => validateTrainingCloud(payload), throwsFormatException);
+    },
+  );
 
-  test('reminders survive a cloud restore and old backups remain compatible', () async {
-    SharedPreferences.setMockInitialValues({});
-    final store = TrainingStore();
-    addTearDown(store.dispose);
-    await store.load();
-    final old = await trainingCloudPayload(store);
-    expect(validateTrainingCloud(old).reminder, isNull);
-    final remote = jsonDecode(jsonEncode(old)) as CloudMap;
-    remote['workoutReminder'] = {'minute': 1080, 'days': [1, 3, 5]};
-    final merged = TrainingMerge(old, remote, base: old).resolve({});
-    await validateTrainingCloud(merged).restore(store);
-    final reminder = await AppSettings().backupReminder();
-    expect(reminder?.minute, 1080);
-    expect(reminder?.days, [1, 3, 5]);
-    await TrainingBackup.decode(jsonEncode(old)).restore(store);
-    expect((await AppSettings().backupReminder())?.minute, 1080);
-    remote['workoutReminder'] = {'minute': 1440, 'days': [1]};
-    expect(() => validateTrainingCloud(remote), throwsFormatException);
-  });
+  test(
+    'reminders survive a cloud restore and old backups remain compatible',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final store = TrainingStore();
+      addTearDown(store.dispose);
+      await store.load();
+      final old = await trainingCloudPayload(store);
+      expect(validateTrainingCloud(old).reminder, isNull);
+      final remote = jsonDecode(jsonEncode(old)) as CloudMap;
+      remote['workoutReminder'] = {
+        'minute': 1080,
+        'days': [1, 3, 5],
+      };
+      final merged = TrainingMerge(old, remote, base: old).resolve({});
+      await validateTrainingCloud(merged).restore(store);
+      final reminder = await AppSettings().backupReminder();
+      expect(reminder?.minute, 1080);
+      expect(reminder?.days, [1, 3, 5]);
+      await TrainingBackup.decode(jsonEncode(old)).restore(store);
+      expect((await AppSettings().backupReminder())?.minute, 1080);
+      remote['workoutReminder'] = {
+        'minute': 1440,
+        'days': [1],
+      };
+      expect(() => validateTrainingCloud(remote), throwsFormatException);
+    },
+  );
 }

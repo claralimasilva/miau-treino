@@ -15,42 +15,47 @@ Map<String, dynamic> sessionFor(String id) => {
   'access_token': 'access-$id',
   'refresh_token': 'refresh-$id',
   'expires_in': 3600,
-  'local_expiry': DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch,
+  'local_expiry': DateTime.now()
+      .add(const Duration(hours: 1))
+      .millisecondsSinceEpoch,
 };
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('signup confirmation, OTP and login use the expected auth routes', () async {
-    final calls = <String>[];
-    final client = MockClient((request) async {
-      calls.add(request.url.path);
-      expect(request.headers['apikey'], cloudKey);
-      final body = jsonDecode(request.body) as Map;
-      if (request.url.path.endsWith('/signup')) {
-        expect(body['email'], 'a@example.test');
-        return http.Response('{}', 200);
-      }
-      if (request.url.path.endsWith('/verify')) {
-        expect(body['type'], 'email');
-        expect(body['token'], '123456');
-      } else {
-        expect(request.url.queryParameters['grant_type'], 'password');
-      }
-      return http.Response(jsonEncode(sessionFor('a')), 200);
-    });
-    final cloud = MiauCloud(client, persistSession: false);
-    addTearDown(client.close);
-    expect(await cloud.signUp('a@example.test', 'test-password'), isFalse);
-    expect(cloud.userId, isNull);
-    await cloud.verifyEmail('a@example.test', '123456');
-    expect(cloud.email, 'a@example.test');
-    await cloud.signOut();
-    expect(cloud.userId, isNull);
-    await cloud.signIn('a@example.test', 'test-password');
-    expect(cloud.userId, 'a');
-    expect(calls, ['/auth/v1/signup', '/auth/v1/verify', '/auth/v1/token']);
-  });
+  test(
+    'signup confirmation, OTP and login use the expected auth routes',
+    () async {
+      final calls = <String>[];
+      final client = MockClient((request) async {
+        calls.add(request.url.path);
+        expect(request.headers['apikey'], cloudKey);
+        final body = jsonDecode(request.body) as Map;
+        if (request.url.path.endsWith('/signup')) {
+          expect(body['email'], 'a@example.test');
+          return http.Response('{}', 200);
+        }
+        if (request.url.path.endsWith('/verify')) {
+          expect(body['type'], 'email');
+          expect(body['token'], '123456');
+        } else {
+          expect(request.url.queryParameters['grant_type'], 'password');
+        }
+        return http.Response(jsonEncode(sessionFor('a')), 200);
+      });
+      final cloud = MiauCloud(client, persistSession: false);
+      addTearDown(client.close);
+      expect(await cloud.signUp('a@example.test', 'test-password'), isFalse);
+      expect(cloud.userId, isNull);
+      await cloud.verifyEmail('a@example.test', '123456');
+      expect(cloud.email, 'a@example.test');
+      await cloud.signOut();
+      expect(cloud.userId, isNull);
+      await cloud.signIn('a@example.test', 'test-password');
+      expect(cloud.userId, 'a');
+      expect(calls, ['/auth/v1/signup', '/auth/v1/verify', '/auth/v1/token']);
+    },
+  );
 
   test('expired session cannot refresh into another account', () async {
     final client = MockClient((request) async {
@@ -64,66 +69,86 @@ void main() {
     expect(cloud.userId, isNull);
   });
 
-  test('upload is scoped to the current user, app and expected revision', () async {
-    SharedPreferences.setMockInitialValues({});
-    final store = TrainingStore();
-    addTearDown(store.dispose);
-    await store.load();
-    final payload = await trainingCloudPayload(store);
-    final client = MockClient((request) async {
-      expect(request.method, 'PATCH');
-      expect(request.url.queryParameters, {
-        'user_id': 'eq.a', 'app_id': 'eq.miau-treino', 'revision': 'eq.3',
+  test(
+    'upload is scoped to the current user, app and expected revision',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final store = TrainingStore();
+      addTearDown(store.dispose);
+      await store.load();
+      final payload = await trainingCloudPayload(store);
+      final client = MockClient((request) async {
+        expect(request.method, 'PATCH');
+        expect(request.url.queryParameters, {
+          'user_id': 'eq.a',
+          'app_id': 'eq.miau-treino',
+          'revision': 'eq.3',
+        });
+        expect(request.headers['authorization'], 'Bearer access-a');
+        return http.Response('[]', 200);
       });
-      expect(request.headers['authorization'], 'Bearer access-a');
-      return http.Response('[]', 200);
-    });
-    addTearDown(client.close);
-    final cloud = MiauCloud(client, persistSession: false)..session = sessionFor('a');
-    await expectLater(cloud.upload(payload, expectedRevision: 3), throwsA(isA<CloudFailure>()));
-  });
+      addTearDown(client.close);
+      final cloud = MiauCloud(client, persistSession: false)
+        ..session = sessionFor('a');
+      await expectLater(
+        cloud.upload(payload, expectedRevision: 3),
+        throwsA(isA<CloudFailure>()),
+      );
+    },
+  );
 
-  test('automatic sync is weekly, isolated to the owner and skips active workouts', () async {
-    SharedPreferences.setMockInitialValues({});
-    final store = TrainingStore();
-    addTearDown(store.dispose);
-    await store.load();
-    final base = await trainingCloudPayload(store);
-    final prefs = await SharedPreferences.getInstance();
-    final now = DateTime(2026, 12, 14);
-    await prefs.setBool(trainingAutoKey, true);
-    await prefs.setString(trainingOwnerKey, 'a');
-    await prefs.setString('miau_treino_cloud_base_a', jsonEncode(base));
-    await prefs.setInt(trainingLastSyncKey, now.millisecondsSinceEpoch);
-    await store.addRecord(WorkoutRecord(id: 'local', name: 'A', date: now, minutes: 15));
-    var requests = 0;
-    final client = MockClient((request) async {
-      requests++;
-      if (request.method == 'GET') {
-        return http.Response(jsonEncode([{'revision': 2, 'payload': base}]), 200);
-      }
-      expect(request.method, 'PATCH');
-      expect(request.url.queryParameters['revision'], 'eq.2');
-      return http.Response('[{"revision":3}]', 200);
-    });
-    addTearDown(client.close);
-    final cloud = MiauCloud(client, persistSession: false)..session = sessionFor('a');
-    final due = now.add(const Duration(days: 7));
-    await automaticTrainingSync(store, () => true, client: cloud, now: now);
-    expect(requests, 0);
-    store.workoutRouteActive = true;
-    await automaticTrainingSync(store, () => true, client: cloud, now: due);
-    expect(requests, 0);
-    store.workoutRouteActive = false;
-    cloud.session = sessionFor('other');
-    await automaticTrainingSync(store, () => true, client: cloud, now: due);
-    expect(requests, 0);
-    cloud.session = sessionFor('a');
-    await automaticTrainingSync(store, () => true, client: cloud, now: due);
-    expect(requests, 2);
-    expect(prefs.getInt(trainingLastSyncKey), due.millisecondsSinceEpoch);
-    expect(store.data.history.single.id, 'local');
-  });
+  test(
+    'automatic sync is weekly, isolated to the owner and skips active workouts',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final store = TrainingStore();
+      addTearDown(store.dispose);
+      await store.load();
+      final base = await trainingCloudPayload(store);
+      final prefs = await SharedPreferences.getInstance();
+      final now = DateTime(2026, 12, 14);
+      await prefs.setBool(trainingAutoKey, true);
+      await prefs.setString(trainingOwnerKey, 'a');
+      await prefs.setString('miau_treino_cloud_base_a', jsonEncode(base));
+      await prefs.setInt(trainingLastSyncKey, now.millisecondsSinceEpoch);
+      await store.addRecord(
+        WorkoutRecord(id: 'local', name: 'A', date: now, minutes: 15),
+      );
+      var requests = 0;
+      final client = MockClient((request) async {
+        requests++;
+        if (request.method == 'GET') {
+          return http.Response(
+            jsonEncode([
+              {'revision': 2, 'payload': base},
+            ]),
+            200,
+          );
+        }
+        expect(request.method, 'PATCH');
+        expect(request.url.queryParameters['revision'], 'eq.2');
+        return http.Response('[{"revision":3}]', 200);
+      });
+      addTearDown(client.close);
+      final cloud = MiauCloud(client, persistSession: false)
+        ..session = sessionFor('a');
+      final due = now.add(const Duration(days: 7));
+      await automaticTrainingSync(store, () => true, client: cloud, now: now);
+      expect(requests, 0);
+      store.workoutRouteActive = true;
+      await automaticTrainingSync(store, () => true, client: cloud, now: due);
+      expect(requests, 0);
+      store.workoutRouteActive = false;
+      cloud.session = sessionFor('other');
+      await automaticTrainingSync(store, () => true, client: cloud, now: due);
+      expect(requests, 0);
+      cloud.session = sessionFor('a');
+      await automaticTrainingSync(store, () => true, client: cloud, now: due);
+      expect(requests, 2);
+      expect(prefs.getInt(trainingLastSyncKey), due.millisecondsSinceEpoch);
+      expect(store.data.history.single.id, 'local');
+    },
+  );
 
   test('automatic sync never recreates a deleted cloud backup', () async {
     SharedPreferences.setMockInitialValues({});
@@ -133,14 +158,23 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(trainingAutoKey, true);
     await prefs.setString(trainingOwnerKey, 'a');
-    await prefs.setString('miau_treino_cloud_base_a', jsonEncode(await trainingCloudPayload(store)));
+    await prefs.setString(
+      'miau_treino_cloud_base_a',
+      jsonEncode(await trainingCloudPayload(store)),
+    );
     final client = MockClient((request) async {
       expect(request.method, 'GET');
       return http.Response('[]', 200);
     });
     addTearDown(client.close);
-    final cloud = MiauCloud(client, persistSession: false)..session = sessionFor('a');
-    await automaticTrainingSync(store, () => true, client: cloud, now: DateTime(2026, 12, 14));
+    final cloud = MiauCloud(client, persistSession: false)
+      ..session = sessionFor('a');
+    await automaticTrainingSync(
+      store,
+      () => true,
+      client: cloud,
+      now: DateTime(2026, 12, 14),
+    );
     expect(prefs.getBool(trainingAutoKey), isFalse);
   });
 }
