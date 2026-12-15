@@ -1,0 +1,51 @@
+name: Visual review and dependency inventory
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+      - run: flutter pub get
+      - name: Render screens using demonstration data
+        run: flutter test tool/screenshots_test.dart --no-pub
+        timeout-minutes: 6
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: flutter-rendered-screens
+          path: build/screenshots/*.png
+          if-no-files-found: warn
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+      - run: flutter pub get
+      - name: Inventory packages and known advisories
+        run: |
+          mkdir -p build/dependency-review
+          dart pub deps --json > build/dependency-review/dart-deps.json
+          dart pub outdated --json > build/dependency-review/dart-outdated.json
+          python scripts/audit_dart_dependencies.py > build/dependency-review/osv-dart.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dependency-review
+          path: build/dependency-review
+          if-no-files-found: warn

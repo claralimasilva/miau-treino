@@ -22,3 +22,12 @@ Mantenha uma cópia segura e offline do keystore e das credenciais. Se a chave f
 3. A release é criada com uma tag semântica automática, o APK e o arquivo `.sha256`.
 
 Mudanças apenas em documentação não geram uma nova versão do APK se todos os arquivos do app já estiverem publicados. Um push com vários commits ou uma publicação anterior que falhou não perde alterações: a comparação usa a última release completa, em vez de apenas o último commit. O workflow verifica novamente a `main` antes de publicar para não distribuir uma versão desatualizada.
+
+## Notas da versão e publicação web
+
+Atualize [release-notes.md](release-notes.md) com até seis mudanças em português, entre os marcadores MIAU:START e MIAU:END. O workflow usa essas notas somente se o arquivo mudou desde a última release completa. Caso contrário publica uma mensagem curta de manutenção. As notas técnicas geradas pelo GitHub permanecem disponíveis na página da release, mas não aparecem no diálogo de atualização. Atualize também `lib/whats_new.dart` quando houver novidades relevantes. A versão web exibe o identificador curto do commit publicado, não a versão do APK.
+
+- Flutter 3.50.3, Java 21, lockfile versionado. Execute `flutter pub get`, `dart format lib test`, `flutter analyze --no-pub`, `flutter test --no-pub` e `cd android && ./gradlew :app:testDebugUnitTest`.
+- `MIAU_FORMAT_TOKEN`: token de escopo mínimo para escrever conteúdo do próprio repositório. Usado somente na automação de formatação de PRs internos; não compartilhar o valor. A verificação que empurra formatação termina com falha intencional e o novo commit dispara os checks.
+- GitHub Pages: Settings → Pages → Source: GitHub Actions. O workflow Flutter Web valida PRs relevantes e publica exclusivamente o commit aprovado em main. Para republicar, execute manualmente Flutter quality checks em main. A execução manual de Flutter Web apenas compila.
+- O APK é verificado pelo SHA-256 publicado na mesma release antes do instalador; o Android valida a assinatura do pacote. O hash detecta corrupção e não substitui a assinatura.

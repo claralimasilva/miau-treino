@@ -53,7 +53,7 @@ jobs:
         run: |
           python -m pip install Pillow
           python scripts/prepare_web.py icons
-      - run: flutter build web --release --base-href /miau-treino/ --no-web-resources-cdn
+      - run: flutter build web --release --base-href /miau-treino/ --no-web-resources-cdn --dart-define=MIAU_WEB_BUILD=$(git rev-parse --short HEAD)
         if: steps.scope.outputs.build == 'true'
       - name: Prepare offline cache and validate generated assets
         if: steps.scope.outputs.build == 'true'

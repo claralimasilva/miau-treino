@@ -25,6 +25,7 @@ ThemeData trainingTheme(Brightness brightness) {
 
   return ThemeData(
     useMaterial3: true,
+    fontFamily: 'Nunito',
     colorScheme: scheme,
     scaffoldBackgroundColor: paper,
     navigationBarTheme: NavigationBarThemeData(
@@ -37,8 +38,13 @@ ThemeData trainingTheme(Brightness brightness) {
         color: ink,
         fontWeight: FontWeight.w800,
         letterSpacing: -0.4,
+        fontFamily: 'Quicksand',
       ),
-      titleLarge: TextStyle(color: ink, fontWeight: FontWeight.w800),
+      titleLarge: TextStyle(
+        color: ink,
+        fontWeight: FontWeight.w800,
+        fontFamily: 'Quicksand',
+      ),
       titleMedium: TextStyle(color: ink, fontWeight: FontWeight.w700),
       bodyMedium: TextStyle(color: ink),
     ),

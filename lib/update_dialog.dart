@@ -191,27 +191,49 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   }
 }
 
-List<String> releaseNotes(String markdown) => markdown
-    .split('\n')
-    .map((line) => line.trim())
-    .where(
-      (line) =>
-          line.isNotEmpty &&
-          !line.startsWith('#') &&
-          !line.startsWith('<!--') &&
-          !line.contains('/compare/') &&
-          !line.startsWith('**Full Changelog**'),
-    )
-    .map(
-      (line) => line
-          .replaceFirst(RegExp(r'^[-*]\s+'), '')
-          .replaceFirst(RegExp(r'\s+by @.+$'), '')
-          .replaceAllMapped(
-            RegExp(r'\[([^\]]+)\]\([^)]+\)'),
-            (match) => match[1]!,
-          )
-          .replaceAll(RegExp(r'[*`_]'), '')
-          .trim(),
-    )
-    .where((line) => line.isNotEmpty)
-    .toList();
+List<String> releaseNotes(String markdown) {
+  const start = '<!-- MIAU:START -->';
+  const end = '<!-- MIAU:END -->';
+  final markerStart = markdown.indexOf(start);
+  final markerEnd = markdown.indexOf(end);
+  final source = markerStart >= 0 && markerEnd > markerStart
+      ? markdown.substring(markerStart + start.length, markerEnd)
+      : markdown;
+  final result = <String>[];
+  for (final raw in source.split('\n')) {
+    final line = raw.trim();
+    final lower = line.toLowerCase();
+    if (lower.contains('full changelog') ||
+        lower.contains('changelog completo')) {
+      break;
+    }
+    if (line.isEmpty ||
+        line.startsWith('#') ||
+        line.startsWith('<!--') ||
+        line.contains('/compare/') ||
+        lower.startsWith('**new contributors**')) {
+      continue;
+    }
+    final cleaned = line
+        .replaceFirst(RegExp(r'^[-*]\s+'), '')
+        .replaceFirst(RegExp(r'\s+by @.+$'), '')
+        .replaceAllMapped(
+          RegExp(r'\[([^\]]+)\]\([^)]+\)'),
+          (match) => match[1]!,
+        )
+        .replaceAll(RegExp(r'[*\x60_]'), '')
+        .trim();
+    if (cleaned.isEmpty ||
+        RegExp(
+          r'^(chore|ci|test|build|style|refactor|merge)\b',
+          caseSensitive: false,
+        ).hasMatch(cleaned) ||
+        cleaned.startsWith('https://') ||
+        cleaned.startsWith('http://')) {
+      continue;
+    }
+    if (!result.contains(cleaned)) result.add(cleaned);
+    if (result.length >= 6) break;
+  }
+  return result;
+}

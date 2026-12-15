@@ -6,46 +6,28 @@ class WhatsNewScreen extends StatelessWidget {
 
   static const _notes = [
     (
-      icon: Icons.fitness_center_rounded,
-      title: 'Deixe sua ficha do seu jeito',
+      icon: Icons.history_rounded,
+      title: 'Histórico mais leve',
       description:
-          'Apague os treinos que você não usa mais. Se acabou de instalar o app, use o treino de exemplo como ponto de partida.',
+          'As sessões aparecem conforme você rola a tela, mesmo quando o histórico é grande.',
     ),
     (
-      icon: Icons.timer_outlined,
-      title: 'Descanse no seu ritmo',
+      icon: Icons.emoji_events_rounded,
+      title: 'Relatórios e conquistas mais leves',
       description:
-          'O descanso começa também depois da última série de cada exercício. Veja quanto falta, pule quando quiser ou ative o aviso de fim do descanso.',
+          'Veja os itens em etapas. Os relatórios exportados continuam incluindo todas as sessões do período selecionado.',
     ),
     (
-      icon: Icons.insights_rounded,
-      title: 'Acompanhe seus treinos',
+      icon: Icons.text_fields_rounded,
+      title: 'Leitura mais confortável',
       description:
-          'Abra os relatórios no Histórico para ver com que frequência você treinou e quanto tempo passou treinando.',
+          'Os indicadores da tela inicial se adaptam melhor à largura e ao tamanho do texto.',
     ),
     (
-      icon: Icons.ios_share_rounded,
-      title: 'Compartilhe sua conquista',
+      icon: Icons.info_outline_rounded,
+      title: 'Versão nos Ajustes',
       description:
-          'Ao terminar, gere um cartão com a duração do treino e os grupos musculares para compartilhar.',
-    ),
-    (
-      icon: Icons.dark_mode_outlined,
-      title: 'Um visual novo para treinar',
-      description:
-          'O app acompanha o tema claro ou escuro do celular. Ícones, animações e telas foram ajustados para facilitar a leitura e a navegação.',
-    ),
-    (
-      icon: Icons.pets_rounded,
-      title: 'Um oi com seu nome',
-      description:
-          'Diga como quer aparecer na saudação da tela inicial. Você pode mudar o nome nos Ajustes.',
-    ),
-    (
-      icon: Icons.system_update_alt_rounded,
-      title: 'Atualizações nos Ajustes',
-      description:
-          'Receba um aviso quando sair uma versão nova e baixe a atualização pelo app.',
+          'Confira a versão instalada na seção Sobre do Miau Treino, tanto no Android quanto na web.',
     ),
   ];
 

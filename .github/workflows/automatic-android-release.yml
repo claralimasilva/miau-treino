@@ -43,6 +43,7 @@ jobs:
                 and any(.assets[]; .name == "miau-treino.apk.sha256")))
             | sort_by(.published_at) | last | .tag_name // empty
           ')"
+          echo "last_tag=$last_tag" >> "$GITHUB_OUTPUT"
           if [[ -n "$last_tag" ]]; then
             git fetch origin "refs/tags/$last_tag:refs/tags/$last_tag"
             if ! git merge-base --is-ancestor "$last_tag" HEAD; then
@@ -50,7 +51,7 @@ jobs:
               echo "::notice::A newer APK has already been published; skipping this stale run."
               exit 0
             fi
-            if git diff --quiet "$last_tag" HEAD -- lib android assets pubspec.yaml pubspec.lock .github/workflows/automatic-android-release.yml; then
+            if git diff --quiet "$last_tag" HEAD -- lib android assets pubspec.yaml pubspec.lock docs/release-notes.md .github/workflows/automatic-android-release.yml; then
               echo "publish=false" >> "$GITHUB_OUTPUT"
               echo "::notice::The published APK already contains these app files."
               exit 0
@@ -67,7 +68,7 @@ jobs:
           set -euo pipefail
           git fetch origin main
           target_sha="$(git rev-parse origin/main)"
-          if git diff --quiet "$TESTED_SHA" "$target_sha" -- lib android assets pubspec.yaml pubspec.lock .github/workflows/automatic-android-release.yml; then
+          if git diff --quiet "$TESTED_SHA" "$target_sha" -- lib android assets pubspec.yaml pubspec.lock docs/release-notes.md .github/workflows/automatic-android-release.yml; then
             echo "current=true" >> "$GITHUB_OUTPUT"
             echo "target_sha=$target_sha" >> "$GITHUB_OUTPUT"
           else
@@ -212,12 +213,24 @@ jobs:
           set -euo pipefail
           git fetch origin main
           target_sha="$(git rev-parse origin/main)"
-          if git diff --quiet HEAD "$target_sha" -- lib android assets pubspec.yaml pubspec.lock .github/workflows/automatic-android-release.yml; then
+          if git diff --quiet HEAD "$target_sha" -- lib android assets pubspec.yaml pubspec.lock docs/release-notes.md .github/workflows/automatic-android-release.yml; then
             echo "current=true" >> "$GITHUB_OUTPUT"
             echo "target_sha=$target_sha" >> "$GITHUB_OUTPUT"
           else
             echo "current=false" >> "$GITHUB_OUTPUT"
             echo "::notice::App changed during the build; the newer quality run will publish it."
+          fi
+
+      - name: Prepare user-facing release notes
+        if: steps.scope.outputs.publish == 'true' && steps.target.outputs.current == 'true' && steps.signing.outputs.configured == 'true' && steps.final_target.outputs.current == 'true'
+        env:
+          LAST_TAG: ${{ steps.scope.outputs.last_tag }}
+        run: |
+          set -euo pipefail
+          if [[ -f docs/release-notes.md ]] && { [[ -z "$LAST_TAG" ]] || ! git diff --quiet "$LAST_TAG" HEAD -- docs/release-notes.md; }; then
+            cp docs/release-notes.md "$RUNNER_TEMP/miau-release-notes.md"
+          else
+            printf '%s\n' '<!-- MIAU:START -->' '## O que mudou' '- Melhorias de estabilidade e manutenção do Miau Treino.' '<!-- MIAU:END -->' > "$RUNNER_TEMP/miau-release-notes.md"
           fi
 
       - name: Publish GitHub Release
@@ -227,6 +240,7 @@ jobs:
           tag_name: v${{ steps.release.outputs.version }}
           target_commitish: ${{ steps.final_target.outputs.target_sha }}
           name: Miau Treino v${{ steps.release.outputs.version }}
+          body_path: ${{ runner.temp }}/miau-release-notes.md
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: |
