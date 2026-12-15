@@ -74,6 +74,7 @@ void main() {
       final boundary = GlobalKey();
       await tester.pumpWidget(RepaintBoundary(key: boundary, child: const MiauTreinoApp()));
       await capture(tester, boundary, '$mode-hoje');
+      await tester.ensureVisible(find.text('Conquistas'));
       await tester.tap(find.text('Conquistas'));
       await capture(tester, boundary, '$mode-conquistas');
       await tester.pageBack();
@@ -88,10 +89,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Ajustes').last);
       await capture(tester, boundary, '$mode-ajustes');
+      await tester.ensureVisible(find.text('Conta Miau e backup'));
       await tester.tap(find.text('Conta Miau e backup'));
       await capture(tester, boundary, '$mode-conta');
       await tester.tap(find.text('Hoje').last);
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Começar treino'));
       await tester.tap(find.text('Começar treino'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Agachamento sumô'));
