@@ -178,13 +178,13 @@ class AppSettings {
 
   Future<Map<String, dynamic>?> checkForUpdatesIfEnabled() async {
     if (_checkedAtStartup) return null;
-    _checkedAtStartup = true;
     final generation = _resetGeneration;
     try {
       if (!(await load()).automaticUpdatesEnabled) return null;
       final release = await checkForUpdate();
-      if (generation == _resetGeneration && release['available'] == true) {
-        return release;
+      if (generation == _resetGeneration) {
+        _checkedAtStartup = true;
+        if (release['available'] == true) return release;
       }
     } catch (_) {
       // A failed background check should never prevent the app from opening.
@@ -206,6 +206,9 @@ class AppSettings {
     }
     return response;
   }
+
+  Future<void> openReleasePage() =>
+      _channel.invokeMethod<void>('openReleasePage');
 
   Future<int> startUpdateDownload(String url) async {
     final id = await _channel.invokeMethod<int>('startUpdateDownload', {

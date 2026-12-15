@@ -541,12 +541,6 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
               (b.date ?? DateTime(1970)).compareTo(a.date ?? DateTime(1970)),
         );
       final pending = all.where((a) => !a.unlocked).toList();
-      final chosen = unlocked.isEmpty
-          ? null
-          : unlocked.firstWhere(
-              (a) => a.id == selectedId,
-              orElse: () => unlocked.first,
-            );
       final theme = Theme.of(context);
       return Scaffold(
         appBar: AppBar(title: const Text('Conquistas')),
@@ -578,7 +572,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                 padding: EdgeInsets.all(16),
                 child: Text('Seu primeiro treino começa a coleção!'),
               ),
-            for (final a in unlocked.take(_visibleUnlocked))
+            for (final a in unlocked.take(_visibleUnlocked)) ...[
               Card(
                 child: ListTile(
                   leading: _medal(a),
@@ -594,12 +588,29 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                     icon: const Icon(Icons.share_rounded),
                     onPressed: sharing
                         ? null
-                        : () => showUnlockedAchievements(context, [a]),
+                        : () => setState(() => selectedId = a.id),
                   ),
-                  selected: chosen?.id == a.id,
-                  onTap: () => setState(() => selectedId = a.id),
+                  selected: selectedId == a.id,
+                  onTap: sharing
+                      ? null
+                      : () => setState(() {
+                          selectedId = selectedId == a.id ? null : a.id;
+                        }),
                 ),
               ),
+              if (selectedId == a.id) ...[
+                RepaintBoundary(
+                  key: _cardKey,
+                  child: AchievementShareCard(award: a),
+                ),
+                FilledButton.icon(
+                  onPressed: sharing ? null : () => _share(a),
+                  icon: const Icon(Icons.share_rounded),
+                  label: const Text('Compartilhar conquista'),
+                ),
+                const SizedBox(height: 12),
+              ],
+            ],
             if (unlocked.length > _visibleUnlocked)
               OutlinedButton(
                 onPressed: () => setState(() => _visibleUnlocked += 40),
@@ -607,19 +618,6 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                   'Ver mais medalhas (${unlocked.length - _visibleUnlocked})',
                 ),
               ),
-            if (chosen != null) ...[
-              const SizedBox(height: 16),
-              Text('Compartilhar', style: theme.textTheme.titleLarge),
-              RepaintBoundary(
-                key: _cardKey,
-                child: AchievementShareCard(award: chosen),
-              ),
-              FilledButton.icon(
-                onPressed: sharing ? null : () => _share(chosen),
-                icon: const Icon(Icons.share_rounded),
-                label: const Text('Compartilhar conquista'),
-              ),
-            ],
             const SizedBox(height: 16),
             Text('Em progresso', style: theme.textTheme.titleLarge),
             for (final a in pending.take(_visiblePending))

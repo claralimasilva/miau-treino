@@ -22,6 +22,21 @@ Future<void> showUpdateDialog(
   );
 }
 
+Future<void> openOfficialReleasePage(
+  BuildContext context,
+  AppSettings settings,
+) async {
+  try {
+    await settings.openReleasePage();
+  } catch (_) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Não foi possível abrir o navegador.')),
+      );
+    }
+  }
+}
+
 class _UpdateDialog extends StatefulWidget {
   const _UpdateDialog({
     required this.settings,
@@ -168,6 +183,11 @@ class _UpdateDialogState extends State<_UpdateDialog> {
           ],
         ),
         actions: [
+          if (_error != null)
+            TextButton(
+              onPressed: _busy ? null : () => openOfficialReleasePage(context, widget.settings),
+              child: const Text('Abrir no navegador'),
+            ),
           TextButton(
             onPressed: () {
               _dismissed = true;

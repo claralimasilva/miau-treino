@@ -167,6 +167,14 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                     "checkForUpdate" -> checkForUpdate(result)
+                    "openReleasePage" -> {
+                        try {
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/claralimasilva/miau-treino/releases/latest")))
+                            result.success(null)
+                        } catch (error: Exception) {
+                            result.error("browser_unavailable", null, null)
+                        }
+                    }
                     "startUpdateDownload" -> {
                         val downloadUrl = call.argument<String>("url")
                         if (downloadUrl == null || !isTrustedReleaseUrl(downloadUrl)) {
@@ -223,8 +231,20 @@ class MainActivity : FlutterActivity() {
                 connection = URL(LATEST_RELEASE_URL).openConnection() as HttpURLConnection
                 connection.connectTimeout = 10000
                 connection.readTimeout = 10000
+                connection.useCaches = false
+                connection.setRequestProperty("Cache-Control", "no-cache")
                 connection.setRequestProperty("Accept", "application/vnd.github+json")
                 connection.setRequestProperty("User-Agent", "Miau-Treino-Android")
+                val httpStatus = connection.responseCode
+                if (httpStatus != HttpURLConnection.HTTP_OK) {
+                    val code = when (httpStatus) {
+                        403, 429 -> "rate_limited"
+                        404 -> "release_unavailable"
+                        else -> "network_error"
+                    }
+                    mainHandler.post { result.error(code, "GitHub HTTP $httpStatus", null) }
+                    return@execute
+                }
                 val payload = connection.inputStream.bufferedReader().use { it.readText() }
                 val release = JSONObject(payload)
                 val tag = release.optString("tag_name")
@@ -239,7 +259,10 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                 }
-                if (tag.isBlank() || apkUrl.isNullOrBlank()) throw IllegalStateException("missing_apk")
+                if (!tag.matches(Regex("v[0-9]+[.][0-9]+[.][0-9]+")) ||
+                    apkUrl.isNullOrBlank() || !isTrustedReleaseUrl(apkUrl)) {
+                    throw IllegalStateException("missing_apk")
+                }
                 val currentVersion = packageManager.getPackageInfo(packageName, 0).versionName ?: "0.0.0"
                 val available = compareVersions(tag.removePrefix("v"), currentVersion) > 0
                 val response = mapOf(
