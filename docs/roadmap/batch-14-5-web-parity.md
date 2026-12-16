@@ -43,3 +43,9 @@ Preservar modo offline, dados pessoais e todas as funções Android. Não inicia
 - Backup continua com revisão otimista e associação de proprietário; sem alterações no Supabase nesta etapa. Verificação de arquivos/fluxo Safari, recuperação de senha e teste entre dispositivos ainda pendentes.
 
 - Requisições de backup fixam o usuário associado ao cabeçalho e rejeitam respostas tardias após troca de conta. Um 401 antigo não desconecta uma nova conta. CI Chrome ampliada para testes de backup UTF-8, sincronização e conflitos, além da persistência de autenticação.
+
+## Etapa 4 — Mídia e Gymiau
+
+- Seletor comum para avatar, capa e post, com HEIC/HEIF no web, detecção pelos bytes e conversão JPEG local pelo codec do navegador quando disponível (Safari 17+ anuncia suporte HEIC). Navegador sem codec recebe orientação para usar JPG/PNG; nenhum serviço externo recebe a foto. Limites de arquivo e pixels continuam aplicados; os editores e reprocessamento removem metadados da fonte antes do upload. Não altera RLS/Storage.
+- Cards de treino e conquistas (lista e popup) no web: PNG preparado antes do segundo toque de compartilhamento, que preserva ativação do usuário; opção independente Salvar PNG. Android mantém caminho nativo. Não afirmar que download solicitado foi concluído.
+- Teste de identificação de formato e testes de transporte Gymiau incluídos no Chrome CI; sintaxe do JS validada no build. Decodificação HEIC real, câmera, foco/zoom, download e compartilhamento iPhone físico pendentes. Referências: https://webkit.org/blog/14445/webkit-features-in-safari-17-0/ e https://developer.mozilla.org/en-US/docs/Web/API/Web_Share_API.

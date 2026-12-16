@@ -2,10 +2,10 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:file_selector/file_selector.dart';
-import 'package:image_picker/image_picker.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+
+import 'gymiau_media.dart';
 
 const _side = 64;
 const _bytes = _side * _side * 4;
@@ -27,29 +27,19 @@ Future<String?> pickGymiauAvatar(
   BuildContext context, {
   bool camera = false,
 }) async {
-  final file = camera
-      ? await ImagePicker().pickImage(
-          source: ImageSource.camera,
-          preferredCameraDevice: CameraDevice.front,
-          maxWidth: 2000,
-          maxHeight: 2000,
-          imageQuality: 92,
-        )
-      : await openFile(
-          acceptedTypeGroups: const [
-            XTypeGroup(
-              label: 'Fotos',
-              extensions: ['jpg', 'jpeg', 'png'],
-              mimeTypes: ['image/jpeg', 'image/png'],
-            ),
-          ],
-        );
+  final file = await pickGymiauMedia(
+    camera: camera,
+    maxSide: 2000,
+    front: true,
+  );
   if (file == null || !context.mounted) return null;
-  if (await file.length() > 8 * 1024 * 1024) {
-    throw const FormatException('Foto muito grande.');
-  }
   final buffer = await ui.ImmutableBuffer.fromUint8List(
-    await file.readAsBytes(),
+    await readGymiauMedia(
+      file,
+      maxBytes: 8 * 1024 * 1024,
+      maxPixels: 25000000,
+      maxSide: 1600,
+    ),
   );
   ui.ImageDescriptor? descriptor;
   ui.Codec? codec;
