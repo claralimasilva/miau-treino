@@ -13,7 +13,9 @@ import 'gymiau_posts_test.dart' show session, user, draft, path;
 
 void main() {
   for (final brightness in Brightness.values) {
-    testWidgets('feed accessible in ${brightness.name} at narrow width', (tester) async {
+    testWidgets('feed accessible in ${brightness.name} at narrow width', (
+      tester,
+    ) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(320, 640);
       tester.platformDispatcher.textScaleFactorTestValue = 2;
@@ -24,31 +26,40 @@ void main() {
         if (request.url.path.contains('/storage/')) {
           return http.Response('{}', 404);
         }
-        return http.Response(jsonEncode({
-          'posts': [
-            {
-              'id': draft,
-              'published_at': '2026-12-16T00:00:00Z',
-              'object_path': path,
-              'caption': 'Treino concluído',
-              'kind': 'workout',
-              'author_name': 'Participante',
-              'mine': true,
-            },
-          ],
-        }), 200);
+        return http.Response(
+          jsonEncode({
+            'posts': [
+              {
+                'id': draft,
+                'published_at': '2026-12-16T00:00:00Z',
+                'object_path': path,
+                'caption': 'Treino concluído',
+                'kind': 'workout',
+                'author_name': 'Participante',
+                'mine': true,
+              },
+            ],
+          }),
+          200,
+        );
       });
       addTearDown(transport.close);
       final cloud = MiauCloud(transport, persistSession: false)
         ..session = session();
-      await tester.pumpWidget(MaterialApp(
-        theme: ThemeData(brightness: brightness),
-        home: GymiauFeed(
-          user: user,
-          group: const GymiauGroup(id: draft, name: 'Grupo de treino', owner: true),
-          cloud: cloud,
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(brightness: brightness),
+          home: GymiauFeed(
+            user: user,
+            group: const GymiauGroup(
+              id: draft,
+              name: 'Grupo de treino',
+              owner: true,
+            ),
+            cloud: cloud,
+          ),
         ),
-      ));
+      );
       await tester.pumpAndSettle();
       expect(find.text('Participante'), findsOneWidget);
       expect(find.text('Treino registrado no Miau Treino'), findsOneWidget);

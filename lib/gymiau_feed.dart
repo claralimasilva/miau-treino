@@ -13,7 +13,12 @@ import 'gymiau_my_posts.dart';
 import 'gymiau_posts.dart';
 
 class GymiauFeed extends StatefulWidget {
-  const GymiauFeed({super.key, required this.user, required this.group, this.cloud});
+  const GymiauFeed({
+    super.key,
+    required this.user,
+    required this.group,
+    this.cloud,
+  });
 
   final String user;
   final GymiauGroup group;
@@ -105,7 +110,11 @@ class _GymiauFeedState extends State<GymiauFeed> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(widget.group.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+      title: Text(
+        widget.group.name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
       actions: [
         IconButton(
           tooltip: 'Minhas publicações',

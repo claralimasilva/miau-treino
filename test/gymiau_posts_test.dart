@@ -42,11 +42,14 @@ void main() {
       expect(body['group_id'], draft);
       if (calls == 1) {
         expect(body.containsKey('before_id'), isFalse);
-        return http.Response(jsonEncode({
-          'posts': [
-            {'id': draft, 'published_at': '2026-12-16T00:00:00Z'},
-          ],
-        }), 200);
+        return http.Response(
+          jsonEncode({
+            'posts': [
+              {'id': draft, 'published_at': '2026-12-16T00:00:00Z'},
+            ],
+          }),
+          200,
+        );
       }
       expect(body['before_id'], draft);
       expect(body['before_time'], '2026-12-16T00:00:00Z');
