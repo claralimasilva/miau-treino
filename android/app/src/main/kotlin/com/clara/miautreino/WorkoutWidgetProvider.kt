@@ -90,8 +90,9 @@ class WorkoutWidgetProvider : AppWidgetProvider() {
                     setChronometerCountDown(R.id.widget_rest, true)
                 }
                 setOnClickPendingIntent(R.id.workout_widget, pending)
-                val currentRow = snapshot?.optJSONArray("rows")
-                    ?.optJSONObject(snapshot.optInt("index", 0))
+                val currentRow = snapshot?.let {
+                    it.optJSONArray("rows")?.optJSONObject(it.optInt("index", 0))
+                }
                 val canAct = raw != null && active != null && currentRow != null &&
                     WidgetSessionCommands.canWrite()
                 val canDone = canAct && deadline == 0L && currentRow?.optBoolean("done") == false

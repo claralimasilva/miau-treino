@@ -8,6 +8,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.UUID
 
 /**
  * Native mutations are allowed only while Flutter has explicitly yielded its
@@ -80,6 +81,7 @@ internal object WidgetSessionCommands {
                 if (undo.optString("exerciseId") != exerciseId) return null
                 val before = undo.getJSONObject("before")
                 if (before.optString("id") != session.optString("id")) return null
+                before.put("widgetRevision", UUID.randomUUID().toString())
                 return before.toString() to null
             }
             "skip" -> {
@@ -126,6 +128,7 @@ internal object WidgetSessionCommands {
             }
             else -> return null
         }
+        session.put("widgetRevision", UUID.randomUUID().toString())
         session.put("exerciseIndex", index)
         widget.put("index", index)
         widget.put("done", (0 until size).count { counts.getInt(it) >= count(it) })

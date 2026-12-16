@@ -2988,7 +2988,7 @@ class _SessionScreenState extends State<_SessionScreen>
 
   Future<void> _yieldToWidget(int generation) async {
     if (_finishing || _finished || _sessionOverlay != null) return;
-    _widgetSuspended = true;
+    setState(() => _widgetSuspended = true);
     await widget.store.waitForWrites();
     if (!mounted || generation != _widgetLifecycle) return;
     try {
@@ -3005,9 +3005,10 @@ class _SessionScreenState extends State<_SessionScreen>
       final prior = widget.store.activeSession;
       final saved = await widget.store.reloadWidgetSession();
       if (!mounted || generation != _widgetLifecycle) return;
-      if (saved != null &&
-          saved.id == _sessionId &&
-          saved.encode() != prior?.encode()) {
+      if (saved == null || saved.id != _sessionId) {
+        throw StateError('Sessão alterada. Reabra o aplicativo.');
+      }
+      if (saved.encode() != prior?.encode()) {
         setState(() {
           _workout = saved.workout;
           _completed = [...saved.completed];
@@ -3030,7 +3031,7 @@ class _SessionScreenState extends State<_SessionScreen>
       return;
     }
     if (!mounted || generation != _widgetLifecycle) return;
-    _widgetSuspended = false;
+    setState(() => _widgetSuspended = false);
     _refreshClock();
     _startClock();
   }
@@ -3605,9 +3606,11 @@ class _SessionScreenState extends State<_SessionScreen>
   Widget build(BuildContext context) => PopScope(
     canPop: false,
     onPopInvokedWithResult: (didPop, _) {
-      if (!didPop) _sessionBack();
+      if (!didPop && !_widgetSuspended) _sessionBack();
     },
-    child: _buildSession(context),
+    child: _widgetSuspended
+        ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+        : _buildSession(context),
   );
 
   Widget _buildSession(BuildContext context) {
