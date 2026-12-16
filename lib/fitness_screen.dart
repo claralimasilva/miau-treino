@@ -461,10 +461,10 @@ class _FitnessScreenState extends State<FitnessScreen>
                     ),
                     const SizedBox(height: 8),
                     const Text(
-                      'Os treinos consultados ficam somente nesta tela. '
-                      'Não são enviados à nuvem, adicionados às fichas '
-                      'nem publicados no Gymiau. Check-ins automáticos ainda '
-                      'não estão disponíveis.',
+                      'Os detalhes dos treinos consultados ficam nesta tela. '
+                      'Quando autorizado, a fila local guarda apenas identificadores derivados. '
+                      'Nenhum treino é enviado à nuvem, adicionado às fichas '
+                      'ou publicado no Gymiau nesta etapa.',
                     ),
                   ],
                 ),

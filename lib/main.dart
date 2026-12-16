@@ -160,6 +160,7 @@ class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
   String? _gymiauInvite;
   Timer? _cloudTimer;
+  AppLifecycleListener? _fitnessLifecycle;
   bool _checkingUpdates = false;
   Map<String, dynamic>? _pendingUpdate;
 
@@ -238,6 +239,7 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void dispose() {
     _cloudTimer?.cancel();
+    _fitnessLifecycle?.dispose();
     if (isAndroidPlatform) homeWidgetChannel.setMethodCallHandler(null);
     super.dispose();
   }
@@ -257,6 +259,9 @@ class _HomeShellState extends State<HomeShell> {
       unawaited(_checkUpdatesWhenIdle());
     });
     if (isAndroidPlatform) {
+      _fitnessLifecycle = AppLifecycleListener(
+        onResume: () => unawaited(refreshFitnessWorkQuietly()),
+      );
       homeWidgetChannel.setMethodCallHandler((call) async {
         if (call.method == 'widgetOpenAvailable' && mounted) {
           await _openWidgetContext();
