@@ -12,11 +12,13 @@ import 'fitness_session.dart';
 import 'fitness_sync.dart';
 import 'fitness_work.dart';
 import 'miau_icon.dart';
+import 'models.dart';
 
 class FitnessScreen extends StatefulWidget {
-  const FitnessScreen({super.key, this.connect = const FitnessConnect()});
+  const FitnessScreen({super.key, this.connect = const FitnessConnect(), this.history = const []});
 
   final FitnessConnect connect;
+  final List<WorkoutRecord> history;
 
   @override
   State<FitnessScreen> createState() => _FitnessScreenState();
@@ -193,7 +195,7 @@ class _FitnessScreenState extends State<FitnessScreen>
       final sessions = await widget.connect.readRecentSessions();
       if (isAndroidPlatform) {
         try {
-          final workStatus = await refreshFitnessWork();
+          final workStatus = await refreshFitnessWork(history: widget.history);
           if (mounted && generation == _readGeneration) {
             setState(() => _workStatus = workStatus);
           }
@@ -231,7 +233,7 @@ class _FitnessScreenState extends State<FitnessScreen>
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) =>
-            FitnessCheckinScreen(connect: widget.connect, session: session),
+            FitnessCheckinScreen(connect: widget.connect, session: session, history: widget.history),
       ),
     );
   }
@@ -465,8 +467,8 @@ class _FitnessScreenState extends State<FitnessScreen>
                     const Text(
                       'Os detalhes dos treinos consultados ficam nesta tela. '
                       'Quando autorizado, a fila local guarda apenas identificadores derivados. '
-                      'Nenhum treino é enviado à nuvem, adicionado às fichas '
-                      'ou publicado no Gymiau nesta etapa.',
+                      'Somente check-ins expressamente autorizados são enviados ao Gymiau. '
+                      'O histórico individual e os backups não recebem dados brutos de saúde.',
                     ),
                   ],
                 ),
