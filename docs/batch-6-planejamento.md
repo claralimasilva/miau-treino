@@ -1,12 +1,16 @@
-# Batch 6 — Wear OS e Health Connect
+# Batch 6 — Controle de séries pelo smartwatch
 
-- [ ] Fazer levantamento técnico do Wear OS (Galaxy Watch 4+ compatíveis, não Galaxy Fit/Tizen); app complementar nativo Kotlin/Compose para Wear OS em módulo separado, sem assumir que APK Android existente é compatível.
-- [ ] Definir contrato versionado de mensagens e estado do treino via Wear OS Data Layer, identificadores de sessão e eventos idempotentes, reenvio/reconexão, conflitos e cancelamento; celular como autoridade inicial.
-- [ ] Tela compacta de treino, exercício/série, carga/repetições/tempo, próximo exercício, marcar série, navegar sem registrar, cronômetro/descanso com vibração e finalizar com confirmação. Offline com fila local e recuperação segura.
-- [ ] Health Connect no Android: permissões granulares opcionais, disponibilidade por versão, leitura somente autorizada de registros compatíveis (frequência cardíaca, atividade/calorias quando disponíveis), sem estimar dados ausentes nem duplicar treino. Avaliar Health Services no relógio para leitura em tempo real, separadamente de Health Connect.
-- [ ] Galaxy Fit: não distribuir APK próprio; avaliar notificações espelhadas e dados que Samsung Health efetivamente disponibilizar ao Health Connect, sem prometer controle direto.
-- [ ] Build/assinatura e distribuição separada miau-treino-watch.apk, sem quebrar workflow Android/web. Testar emulador Wear OS e aparelho físico, pareamento, rede indisponível, permissões revogadas, bateria e consistência do histórico.
-- [ ] Política de privacidade, documentação e validação explícita da proprietária. Não coletar dados de saúde sem consentimento.
+## Objetivo
+Controlar o treino em andamento no celular pelo relógio, principalmente concluir séries. Sem monitoramento de saúde ou integração Health Connect.
 
-## Estado
-Planejamento apenas. Não implementar nem mesclar sem autorização da proprietária.
+## Planejamento — aguardar confirmação do relógio
+- [ ] Confirmar modelo exato, sistema operacional, possibilidade de instalar APKs/aplicativos próprios e recursos de comunicação com o celular (Bluetooth ou protocolo suportado). Modelo em avaliação: M66 Pro; compatibilidade ainda não confirmada.
+- [ ] Se aceitar aplicativos próprios, criar app complementar mínimo para o relógio, com exercício atual, série atual/total, repetições/carga ou duração e botão de concluir série. Se for Android/Wear OS compatível, distribuir APK separado; adaptar o transporte ao sistema efetivo.
+- [ ] Sincronizar o treino em andamento com o app do celular, que permanece autoridade sobre a sessão e o histórico. Usar identificação de sessão/comando, confirmação e prevenção de registros duplicados, inclusive após reconexão.
+- [ ] Exibir descanso e, quando suportado, vibrar ao término; permitir navegar entre exercícios sem registrar séries automaticamente.
+- [ ] Se não aceitar aplicativos próprios, investigar comandos Bluetooth de mídia ou protocolo documentado do fabricante, apenas se compatível e sem interferir com reprodução de música. Não prometer que funcionará em relógios genéricos.
+- [ ] Testar em aparelho real, com conexão interrompida e reconexão; preservar o aplicativo Android/web e dados existentes.
+
+**Fora do escopo:** Health Connect, Health Services, frequência cardíaca, calorias e outras métricas de saúde.
+
+**PR de acompanhamento em draft.** Aguardar confirmação da proprietária sobre instalação de apps no relógio antes de implementar. Não mesclar.
