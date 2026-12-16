@@ -126,7 +126,11 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                 val size = snap.optJSONArray("rows")?.length() ?: 0
                 if (size < 2) return
                 val current = page(context, id, active, snap)
-                val capacity = format(AppWidgetManager.getInstance(context), id).rows
+                val manager = AppWidgetManager.getInstance(context)
+                val selectedFormat = format(manager, id)
+                val height = manager.getAppWidgetOptions(id)
+                    .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 112)
+                val capacity = if (selectedFormat == WidgetFormat.WIDE && height < 130) 1 else selectedFormat.rows
                 val next = if (action == "next") {
                     if (current + capacity >= size) 0 else current + capacity
                 } else {
@@ -193,12 +197,18 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                 val pending = PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                 val revision = WidgetSessionCommands.revision(raw ?: snap?.toString().orEmpty())
                 val layout = format(manager, id)
+                val height = manager.getAppWidgetOptions(id)
+                    .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 112)
+                val compact = layout == WidgetFormat.LEGACY || height < 135
+                val visibleRows = if (layout == WidgetFormat.WIDE && height < 130) 1 else layout.rows
                 val views = RemoteViews(context.packageName, layout.resource).apply {
                     setTextViewText(R.id.widget_workout_name, name ?: context.getString(R.string.widget_empty))
                     setTextViewText(R.id.widget_title, if (active != null) "$done/$total exercícios" else context.getString(R.string.widget_title))
                     setTextViewText(R.id.widget_progress, progressSegments(snap?.optJSONArray("rows")))
-                    setViewVisibility(R.id.widget_progress, if (total > 0 && layout != WidgetFormat.LEGACY) View.VISIBLE else View.GONE)
-                    setTextViewText(R.id.widget_detail, subtitle)
+                    setViewVisibility(R.id.widget_progress, if (total > 0 && !compact) View.VISIBLE else View.GONE)
+                    setViewVisibility(R.id.widget_title, if (layout == WidgetFormat.LEGACY) View.GONE else View.VISIBLE)
+                    setTextViewText(R.id.widget_detail, if (!resting && row?.optBoolean("done") == true && done < total)
+                        "✓ $subtitle" else subtitle)
                     setViewVisibility(R.id.widget_detail, if (subtitle.isEmpty()) View.GONE else View.VISIBLE)
                     val countdown = resting && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
                     setViewVisibility(R.id.widget_rest, if (countdown) View.VISIBLE else View.GONE)
@@ -214,21 +224,21 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                     val canSkip = canAct && restDeadline > 0L && currentRow != null
                     val undo = active?.optJSONObject("widgetUndo")?.optString("exerciseId")
                     setTextViewText(R.id.widget_action, if (canSkip) "Pular descanso" else "Feito")
-                    control(R.id.widget_action, canDone || canSkip, if (canSkip) "skip" else "done",
+                    control(R.id.widget_action, layout != WidgetFormat.LEGACY && (canDone || canSkip), if (canSkip) "skip" else "done",
                         (if (canSkip) currentRow else row)?.optString("id").orEmpty())
-                    control(R.id.widget_undo, canAct && restDeadline == 0L && !undo.isNullOrBlank(), "undo", undo.orEmpty())
-                    val paging = total > layout.rows && restDeadline == 0L
+                    control(R.id.widget_undo, layout != WidgetFormat.LEGACY && canAct && restDeadline == 0L && !undo.isNullOrBlank(), "undo", undo.orEmpty())
+                    val paging = total > visibleRows && restDeadline == 0L && !compact
                     control(R.id.widget_previous, paging, "previous")
                     control(R.id.widget_next, paging, "next")
-                    control(R.id.widget_switch, raw == null && catalog(context).size > 1, "switch")
-                    control(R.id.widget_minus, canSkip && resting, "minus", currentRow?.optString("id").orEmpty())
-                    control(R.id.widget_plus, canSkip && resting, "plus", currentRow?.optString("id").orEmpty())
+                    control(R.id.widget_switch, layout != WidgetFormat.LEGACY && raw == null && catalog(context).size > 1, "switch")
+                    control(R.id.widget_minus, canSkip && resting && !compact, "minus", currentRow?.optString("id").orEmpty())
+                    control(R.id.widget_plus, canSkip && resting && !compact, "plus", currentRow?.optString("id").orEmpty())
                     val extraRows = intArrayOf(R.id.widget_row2, R.id.widget_row3, R.id.widget_row4)
                     val extraLabels = intArrayOf(R.id.widget_label2, R.id.widget_label3, R.id.widget_label4)
                     val extraActions = intArrayOf(R.id.widget_done2, R.id.widget_done3, R.id.widget_done4)
                     for (offset in 1..3) {
                         val extra = snap?.optJSONArray("rows")?.optJSONObject(index + offset)
-                        val visible = offset < layout.rows && extra != null &&
+                        val visible = offset < visibleRows && extra != null &&
                             restDeadline == 0L && done < total
                         setViewVisibility(extraRows[offset - 1], if (visible) View.VISIBLE else View.GONE)
                         if (visible && extra != null) {
