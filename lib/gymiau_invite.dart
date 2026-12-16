@@ -11,6 +11,7 @@ class GymiauInvite {
   );
   static const _host = 'claralimasilva.github.io';
   static const _path = '/miau-treino/';
+  static const _landing = '/miau-treino/gymiau-invite.html';
   static const _parameter = 'gymiau';
 
   /// Accepts the shared HTTPS link or its raw invitation code.
@@ -21,7 +22,7 @@ class GymiauInvite {
     if (uri == null ||
         uri.scheme != 'https' ||
         uri.host != _host ||
-        uri.path != _path ||
+        (uri.path != _path && uri.path != _landing) ||
         uri.userInfo.isNotEmpty ||
         uri.hasPort ||
         uri.hasFragment) {
@@ -38,6 +39,6 @@ class GymiauInvite {
     if (!_token.hasMatch(token)) {
       throw ArgumentError('Código de convite inválido.');
     }
-    return Uri.https(_host, _path, {_parameter: token.toLowerCase()});
+    return Uri.https(_host, _landing, {_parameter: token.toLowerCase()});
   }
 }

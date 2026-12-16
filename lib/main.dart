@@ -212,6 +212,25 @@ class _HomeShellState extends State<HomeShell> {
     );
   }
 
+  Future<void> _readNativeGymiauInvite() async {
+    try {
+      final raw = await homeWidgetChannel.invokeMethod<String>('takeGymiauInvite');
+      final code = raw == null ? null : GymiauInvite.parse(raw);
+      if (!mounted || code == null) return;
+      setState(() {
+        _gymiauInvite = code;
+        if (!widget.store.workoutActive &&
+            ModalRoute.of(context)?.isCurrent == true) {
+          _tab = 2;
+        }
+      });
+    } on PlatformException {
+      // The invitation can still be pasted manually.
+    } on MissingPluginException {
+      // Native channel is unavailable on test hosts.
+    }
+  }
+
   @override
   void dispose() {
     _cloudTimer?.cancel();
@@ -234,7 +253,12 @@ class _HomeShellState extends State<HomeShell> {
       homeWidgetChannel.setMethodCallHandler((call) async {
         if (call.method == 'showToday' && mounted) {
           setState(() => _tab = 0);
+        } else if (call.method == 'gymiauInviteAvailable') {
+          await _readNativeGymiauInvite();
         }
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_readNativeGymiauInvite());
       });
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -373,7 +397,15 @@ class _HomeShellState extends State<HomeShell> {
         onTrainings: () => setState(() => _tab = 1),
       ),
       _TrainingsScreen(store: widget.store),
-      GymiauScreen(store: widget.store, invite: _gymiauInvite),
+      GymiauScreen(
+        store: widget.store,
+        invite: _gymiauInvite,
+        onInviteUsed: (code) {
+          if (mounted && _gymiauInvite == code) {
+            setState(() => _gymiauInvite = null);
+          }
+        },
+      ),
       _HistoryScreen(store: widget.store),
       _SettingsScreen(store: widget.store, onReset: _restartAfterReset),
     ];

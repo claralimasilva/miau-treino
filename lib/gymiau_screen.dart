@@ -10,9 +10,10 @@ import 'gymiau_invite.dart';
 import 'training_store.dart';
 
 class GymiauScreen extends StatefulWidget {
-  const GymiauScreen({super.key, required this.store, this.invite});
+  const GymiauScreen({super.key, required this.store, this.invite, this.onInviteUsed});
   final TrainingStore store;
   final String? invite;
+  final ValueChanged<String>? onInviteUsed;
 
   @override
   State<GymiauScreen> createState() => _GymiauScreenState();
@@ -31,6 +32,14 @@ class _GymiauScreenState extends State<GymiauScreen> {
     super.initState();
     _pendingInvite = widget.invite;
     _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant GymiauScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.invite != oldWidget.invite && widget.invite != null) {
+      _pendingInvite = widget.invite;
+    }
   }
 
   Future<void> _load([
@@ -137,7 +146,10 @@ class _GymiauScreenState extends State<GymiauScreen> {
       return;
     }
     await _load('join', {'code': code});
-    if (mounted && _error == null) setState(() => _pendingInvite = null);
+    if (mounted && _error == null) {
+      setState(() => _pendingInvite = null);
+      widget.onInviteUsed?.call(code);
+    }
   }
 
   Future<void> _accountPage() async {
@@ -362,6 +374,11 @@ class _GymiauScreenState extends State<GymiauScreen> {
                 ),
               ],
             ),
+            if (_pendingInvite != null)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text('Convite recebido. Toque em Entrar por convite para confirmar.'),
+              ),
             const SizedBox(height: 16),
             Text('Meus grupos', style: Theme.of(context).textTheme.titleLarge),
             if (data.groups.isEmpty)
