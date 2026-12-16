@@ -1,0 +1,56 @@
+name: Gymiau database tests
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/sql/**'
+      - '.github/workflows/gymiau-database.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gymiau-sql-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  isolation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: gymiau_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d gymiau_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify group isolation and membership in a disposable database
+        env:
+          PGPASSWORD: test-only
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -h localhost -U postgres -d gymiau_test \
+            -f supabase/sql/tests/auth_fixture.sql \
+            -f supabase/sql/batch_09_01_gymiau_groups.sql \
+            -f supabase/sql/tests/gymiau_groups_test.sql \
+            -f supabase/sql/tests/storage_fixture.sql \
+            -f supabase/sql/batch_10_01_gymiau_posts.sql \
+            -f supabase/sql/batch_11_01_gymiau_feed.sql \
+            -f supabase/sql/tests/gymiau_posts_test.sql \
+            -f supabase/sql/batch_10_02_gymiau_maintenance.sql \
+            -f supabase/sql/tests/gymiau_maintenance_test.sql \
+            -f supabase/sql/batch_12_01_gymiau_security.sql \
+            -f supabase/sql/tests/gymiau_security_test.sql \
+            -f supabase/sql/batch_12_02_gymiau_privacy.sql \
+            -f supabase/sql/tests/gymiau_privacy_test.sql
