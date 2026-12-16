@@ -164,11 +164,12 @@ class _GymiauScreenState extends State<GymiauScreen> {
         }
       }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(
           () => _error =
               'Não foi possível carregar a foto. Use JPG ou PNG de até 8 MB.',
         );
+      }
     }
   }
 
@@ -311,7 +312,7 @@ class _GymiauScreenState extends State<GymiauScreen> {
       transfer ? 'Transferir administração?' : 'Remover participante?',
       transfer
           ? 'A outra pessoa passará a administrar o grupo. O convite será renovado.'
-          : 'A pessoa perderá o acesso ao grupo. Você pode renovar o convite.',
+          : 'A pessoa perderá o acesso ao grupo e o convite anterior será invalidado.',
     );
     if (confirmed && mounted && _cloud.userId == user) {
       await _load(operation, {'id': group.id, 'user': target});

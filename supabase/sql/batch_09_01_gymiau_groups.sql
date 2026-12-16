@@ -12,7 +12,7 @@ create table gymiau_private.profiles (
 );
 create table gymiau_private.groups (
   id uuid primary key default gen_random_uuid(),
-  owner_id uuid not null references auth.users(id) on delete cascade,
+  owner_id uuid references auth.users(id) on delete set null,
   name text not null check (char_length(btrim(name)) between 1 and 80),
   invite uuid not null unique default gen_random_uuid(),
   created_at timestamptz not null default now()
@@ -23,11 +23,37 @@ create table gymiau_private.members (
   joined_at timestamptz not null default now(),
   primary key (group_id,user_id)
 );
+create index gymiau_groups_owner_idx on gymiau_private.groups(owner_id);
 create index gymiau_members_user_idx on gymiau_private.members(user_id,group_id);
 alter table gymiau_private.profiles enable row level security;
 alter table gymiau_private.groups enable row level security;
 alter table gymiau_private.members enable row level security;
 revoke all on all tables in schema gymiau_private from public,anon,authenticated;
+-- Deleting the shared account must not destroy groups with surviving members.
+-- The FK clears the owner and this private trigger elects the oldest remaining member.
+create function gymiau_private.replace_deleted_owner()
+returns trigger language plpgsql security definer set search_path=''
+as $fn$
+declare successor uuid;
+begin
+  select m.user_id into successor
+    from gymiau_private.members m
+    join auth.users u on u.id=m.user_id
+    where m.group_id=new.id and m.user_id<>old.owner_id
+    order by m.joined_at,m.user_id limit 1;
+  if successor is null then
+    delete from gymiau_private.groups where id=new.id;
+  else
+    update gymiau_private.groups set owner_id=successor,invite=gen_random_uuid()
+      where id=new.id;
+  end if;
+  return null;
+end;
+$fn$;
+revoke all on function gymiau_private.replace_deleted_owner() from public,anon,authenticated;
+create trigger gymiau_owner_deleted after update of owner_id on gymiau_private.groups
+  for each row when (old.owner_id is not null and new.owner_id is null)
+  execute function gymiau_private.replace_deleted_owner();
 -- No direct client access. Authorization is centralized in the narrowly scoped RPC.
 create function gymiau_private.action(expected_user uuid, operation text, payload jsonb)
 returns jsonb language plpgsql security definer set search_path=''
@@ -45,7 +71,7 @@ begin
     or not exists(select 1 from auth.users u where u.id=actor) then
     raise exception 'Invalid actor' using errcode='42501';
   end if;
-  if jsonb_typeof(payload) is distinct from 'object' or octet_length(payload::text) > (case when operation='avatar' then 24000 else 4096 end) then
+  if operation is null or jsonb_typeof(payload) is distinct from 'object' or octet_length(payload::text) > (case when operation='avatar' then 24000 else 4096 end) then
     raise exception 'Invalid payload' using errcode='22023';
   end if;
   if operation='profile' then
@@ -112,6 +138,9 @@ begin
           raise exception 'Not authorized' using errcode='42501';
         end if;
         delete from gymiau_private.members where group_id=gid and user_id=target;
+        if found then
+          update gymiau_private.groups set invite=gen_random_uuid() where id=gid;
+        end if;
       elsif owner=actor then
         if exists(select 1 from gymiau_private.members m where m.group_id=gid and m.user_id<>actor) then
           raise exception 'Owner cannot leave a nonempty group' using errcode='22023';
