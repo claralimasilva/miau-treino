@@ -42,3 +42,7 @@ Em implementação. Etapa 1: projeção somente leitura da sessão persistida, p
 
 ### Etapa 3 — protótipos nativos
 Primeira versão XML dos quatro formatos e fallback para widgets antigos. Seletor com quatro entradas, layouts adaptados ao espaço, até 1/2/3/4 exercícios por página, controles individuais, progresso segmentado (até 12 marcadores) e descanso prioritário. Tema rosa claro/escuro pelo Android. Layouts são protótipos de implementação, ainda sujeitos à aprovação e ao teste real; tema neutro, tipografia e ajustes finais pendentes.
+
+
+### Acabamento
+Tema neutro independente nos ajustes dos widgets, seleção direta de fichas no formato maior em blocos de quatro, Nunito/Quicksand via recursos Android com fallback, README e checklist de validação física. Capturas reais e CI pendentes.

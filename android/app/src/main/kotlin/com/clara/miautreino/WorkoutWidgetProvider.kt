@@ -41,7 +41,7 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                 val parts = intent.data?.pathSegments ?: return
                 if (widgetId !in ids || parts.size != 3) return
                 when (parts[1]) {
-                    "previous", "next", "switch" -> navigate(context, widgetId, parts[0], parts[1])
+                    "previous", "next", "switch", "select" -> navigate(context, widgetId, parts[0], parts[1], parts[2])
                     else -> {
                         val before = prefs(context).getString(ACTIVE, null)
                         WidgetSessionCommands.execute(context, parts[0], parts[1], parts[2])
@@ -107,19 +107,22 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
             } else current.coerceIn(0, size - 1)
         }
 
-        private fun navigate(context: Context, id: Int, expected: String, action: String) {
+        private fun navigate(context: Context, id: Int, expected: String, action: String, target: String) {
             val raw = prefs(context).getString(ACTIVE, null)
             val active = parse(raw)
             val snap = snapshot(context, id, active) ?: return
             val revision = WidgetSessionCommands.revision(raw ?: snap.toString())
             if (revision != expected) return
             val store = selections(context)
-            if (action == "switch") {
+            if (action == "switch" || action == "select") {
                 if (active != null || raw != null) return
                 val options = catalog(context)
                 if (options.size < 2) return
                 val current = options.indexOfFirst { it.optString("workoutId") == snap.optString("workoutId") }
-                val next = options[(current + 1) % options.size].optString("workoutId")
+                val next = if (action == "select") {
+                    options.firstOrNull { it.optString("workoutId") == target }
+                        ?.optString("workoutId") ?: return
+                } else options[(current + 1) % options.size].optString("workoutId")
                 store.edit().putString("workout:$id", next).remove("scope:$id").remove("page:$id").apply()
             } else {
                 if (snap.optLong("deadline") > 0L) return
@@ -256,11 +259,22 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                     setViewVisibility(R.id.widget_hint, if (layout == WidgetFormat.SQUARE || layout == WidgetFormat.TALL) View.VISIBLE else View.GONE)
                     setTextViewText(R.id.widget_hint, if (active != null && done == total && total > 0)
                         "Miau! Treino completo" else if (resting) "Hora de recuperar as energias" else "Uma série de cada vez")
-                    setViewVisibility(R.id.widget_choices, if (layout == WidgetFormat.TALL && raw == null) View.VISIBLE else View.GONE)
-                    setTextViewText(R.id.widget_choices, catalog(context).joinToString(" · ") {
-                        val title = it.optString("name")
-                        if (it.optString("workoutId") == snap?.optString("workoutId")) "[$title]" else title
-                    })
+                    val choices = catalog(context)
+                    val chosen = choices.indexOfFirst { it.optString("workoutId") == snap?.optString("workoutId") }
+                    val choiceIds = intArrayOf(R.id.widget_choice1, R.id.widget_choice2, R.id.widget_choice3, R.id.widget_choice4)
+                    val showChoices = layout == WidgetFormat.TALL && raw == null && choices.size > 1
+                    setViewVisibility(R.id.widget_choices, if (showChoices) View.VISIBLE else View.GONE)
+                    val start = (chosen.coerceAtLeast(0) / 4) * 4
+                    for (i in choiceIds.indices) {
+                        val choice = choices.getOrNull(start + i)
+                        val visible = showChoices && choice != null
+                        control(choiceIds[i], visible, "select", choice?.optString("workoutId").orEmpty())
+                        if (visible && choice != null) {
+                            val selected = choice.optString("workoutId") == snap?.optString("workoutId")
+                            setTextViewText(choiceIds[i], (if (selected) "✓ " else "") + choice.optString("name"))
+                        }
+                    }
+                    applyPalette(context, this, prefs(context).getBoolean("flutter.miau_widget_neutral_v1", false))
                 }
                 manager.updateAppWidget(id, views)
             }
@@ -283,6 +297,29 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                 } catch (_: SecurityException) { /* Permission revoked. */ }
             }
             alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, deadline, pending)
+        }
+
+        private fun applyPalette(context: Context, views: RemoteViews, neutral: Boolean) {
+            val ink = context.getColor(if (neutral) R.color.widget_neutral_ink else R.color.widget_ink)
+            views.setInt(R.id.workout_widget, "setBackgroundResource",
+                if (neutral) R.drawable.widget_neutral_background else R.drawable.workout_widget_background)
+            val texts = intArrayOf(R.id.widget_workout_name, R.id.widget_title, R.id.widget_progress,
+                R.id.widget_detail, R.id.widget_rest, R.id.widget_hint, R.id.widget_label2,
+                R.id.widget_label3, R.id.widget_label4)
+            val buttons = intArrayOf(R.id.widget_switch, R.id.widget_undo, R.id.widget_action,
+                R.id.widget_done2, R.id.widget_done3, R.id.widget_done4, R.id.widget_previous,
+                R.id.widget_next, R.id.widget_minus, R.id.widget_plus, R.id.widget_choice1,
+                R.id.widget_choice2, R.id.widget_choice3, R.id.widget_choice4)
+            texts.forEach { views.setTextColor(it, ink) }
+            buttons.forEach {
+                views.setTextColor(it, ink)
+                views.setInt(it, "setBackgroundResource",
+                    if (neutral) R.drawable.widget_neutral_button else R.drawable.widget_button)
+            }
+            intArrayOf(R.id.widget_row2, R.id.widget_row3, R.id.widget_row4).forEach {
+                views.setInt(it, "setBackgroundResource",
+                    if (neutral) R.drawable.widget_neutral_row else R.drawable.widget_row_background)
+            }
         }
 
         private fun progressSegments(rows: JSONArray?): CharSequence {

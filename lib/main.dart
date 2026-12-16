@@ -1500,6 +1500,8 @@ class _SettingsScreenState extends State<_SettingsScreen>
   bool _notificationsEnabled = false;
   bool _needsRestAlarmPermission = false;
   bool _automaticUpdatesEnabled = false;
+  bool _neutralWidgets = false;
+  bool _widgetThemeBusy = false;
   int? _reminderTime;
   Set<int> _reminderDays = {1, 2, 3, 4, 5, 6, 7};
   bool _reminderBusy = false;
@@ -1551,6 +1553,9 @@ class _SettingsScreenState extends State<_SettingsScreen>
 
   Future<void> _loadSettings() async {
     final values = await _settings.load();
+    final preferences = await SharedPreferences.getInstance();
+    final neutralWidgets =
+        preferences.getBool('miau_widget_neutral_v1') ?? false;
     TrainingReminder? reminder;
     try {
       reminder = await _settings.backupReminder();
@@ -1565,9 +1570,31 @@ class _SettingsScreenState extends State<_SettingsScreen>
       _notificationsEnabled = values.notificationsEnabled;
       _reminderTime = reminderTime;
       _automaticUpdatesEnabled = values.automaticUpdatesEnabled;
+      _neutralWidgets = neutralWidgets;
       _loading = false;
     });
     unawaited(_refreshRestAlarmPermission());
+  }
+
+  Future<void> _changeWidgetTheme(bool neutral) async {
+    if (_widgetThemeBusy) return;
+    setState(() => _widgetThemeBusy = true);
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      if (!await preferences.setBool('miau_widget_neutral_v1', neutral)) {
+        throw StateError('Não foi possível salvar o tema.');
+      }
+      if (mounted) setState(() => _neutralWidgets = neutral);
+      await homeWidgetChannel.invokeMethod<void>('refresh');
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Não foi possível atualizar os widgets.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _widgetThemeBusy = false);
+    }
   }
 
   TimeOfDay _asTime(int minute) =>
@@ -1874,6 +1901,27 @@ class _SettingsScreenState extends State<_SettingsScreen>
                 ],
               ),
               const Divider(height: 1),
+              if (isAndroidPlatform) ...[
+                _category(
+                  title: 'Widgets',
+                  subtitle: _neutralWidgets ? 'Tema neutro' : 'Tema rosa Miau',
+                  icon: Icons.widgets_rounded,
+                  children: [
+                    SwitchListTile(
+                      title: const Text('Tema neutro'),
+                      subtitle: const Text(
+                        'Altera somente os widgets da tela inicial. '
+                        'Claro e escuro seguem o sistema.',
+                      ),
+                      value: _neutralWidgets,
+                      onChanged: _loading || _widgetThemeBusy
+                          ? null
+                          : _changeWidgetTheme,
+                    ),
+                  ],
+                ),
+                const Divider(height: 1),
+              ],
               _category(
                 title: 'Treino e notificações',
                 subtitle: kIsWeb

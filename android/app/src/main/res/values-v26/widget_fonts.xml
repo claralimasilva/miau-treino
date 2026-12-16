@@ -1,0 +1,4 @@
+<resources>
+    <style name="MiauWidgetText"><item name="android:fontFamily">@font/nunito</item></style>
+    <style name="MiauWidgetTitle"><item name="android:fontFamily">@font/quicksand</item></style>
+</resources>
