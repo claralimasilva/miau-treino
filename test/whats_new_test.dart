@@ -15,6 +15,8 @@ void main() {
     await tester.pumpWidget(const MiauTreinoApp());
     await tester.pumpAndSettle();
 
+    expect(find.text('Acessar Conta Miau'), findsOneWidget);
+    expect(find.text('Boas-vindas ao Miau Treino!'), findsOneWidget);
     await tester.tap(find.text('Agora não'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Não definido'));
