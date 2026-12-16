@@ -17,8 +17,10 @@ void main() {
         of: find.byType(NavigationBar),
         matching: find.byType(MiauIcon),
       ),
-      findsNWidgets(4),
+      findsNWidgets(5),
     );
+    final nav = tester.widget<NavigationBar>(find.byType(NavigationBar));
+    expect((nav.destinations[2] as NavigationDestination).label, 'Gymiau');
     await tester.tap(find.text('Treinos'));
     await tester.pumpAndSettle();
     expect(find.text('Iniciar treino'), findsWidgets);

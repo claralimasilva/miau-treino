@@ -1,0 +1,481 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'cloud_auto.dart';
+import 'cloud_client.dart';
+import 'cloud_panel.dart';
+import 'gymiau_client.dart';
+import 'gymiau_avatar.dart';
+import 'gymiau_invite.dart';
+import 'training_store.dart';
+
+class GymiauScreen extends StatefulWidget {
+  const GymiauScreen({
+    super.key,
+    required this.store,
+    this.invite,
+    this.onInviteUsed,
+  });
+  final TrainingStore store;
+  final String? invite;
+  final ValueChanged<String>? onInviteUsed;
+
+  @override
+  State<GymiauScreen> createState() => _GymiauScreenState();
+}
+
+class _GymiauScreenState extends State<GymiauScreen> {
+  final _cloud = trainingCloudClient;
+  GymiauState? _data;
+  bool _busy = true;
+  String? _error;
+  String? _account;
+  String? _pendingInvite;
+
+  @override
+  void initState() {
+    super.initState();
+    _pendingInvite = widget.invite;
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant GymiauScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.invite != oldWidget.invite && widget.invite != null) {
+      _pendingInvite = widget.invite;
+    }
+  }
+
+  Future<void> _load([
+    String operation = 'list',
+    Map<String, Object> payload = const {},
+  ]) async {
+    if (!mounted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    var acquired = false;
+    try {
+      if (trainingCloudBusy) {
+        throw const CloudFailure('Conta ocupada. Tente novamente.');
+      }
+      trainingCloudBusy = true;
+      acquired = true;
+      await _cloud.readSession();
+      final user = _cloud.userId;
+      if (_account != user) {
+        _account = user;
+        _data = null;
+      }
+      if (user == null) return;
+      final data = await GymiauClient(_cloud).load(user, operation, payload);
+      if (mounted && _cloud.userId == user) {
+        _data = data;
+      }
+    } catch (error) {
+      _error = error is CloudFailure
+          ? error.message
+          : 'Não foi possível acessar o Gymiau. Tente novamente.';
+      if (_account != _cloud.userId) {
+        _account = _cloud.userId;
+        _data = null;
+      }
+    } finally {
+      if (acquired) trainingCloudBusy = false;
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<String?> _ask(
+    String title,
+    String label, {
+    String initial = '',
+    int? maxLength,
+  }) async {
+    var value = initial;
+    return showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        scrollable: true,
+        content: TextFormField(
+          initialValue: initial,
+          maxLength: maxLength,
+          autofocus: true,
+          decoration: InputDecoration(labelText: label),
+          onChanged: (text) => value = text,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, value.trim()),
+            child: const Text('Confirmar'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _editName() async {
+    final name = await _ask(
+      'Seu nome no Gymiau',
+      'Nome de exibição',
+      initial: _data?.name ?? widget.store.userName ?? '',
+      maxLength: 60,
+    );
+    if (!mounted || name == null || name.isEmpty) return;
+    await _load('profile', {'name': name});
+  }
+
+  Future<void> _changeAvatar() async {
+    final user = _account;
+    if (_busy || user == null || _data?.name == null) return;
+    final action = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Foto de perfil'),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'pick'),
+            child: const Text('Escolher foto'),
+          ),
+          if (_data?.avatar != null)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, 'remove'),
+              child: const Text('Remover foto'),
+            ),
+        ],
+      ),
+    );
+    if (!mounted || _cloud.userId != user || action == null) return;
+    try {
+      if (action == 'remove') {
+        await _load('avatar');
+      } else {
+        final rgba = await pickGymiauAvatar();
+        if (mounted && _cloud.userId == user && rgba != null) {
+          await _load('avatar', {'rgba': rgba});
+        }
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _error =
+              'Não foi possível carregar a foto. Use JPG ou PNG de até 8 MB.',
+        );
+      }
+    }
+  }
+
+  Future<void> _create() async {
+    final name = await _ask('Criar grupo', 'Nome do grupo', maxLength: 80);
+    if (!mounted || name == null || name.isEmpty) return;
+    await _load('create', {'name': name, 'id': GymiauClient.newGroupId()});
+  }
+
+  Future<void> _join() async {
+    final value = await _ask(
+      'Entrar em um grupo',
+      'Link ou código de convite',
+      initial: _pendingInvite ?? '',
+    );
+    if (!mounted || value == null) return;
+    final code = GymiauInvite.parse(value);
+    if (code == null) {
+      setState(() => _error = 'Link ou código de convite inválido.');
+      return;
+    }
+    await _load('join', {'code': code});
+    if (mounted && _error == null) {
+      setState(() => _pendingInvite = null);
+      widget.onInviteUsed?.call(code);
+    }
+  }
+
+  Future<void> _accountPage() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: const Text('Conta Miau')),
+          body: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              CloudPanel(
+                store: widget.store,
+                onRestored: () async {},
+                authOnly: true,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (mounted) await _load();
+  }
+
+  Future<bool> _confirm(String title, String message) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(title),
+          content: Text(message),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Confirmar'),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+
+  Future<void> _members(GymiauGroup group) async {
+    final user = _account;
+    if (user == null || trainingCloudBusy) return;
+    setState(() => _busy = true);
+    trainingCloudBusy = true;
+    List<dynamic>? members;
+    try {
+      final data = await GymiauClient(
+        _cloud,
+      ).request(user, 'members', {'id': group.id});
+      members = data['members'] as List;
+    } catch (error) {
+      _error = error is CloudFailure
+          ? error.message
+          : 'Não foi possível consultar os participantes.';
+    } finally {
+      trainingCloudBusy = false;
+      if (mounted) setState(() => _busy = false);
+    }
+    if (!mounted || members == null || _cloud.userId != user) return;
+    final action = await showDialog<(String, String)>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(group.name),
+        scrollable: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Participantes'),
+            for (final row in members!)
+              ListTile(
+                leading: GymiauAvatar(value: row['avatar'] as String?),
+                title: Text(row['name'] as String),
+                subtitle: row['owner'] == true
+                    ? const Text('Administrador')
+                    : null,
+                trailing: group.owner && row['owner'] != true
+                    ? PopupMenuButton<String>(
+                        tooltip: 'Administrar participante',
+                        onSelected: (operation) => Navigator.pop(context, (
+                          operation,
+                          row['id'] as String,
+                        )),
+                        itemBuilder: (_) => const [
+                          PopupMenuItem(
+                            value: 'transfer',
+                            child: Text('Transferir administração'),
+                          ),
+                          PopupMenuItem(
+                            value: 'remove',
+                            child: Text('Remover participante'),
+                          ),
+                        ],
+                      )
+                    : null,
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Fechar'),
+          ),
+        ],
+      ),
+    );
+    if (action == null || !mounted || _cloud.userId != user) return;
+    final (operation, target) = action;
+    final transfer = operation == 'transfer';
+    final confirmed = await _confirm(
+      transfer ? 'Transferir administração?' : 'Remover participante?',
+      transfer
+          ? 'A outra pessoa passará a administrar o grupo. O convite será renovado.'
+          : 'A pessoa perderá o acesso ao grupo e o convite anterior será invalidado.',
+    );
+    if (confirmed && mounted && _cloud.userId == user) {
+      await _load(operation, {'id': group.id, 'user': target});
+    }
+  }
+
+  Future<void> _groupAction(GymiauGroup group, String action) async {
+    if (action == 'copy') {
+      final invite = group.invite;
+      if (invite == null) return;
+      await Clipboard.setData(
+        ClipboardData(text: GymiauInvite.link(invite).toString()),
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Link de convite copiado.')),
+        );
+      }
+    } else if (action == 'rotate') {
+      if (await _confirm(
+        'Renovar convite?',
+        'O link anterior será invalidado.',
+      )) {
+        if (mounted) await _load('rotate', {'id': group.id});
+      }
+    } else if (action == 'leave') {
+      if (await _confirm(
+        'Sair do grupo?',
+        group.owner
+            ? 'Transfira a administração a outro participante antes de sair. Se o grupo estiver vazio, ele será excluído.'
+            : 'Você perderá o acesso ao grupo.',
+      )) {
+        if (mounted) await _load('leave', {'id': group.id});
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final data = _data;
+    return ListView(
+      padding: const EdgeInsets.all(18),
+      children: [
+        Text('Gymiau', style: Theme.of(context).textTheme.headlineSmall),
+        const Text('Treine junto, mesmo de longe.'),
+        const SizedBox(height: 16),
+        if (_busy) const LinearProgressIndicator(),
+        if (_error case final message?)
+          Card(
+            child: ListTile(
+              title: Text(message),
+              trailing: TextButton(
+                onPressed: _busy ? null : () => _load(),
+                child: const Text('Atualizar'),
+              ),
+            ),
+          ),
+        if (!_busy && _cloud.userId == null)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                children: [
+                  const Text(
+                    'Entre com a Conta Miau para participar de grupos.',
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    onPressed: _accountPage,
+                    child: const Text('Entrar ou criar conta'),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else if (data != null && _account == _cloud.userId) ...[
+          ListTile(
+            leading: InkWell(
+              onTap: _busy || data.name == null ? null : _changeAvatar,
+              child: GymiauAvatar(value: data.avatar),
+            ),
+            title: Text(data.name ?? 'Escolha seu nome'),
+            trailing: IconButton(
+              tooltip: 'Editar nome',
+              onPressed: _busy ? null : _editName,
+              icon: const Icon(Icons.edit_outlined),
+            ),
+          ),
+          if (data.name == null)
+            FilledButton(
+              onPressed: _busy ? null : _editName,
+              child: const Text('Definir nome'),
+            )
+          else ...[
+            TextButton.icon(
+              onPressed: _busy ? null : _changeAvatar,
+              icon: const Icon(Icons.add_a_photo_outlined),
+              label: const Text('Alterar foto de perfil'),
+            ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  onPressed: _busy ? null : _create,
+                  icon: const Icon(Icons.add_rounded),
+                  label: const Text('Criar grupo'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : _join,
+                  icon: const Icon(Icons.link_rounded),
+                  label: const Text('Entrar por convite'),
+                ),
+              ],
+            ),
+            if (_pendingInvite != null)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text(
+                  'Convite recebido. Toque em Entrar por convite para confirmar.',
+                ),
+              ),
+            const SizedBox(height: 16),
+            Text('Meus grupos', style: Theme.of(context).textTheme.titleLarge),
+            if (data.groups.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: Text('Você ainda não participa de nenhum grupo.'),
+              ),
+            for (final group in data.groups)
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.groups_rounded),
+                  title: Text(group.name),
+                  subtitle: Text(
+                    group.owner ? 'Administrador' : 'Participante',
+                  ),
+                  onTap: _busy ? null : () => _members(group),
+                  trailing: PopupMenuButton<String>(
+                    enabled: !_busy,
+                    onSelected: (action) => _groupAction(group, action),
+                    itemBuilder: (_) => [
+                      if (group.invite != null) ...[
+                        const PopupMenuItem(
+                          value: 'copy',
+                          child: Text('Copiar link de convite'),
+                        ),
+                        const PopupMenuItem(
+                          value: 'rotate',
+                          child: Text('Renovar link'),
+                        ),
+                      ],
+                      const PopupMenuItem(
+                        value: 'leave',
+                        child: Text('Sair do grupo'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ],
+      ],
+    );
+  }
+}
