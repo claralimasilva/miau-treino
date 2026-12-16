@@ -37,7 +37,7 @@ internal class FitnessBridge(private val activity: Activity) {
                             result.error("fitness_invalid_consent", null, null)
                         } else {
                             try {
-                                FitnessWork.configure(activity, owner, activated, expires)
+                                FitnessWork.configure(activity, owner, activated, expires, call.argument<Boolean>("background") == true)
                                 result.success(null)
                             } catch (_: Exception) {
                                 result.error("fitness_work_failed", null, null)

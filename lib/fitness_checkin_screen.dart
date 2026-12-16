@@ -195,6 +195,7 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
             _permissionValid = false;
             _ready = false;
           });
+        }
         throw const CloudFailure('Permissão removida. Conecte novamente.');
       }
       final state = await GymiauClient(_cloud).load(user);
@@ -218,16 +219,20 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
           groups: Set.of(_selected),
         ),
       );
+      try {
+        await refreshFitnessWork(cloudLockHeld: true);
+      } catch (_) {
+        // Consent is saved; local detection can retry on foreground entry.
       }
-      await refreshFitnessWork(cloudLockHeld: true);
       if (mounted) {
         setState(() {
           _saved = true;
           _message =
               'Preferências salvas neste aparelho. Nenhuma publicação enviada.';
         });
+      }
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         setState(
           () => _message = error is CloudFailure
               ? error.message
@@ -256,8 +261,9 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
           _saved = false;
           _message = 'Autorização de publicação removida.';
         });
+      }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(
           () => _message =
               'Não foi possível remover a autorização. Tente novamente.',

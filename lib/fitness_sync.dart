@@ -42,6 +42,7 @@ Future<FitnessWorkStatus> refreshFitnessWork({
       owner: user,
       activated: consent.activatedAt,
       expires: expiry.toInt(),
+      background: status.backgroundAvailable && status.backgroundGranted,
     );
     return work.status(scan: scan);
   } finally {

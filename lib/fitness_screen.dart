@@ -125,7 +125,15 @@ class _FitnessScreenState extends State<FitnessScreen>
   );
 
   Future<void> _allowBackground() => _run(
-    widget.connect.requestBackgroundPermission,
+    () async {
+      final status = await widget.connect.requestBackgroundPermission();
+      try {
+        await refreshFitnessWork(scan: false);
+      } catch (_) {
+        // Authorization remains valid even if scheduling must retry.
+      }
+      return status;
+    },
     message: (status) => status.backgroundGranted
         ? 'Leitura em segundo plano autorizada.'
         : 'Permissão não concedida. A leitura manual continua disponível.',

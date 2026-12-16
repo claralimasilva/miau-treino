@@ -31,12 +31,14 @@ class FitnessWork {
     required String owner,
     required DateTime activated,
     required int expires,
+    required bool background,
   }) async {
     if (!isAndroidPlatform) return;
     await _channel.invokeMethod<void>('configureFitnessWork', {
       'owner': owner,
       'activated': activated.millisecondsSinceEpoch,
       'expires': expires,
+      'background': background,
     });
   }
 

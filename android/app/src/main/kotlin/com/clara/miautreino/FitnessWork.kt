@@ -45,7 +45,7 @@ internal object FitnessWork {
         return Lease(owner, activated, expires, generation)
     }
 
-    fun configure(context: Context, owner: String, activated: Long, expires: Long) {
+    fun configure(context: Context, owner: String, activated: Long, expires: Long, background: Boolean) {
         val now = System.currentTimeMillis()
         require(owner.matches(Regex("^[0-9a-fA-F-]{36}$")))
         require(activated in 1..now && expires > now)
@@ -58,6 +58,10 @@ internal object FitnessWork {
             }
             check(edit.putString("owner", owner).putLong("activated", activated)
                 .putLong("expires", minOf(expires, now + TimeUnit.HOURS.toMillis(24))).commit())
+            if (!background) {
+                WorkManager.getInstance(context).cancelUniqueWork(WORK)
+                return
+            }
             val request = PeriodicWorkRequestBuilder<FitnessScanWorker>(15, TimeUnit.MINUTES)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
