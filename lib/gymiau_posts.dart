@@ -219,7 +219,9 @@ class GymiauPosts {
       throw const CloudFailure('Você não tem mais acesso a este grupo.');
     }
     if (response.statusCode != 200) {
-      throw const CloudFailure('Não foi possível carregar as publicações. Tente novamente.');
+      throw const CloudFailure(
+        'Não foi possível carregar as publicações. Tente novamente.',
+      );
     }
     final result = jsonDecode(response.body) as Map<String, dynamic>;
     return (result['posts'] as List).cast<Map<String, dynamic>>();

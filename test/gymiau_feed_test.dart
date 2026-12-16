@@ -13,7 +13,9 @@ import 'gymiau_posts_test.dart' show session, user, draft, path;
 
 void main() {
   testWidgets('empty group offers a first publication', (tester) async {
-    final transport = MockClient((_) async => http.Response('{"posts":[]}', 200));
+    final transport = MockClient(
+      (_) async => http.Response('{"posts":[]}', 200),
+    );
     addTearDown(transport.close);
     final cloud = MiauCloud(transport, persistSession: false)
       ..session = session();

@@ -493,7 +493,9 @@ class _GymiauScreenState extends State<GymiauScreen> {
                           width: 52,
                           height: 52,
                           decoration: BoxDecoration(
-                            color: Theme.of(context).colorScheme.primaryContainer,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.primaryContainer,
                             borderRadius: BorderRadius.circular(14),
                           ),
                           child: const Icon(Icons.groups_rounded),
@@ -507,35 +509,37 @@ class _GymiauScreenState extends State<GymiauScreen> {
                                 group.name,
                                 style: Theme.of(context).textTheme.titleMedium,
                               ),
-                              Text(group.owner ? 'Administrador' : 'Participante'),
+                              Text(
+                                group.owner ? 'Administrador' : 'Participante',
+                              ),
                               const Text('Ver publicações'),
                             ],
                           ),
                         ),
                         const Icon(Icons.chevron_right_rounded),
                         PopupMenuButton<String>(
-                    enabled: !_busy,
-                    onSelected: (action) => _groupAction(group, action),
-                    itemBuilder: (_) => [
-                      const PopupMenuItem(
-                        value: 'members',
-                        child: Text('Participantes'),
-                      ),
-                      if (group.invite != null) ...[
-                        const PopupMenuItem(
-                          value: 'copy',
-                          child: Text('Copiar link de convite'),
-                        ),
-                        const PopupMenuItem(
-                          value: 'rotate',
-                          child: Text('Renovar link'),
-                        ),
-                      ],
-                      const PopupMenuItem(
-                        value: 'leave',
-                        child: Text('Sair do grupo'),
-                      ),
-                    ],
+                          enabled: !_busy,
+                          onSelected: (action) => _groupAction(group, action),
+                          itemBuilder: (_) => [
+                            const PopupMenuItem(
+                              value: 'members',
+                              child: Text('Participantes'),
+                            ),
+                            if (group.invite != null) ...[
+                              const PopupMenuItem(
+                                value: 'copy',
+                                child: Text('Copiar link de convite'),
+                              ),
+                              const PopupMenuItem(
+                                value: 'rotate',
+                                child: Text('Renovar link'),
+                              ),
+                            ],
+                            const PopupMenuItem(
+                              value: 'leave',
+                              child: Text('Sair do grupo'),
+                            ),
+                          ],
                         ),
                       ],
                     ),
