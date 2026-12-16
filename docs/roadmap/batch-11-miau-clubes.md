@@ -1,4 +1,4 @@
-# Batch 11 — Miau Clubes: Fotos, feed, reações e comentários
+# Batch 11 — Gymiau: Fotos, feed, reações e comentários
 
 Issue #120 contém a checklist completa e os critérios de implementação.
 
