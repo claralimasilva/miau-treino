@@ -25,7 +25,7 @@ begin
  first_code:=result->'groups'->0->>'invite';
  perform public.gymiau_action(a,'create',jsonb_build_object('id',h,'name','B group'));
  result:=public.gymiau_action(a,'list','{}');
- select row->>'invite' into second_code from jsonb_array_elements(result->'groups') row where row->>'id'=h::text;
+ select item.value->>'invite' into second_code from jsonb_array_elements(result->'groups') as item(value) where item.value->>'id'=h::text;
  if jsonb_array_length(result->'groups')<>2 or first_code is null or second_code is null then
    raise exception 'Multiple groups failed';
  end if;
@@ -47,7 +47,7 @@ begin
  perform public.gymiau_action(b,'join',jsonb_build_object('code',first_code));
  result:=public.gymiau_action(b,'join',jsonb_build_object('code',second_code));
  if jsonb_array_length(result->'groups')<>2 then raise exception 'Join or idempotency failed'; end if;
- if exists(select 1 from jsonb_array_elements(result->'groups') row where row->>'invite' is not null) then
+ if exists(select 1 from jsonb_array_elements(result->'groups') as item(value) where item.value->>'invite' is not null) then
    raise exception 'Invitation leak';
  end if;
  begin
