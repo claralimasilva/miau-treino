@@ -90,6 +90,7 @@ jobs:
           node --check build/web/miau-sw.js
           node --check build/web/pwa-register.js
           node --check build/web/gymiau-media.js
+          node --check build/web/miau-push.js
           node scripts/test_web_worker.cjs
           node scripts/test_pwa_install.cjs
       - uses: actions/upload-artifact@v4
