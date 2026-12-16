@@ -86,6 +86,26 @@ void main() {
     expect(decoded.hasProgress, isTrue);
   });
 
+  test('timed exercise deadlines survive a session round trip', () {
+    final started = DateTime(2026, 12, 16, 10);
+    final deadline = started.add(const Duration(seconds: 20));
+    final session = ActiveSession(
+      workout: const Workout(
+        id: 'timer',
+        name: 'Tempo',
+        exercises: [
+          Exercise(id: 'wall', name: 'Parede', focus: 'Coxas', durationSeconds: 20),
+        ],
+      ),
+      started: started,
+      completed: const [0],
+      exerciseIndex: 0,
+      timedDeadlines: {'wall': deadline, 'missing': deadline},
+    );
+    final restored = ActiveSession.tryDecode(session.encode())!;
+    expect(restored.timedDeadlines, {'wall': deadline});
+  });
+
   test('a session that does not match its workout is not resumed', () {
     final broken = ActiveSession(
       workout: _workout,

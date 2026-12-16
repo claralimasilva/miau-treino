@@ -50,7 +50,7 @@ Future<XFile?> pickGymiauMedia({
       )
     : openFile(
         acceptedTypeGroups: [
-          XTypeGroup(
+          const XTypeGroup(
             label: 'Fotos',
             extensions: [
               'jpg',
