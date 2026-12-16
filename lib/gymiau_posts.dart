@@ -71,6 +71,12 @@ class GymiauPosts {
         .timeout(const Duration(seconds: 25));
     _requireUser(user);
     if (response.statusCode < 200 || response.statusCode >= 300) {
+      if (response.statusCode == 400 &&
+          response.body.contains('Daily upload limit')) {
+        throw const CloudFailure(
+          'Limite de 20 novos envios em 24 horas atingido.',
+        );
+      }
       throw const CloudFailure('Não foi possível concluir a publicação.');
     }
     return jsonDecode(response.body) as Map<String, dynamic>;
