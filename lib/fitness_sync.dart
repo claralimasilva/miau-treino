@@ -2,12 +2,15 @@ import 'cloud_auto.dart';
 import 'fitness_connect.dart';
 import 'fitness_consent.dart';
 import 'fitness_work.dart';
+import 'fitness_publish.dart';
+import 'models.dart';
 import 'platform_support.dart';
 
-// Called on foreground entry and from settings. No cloud publication yet.
+// Foreground publication only; native worker detects locally.
 Future<FitnessWorkStatus> refreshFitnessWork({
   bool scan = true,
   bool cloudLockHeld = false,
+  List<WorkoutRecord>? history,
 }) async {
   const work = FitnessWork();
   if (!isAndroidPlatform) return const FitnessWorkStatus();
@@ -44,15 +47,32 @@ Future<FitnessWorkStatus> refreshFitnessWork({
       expires: expiry.toInt(),
       background: status.backgroundAvailable && status.backgroundGranted,
     );
-    return work.status(scan: scan);
+    final result = await work.status(scan: scan);
+    if (scan && history != null) {
+      const connect = FitnessConnect();
+      final sessions = await connect.readRecentSessions();
+      for (final session in sessions.take(20)) {
+        if (!consent.allowsAutomatic(
+              session, currentUser: user, exerciseGranted: true, now: DateTime.now().toUtc(),
+            ) ||
+            possiblySameWorkout(session, history)) {
+          continue;
+        }
+        await publishFitnessSession(
+          cloud: cloud, connect: connect, consent: consent, session: session,
+          groups: consent.groups, automatic: true,
+        );
+      }
+    }
+    return result;
   } finally {
     if (!cloudLockHeld) trainingCloudBusy = false;
   }
 }
 
-Future<void> refreshFitnessWorkQuietly() async {
+Future<void> refreshFitnessWorkQuietly({List<WorkoutRecord>? history}) async {
   try {
-    await refreshFitnessWork();
+    await refreshFitnessWork(history: history);
   } catch (_) {
     // Optional integration never blocks the workout or startup.
   }
