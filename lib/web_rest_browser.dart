@@ -29,12 +29,12 @@ web.HTMLAudioElement? _audio;
 Future<bool> playWebRestSound() async {
   if (!webRestVisible) return false;
   try {
-    final audio = _audio ??= (web.document.createElement('audio')
-        as web.HTMLAudioElement)
-      ..src = Uri.parse(web.document.baseURI)
-          .resolve('assets/android/app/src/main/res/raw/miau_alerta.wav')
-          .toString()
-      ..preload = 'auto';
+    final audio = _audio ??=
+        (web.document.createElement('audio') as web.HTMLAudioElement)
+          ..src = Uri.parse(web.document.baseURI)
+              .resolve('assets/android/app/src/main/res/raw/miau_alerta.wav')
+              .toString()
+          ..preload = 'auto';
     audio.currentTime = 0;
     await audio.play().toDart;
     return true;

@@ -1704,9 +1704,11 @@ class _SettingsScreenState extends State<_SettingsScreen>
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(played
-            ? 'Som Miau reproduzido.'
-            : 'O navegador não permitiu o som. Confira o volume e tente novamente.'),
+        content: Text(
+          played
+              ? 'Som Miau reproduzido.'
+              : 'O navegador não permitiu o som. Confira o volume e tente novamente.',
+        ),
       ),
     );
   }
@@ -1950,7 +1952,9 @@ class _SettingsScreenState extends State<_SettingsScreen>
                     SwitchListTile.adaptive(
                       contentPadding: EdgeInsets.zero,
                       value: _notificationsEnabled,
-                      onChanged: _loading || _busy ? null : _toggleNotifications,
+                      onChanged: _loading || _busy
+                          ? null
+                          : _toggleNotifications,
                       title: const Text('Som Miau no fim do descanso'),
                       subtitle: const Text(
                         'Funciona com o app visível, quando o navegador permite áudio.',
@@ -3087,7 +3091,8 @@ class _SessionScreenState extends State<_SessionScreen>
   }
 
   void _refreshClock() {
-    if (!mounted || _finishing || _finished || (kIsWeb && !webRestVisible)) return;
+    if (!mounted || _finishing || _finished || (kIsWeb && !webRestVisible))
+      return;
     final restEndsAt = _restEndsAt;
     final now = _now();
     setState(() {
