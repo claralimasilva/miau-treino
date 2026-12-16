@@ -459,6 +459,16 @@ class MainActivity : FlutterActivity() {
         return 0
     }
 
+    override fun onStart() {
+        FitnessWork.setForeground(true)
+        super.onStart()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        FitnessWork.setForeground(false)
+    }
+
     override fun onPause() {
         WidgetSessionCommands.pause()
         super.onPause()
