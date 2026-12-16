@@ -1,0 +1,36 @@
+# Batch 12.5 — Widgets interativos de treino na tela inicial
+
+Issue #129 — checklist e critérios de aceite.
+
+## Objetivo
+Redesenhar os widgets Android do Miau Treino inspirando-se nas quatro referências enviadas pela mantenedora (widgets de treino exibidos no vídeo do Claude), preservando a estética Miau, os temas e a identidade do aplicativo. Executar após o Batch 12 e antes do Batch 13; independente da lógica social do Gymiau.
+
+## Situação atual
+Na main revisada, WorkoutWidgetProvider usa RemoteViews e o recurso workout_widget_info.xml. Exibe apenas o nome do próximo treino sugerido e abre a aba Hoje ao tocar. É necessário ampliar o widget para interações reais, não apenas redesenhar a aparência.
+
+## Quatro formatos (dimensões em células aproximadas; adaptar aos dp e à grade do launcher)
+- [ ] 4×2 compacto: bloco com letra/nome do treino selecionado e ação Trocar; contador de exercícios feitos/total; dois exercícios por página quando houver espaço, com nome, carga e séries/repetições ou duração/velocidade; controles de marcar/desmarcar e setas de paginação.
+- [ ] 4×4 quadrado: cabeçalho com treino selecionado, Trocar, contador, desfazer e progresso segmentado por exercício; mensagem curta de incentivo no estilo Miau; lista de aproximadamente três exercícios por página, detalhes e observações disponíveis, marcação individual e setas.
+- [ ] 2×2 pequeno: treino atual, desfazer, progresso segmentado, um exercício em destaque (nome e detalhes essenciais) e botão grande Feito/Concluir exercício; avançar ao próximo pendente após concluir, sem concluir outros exercícios; permitir correção.
+- [ ] 4×6 grande: cabeçalho e progresso como 4×4; sequência de treinos A/B/C/D (ou nomes reais da ficha, sem limite artificial a quatro), com seleção e indicação do treino atual; lista detalhada de aproximadamente quatro exercícios ou mais conforme o espaço, incluindo observações; marcação individual, paginação e desfazer.
+- [ ] Manter compatibilidade com tamanhos existentes e widgets instalados. Oferecer configurações úteis no seletor Android, prévias e layouts responsivos com degradação elegante para dimensões intermediárias.
+
+## Interação e dados
+- [ ] Reutilizar regras da aba Hoje, sugestões de rotação e estado persistido de sessão; nenhuma ficha paralela ou progresso independente. Seleção manual não altera a rotação indevidamente nem descarta sessão ativa.
+- [ ] Acionar comandos nativos no Android por PendingIntent identificável, sem exigir abrir o app para marcações normais; validar IDs de widget, treino, sessão e exercício. Implementar comandos idempotentes e persistência segura compatível com Flutter, inclusive processo encerrado.
+- [ ] Marcar exercício como concluído usando as mesmas regras da ação de conclusão integral na ficha; não registrar cargas/repetições inventadas, não iniciar automaticamente descansos de séries que não foram registrados. Permitir desfazer a ação com segurança, sem apagar progresso anterior legítimo.
+- [ ] Atualizar todos os widgets e a tela do aplicativo após alterações; evitar sobrescrita de sessão ativa, toques repetidos, perda de progresso, conflitos com backup/restauração ou mudança de conta. Exibir estado adequado sem treino, sem exercícios, concluído, treino em andamento e após reinício.
+- [ ] Navegar entre páginas/exercícios sem marcar automaticamente; Trocar permite navegar/selecionar treino com proteção de sessão existente; abrir tela correta ao tocar no conteúdo; finalização integral do treino e salvamento de histórico devem seguir a confirmação/regras existentes no aplicativo, sem duplicar sessões ou compartilhar no Gymiau automaticamente.
+- [ ] Exibir somente dados presentes na ficha: carga, séries, repetições, tempo, velocidade e observações conforme o tipo. PSE/RPE, drop set, rest-pause etc. aparecem apenas se houver dados correspondentes nas observações ou campos existentes; não criar novo sistema de prescrição neste batch.
+
+## Identidade visual
+- [ ] Aplicar tema rosa e tema neutro, variações claro/escuro, cantos arredondados, patinha/gatinho discreto, tipografia Miau (Nunito/Quicksand quando tecnicamente suportada por RemoteViews), contrastes acessíveis, áreas de toque adequadas e adaptação para nomes longos.
+- [ ] Manter as referências de distribuição de conteúdo sem copiar a estética vinho/rosa do Claude literalmente. Propor protótipos visuais dos quatro formatos para aprovação da mantenedora antes da finalização do layout.
+
+## Validação
+- [ ] Testes de estado e comandos (marcar/desmarcar, desfazer, troca, paginação, atualização, duplicação e concorrência com app).
+- [ ] Testes Android de layouts em diferentes dimensões e versões, incluindo launcher, processo morto, reinício, modo claro/escuro, tema neutro e uso offline.
+- [ ] Conferir desempenho, evitar atualizações frequentes desnecessárias e atualizar README com os quatro widgets e screenshots aprovadas.
+
+## Estado
+Planejamento. Criar branch e PR em rascunho para acompanhamento; sincronizar com a main no início da implementação. Não implementar nem mesclar neste momento.
