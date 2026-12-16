@@ -133,6 +133,7 @@ class TrainingStore extends ChangeNotifier {
       preferences.getString(activeSessionKey),
     );
     _activeSession = session;
+    _changed();
     return session;
   }
 

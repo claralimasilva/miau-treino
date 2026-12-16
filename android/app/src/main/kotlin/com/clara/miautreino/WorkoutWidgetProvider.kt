@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
+import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -39,14 +40,20 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                 val manager = AppWidgetManager.getInstance(context)
                 val ids = allIds(context, manager)
                 val parts = intent.data?.pathSegments ?: return
-                if (widgetId !in ids || parts.size != 3) return
+                if (widgetId !in ids || parts.size != 3 ||
+                    intent.data?.authority != widgetId.toString()) return
                 when (parts[1]) {
                     "previous", "next", "switch", "select" -> navigate(context, widgetId, parts[0], parts[1], parts[2])
                     else -> {
-                        val before = prefs(context).getString(ACTIVE, null)
-                        WidgetSessionCommands.execute(context, parts[0], parts[1], parts[2])
-                        val after = prefs(context).getString(ACTIVE, null)
-                        if (before != after && parts[1] in setOf("done", "undo", "skip")) {
+                        val result = WidgetSessionCommands.execute(context, parts[0], parts[1], parts[2])
+                        val message = when (result) {
+                            WidgetCommandResult.APPLIED -> null
+                            WidgetCommandResult.BLOCKED -> "Treino ocupado. Abra o Miau Treino para continuar."
+                            WidgetCommandResult.STALE -> "Widget atualizado. Confira o exercício e tente novamente."
+                            WidgetCommandResult.FAILED -> "Não foi possível salvar. Tente novamente."
+                        }
+                        if (message != null) Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                        if (result == WidgetCommandResult.APPLIED && parts[1] in setOf("done", "undo", "skip")) {
                             val editor = selections(context).edit()
                             ids.forEach { editor.remove("scope:$it").remove("page:$it") }
                             editor.apply()
@@ -157,7 +164,7 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
             var activeView = active?.optJSONObject("widget")
             val now = System.currentTimeMillis()
             val deadline = activeView?.optLong("deadline") ?: 0L
-            if (raw != null && deadline in 1..now && WidgetSessionCommands.canWrite()) {
+            if (raw != null && deadline in 1..now && WidgetSessionCommands.canWrite(context)) {
                 val before = raw
                 val index = activeView?.optInt("index", 0) ?: 0
                 activeView?.optJSONArray("rows")?.optJSONObject(index)?.optString("id")?.let {
@@ -246,7 +253,7 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                         setViewVisibility(view, if (visible) View.VISIBLE else View.GONE)
                         if (visible) setOnClickPendingIntent(view, command(context, id, revision, action, target))
                     }
-                    val canAct = raw != null && active != null && WidgetSessionCommands.canWrite()
+                    val canAct = raw != null && active != null && WidgetSessionCommands.canWrite(context)
                     val canDone = canAct && restDeadline == 0L && row?.optBoolean("done") == false
                     val canSkip = canAct && restDeadline > 0L && currentRow != null
                     val undo = active?.optJSONObject("widgetUndo")?.optString("exerciseId")

@@ -81,6 +81,27 @@ class WidgetSessionCommandsTest {
         assertEquals(1, expired.getJSONArray("completed").getInt(0))
     }
 
+    @Test fun completedTimedExerciseClearsTimerAndUndoRestoresIt() {
+        val raw = JSONObject(fixture()).put("timedDeadlines", JSONObject().put("b", "2026-12-16T09:01:00Z"))
+        val marked = JSONObject(WidgetSessionCommands.mutate(raw.toString(), "done", "b", 1000L)!!.first)
+        assertFalse(marked.getJSONObject("timedDeadlines").has("b"))
+        assertEquals(0, marked.getJSONObject("beforeCheck").getInt("b"))
+        val undone = JSONObject(WidgetSessionCommands.mutate(marked.toString(), "undo", "b", 2000L)!!.first)
+        assertTrue(undone.getJSONObject("timedDeadlines").has("b"))
+        assertEquals(0, undone.getJSONArray("completed").getInt(1))
+    }
+
+    @Test fun malformedWidgetProjectionCannotMutateSession() {
+        val raw = JSONObject(fixture())
+        raw.getJSONObject("widget").getJSONArray("rows").getJSONObject(0).put("id", "b")
+        assertNull(WidgetSessionCommands.mutate(raw.toString(), "done", "a", 1000L))
+    }
+
+    @Test fun completionStoresPriorCountForFlutterUncheck() {
+        val state = JSONObject(WidgetSessionCommands.mutate(fixture(), "done", "a", 1000L)!!.first)
+        assertEquals(1, state.getJSONObject("beforeCheck").getInt("a"))
+    }
+
     @Test fun finalCompletionDoesNotCreateHistoryOrAnotherSession() {
         val first = WidgetSessionCommands.mutate(fixture(), "done", "a", 1000L)!!.first
         val last = JSONObject(WidgetSessionCommands.mutate(first, "done", "b", 2000L)!!.first)

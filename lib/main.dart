@@ -3088,6 +3088,7 @@ class _SessionScreenState extends State<_SessionScreen>
   DateTime? _lastActivity;
   bool _saveWarningShown = false;
   bool _widgetSuspended = false;
+  bool _widgetHandoffRequested = false;
   bool _returningToToday = false;
   int _widgetLifecycle = 0;
   WebRestLifecycle? _webRestLifecycle;
@@ -3123,12 +3124,14 @@ class _SessionScreenState extends State<_SessionScreen>
       _started = _now();
       _workout = widget.workout;
       _completed = _workout.exercises.map((_) => 0).toList();
+      if (widget.openExercise) _showList = false;
     } else {
       _started = resume.started;
       _workout = resume.workout;
       _completed = [...resume.completed];
       _performedSets.addAll(resume.performedSets ?? const []);
       _timedDeadlines.addAll(resume.timedDeadlines);
+      _beforeCheck.addAll(resume.beforeCheck);
       _exerciseIndex = resume.exerciseIndex;
       if (widget.openExercise) _showList = false;
       _lastActivity = resume.lastActivity;
@@ -3167,6 +3170,7 @@ class _SessionScreenState extends State<_SessionScreen>
     restEndsAt: _restEndsAt,
     restNotificationId: _restNotificationScheduled ? _restNotificationId : null,
     timedDeadlines: Map.of(_timedDeadlines),
+    beforeCheck: Map.of(_beforeCheck),
   );
 
   void _persist() {
@@ -3284,21 +3288,38 @@ class _SessionScreenState extends State<_SessionScreen>
   }
 
   Future<void> _yieldToWidget(int generation) async {
-    if (_finishing || _finished || _sessionOverlay != null) return;
+    if (_finishing || _finished || _sessionOverlay != null || _widgetSuspended) return;
     setState(() => _widgetSuspended = true);
-    await widget.store.waitForWrites();
-    if (!mounted || generation != _widgetLifecycle) return;
+    _widgetHandoffRequested = false;
     try {
+      // Waiting for the queue alone cannot detect an earlier write failure.
+      // Persist the exact in-memory snapshot before allowing native changes.
+      await widget.store.saveActiveSession(_sessionSnapshot());
+      if (!mounted || generation != _widgetLifecycle) return;
+      _widgetHandoffRequested = true;
       await homeWidgetChannel.invokeMethod<bool>('yieldSessionToWidget');
     } on PlatformException {
       // Flutter remains the owner when the native handoff is unavailable.
     } on MissingPluginException {
       // Test hosts do not provide this channel.
+    } catch (error) {
+      _sessionSaveWarning(error);
     }
   }
 
   Future<void> _resumeFromWidget(int generation) async {
     try {
+      await widget.store.waitForWrites();
+      if (!mounted || generation != _widgetLifecycle) return;
+      // If the save failed or resume won the race before the handoff,
+      // keep the newer in-memory state instead of loading a stale snapshot.
+      if (!_widgetHandoffRequested) {
+        setState(() => _widgetSuspended = false);
+        _refreshClock();
+        _startClock();
+        _persist();
+        return;
+      }
       final prior = widget.store.activeSession;
       final saved = await widget.store.reloadWidgetSession();
       if (!mounted || generation != _widgetLifecycle) return;
@@ -3318,7 +3339,9 @@ class _SessionScreenState extends State<_SessionScreen>
           _restNotificationId = saved.restNotificationId;
           _restNotificationScheduled = saved.restNotificationId != null;
           _restRemaining = _restEndsAt == null ? 0 : 1;
-          _beforeCheck.clear();
+          _beforeCheck
+            ..clear()
+            ..addAll(saved.beforeCheck);
           _timedDeadlines
             ..clear()
             ..addAll(saved.timedDeadlines);
@@ -3330,6 +3353,7 @@ class _SessionScreenState extends State<_SessionScreen>
       return;
     }
     if (!mounted || generation != _widgetLifecycle) return;
+    _widgetHandoffRequested = false;
     setState(() => _widgetSuspended = false);
     _refreshClock();
     _startClock();

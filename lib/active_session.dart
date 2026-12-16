@@ -18,6 +18,7 @@ class ActiveSession {
     this.restEndsAt,
     this.restNotificationId,
     this.timedDeadlines = const {},
+    this.beforeCheck = const {},
   });
 
   /// The workout as edited during the session (exercise ids and order match
@@ -38,6 +39,7 @@ class ActiveSession {
   /// Id of the native rest-end alarm, so a resumed session can cancel it.
   final String? restNotificationId;
   final Map<String, DateTime> timedDeadlines;
+  final Map<String, int> beforeCheck;
 
   bool get hasProgress => completed.any((sets) => sets > 0);
 
@@ -60,6 +62,7 @@ class ActiveSession {
     if (lastActivity != null) 'lastActivity': lastActivity!.toIso8601String(),
     if (restEndsAt != null) 'restEndsAt': restEndsAt!.toIso8601String(),
     if (restNotificationId != null) 'restNotificationId': restNotificationId,
+    if (beforeCheck.isNotEmpty) 'beforeCheck': beforeCheck,
     if (timedDeadlines.isNotEmpty)
       'timedDeadlines': {
         for (final entry in timedDeadlines.entries)
@@ -104,6 +107,18 @@ class ActiveSession {
           }
         }
       }
+      final rawBefore = json['beforeCheck'];
+      final before = <String, int>{};
+      if (rawBefore is Map) {
+        for (final (i, exercise) in workout.exercises.indexed) {
+          final value = rawBefore[exercise.id];
+          if (value is int && value >= 0 &&
+              value < exercise.completionCount &&
+              completed[i] >= exercise.completionCount) {
+            before[exercise.id] = value;
+          }
+        }
+      }
       return ActiveSession(
         workout: workout,
         started: started,
@@ -121,6 +136,7 @@ class ActiveSession {
         restEndsAt: DateTime.tryParse('${json['restEndsAt']}'),
         restNotificationId: json['restNotificationId'] as String?,
         timedDeadlines: timers,
+        beforeCheck: before,
       );
     } on FormatException {
       return null;

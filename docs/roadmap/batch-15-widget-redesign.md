@@ -29,3 +29,10 @@ As quatro referências originais do Batch 12.5 não puderam ser recuperadas; usa
 - Capacidade de linhas depende da altura efetiva e da escala de fonte; espaços reduzidos priorizam exercício atual e ação principal. 4×2 baixo pode mostrar só o principal, 4×4 com altura mínima pode mostrar uma linha secundária, formatos maiores exibem até três secundárias. Sem áreas de peso vertical forçadas. Legado muito baixo é informativo.
 - Descanso mostra nome, contagem nativa e próxima série/exercício, sem temporizador extra. Seleção de fichas no tamanho grande quando couber; progresso/paginação ocultados quando reduzidos.
 - Testes Kotlin de capacidade e script de contrato XML/IDs/RemoteViews na CI. Não são capturas nem prova de renderização no Smart Launcher. Ajustes finos após teste físico.
+
+## Etapa 3 — comandos e propriedade da sessão
+- Gravação confirmada da sessão antes do handoff nativo. Se a gravação falhar ou retomada ocorrer antes do handoff, Flutter conserva a versão em memória e tenta persistir novamente. Engine recém-anexado bloqueia comandos; só libera após pausa e entrega explícita; processo sem engine usa sessão persistida.
+- Comandos validam revisão, identidade do widget, alinhamento de IDs e índice, e journal de restauração. Toast explica recusa por concorrência/revisão ou erro de gravação; atualiza todos os widgets. Não cria sessão/histórico/check-in.
+- Feito integral remove prazo do exercício por duração e guarda contagem anterior em beforeCheck compatível com Dart; Desfazer nativo restaura snapshot anterior com nova revisão. Flutter preserva contagem anterior ao retomar/desmarcar, sem apagar séries detalhadas anteriores à marcação.
+- Corrigido início confirmado pelo widget para abrir o exercício mesmo em sessão nova.
+- Testes Kotlin de propriedade, timer, projeção e contagem; teste Dart de persistência. Ainda não prova funcionamento em launcher físico. Abertura contextual e descanso serão revisados na etapa 4.
