@@ -27,7 +27,6 @@ import 'reports_screen.dart';
 import 'share_workout_card.dart';
 import 'app_settings.dart';
 import 'fitness_screen.dart';
-import 'fitness_sync.dart';
 import 'fitness_background.dart';
 import 'data_backup.dart';
 import 'cloud_panel.dart';
@@ -266,30 +265,12 @@ class _HomeShellState extends State<HomeShell> {
       if (_gymiauInvite != null) _tab = 2;
     }
     _cloudTimer = Timer.periodic(const Duration(minutes: 5), (_) {
-      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
-        unawaited(
-          refreshFitnessWorkQuietly(
-            history: widget.store.workoutActive
-                ? null
-                : widget.store.data.history,
-          ),
-        );
-      }
       _syncCloud();
       unawaited(_checkUpdatesWhenIdle());
     });
     if (isAndroidPlatform) {
       _fitnessLifecycle = AppLifecycleListener(
-        onResume: () {
-          unawaited(_openWidgetContext());
-          unawaited(
-            refreshFitnessWorkQuietly(
-              history: widget.store.workoutActive
-                  ? null
-                  : widget.store.data.history,
-            ),
-          );
-        },
+        onResume: () => unawaited(_openWidgetContext()),
       );
       homeWidgetChannel.setMethodCallHandler((call) async {
         if (call.method == 'widgetOpenAvailable' && mounted) {
@@ -305,13 +286,6 @@ class _HomeShellState extends State<HomeShell> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         unawaited(_runStartup().whenComplete(_syncCloud));
-        unawaited(
-          refreshFitnessWorkQuietly(
-            history: widget.store.workoutActive
-                ? null
-                : widget.store.data.history,
-          ),
-        );
       }
     });
   }

@@ -6,7 +6,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import androidx.health.connect.client.HealthConnectClient
-import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import io.flutter.plugin.common.BinaryMessenger
@@ -28,7 +27,7 @@ internal class FitnessBridge(private val activity: Activity) {
                     "status" -> query(result)
                     "readRecentSessions" -> readRecentSessions(result)
                     "requestExercisePermission" -> request(result)
-                    "requestBackgroundPermission" -> request(result, background = true)
+                    "requestBackgroundPermission" -> result.error("fitness_background_paused", null, null)
                     "configureFitnessWork" -> {
                         val owner = call.argument<String>("owner")
                         val activated = call.argument<Number>("activated")?.toLong()
@@ -37,7 +36,7 @@ internal class FitnessBridge(private val activity: Activity) {
                             result.error("fitness_invalid_consent", null, null)
                         } else {
                             try {
-                                FitnessWork.configure(activity, owner, activated, expires, call.argument<Boolean>("background") == true)
+                                FitnessWork.configure(activity, owner, activated, expires, false)
                                 result.success(null)
                             } catch (_: Exception) {
                                 result.error("fitness_work_failed", null, null)
@@ -52,7 +51,13 @@ internal class FitnessBridge(private val activity: Activity) {
                             result.error("fitness_work_failed", null, null)
                         }
                     }
-                    "fitnessWorkStatus" -> result.success(FitnessWork.status(activity))
+                    "fitnessWorkStatus" -> {
+                        try {
+                            result.success(FitnessWork.status(activity))
+                        } catch (_: Exception) {
+                            result.error("fitness_work_failed", null, null)
+                        }
+                    }
                     "scanFitnessWork" -> scanWork(result)
                     "revokePermissions" -> {
                         if (pending != null) {
@@ -97,9 +102,8 @@ internal class FitnessBridge(private val activity: Activity) {
                             client.permissionController.revokeAllPermissions()
                         }
                         val granted = client.permissionController.getGrantedPermissions()
-                        val backgroundAvailable = client.features.getFeatureStatus(
-                            HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND,
-                        ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+                        // Background processing is paused in the startup hotfix.
+                        val backgroundAvailable = false
                         mapOf(
                             "availability" to status,
                             "exerciseGranted" to granted.contains(exercisePermission),
@@ -118,6 +122,10 @@ internal class FitnessBridge(private val activity: Activity) {
                     )
                 }
                 handler.post { if (generation == currentGeneration) result.success(response) }
+            } catch (_: LinkageError) {
+                handler.post {
+                    if (generation == currentGeneration) result.error("fitness_access_failed", null, null)
+                }
             } catch (_: Exception) {
                 handler.post {
                     if (generation == currentGeneration) result.error("fitness_access_failed", null, null)
@@ -144,6 +152,10 @@ internal class FitnessBridge(private val activity: Activity) {
             } catch (_: SecurityException) {
                 handler.post {
                     if (generation == currentGeneration) result.error("fitness_permission_required", null, null)
+                }
+            } catch (_: LinkageError) {
+                handler.post {
+                    if (generation == currentGeneration) result.error("fitness_read_failed", null, null)
                 }
             } catch (_: Exception) {
                 handler.post {
