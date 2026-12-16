@@ -28,6 +28,7 @@ import 'share_workout_card.dart';
 import 'app_settings.dart';
 import 'fitness_screen.dart';
 import 'fitness_sync.dart';
+import 'fitness_background.dart';
 import 'data_backup.dart';
 import 'cloud_panel.dart';
 import 'cloud_auto.dart';
@@ -58,6 +59,12 @@ Future<void> _sendRestCommand(
 
 Future<void> _cancelRestAlarm(String id) =>
     _sendRestCommand('cancelRestFinished', {'id': id});
+
+@pragma('vm:entry-point')
+Future<void> fitnessBackgroundMain() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await runFitnessBackground();
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
