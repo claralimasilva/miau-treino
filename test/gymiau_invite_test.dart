@@ -9,7 +9,12 @@ void main() {
     expect(link.scheme, 'https');
     expect(link.host, 'claralimasilva.github.io');
     expect(link.path, '/miau-treino/gymiau-invite.html');
-    expect(GymiauInvite.parse('https://claralimasilva.github.io/miau-treino/?gymiau=$code'), code);
+    expect(
+      GymiauInvite.parse(
+        'https://claralimasilva.github.io/miau-treino/?gymiau=$code',
+      ),
+      code,
+    );
     expect(GymiauInvite.parse(link.toString()), code);
     expect(GymiauInvite.parse('  ${code.toUpperCase()}  '), code);
   });

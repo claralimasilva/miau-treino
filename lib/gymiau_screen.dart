@@ -10,7 +10,12 @@ import 'gymiau_invite.dart';
 import 'training_store.dart';
 
 class GymiauScreen extends StatefulWidget {
-  const GymiauScreen({super.key, required this.store, this.invite, this.onInviteUsed});
+  const GymiauScreen({
+    super.key,
+    required this.store,
+    this.invite,
+    this.onInviteUsed,
+  });
   final TrainingStore store;
   final String? invite;
   final ValueChanged<String>? onInviteUsed;
@@ -377,7 +382,9 @@ class _GymiauScreenState extends State<GymiauScreen> {
             if (_pendingInvite != null)
               const Padding(
                 padding: EdgeInsets.only(top: 8),
-                child: Text('Convite recebido. Toque em Entrar por convite para confirmar.'),
+                child: Text(
+                  'Convite recebido. Toque em Entrar por convite para confirmar.',
+                ),
               ),
             const SizedBox(height: 16),
             Text('Meus grupos', style: Theme.of(context).textTheme.titleLarge),

@@ -214,7 +214,9 @@ class _HomeShellState extends State<HomeShell> {
 
   Future<void> _readNativeGymiauInvite() async {
     try {
-      final raw = await homeWidgetChannel.invokeMethod<String>('takeGymiauInvite');
+      final raw = await homeWidgetChannel.invokeMethod<String>(
+        'takeGymiauInvite',
+      );
       final code = raw == null ? null : GymiauInvite.parse(raw);
       if (!mounted || code == null) return;
       setState(() {
