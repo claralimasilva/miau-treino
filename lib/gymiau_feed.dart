@@ -20,11 +20,13 @@ class GymiauFeed extends StatefulWidget {
     required this.user,
     required this.group,
     this.cloud,
+    this.onGroupAction,
   });
 
   final String user;
   final GymiauGroup group;
   final MiauCloud? cloud;
+  final Future<void> Function(GymiauGroup, String)? onGroupAction;
 
   @override
   State<GymiauFeed> createState() => _GymiauFeedState();
@@ -32,7 +34,13 @@ class GymiauFeed extends StatefulWidget {
 
 class _GymiauFeedState extends State<GymiauFeed> {
   late final _api = GymiauPosts(widget.cloud ?? trainingCloudClient);
+  late GymiauGroup _group = widget.group;
   List<Map<String, dynamic>> _rows = [];
+  List<Map<String, dynamic>>? _members;
+  String? _membersError;
+  bool _verified = false;
+  bool _membersBusy = false;
+  int _tab = 0;
   bool _busy = false;
   bool _more = false;
   String? _error;
@@ -55,6 +63,9 @@ class _GymiauFeedState extends State<GymiauFeed> {
         _rows = [];
         _more = false;
         _generation++;
+        _verified = false;
+        _members = null;
+        _membersError = null;
       }
     });
     try {
@@ -68,10 +79,16 @@ class _GymiauFeedState extends State<GymiauFeed> {
       }
       trainingCloudBusy = true;
       late final List<Map<String, dynamic>> page;
+      GymiauGroup? updated;
       try {
+        if (!append) {
+          updated = GymiauGroup.fromJson(await GymiauClient(_api.cloud).groupView(
+            widget.user, _group.id,
+          ));
+        }
         page = await _api.feed(
           widget.user,
-          widget.group.id,
+          _group.id,
           before: append && _rows.isNotEmpty ? _rows.last : null,
         );
       } finally {
@@ -84,6 +101,8 @@ class _GymiauFeedState extends State<GymiauFeed> {
         for (final row in page) row['id'] as String: row,
       };
       setState(() {
+        if (updated != null) _group = updated;
+        _verified = true;
         _rows = unique.values.toList();
         _more = page.length == 20;
       });
@@ -91,6 +110,8 @@ class _GymiauFeedState extends State<GymiauFeed> {
       if (mounted) {
         setState(() {
           _rows = [];
+          _verified = false;
+          _members = null;
           _more = false;
           _error = error is CloudFailure
               ? error.message
@@ -103,7 +124,7 @@ class _GymiauFeedState extends State<GymiauFeed> {
   }
 
   Future<void> _moderate(Map<String, dynamic> row) async {
-    if (_busy || !_valid || trainingCloudBusy || !widget.group.owner) return;
+    if (_busy || !_valid || trainingCloudBusy || !_group.owner) return;
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -129,7 +150,7 @@ class _GymiauFeedState extends State<GymiauFeed> {
     trainingCloudBusy = true;
     setState(() => _busy = true);
     try {
-      await _api.moderate(widget.user, widget.group.id, row['id'] as String);
+      await _api.moderate(widget.user, _group.id, row['id'] as String);
       if (mounted && _valid) {
         setState(() => _rows.removeWhere((item) => item['id'] == row['id']));
       }
@@ -158,120 +179,196 @@ class _GymiauFeedState extends State<GymiauFeed> {
     if (mounted) await _load();
   }
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(
-        widget.group.name,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+  Future<void> _loadMembers() async {
+    if (_membersBusy || !_verified || !_valid || trainingCloudBusy) return;
+    final generation = _generation;
+    setState(() { _membersBusy = true; _membersError = null; });
+    trainingCloudBusy = true;
+    try {
+      final result = await GymiauClient(_api.cloud).request(
+        widget.user, 'members', {'id': _group.id},
+      );
+      if (!mounted || !_valid || generation != _generation) return;
+      final members = (result['members'] as List).cast<Map<String, dynamic>>();
+      setState(() => _members = members);
+    } catch (error) {
+      if (mounted && generation == _generation) {
+        setState(() {
+          _members = null;
+          _membersError = error is CloudFailure
+              ? error.message : 'Não foi possível consultar os participantes.';
+        });
+      }
+    } finally {
+      trainingCloudBusy = false;
+      if (mounted) setState(() => _membersBusy = false);
+    }
+  }
+
+  Future<void> _action(String action) async {
+    if (_busy || _membersBusy || !_verified || !_valid || widget.onGroupAction == null) return;
+    try {
+      await widget.onGroupAction!(_group, action);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(error is CloudFailure ? error.message : 'Não foi possível concluir a ação.'),
+      ));
+    }
+    if (!mounted || !_valid) return;
+    await _load();
+    if (_tab == 2 && _verified) await _loadMembers();
+  }
+
+  Future<void> _openPost(Map<String, dynamic> row) async {
+    if (!_verified || !_valid) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => _PostDetail(api: _api, user: widget.user, group: _group.id,
+        post: row['id'] as String),
+    ));
+    if (mounted && _valid) await _load();
+  }
+
+  Widget _header(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: AspectRatio(
+          aspectRatio: 3,
+          child: GymiauBanner(api: GymiauBanners(_api.cloud), user: widget.user,
+            path: _verified ? _group.bannerPath : null),
+        ),
       ),
-      actions: [
-        IconButton(
-          tooltip: 'Minhas publicações',
-          onPressed: _busy || !_valid ? null : _manage,
-          icon: const Icon(Icons.photo_library_outlined),
+      const SizedBox(height: 10),
+      Text(_group.name, style: Theme.of(context).textTheme.headlineSmall),
+      if (_verified)
+        Wrap(spacing: 12, runSpacing: 4, children: [
+          if (_group.memberCount != null)
+            Text('${_group.memberCount} participantes'),
+          Text(_group.owner ? 'Você: administrador' : 'Você: membro'),
+        ]),
+      const SizedBox(height: 8),
+      TabBar(
+        isScrollable: true,
+        tabAlignment: TabAlignment.start,
+        onTap: (index) {
+          setState(() => _tab = index);
+          if (index == 2 && _members == null) _loadMembers();
+        },
+        tabs: const [
+          Tab(text: 'Publicações'), Tab(text: 'Classificação'), Tab(text: 'Detalhes'),
+        ],
+      ),
+      const SizedBox(height: 12),
+    ],
+  );
+
+  Widget _details() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text('Participantes', style: Theme.of(context).textTheme.titleLarge),
+      if (_membersBusy) const LinearProgressIndicator(),
+      if (_membersError != null) Text(_membersError!),
+      if (!_membersBusy && _members == null)
+        TextButton(onPressed: _loadMembers, child: const Text('Consultar participantes')),
+      for (final member in _members ?? const <Map<String, dynamic>>[])
+        ListTile(
+          leading: GymiauAvatar(value: member['avatar'] as String?),
+          title: Text(member['name'] as String),
+          subtitle: Text(member['owner'] == true ? 'Administrador' : 'Membro'),
         ),
-        IconButton(
-          tooltip: 'Atualizar feed',
-          onPressed: _busy || !_valid ? null : () => _load(),
-          icon: const Icon(Icons.refresh),
-        ),
+      if (widget.onGroupAction != null) ...[
+        const Divider(),
+        if (_group.owner) ...[
+          ListTile(leading: const Icon(Icons.image_outlined), title: const Text('Alterar capa'),
+            onTap: () => _action('banner')),
+          ListTile(leading: const Icon(Icons.manage_accounts_outlined), title: const Text('Administrar participantes'),
+            onTap: () => _action('members')),
+          if (_group.invite != null) ...[
+            ListTile(leading: const Icon(Icons.link_rounded), title: const Text('Copiar link de convite'),
+              onTap: () => _action('copy')),
+            ListTile(leading: const Icon(Icons.refresh), title: const Text('Renovar link'),
+              onTap: () => _action('rotate')),
+          ],
+        ],
+        ListTile(leading: const Icon(Icons.logout), title: const Text('Sair do grupo'),
+          onTap: () => _action('leave')),
       ],
-    ),
-    floatingActionButton: _valid
-        ? FloatingActionButton(
-            onPressed: _busy ? null : _compose,
-            tooltip: 'Nova publicação',
-            child: const Icon(Icons.add_a_photo_outlined),
-          )
-        : null,
-    body: !_valid
+    ],
+  );
+
+  Widget _status() {
+    if (_busy) return const Padding(padding: EdgeInsets.all(24),
+      child: Center(child: CircularProgressIndicator()));
+    if (_error != null) return Column(children: [
+      Text(_error!, textAlign: TextAlign.center),
+      TextButton(onPressed: () async {
+        await _load();
+        if (_tab == 2 && _verified) await _loadMembers();
+      }, child: const Text('Tentar novamente')),
+    ]);
+    if (_rows.isEmpty) return Padding(padding: const EdgeInsets.all(24),
+      child: Column(children: [
+        const Icon(Icons.photo_library_outlined, size: 44),
+        const SizedBox(height: 12),
+        const Text('Nenhuma publicação neste grupo ainda.', textAlign: TextAlign.center),
+        const SizedBox(height: 12),
+        FilledButton.icon(onPressed: _compose, icon: const Icon(Icons.add_a_photo_outlined),
+          label: const Text('Publicar primeiro treino')),
+      ]));
+    return _more ? TextButton(onPressed: () => _load(append: true), child: const Text('Carregar mais'))
+      : const SizedBox.shrink();
+  }
+
+  @override
+  Widget build(BuildContext context) => DefaultTabController(
+    length: 3,
+    child: Scaffold(
+      appBar: AppBar(
+        title: const Text('Gymiau'),
+        actions: [
+          IconButton(tooltip: 'Minhas publicações', onPressed: _busy || !_valid ? null : _manage,
+            icon: const Icon(Icons.photo_library_outlined)),
+          IconButton(tooltip: 'Atualizar feed', onPressed: _busy || !_valid || _membersBusy ? null : () async {
+            await _load();
+            if (_tab == 2 && _verified) await _loadMembers();
+          }, icon: const Icon(Icons.refresh)),
+        ],
+      ),
+      floatingActionButton: _valid && _verified && _tab == 0
+        ? FloatingActionButton(onPressed: _busy ? null : _compose, tooltip: 'Nova publicação',
+          child: const Icon(Icons.add_rounded)) : null,
+      body: !_valid
         ? const Center(child: Text('A conta mudou. Volte ao Gymiau.'))
         : RefreshIndicator(
-            onRefresh: () => _load(),
-            child: ListView.builder(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
-              itemCount: _rows.length + 2,
-              itemBuilder: (context, position) {
-                if (position == 0) {
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(18),
-                      child: AspectRatio(
-                        aspectRatio: 3,
-                        child: GymiauBanner(
-                          api: GymiauBanners(_api.cloud),
-                          user: widget.user,
-                          path: widget.group.bannerPath,
-                        ),
-                      ),
-                    ),
-                  );
-                }
-                final index = position - 1;
-                if (index == _rows.length) {
-                  if (_busy) {
-                    return const Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Center(child: CircularProgressIndicator()),
-                    );
-                  }
-                  if (_error != null) {
-                    return Column(
-                      children: [
-                        Text(_error!, textAlign: TextAlign.center),
-                        TextButton(
-                          onPressed: () => _load(),
-                          child: const Text('Tentar novamente'),
-                        ),
-                      ],
-                    );
-                  }
-                  if (_rows.isEmpty) {
-                    return Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        children: [
-                          const Icon(Icons.photo_library_outlined, size: 44),
-                          const SizedBox(height: 12),
-                          const Text(
-                            'Nenhuma publicação neste grupo ainda.',
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 12),
-                          FilledButton.icon(
-                            onPressed: _compose,
-                            icon: const Icon(Icons.add_a_photo_outlined),
-                            label: const Text('Publicar primeiro treino'),
-                          ),
-                        ],
-                      ),
-                    );
-                  }
-                  return _more
-                      ? TextButton(
-                          onPressed: () => _load(append: true),
-                          child: const Text('Carregar mais'),
-                        )
-                      : const SizedBox.shrink();
-                }
-                final row = _rows[index];
-                return _FeedCard(
-                  key: ValueKey('$_generation:${row['id']}'),
-                  row: row,
-                  user: widget.user,
-                  api: _api,
-                  onManage: row['mine'] == true ? _manage : null,
-                  onModerate: widget.group.owner && !_busy && _valid
-                      ? () => _moderate(row)
-                      : null,
-                );
-              },
-            ),
+          onRefresh: () async {
+            if (_membersBusy) return;
+            await _load();
+            if (_tab == 2 && _verified) await _loadMembers();
+          },
+          child: ListView.builder(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
+            itemCount: _tab == 0 && _verified ? _rows.length + 2 : 2,
+            itemBuilder: (context, position) {
+              if (position == 0) return _header(context);
+              if (!_verified || _error != null) return _status();
+              if (_tab == 1) return const Padding(padding: EdgeInsets.all(24),
+                child: Text('Classificação em preparação. Nenhum resultado disponível.',
+                  textAlign: TextAlign.center));
+              if (_tab == 2) return _details();
+              final index = position - 1;
+              if (index == _rows.length) return _status();
+              final row = _rows[index];
+              return _FeedCard(key: ValueKey('$_generation:${row['id']}'),
+                row: row, user: widget.user, api: _api,
+                onOpen: () => _openPost(row),
+                onManage: row['mine'] == true ? _manage : null,
+                onModerate: _group.owner && !_busy && _valid ? () => _moderate(row) : null);
+            },
           ),
+        ),
+    ),
   );
 }
 
@@ -283,6 +380,8 @@ class _FeedCard extends StatefulWidget {
     required this.api,
     this.onManage,
     this.onModerate,
+    this.onOpen,
+    this.detail = false,
   });
 
   final Map<String, dynamic> row;
@@ -290,6 +389,8 @@ class _FeedCard extends StatefulWidget {
   final GymiauPosts api;
   final VoidCallback? onManage;
   final VoidCallback? onModerate;
+  final VoidCallback? onOpen;
+  final bool detail;
 
   @override
   State<_FeedCard> createState() => _FeedCardState();
@@ -380,7 +481,7 @@ class _FeedCardState extends State<_FeedCard> {
                   child: Center(child: CircularProgressIndicator()),
                 );
               }
-              return Image.memory(
+              final image = Image.memory(
                 snapshot.data!,
                 cacheWidth: workout ? null : 1000,
                 fit: BoxFit.contain,
@@ -388,12 +489,64 @@ class _FeedCardState extends State<_FeedCard> {
                 errorBuilder: (_, error, stackTrace) =>
                     const Text('Imagem indisponível. Atualize o feed.'),
               );
+              return widget.detail
+                  ? InteractiveViewer(minScale: 1, maxScale: 4, child: image)
+                  : image;
             },
           ),
           if (caption.isNotEmpty)
             Padding(padding: const EdgeInsets.all(16), child: Text(caption)),
+          if (widget.onOpen != null)
+            TextButton.icon(onPressed: widget.onOpen, icon: const Icon(Icons.open_in_new),
+              label: const Text('Ver publicação')),
         ],
       ),
     );
   }
+}
+
+/// Never render the cached feed row as a new detail view: authorize the
+/// individual post against the current group first, even for its author.
+class _PostDetail extends StatefulWidget {
+  const _PostDetail({required this.api, required this.user, required this.group, required this.post});
+  final GymiauPosts api;
+  final String user, group, post;
+  @override
+  State<_PostDetail> createState() => _PostDetailState();
+}
+
+class _PostDetailState extends State<_PostDetail> {
+  late Future<Map<String, dynamic>> _row;
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  void _load() {
+    _row = GymiauClient(widget.api.cloud).groupView(widget.user, widget.group, post: widget.post);
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Publicação')),
+    body: FutureBuilder<Map<String, dynamic>>(
+      future: _row,
+      builder: (context, snapshot) {
+        if (widget.api.cloud.userId != widget.user) {
+          return const Center(child: Text('A conta mudou.'));
+        }
+        if (snapshot.hasError) return Center(child: Column(
+          mainAxisSize: MainAxisSize.min, children: [
+            const Text('Publicação indisponível.'),
+            TextButton(onPressed: () => setState(_load), child: const Text('Tentar novamente')),
+          ],
+        ));
+        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+        return ListView(padding: const EdgeInsets.all(12), children: [
+          _FeedCard(row: snapshot.data!, user: widget.user, api: widget.api, detail: true),
+        ]);
+      },
+    ),
+  );
 }

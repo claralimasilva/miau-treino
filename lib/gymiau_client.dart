@@ -10,6 +10,7 @@ class GymiauGroup {
     required this.owner,
     this.invite,
     this.bannerPath,
+    this.memberCount,
   });
 
   factory GymiauGroup.fromJson(Map<String, dynamic> row) => GymiauGroup(
@@ -18,6 +19,7 @@ class GymiauGroup {
     owner: row['owner'] as bool,
     invite: row['invite'] as String?,
     bannerPath: row['banner_path'] as String?,
+    memberCount: row['member_count'] as int?,
   );
 
   final String id;
@@ -25,6 +27,7 @@ class GymiauGroup {
   final bool owner;
   final String? invite;
   final String? bannerPath;
+  final int? memberCount;
 }
 
 class GymiauState {
@@ -100,6 +103,36 @@ class GymiauClient {
     Map<String, Object> payload = const {},
   ]) async =>
       GymiauState.fromJson(await request(expectedUser, operation, payload));
+
+  Future<Map<String, dynamic>> groupView(
+    String user, String group, {String? post}
+  ) async {
+    if (cloud.userId != user) throw const CloudFailure('A conta mudou.');
+    final headers = await cloud.headers();
+    if (cloud.userId != user) throw const CloudFailure('A conta mudou.');
+    final response = await cloud.client.post(
+      Uri.parse('$cloudUrl/rest/v1/rpc/gymiau_group_view'),
+      headers: headers,
+      body: jsonEncode({
+        'expected_user': user, 'group_id': group,
+        if (post != null) 'post_id': post,
+      }),
+    ).timeout(const Duration(seconds: 25));
+    if (cloud.userId != user) throw const CloudFailure('A conta mudou.');
+    if (response.statusCode == 401) {
+      if (headers['Authorization'] == 'Bearer ${cloud.session?['access_token']}') {
+        await cloud.signOut();
+      }
+      throw const CloudFailure('Sua sessão expirou. Entre novamente.');
+    }
+    if (response.statusCode == 403) {
+      throw const CloudFailure('Grupo ou publicação indisponível.');
+    }
+    if (response.statusCode != 200) {
+      throw const CloudFailure('Não foi possível carregar. Tente novamente.');
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
 
   static String newGroupId() {
     final random = Random.secure();
