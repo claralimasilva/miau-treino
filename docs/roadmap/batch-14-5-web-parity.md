@@ -71,7 +71,7 @@ Preservar modo offline, dados pessoais e todas as funções Android. Não inicia
 ## Etapa 7 — Revisão e preparação de produção (16/12/2026)
 
 - Etapa 5: Flutter quality e Flutter Web aprovados no commit 58057eff.
-- Etapa 6: SQL (run 49834809077) aprovado, incluindo isolamento, quota/expiração e claim diário; correção do lint curly_braces_in_flow_control_structures em web_push_browser.dart após falha 49834806234. A nova revisão exige CI completa.
+- Etapa 6: SQL (run 49834809077) aprovado, incluindo isolamento, expiração e claim diário; correção do lint curly_braces_in_flow_control_structures em web_push_browser.dart após falha 49834806234. A nova revisão exige CI completa.
 - Produção: migration batch_14_5_01_web_push aplicada; Edge Function miau-treino-web-push v1 implantada. Consulta confirmou RLS ativo, anon/authenticated sem acesso à tabela nem ao RPC de claim, service_role com acesso e zero inscrições; cron dedicado inexistente. O código exige flag de ativação e todos os segredos; não foi ativado nem testado envio real.
 - Security advisor: INFO de RLS sem políticas é intencional para a tabela exclusiva do serviço, e para as sete tabelas privadas Gymiau preexistentes. WARN preexistente sobre proteção de senhas vazadas no Auth compartilhado não alterado.
 - O conector não possui operação para gravar secrets de Edge Functions. Gerar VAPID em máquina confiável (por exemplo npx web-push@3.6.7 generate-vapid-keys), cadastrar as chaves e o segredo do cron conforme etapa 6, sem colá-los em issues, commits ou chats. A flag deve permanecer falsa até configurar o Vault e validar a função; só então ativar e agendar. A migração já está aplicada e não deve ser reaplicada.
