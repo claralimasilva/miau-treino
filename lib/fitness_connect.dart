@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 
 import 'platform_support.dart';
+import 'fitness_session.dart';
 
 enum FitnessAvailability { unsupported, providerRequired, available }
 
@@ -55,6 +56,15 @@ class FitnessConnect {
     final data = await _channel.invokeMapMethod<String, dynamic>(method);
     if (data == null) throw PlatformException(code: 'fitness_access_failed');
     return FitnessStatus.fromPlatform(data);
+  }
+
+  Future<List<FitnessSession>> readRecentSessions() async {
+    if (!isAndroidPlatform) return const [];
+    final records = await _channel.invokeListMethod<Object?>(
+      'readRecentSessions',
+    );
+    if (records == null) throw PlatformException(code: 'fitness_read_failed');
+    return FitnessSession.parseAll(records, now: DateTime.now().toUtc());
   }
 
   Future<void> openSettings() async {

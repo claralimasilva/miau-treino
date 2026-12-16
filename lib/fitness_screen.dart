@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'fitness_connect.dart';
+import 'fitness_session.dart';
 import 'miau_icon.dart';
 
 class FitnessScreen extends StatefulWidget {
@@ -21,6 +22,11 @@ class _FitnessScreenState extends State<FitnessScreen>
   bool _refreshPending = false;
   String? _message;
   String? _error;
+  List<FitnessSession>? _sessions;
+  DateTime? _lastRead;
+  bool _reading = false;
+  String? _readError;
+  int _readGeneration = 0;
 
   @override
   void initState() {
@@ -38,6 +44,13 @@ class _FitnessScreenState extends State<FitnessScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
+    _readGeneration++;
+    setState(() {
+      _sessions = null;
+      _lastRead = null;
+      _reading = false;
+      _readError = null;
+    });
     if (_busy) {
       _refreshPending = true;
     } else {
@@ -58,6 +71,11 @@ class _FitnessScreenState extends State<FitnessScreen>
       _message = null;
       // Do not display a stale authorization as a current connection.
       _status = null;
+      _readGeneration++;
+      _sessions = null;
+      _lastRead = null;
+      _reading = false;
+      _readError = null;
     });
     try {
       final status = await action();
@@ -126,6 +144,93 @@ class _FitnessScreenState extends State<FitnessScreen>
     await widget.connect.openSettings();
     return widget.connect.status();
   });
+
+  Future<void> _readSessions() async {
+    if (_reading || _busy || _status?.exerciseGranted != true) return;
+    final generation = ++_readGeneration;
+    setState(() {
+      _reading = true;
+      _sessions = null;
+      _lastRead = null;
+      _readError = null;
+    });
+    try {
+      final sessions = await widget.connect.readRecentSessions();
+      final status = await widget.connect.status();
+      if (!mounted || generation != _readGeneration) return;
+      setState(() {
+        _status = status;
+        if (status.exerciseGranted) {
+          _sessions = sessions;
+          _lastRead = DateTime.now();
+        } else {
+          _readError = 'Permissão removida. Conecte novamente.';
+        }
+      });
+    } catch (_) {
+      if (!mounted || generation != _readGeneration) return;
+      setState(() {
+        _readError = 'Não foi possível ler os treinos. Verifique a conexão.';
+        // Fail closed if the permission disappeared during reading.
+        _status = null;
+      });
+    } finally {
+      if (mounted && generation == _readGeneration) {
+        setState(() => _reading = false);
+      }
+    }
+  }
+
+  String _dateLabel(BuildContext context, DateTime value) {
+    final local = value.toLocal();
+    final date = MaterialLocalizations.of(context).formatShortDate(local);
+    return '$date · ${TimeOfDay.fromDateTime(local).format(context)}';
+  }
+
+  Widget _sessionCard(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Treinos do Samsung Health',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const Text('Sessões concluídas dos últimos 7 dias. Somente leitura.'),
+          if (_lastRead case final last?)
+            Text('Última consulta: ${_dateLabel(context, last)}'),
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            onPressed: _reading ? null : _readSessions,
+            icon: const Icon(Icons.sync_rounded),
+            label: const Text('Sincronizar agora'),
+          ),
+          if (_reading) const LinearProgressIndicator(),
+          if (_sessions case final sessions?)
+            if (sessions.isEmpty)
+              const Text('Nenhum treino encontrado no período.')
+            else ...[
+              Text('${sessions.length} treino(s) encontrado(s)'),
+              for (final session in sessions)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const MiauIcon(Icons.fitness_center_rounded),
+                  title: Text(session.label),
+                  subtitle: Text(
+                    '${_dateLabel(context, session.start)} · '
+                    '${session.duration.inMinutes} min\n${session.sourceLabel}',
+                  ),
+                ),
+            ],
+          const Text(
+            'A origem indica o aplicativo que forneceu o registro, '
+            'não comprova atividade nem identifica o relógio.',
+          ),
+        ],
+      ),
+    ),
+  );
 
   String _connectionLabel(FitnessStatus status) =>
       switch (status.availability) {
@@ -227,6 +332,7 @@ class _FitnessScreenState extends State<FitnessScreen>
                         style: TextStyle(color: theme.colorScheme.error),
                       ),
                     if (_message case final message?) Text(message),
+                    if (_readError case final error?) Text(error),
                     TextButton.icon(
                       onPressed: _busy ? null : _refresh,
                       icon: const Icon(Icons.refresh_rounded),
@@ -236,6 +342,7 @@ class _FitnessScreenState extends State<FitnessScreen>
                 ),
               ),
             ),
+            if (status?.exerciseGranted == true) _sessionCard(context),
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
@@ -271,8 +378,10 @@ class _FitnessScreenState extends State<FitnessScreen>
                     ),
                     const SizedBox(height: 8),
                     const Text(
-                      'Importação e check-ins automáticos ainda não disponíveis. '
-                      'Nenhum treino é lido, sincronizado ou publicado nesta etapa.',
+                      'Os treinos consultados ficam somente nesta tela. '
+                      'Não são enviados à nuvem, adicionados às fichas '
+                      'nem publicados no Gymiau. Check-ins automáticos ainda '
+                      'não estão disponíveis.',
                     ),
                   ],
                 ),

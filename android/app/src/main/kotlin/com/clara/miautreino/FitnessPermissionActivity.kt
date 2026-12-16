@@ -36,7 +36,8 @@ class FitnessRationaleActivity : Activity() {
             .setMessage(
                 "A integração com a Conexão Saúde é opcional. A permissão de leitura é " +
                     "limitada a sessões de exercício. Não solicitamos passos, frequência cardíaca, " +
-                    "sono ou rotas. Nesta etapa, nenhum exercício é importado ou publicado. " +
+                    "sono ou rotas. As sessões consultadas ficam apenas na tela do app, " +
+                    "sem envio à nuvem ou publicação. " +
                     "Você pode retirar a permissão a qualquer momento na Conexão Saúde.",
             )
             .setPositiveButton("Fechar") { _, _ -> finish() }

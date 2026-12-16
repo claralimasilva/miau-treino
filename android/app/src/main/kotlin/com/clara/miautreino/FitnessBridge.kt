@@ -26,6 +26,7 @@ internal class FitnessBridge(private val activity: Activity) {
             setMethodCallHandler { call, result ->
                 when (call.method) {
                     "status" -> query(result)
+                    "readRecentSessions" -> readRecentSessions(result)
                     "requestExercisePermission" -> request(result)
                     "revokePermissions" -> {
                         if (pending != null) {
@@ -91,6 +92,33 @@ internal class FitnessBridge(private val activity: Activity) {
             } catch (_: Exception) {
                 handler.post {
                     if (generation == currentGeneration) result.error("fitness_access_failed", null, null)
+                }
+            }
+        }
+    }
+
+    private fun readRecentSessions(result: MethodChannel.Result) {
+        if (pending != null) {
+            result.error("fitness_busy", null, null)
+            return
+        }
+        val currentGeneration = generation
+        executor.execute {
+            try {
+                if (availability() != "available") throw SecurityException()
+                val sessions = runBlocking {
+                    FitnessSessionReader.read(HealthConnectClient.getOrCreate(activity))
+                }
+                handler.post {
+                    if (generation == currentGeneration) result.success(sessions)
+                }
+            } catch (_: SecurityException) {
+                handler.post {
+                    if (generation == currentGeneration) result.error("fitness_permission_required", null, null)
+                }
+            } catch (_: Exception) {
+                handler.post {
+                    if (generation == currentGeneration) result.error("fitness_read_failed", null, null)
                 }
             }
         }

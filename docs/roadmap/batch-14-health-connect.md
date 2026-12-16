@@ -23,3 +23,10 @@ Referências: https://developer.samsung.com/health/health-connect-faq.html e htt
 - Instruções de compartilhamento Samsung Health → Conexão Saúde, compatibilidade e aviso de privacidade.
 - Não simula última sincronização ou botão de importação: serão implementados com a leitura real de sessões na etapa 14.3. A publicação permanece desativada e não existe tarefa em segundo plano.
 - Testes de widgets para concessão, recusa, revogação, incompatibilidade e recuperação de erro; validação CI e física pendentes.
+
+## 14.3 — Leitura de sessões concluídas
+
+- Consulta manual real ao Health Connect, limitada aos últimos 7 dias e ao pacote Samsung Health (com.sec.android.app.shealth). Verifica origem também no resultado; não presume relógio ou validação independente.
+- Apenas ExerciseSessionRecord: exclui sessões futuras, inferiores a 1 minuto, fora do período e respiração guiada; modalidades desconhecidas recebem rótulo genérico. Não solicita passos, rotas ou outros registros. Paginação com limite defensivo (20 páginas, erro explícito se excedido), deduplicação por ID na consulta e nova verificação de permissão antes da entrega.
+- Lista modalidade, início, duração, origem e horário da última consulta bem-sucedida na tela. Dados apenas em memória, limpos ao atualizar status, perder permissão ou retornar ao app. Sem histórico local, backup ou publicação; deduplicação persistente e sincronização automática ficam nas etapas posteriores.
+- Testes Dart e Kotlin de validação, origem, duração e deduplicação. CI e teste físico pendentes.
