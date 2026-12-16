@@ -1,4 +1,4 @@
-# Batch 10 — Miau Clubes: Desafios, check-ins, pontuação e rankings
+# Batch 10 — Gymiau: Desafios, check-ins, pontuação e rankings
 
 Issue #119 contém a checklist completa e os critérios de implementação.
 
