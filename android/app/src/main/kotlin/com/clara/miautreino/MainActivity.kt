@@ -74,10 +74,13 @@ class MainActivity : FlutterActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         homeWidgetChannel?.setMethodCallHandler(null)
         homeWidgetChannel = null
+        WidgetSessionCommands.detach()
+        WorkoutWidgetProvider.refresh(this)
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        WidgetSessionCommands.attach()
         super.configureFlutterEngine(flutterEngine)
         acceptGymiauInvite(intent)
         pendingWidgetOpen = intent?.action == WorkoutWidgetProvider.OPEN_TODAY
@@ -89,6 +92,9 @@ class MainActivity : FlutterActivity() {
                 if (call.method == "refresh") {
                     WorkoutWidgetProvider.refresh(this@MainActivity)
                     result.success(null)
+                } else if (call.method == "yieldSessionToWidget") {
+                    result.success(WidgetSessionCommands.yieldSession())
+                    WorkoutWidgetProvider.refresh(this@MainActivity)
                 } else if (call.method == "takeWidgetOpen") {
                     val requested = pendingWidgetOpen
                     pendingWidgetOpen = false
@@ -445,8 +451,15 @@ class MainActivity : FlutterActivity() {
         return 0
     }
 
+    override fun onPause() {
+        WidgetSessionCommands.pause()
+        super.onPause()
+    }
+
     override fun onResume() {
+        WidgetSessionCommands.resume()
         super.onResume()
+        WorkoutWidgetProvider.refresh(this)
         WorkoutReminder.ensureScheduled(this)
     }
 

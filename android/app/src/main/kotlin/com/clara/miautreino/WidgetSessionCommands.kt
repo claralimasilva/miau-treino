@@ -1,0 +1,140 @@
+package com.clara.miautreino
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+
+/**
+ * Native mutations are allowed only while Flutter has explicitly yielded its
+ * session, or while no engine exists. All calls run on Android's main thread.
+ * Every command is bound to the exact persisted revision rendered by the widget.
+ */
+internal object WidgetSessionCommands {
+    private const val KEY = "flutter.miau_treino_active_session_v1"
+    private const val JOURNAL = "flutter.miau_treino_restore_journal_v1"
+    private var engineAttached = false
+    private var foreground = false
+    private var yielded = false
+
+    fun attach() { engineAttached = true; yielded = false }
+    fun detach() { engineAttached = false; foreground = false; yielded = false }
+    fun resume() { foreground = true; yielded = false }
+    fun pause() { foreground = false }
+    fun yieldSession(): Boolean {
+        if (!engineAttached || foreground) return false
+        yielded = true
+        return true
+    }
+    fun canWrite(): Boolean = !engineAttached || (!foreground && yielded)
+
+    fun revision(raw: String): String =
+        MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+
+    fun execute(context: Context, expected: String, action: String, exerciseId: String) {
+        if (!canWrite()) return
+        val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+        if (prefs.contains(JOURNAL)) return
+        val raw = prefs.getString(KEY, null) ?: return
+        if (revision(raw) != expected) return
+        val result = runCatching { mutate(raw, action, exerciseId, System.currentTimeMillis()) }
+            .getOrNull() ?: return
+        if (prefs.edit().putString(KEY, result.first).commit()) {
+            result.second?.let { RestAlarm.cancel(context, it) }
+        }
+    }
+
+    /** Returns the new canonical session and an optional alarm token to cancel. */
+    fun mutate(raw: String, action: String, exerciseId: String, now: Long): Pair<String, String?>? {
+        val session = JSONObject(raw)
+        if (session.optInt("version") != 1 || session.optString("id").isBlank()) return null
+        val workout = session.getJSONObject("workout")
+        val rows = workout.getJSONArray("exercises")
+        val counts = session.getJSONArray("completed")
+        val widget = session.getJSONObject("widget")
+        val displayRows = widget.getJSONArray("rows")
+        val size = rows.length()
+        if (size == 0 || counts.length() != size || displayRows.length() != size) return null
+        val current = session.getInt("exerciseIndex")
+        if (current !in 0 until size) return null
+        fun count(i: Int): Int {
+            val e = rows.getJSONObject(i)
+            return if (e.optInt("durationSeconds") > 0) e.optInt("timedSets", 1) else e.optInt("sets", 3)
+        }
+        if ((0 until size).any { count(it) !in 1..1000 || counts.getInt(it) !in 0..count(it) }) return null
+        fun pendingAfter(i: Int): Int? = (1..size).map { (i + it) % size }
+            .firstOrNull { counts.getInt(it) < count(it) }
+        val deadline = widget.optLong("deadline", 0)
+        val hasRest = deadline > 0L
+        var alarm: String? = null
+        var index = current
+        when (action) {
+            "undo" -> {
+                if (hasRest) return null
+                val undo = session.optJSONObject("widgetUndo") ?: return null
+                if (undo.optString("exerciseId") != exerciseId) return null
+                val before = undo.getJSONObject("before")
+                if (before.optString("id") != session.optString("id")) return null
+                return before.toString() to null
+            }
+            "skip" -> {
+                if (!hasRest || rows.getJSONObject(current).optString("id") != exerciseId) return null
+                alarm = session.optString("restNotificationId").takeIf { it.isNotBlank() }
+                if (counts.getInt(current) >= count(current)) index = pendingAfter(current) ?: current
+                session.remove("widgetUndo")
+                session.remove("restEndsAt")
+                session.remove("restNotificationId")
+                widget.remove("deadline")
+                widget.remove("afterRest")
+                widget.remove("afterRestIndex")
+            }
+            "done" -> {
+                // Never mark an exercise during a rest, even an expired one;
+                // first normalize that transition with the skip command.
+                if (hasRest) return null
+                val exercise = rows.getJSONObject(current)
+                if (exercise.optString("id") != exerciseId || counts.getInt(current) >= count(current)) return null
+                val previous = JSONObject(raw).apply { remove("widgetUndo") }
+                val performed = session.optJSONArray("performedSets") ?: JSONArray()
+                val updated = JSONArray()
+                val timed = exercise.optInt("durationSeconds") > 0
+                val prior = counts.getInt(current)
+                for (i in 0 until performed.length()) {
+                    val set = performed.getJSONObject(i)
+                    if (set.optString("exerciseId") != exerciseId ||
+                        set.optBoolean("timed") != timed || set.optInt("ordinal") <= prior) {
+                        updated.put(set)
+                    }
+                }
+                for (ordinal in prior + 1..count(current)) {
+                    // As in the Flutter whole-exercise action, no invented metrics.
+                    updated.put(JSONObject().put("exerciseId", exerciseId)
+                        .put("name", exercise.getString("name"))
+                        .put("focus", exercise.getString("focus"))
+                        .put("ordinal", ordinal).put("timed", timed))
+                }
+                counts.put(current, count(current))
+                session.put("performedSets", updated)
+                session.put("lastActivity", iso(now))
+                session.put("widgetUndo", JSONObject().put("exerciseId", exerciseId).put("before", previous))
+                index = pendingAfter(current) ?: current
+            }
+            else -> return null
+        }
+        session.put("exerciseIndex", index)
+        widget.put("index", index)
+        widget.put("done", (0 until size).count { counts.getInt(it) >= count(it) })
+        for (i in 0 until size) displayRows.getJSONObject(i).put("done", counts.getInt(i) >= count(i))
+        return session.toString() to alarm
+    }
+
+    private fun iso(now: Long): String =
+        SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ROOT).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }.format(Date(now))
+}

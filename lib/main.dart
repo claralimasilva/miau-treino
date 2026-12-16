@@ -2857,6 +2857,8 @@ class _SessionScreenState extends State<_SessionScreen>
 
   DateTime? _lastActivity;
   bool _saveWarningShown = false;
+  bool _widgetSuspended = false;
+  int _widgetLifecycle = 0;
 
   void _sessionSaveWarning(Object error) {
     if (!mounted || _saveWarningShown) return;
@@ -2911,7 +2913,7 @@ class _SessionScreenState extends State<_SessionScreen>
   /// Saves the session after every change so it survives the app being
   /// closed by the system in the background.
   void _persist() {
-    if (_finishing || _finished) return;
+    if (_finishing || _finished || _widgetSuspended) return;
     unawaited(
       widget.store
           .saveActiveSession(
@@ -2967,11 +2969,68 @@ class _SessionScreenState extends State<_SessionScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final generation = ++_widgetLifecycle;
     if (state != AppLifecycleState.resumed) {
       _clock?.cancel();
       _clock = null;
+      if (isAndroidPlatform && state == AppLifecycleState.paused) {
+        unawaited(_yieldToWidget(generation));
+      }
       return;
     }
+    if (_widgetSuspended) {
+      unawaited(_resumeFromWidget(generation));
+    } else {
+      _refreshClock();
+      _startClock();
+    }
+  }
+
+  Future<void> _yieldToWidget(int generation) async {
+    if (_finishing || _finished || _sessionOverlay != null) return;
+    _widgetSuspended = true;
+    await widget.store.waitForWrites();
+    if (!mounted || generation != _widgetLifecycle) return;
+    try {
+      await homeWidgetChannel.invokeMethod<bool>('yieldSessionToWidget');
+    } on PlatformException {
+      // Flutter remains the owner when the native handoff is unavailable.
+    } on MissingPluginException {
+      // Test hosts do not provide this channel.
+    }
+  }
+
+  Future<void> _resumeFromWidget(int generation) async {
+    try {
+      final prior = widget.store.activeSession;
+      final saved = await widget.store.reloadWidgetSession();
+      if (!mounted || generation != _widgetLifecycle) return;
+      if (saved != null &&
+          saved.id == _sessionId &&
+          saved.encode() != prior?.encode()) {
+        setState(() {
+          _workout = saved.workout;
+          _completed = [...saved.completed];
+          _performedSets
+            ..clear()
+            ..addAll(saved.performedSets ?? const []);
+          _exerciseIndex = saved.exerciseIndex;
+          _lastActivity = saved.lastActivity;
+          _restEndsAt = saved.restEndsAt;
+          _restNotificationId = saved.restNotificationId;
+          _restNotificationScheduled = saved.restNotificationId != null;
+          _restRemaining = _restEndsAt == null ? 0 : 1;
+          _beforeCheck.clear();
+          _timedDeadlines.clear();
+        });
+      }
+    } catch (error) {
+      _sessionSaveWarning(error);
+      // Do not overwrite a session that could have changed while suspended.
+      return;
+    }
+    if (!mounted || generation != _widgetLifecycle) return;
+    _widgetSuspended = false;
     _refreshClock();
     _startClock();
   }
@@ -3209,7 +3268,7 @@ class _SessionScreenState extends State<_SessionScreen>
 
   Future<void> _scheduleRestNotification(String id, DateTime deadline) async {
     final preferences = await SharedPreferences.getInstance();
-    if (_restNotificationId != id ||
+    if (_widgetSuspended || _restNotificationId != id ||
         !(preferences.getBool('miau_notifications_enabled') ?? false)) {
       return;
     }

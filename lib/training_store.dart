@@ -122,6 +122,18 @@ class TrainingStore extends ChangeNotifier {
     if (isAndroidPlatform) await _refreshHomeWidget();
   });
 
+  /// Reload only the session after the native widget has yielded ownership.
+  Future<ActiveSession?> reloadWidgetSession() async {
+    await waitForWrites();
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.reload();
+    final session = ActiveSession.tryDecode(
+      preferences.getString(activeSessionKey),
+    );
+    _activeSession = session;
+    return session;
+  }
+
   void forgetSavedSession(String? id) {
     if (id != null && _data.history.any((record) => record.id == id)) {
       _activeSession = null;

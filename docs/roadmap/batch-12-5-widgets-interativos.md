@@ -38,4 +38,4 @@ Na main revisada, WorkoutWidgetProvider usa RemoteViews e o recurso workout_widg
 - [ ] Conferir desempenho, evitar atualizações frequentes desnecessárias e atualizar README com os quatro widgets e screenshots aprovadas.
 
 ## Estado
-Em implementação. Etapa 1: projeção somente leitura da sessão persistida, progresso, cronômetro nativo e abertura contextual de sessão ativa. Layout provisório; comandos e quatro formatos ainda pendentes. Não mesclar até concluir as demais etapas.
+Em implementação. Etapa 1: projeção somente leitura da sessão persistida, progresso, cronômetro nativo e abertura contextual de sessão ativa. Etapa 2 inicial: conclusão integral do exercício atual, desfazer a última conclusão nativa, pular descanso e handoff de sessão entre Flutter e Android. Layout provisório; seleção, paginação, ajuste de descanso e quatro formatos ainda pendentes. Não mesclar até concluir as demais etapas.
