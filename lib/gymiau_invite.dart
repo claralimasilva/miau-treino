@@ -1,0 +1,43 @@
+/// Invitation links for private Gymiau groups.
+///
+/// The code is opaque: membership and revocation must always be checked by
+/// the authenticated server. Parsing a link never grants access to a group.
+class GymiauInvite {
+  const GymiauInvite._();
+
+  static final _token = RegExp(
+    r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+    caseSensitive: false,
+  );
+  static const _host = 'claralimasilva.github.io';
+  static const _path = '/miau-treino/';
+  static const _parameter = 'gymiau';
+
+  /// Accepts the shared HTTPS link or its raw invitation code.
+  static String? parse(String input) {
+    final value = input.trim();
+    if (_token.hasMatch(value)) return value.toLowerCase();
+    final uri = Uri.tryParse(value);
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.host != _host ||
+        uri.path != _path ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasPort ||
+        uri.hasFragment) {
+      return null;
+    }
+    final codes = uri.queryParametersAll[_parameter];
+    if (codes == null || codes.length != 1 || !_token.hasMatch(codes.single)) {
+      return null;
+    }
+    return codes.single.toLowerCase();
+  }
+
+  static Uri link(String token) {
+    if (!_token.hasMatch(token)) {
+      throw ArgumentError('Código de convite inválido.');
+    }
+    return Uri.https(_host, _path, {_parameter: token.toLowerCase()});
+  }
+}
