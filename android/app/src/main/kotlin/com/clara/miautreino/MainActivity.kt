@@ -48,6 +48,7 @@ class MainActivity : FlutterActivity() {
 
     private var homeWidgetChannel: MethodChannel? = null
     private var pendingGymiauInvite: String? = null
+    private var pendingWidgetOpen = false
 
     private fun acceptGymiauInvite(intent: Intent?) {
         val uri = intent?.data ?: return
@@ -65,7 +66,8 @@ class MainActivity : FlutterActivity() {
         super.onNewIntent(intent)
         acceptGymiauInvite(intent)
         if (intent.action == WorkoutWidgetProvider.OPEN_TODAY) {
-            homeWidgetChannel?.invokeMethod("showToday", null)
+            pendingWidgetOpen = true
+            homeWidgetChannel?.invokeMethod("widgetOpenAvailable", null)
         }
     }
 
@@ -78,6 +80,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         acceptGymiauInvite(intent)
+        pendingWidgetOpen = intent?.action == WorkoutWidgetProvider.OPEN_TODAY
         homeWidgetChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "com.clara.miautreino/home_widget",
@@ -86,6 +89,10 @@ class MainActivity : FlutterActivity() {
                 if (call.method == "refresh") {
                     WorkoutWidgetProvider.refresh(this@MainActivity)
                     result.success(null)
+                } else if (call.method == "takeWidgetOpen") {
+                    val requested = pendingWidgetOpen
+                    pendingWidgetOpen = false
+                    result.success(requested)
                 } else if (call.method == "takeGymiauInvite") {
                     val code = pendingGymiauInvite
                     pendingGymiauInvite = null

@@ -253,8 +253,8 @@ class _HomeShellState extends State<HomeShell> {
     });
     if (isAndroidPlatform) {
       homeWidgetChannel.setMethodCallHandler((call) async {
-        if (call.method == 'showToday' && mounted) {
-          setState(() => _tab = 0);
+        if (call.method == 'widgetOpenAvailable' && mounted) {
+          await _openWidgetContext();
         } else if (call.method == 'gymiauInviteAvailable') {
           await _readNativeGymiauInvite();
         }
@@ -268,8 +268,40 @@ class _HomeShellState extends State<HomeShell> {
     });
   }
 
+  Future<bool> _openWidgetContext() async {
+    if (!isAndroidPlatform || !mounted) return false;
+    try {
+      final requested = await homeWidgetChannel.invokeMethod<bool>(
+        'takeWidgetOpen',
+      );
+      if (requested != true || !mounted) return false;
+      if (widget.store.workoutRouteActive) return true;
+      if (ModalRoute.of(context)?.isCurrent != true) return false;
+      setState(() => _tab = 0);
+      if (widget.store.activeSession case final session?) {
+        unawaited(
+          _startWorkout(
+            context,
+            widget.store,
+            session.workout,
+            resume: session,
+            openExercise: true,
+          ),
+        );
+        return true;
+      }
+    } on PlatformException {
+      // Opening Hoje remains available if the channel is unavailable.
+    } on MissingPluginException {
+      // Native channel is unavailable on test hosts.
+    }
+    return false;
+  }
+
   Future<void> _runStartup() async {
     final settings = AppSettings();
+    if (await _openWidgetContext()) return;
+    if (!mounted) return;
     if (widget.store.activeSession case final session?) {
       if (await _offerResume(session)) return;
       if (!mounted) return;
@@ -2103,6 +2135,7 @@ Future<void> _startWorkout(
   TrainingStore store,
   Workout workout, {
   ActiveSession? resume,
+  bool openExercise = false,
 }) async {
   if (store.cloudApplying ||
       store.workoutRouteActive ||
@@ -2153,6 +2186,7 @@ Future<void> _startWorkout(
           workout: workout,
           resume: resume,
           weeklyPlan: plan,
+          openExercise: openExercise,
         ),
         transitionDuration: reduceMotion
             ? Duration.zero
@@ -2778,10 +2812,12 @@ class _SessionScreen extends StatefulWidget {
     required this.workout,
     this.resume,
     this.weeklyPlan,
+    this.openExercise = false,
   });
   final TrainingStore store;
   final Workout workout;
   final WeeklyPlanSnapshot? weeklyPlan;
+  final bool openExercise;
 
   /// A saved session to continue (after the app was closed mid-workout).
   final ActiveSession? resume;
@@ -2856,6 +2892,7 @@ class _SessionScreenState extends State<_SessionScreen>
       _completed = [...resume.completed];
       _performedSets.addAll(resume.performedSets ?? const []);
       _exerciseIndex = resume.exerciseIndex;
+      if (widget.openExercise) _showList = false;
       _lastActivity = resume.lastActivity;
       _restNotificationId = resume.restNotificationId;
       _restNotificationScheduled = resume.restNotificationId != null;
@@ -3343,6 +3380,9 @@ class _SessionScreenState extends State<_SessionScreen>
     }
     if (!mounted) return;
     final shareRecord = WorkoutRecord(
+      id: record.id,
+      workoutId: record.workoutId,
+      completedWorkout: record.completedWorkout,
       name: record.name,
       date: record.date,
       minutes: record.minutes,

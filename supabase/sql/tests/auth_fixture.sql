@@ -1,6 +1,7 @@
 -- Disposable PostgreSQL fixture adapted from Miauboxd Batch 51; not for production.
 create role anon nologin;
 create role authenticated nologin;
+create role service_role nologin;
 create schema auth;
 create table auth.users (id uuid primary key);
 create function auth.uid() returns uuid language sql stable

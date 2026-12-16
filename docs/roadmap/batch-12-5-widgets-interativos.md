@@ -38,4 +38,4 @@ Na main revisada, WorkoutWidgetProvider usa RemoteViews e o recurso workout_widg
 - [ ] Conferir desempenho, evitar atualizações frequentes desnecessárias e atualizar README com os quatro widgets e screenshots aprovadas.
 
 ## Estado
-Planejamento. Criar branch e PR em rascunho para acompanhamento; sincronizar com a main no início da implementação. Não implementar nem mesclar neste momento.
+Em implementação. Etapa 1: projeção somente leitura da sessão persistida, progresso, cronômetro nativo e abertura contextual de sessão ativa. Layout provisório; comandos e quatro formatos ainda pendentes. Não mesclar até concluir as demais etapas.

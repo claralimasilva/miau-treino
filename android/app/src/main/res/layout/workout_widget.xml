@@ -8,6 +8,7 @@
     android:padding="12dp">
 
     <TextView
+        android:id="@+id/widget_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="@string/widget_title"
@@ -23,4 +24,22 @@
         android:textColor="@color/widget_ink"
         android:textSize="18sp"
         android:textStyle="bold" />
+    <Chronometer
+        android:id="@+id/widget_rest"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:visibility="gone"
+        android:textColor="@color/widget_ink"
+        android:textSize="16sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/widget_detail"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:maxLines="2"
+        android:ellipsize="end"
+        android:textColor="@color/widget_ink"
+        android:textSize="12sp"
+        android:visibility="gone" />
 </LinearLayout>

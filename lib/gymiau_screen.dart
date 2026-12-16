@@ -6,6 +6,9 @@ import 'cloud_auto.dart';
 import 'cloud_client.dart';
 import 'cloud_panel.dart';
 import 'gymiau_client.dart';
+import 'gymiau_compose.dart';
+import 'gymiau_my_posts.dart';
+import 'gymiau_feed.dart';
 import 'gymiau_avatar.dart';
 import 'gymiau_invite.dart';
 import 'training_store.dart';
@@ -142,8 +145,18 @@ class _GymiauScreenState extends State<GymiauScreen> {
         title: const Text('Foto de perfil'),
         children: [
           SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'camera'),
+            child: const ListTile(
+              leading: Icon(Icons.camera_alt_outlined),
+              title: Text('Tirar foto'),
+            ),
+          ),
+          SimpleDialogOption(
             onPressed: () => Navigator.pop(context, 'pick'),
-            child: const Text('Escolher foto'),
+            child: const ListTile(
+              leading: Icon(Icons.photo_library_outlined),
+              title: Text('Escolher da galeria'),
+            ),
           ),
           if (_data?.avatar != null)
             SimpleDialogOption(
@@ -158,7 +171,10 @@ class _GymiauScreenState extends State<GymiauScreen> {
       if (action == 'remove') {
         await _load('avatar');
       } else {
-        final rgba = await pickGymiauAvatar();
+        final rgba = await pickGymiauAvatar(
+          context,
+          camera: action == 'camera',
+        );
         if (mounted && _cloud.userId == user && rgba != null) {
           await _load('avatar', {'rgba': rgba});
         }
@@ -320,7 +336,9 @@ class _GymiauScreenState extends State<GymiauScreen> {
   }
 
   Future<void> _groupAction(GymiauGroup group, String action) async {
-    if (action == 'copy') {
+    if (action == 'members') {
+      await _members(group);
+    } else if (action == 'copy') {
       final invite = group.invite;
       if (invite == null) return;
       await Clipboard.setData(
@@ -428,6 +446,23 @@ class _GymiauScreenState extends State<GymiauScreen> {
                 ),
               ],
             ),
+            if (data.groups.isNotEmpty)
+              FilledButton.icon(
+                onPressed: _busy ? null : () => showGymiauComposer(context),
+                icon: const Icon(Icons.add_a_photo_outlined),
+                label: const Text('Nova publicação'),
+              ),
+            OutlinedButton.icon(
+              onPressed: _busy
+                  ? null
+                  : () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => GymiauMyPosts(user: _account!),
+                      ),
+                    ),
+              icon: const Icon(Icons.photo_library_outlined),
+              label: const Text('Minhas publicações'),
+            ),
             if (_pendingInvite != null)
               const Padding(
                 padding: EdgeInsets.only(top: 8),
@@ -450,11 +485,22 @@ class _GymiauScreenState extends State<GymiauScreen> {
                   subtitle: Text(
                     group.owner ? 'Administrador' : 'Participante',
                   ),
-                  onTap: _busy ? null : () => _members(group),
+                  onTap: _busy
+                      ? null
+                      : () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                GymiauFeed(user: _account!, group: group),
+                          ),
+                        ),
                   trailing: PopupMenuButton<String>(
                     enabled: !_busy,
                     onSelected: (action) => _groupAction(group, action),
                     itemBuilder: (_) => [
+                      const PopupMenuItem(
+                        value: 'members',
+                        child: Text('Participantes'),
+                      ),
                       if (group.invite != null) ...[
                         const PopupMenuItem(
                           value: 'copy',
