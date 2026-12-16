@@ -76,11 +76,13 @@ class _WebPushSettingsState extends State<WebPushSettings> {
         await cloud.readSession();
         owner = cloud.userId;
         if (owner == null) {
-          message = 'Entre na Conta Miau e atualize este painel para ativar lembretes.';
+          message =
+              'Entre na Conta Miau e atualize este painel para ativar lembretes.';
         } else if (widget.minute == null) {
           message = 'Configure primeiro o horário habitual de treino.';
         } else {
-          final response = await http.get(_url, headers: {'apikey': cloudKey})
+          final response = await http
+              .get(_url, headers: {'apikey': cloudKey})
               .timeout(const Duration(seconds: 10));
           if (response.statusCode != 200) {
             throw StateError('unavailable');
@@ -92,7 +94,8 @@ class _WebPushSettingsState extends State<WebPushSettings> {
               : 'Lembretes ativos neste dispositivo. A entrega pode atrasar; renove a autorização quando expirar.';
         }
       } else {
-        message = 'No iPhone/iPad, instale o app na tela inicial (iOS 16.4 ou superior) e abra pelo ícone.';
+        message =
+            'No iPhone/iPad, instale o app na tela inicial (iOS 16.4 ou superior) e abra pelo ícone.';
       }
     } catch (_) {
       message = 'Serviço de lembretes indisponível ou ainda não configurado.';
@@ -114,11 +117,13 @@ class _WebPushSettingsState extends State<WebPushSettings> {
     if (owner == null || cloud.userId != owner) {
       throw const CloudFailure('A conta mudou. Atualize este painel.');
     }
-    final response = await cloud.client.post(
-      _url,
-      headers: headers,
-      body: jsonEncode({...payload, 'expected_user': owner}),
-    ).timeout(const Duration(seconds: 20));
+    final response = await cloud.client
+        .post(
+          _url,
+          headers: headers,
+          body: jsonEncode({...payload, 'expected_user': owner}),
+        )
+        .timeout(const Duration(seconds: 20));
     if (response.statusCode != 200 || cloud.userId != owner) {
       throw const CloudFailure('Não foi possível atualizar os lembretes.');
     }
@@ -129,8 +134,12 @@ class _WebPushSettingsState extends State<WebPushSettings> {
     final key = _key;
     final minute = widget.minute;
     final owner = _owner;
-    if (_busy || key == null || minute == null ||
-        owner == null || trainingCloudClient.userId != owner) return;
+    if (_busy ||
+        key == null ||
+        minute == null ||
+        owner == null ||
+        trainingCloudClient.userId != owner)
+      return;
     final days = widget.days.toList()..sort();
     final generation = ++_generation;
     setState(() => _busy = true);
@@ -138,7 +147,8 @@ class _WebPushSettingsState extends State<WebPushSettings> {
     try {
       final raw = (await _subscribe(key).toDart).toDart;
       final data = jsonDecode(raw) as Map<String, dynamic>;
-      if (!mounted || generation != _generation ||
+      if (!mounted ||
+          generation != _generation ||
           trainingCloudClient.userId != owner) {
         throw const CloudFailure('Configuração alterada. Tente novamente.');
       }
@@ -148,7 +158,8 @@ class _WebPushSettingsState extends State<WebPushSettings> {
         'days': days,
         ...data,
       });
-      if (!mounted || generation != _generation ||
+      if (!mounted ||
+          generation != _generation ||
           trainingCloudClient.userId != owner) {
         throw const CloudFailure('Configuração alterada. Tente novamente.');
       }
@@ -158,7 +169,8 @@ class _WebPushSettingsState extends State<WebPushSettings> {
       if (mounted && generation == _generation) setState(() => _id = id);
     } catch (_) {
       await stopWebPush();
-      message = 'Não foi possível ativar. Confira a permissão, instalação e conexão.';
+      message =
+          'Não foi possível ativar. Confira a permissão, instalação e conexão.';
     } finally {
       if (mounted && generation == _generation) {
         setState(() {
@@ -178,7 +190,8 @@ class _WebPushSettingsState extends State<WebPushSettings> {
     try {
       if (id.isNotEmpty) await _request({'operation': 'disable', 'id': id});
     } catch (_) {
-      message = 'Lembretes interrompidos localmente. A autorização remota expira em até 30 dias.';
+      message =
+          'Lembretes interrompidos localmente. A autorização remota expira em até 30 dias.';
     }
     if (!mounted) return;
     setState(() {
