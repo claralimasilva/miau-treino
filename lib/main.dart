@@ -271,11 +271,14 @@ class _HomeShellState extends State<HomeShell> {
   Future<bool> _openWidgetContext() async {
     if (!isAndroidPlatform || !mounted) return false;
     try {
-      final requested = await homeWidgetChannel.invokeMethod<bool>(
+      final requested = await homeWidgetChannel.invokeMethod<String>(
         'takeWidgetOpen',
       );
-      if (requested != true || !mounted) return false;
-      if (widget.store.workoutRouteActive) return true;
+      if (requested == null || !mounted) return false;
+      if (widget.store.workoutRouteActive) {
+        widget.store.openActiveWidgetExercise?.call();
+        return true;
+      }
       if (ModalRoute.of(context)?.isCurrent != true) return false;
       setState(() => _tab = 0);
       if (widget.store.activeSession case final session?) {
@@ -288,6 +291,56 @@ class _HomeShellState extends State<HomeShell> {
             openExercise: true,
           ),
         );
+        return true;
+      }
+      final workout = widget.store.data.workouts
+          .where((item) => item.id == requested)
+          .firstOrNull;
+      if (workout != null && !widget.store.cloudApplying) {
+        final start = await showModalBottomSheet<bool>(
+          context: context,
+          isScrollControlled: true,
+          builder: (sheetContext) => SafeArea(
+            child: FractionallySizedBox(
+              heightFactor: .75,
+              child: Column(
+                children: [
+                  ListTile(title: Text(workout.name)),
+                  Expanded(
+                    child: ListView(
+                      children: [
+                        for (final exercise in workout.exercises)
+                          ListTile(
+                            title: Text(exercise.name),
+                            subtitle: Text(
+                              exercise.isTimed
+                                  ? exercise.timedSummary
+                                  : '${exercise.sets} × ${exercise.reps} · ${exercise.weight} kg',
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  FilledButton(
+                    onPressed: workout.exercises.isEmpty
+                        ? null
+                        : () => Navigator.pop(sheetContext, true),
+                    child: const Text('Iniciar treino'),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+              ),
+            ),
+          ),
+        );
+        if (start == true && mounted) {
+          final current = widget.store.data.workouts
+              .where((item) => item.id == workout.id)
+              .firstOrNull;
+          if (current != null && current.exercises.isNotEmpty) {
+            unawaited(_startWorkout(context, widget.store, current));
+          }
+        }
         return true;
       }
     } on PlatformException {
@@ -2876,6 +2929,9 @@ class _SessionScreenState extends State<_SessionScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.store.openActiveWidgetExercise = () {
+      if (mounted) setState(() => _showList = false);
+    };
     final resume = widget.resume;
     final random = math.Random.secure();
     _sessionId =
@@ -3040,6 +3096,7 @@ class _SessionScreenState extends State<_SessionScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _clock?.cancel();
+    widget.store.openActiveWidgetExercise = null;
     _endRestNotification('cancelRestFinished');
     super.dispose();
   }

@@ -48,7 +48,7 @@ class MainActivity : FlutterActivity() {
 
     private var homeWidgetChannel: MethodChannel? = null
     private var pendingGymiauInvite: String? = null
-    private var pendingWidgetOpen = false
+    private var pendingWidgetOpen: String? = null
 
     private fun acceptGymiauInvite(intent: Intent?) {
         val uri = intent?.data ?: return
@@ -66,7 +66,7 @@ class MainActivity : FlutterActivity() {
         super.onNewIntent(intent)
         acceptGymiauInvite(intent)
         if (intent.action == WorkoutWidgetProvider.OPEN_TODAY) {
-            pendingWidgetOpen = true
+            pendingWidgetOpen = intent.getStringExtra("workoutId") ?: ""
             homeWidgetChannel?.invokeMethod("widgetOpenAvailable", null)
         }
     }
@@ -83,7 +83,9 @@ class MainActivity : FlutterActivity() {
         WidgetSessionCommands.attach()
         super.configureFlutterEngine(flutterEngine)
         acceptGymiauInvite(intent)
-        pendingWidgetOpen = intent?.action == WorkoutWidgetProvider.OPEN_TODAY
+        pendingWidgetOpen = if (intent?.action == WorkoutWidgetProvider.OPEN_TODAY) {
+            intent.getStringExtra("workoutId") ?: ""
+        } else null
         homeWidgetChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "com.clara.miautreino/home_widget",
@@ -97,7 +99,7 @@ class MainActivity : FlutterActivity() {
                     WorkoutWidgetProvider.refresh(this@MainActivity)
                 } else if (call.method == "takeWidgetOpen") {
                     val requested = pendingWidgetOpen
-                    pendingWidgetOpen = false
+                    pendingWidgetOpen = null
                     result.success(requested)
                 } else if (call.method == "takeGymiauInvite") {
                     val code = pendingGymiauInvite
@@ -278,6 +280,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun clearLocalAppData() {
+        WorkoutWidgetProvider.clearSelections(this)
         RestAlarm.clear(this)
         WorkoutReminder.configure(this, null)
         val downloads = getSharedPreferences("miau_updates", Context.MODE_PRIVATE)

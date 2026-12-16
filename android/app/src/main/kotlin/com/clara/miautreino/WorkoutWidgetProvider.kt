@@ -1,5 +1,6 @@
 package com.clara.miautreino
 
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -8,14 +9,23 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
+import org.json.JSONArray
 import org.json.JSONObject
 
 class WorkoutWidgetProvider : AppWidgetProvider() {
-    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        update(context, manager, ids)
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = refresh(context)
+
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) = refresh(context)
+
+    override fun onDeleted(context: Context, ids: IntArray) {
+        val edit = selections(context).edit()
+        ids.forEach { edit.remove("workout:$it").remove("page:$it").remove("scope:$it") }
+        edit.apply()
+        refresh(context)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -23,16 +33,18 @@ class WorkoutWidgetProvider : AppWidgetProvider() {
         when (intent.action) {
             Intent.ACTION_DATE_CHANGED, Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_MY_PACKAGE_REPLACED,
-            Intent.ACTION_BOOT_COMPLETED -> refresh(context)
+            Intent.ACTION_BOOT_COMPLETED, REFRESH_REST -> refresh(context)
             COMMAND -> {
                 val widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1)
                 val manager = AppWidgetManager.getInstance(context)
                 val ids = manager.getAppWidgetIds(ComponentName(context, WorkoutWidgetProvider::class.java))
                 val parts = intent.data?.pathSegments ?: return
-                if (widgetId in ids && parts.size == 3) {
-                    WidgetSessionCommands.execute(context, parts[0], parts[1], parts[2])
-                    refresh(context)
+                if (widgetId !in ids || parts.size != 3) return
+                when (parts[1]) {
+                    "previous", "next", "switch" -> navigate(context, widgetId, parts[0], parts[1])
+                    else -> WidgetSessionCommands.execute(context, parts[0], parts[1], parts[2])
                 }
+                refresh(context)
             }
         }
     }
@@ -40,105 +52,180 @@ class WorkoutWidgetProvider : AppWidgetProvider() {
     companion object {
         const val OPEN_TODAY = "com.clara.miautreino.OPEN_TODAY"
         private const val COMMAND = "com.clara.miautreino.WIDGET_COMMAND"
+        private const val REFRESH_REST = "com.clara.miautreino.WIDGET_REST_REFRESH"
+        private const val ACTIVE = "flutter.miau_treino_active_session_v1"
+        private fun prefs(context: Context) = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+        private fun selections(context: Context) = context.getSharedPreferences("miau_widget_selection", Context.MODE_PRIVATE)
+
+        fun clearSelections(context: Context) { selections(context).edit().clear().apply() }
+
+        private fun catalog(context: Context): List<JSONObject> {
+            val raw = prefs(context).getString("flutter.miau_treino_widget_catalog_v1", null) ?: return emptyList()
+            val array = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+            return (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+        }
+
+        private fun snapshot(context: Context, id: Int, active: JSONObject?): JSONObject? {
+            if (active != null) return active.optJSONObject("widget")
+            val chosen = selections(context).getString("workout:$id", null)
+            return catalog(context).firstOrNull { it.optString("workoutId") == chosen }
+                ?: parse(prefs(context).getString("flutter.miau_treino_widget_suggestion_v1", null))
+        }
+
+        private fun scope(active: JSONObject?, snapshot: JSONObject?): String =
+            (active?.optString("id") ?: "preview") + ":" + (snapshot?.optString("workoutId") ?: "")
+
+        private fun page(context: Context, id: Int, active: JSONObject?, snapshot: JSONObject?): Int {
+            val size = snapshot?.optJSONArray("rows")?.length() ?: 0
+            if (size == 0) return 0
+            val current = snapshot?.optInt("index", 0) ?: 0
+            val store = selections(context)
+            return if (store.getString("scope:$id", null) == scope(active, snapshot)) {
+                store.getInt("page:$id", current).coerceIn(0, size - 1)
+            } else current.coerceIn(0, size - 1)
+        }
+
+        private fun navigate(context: Context, id: Int, expected: String, action: String) {
+            val raw = prefs(context).getString(ACTIVE, null)
+            val active = parse(raw)
+            val snap = snapshot(context, id, active) ?: return
+            val revision = WidgetSessionCommands.revision(raw ?: snap.toString())
+            if (revision != expected) return
+            val store = selections(context)
+            if (action == "switch") {
+                if (active != null || raw != null) return
+                val options = catalog(context)
+                if (options.size < 2) return
+                val current = options.indexOfFirst { it.optString("workoutId") == snap.optString("workoutId") }
+                val next = options[(current + 1) % options.size].optString("workoutId")
+                store.edit().putString("workout:$id", next).remove("scope:$id").remove("page:$id").apply()
+            } else {
+                if (snap.optLong("deadline") > 0L) return
+                val size = snap.optJSONArray("rows")?.length() ?: 0
+                if (size < 2) return
+                val current = page(context, id, active, snap)
+                val next = (current + (if (action == "next") 1 else size - 1)) % size
+                store.edit().putString("scope:$id", scope(active, snap)).putInt("page:$id", next).apply()
+            }
+        }
 
         fun refresh(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, WorkoutWidgetProvider::class.java))
-            update(context, manager, ids)
+            if (ids.isEmpty()) {
+                scheduleRefresh(context, 0L)
+                return
+            }
+            var raw = prefs(context).getString(ACTIVE, null)
+            var active = parse(raw)
+            var activeView = active?.optJSONObject("widget")
+            val now = System.currentTimeMillis()
+            val deadline = activeView?.optLong("deadline") ?: 0L
+            if (raw != null && deadline in 1..now && WidgetSessionCommands.canWrite()) {
+                val index = activeView?.optInt("index", 0) ?: 0
+                activeView?.optJSONArray("rows")?.optJSONObject(index)?.optString("id")?.let {
+                    WidgetSessionCommands.execute(context, WidgetSessionCommands.revision(raw!!), "expire", it)
+                }
+                raw = prefs(context).getString(ACTIVE, null)
+                active = parse(raw)
+                activeView = active?.optJSONObject("widget")
+            }
+            scheduleRefresh(context, activeView?.optLong("deadline") ?: 0L)
+            for (id in ids) {
+                val snap = snapshot(context, id, active)
+                val restDeadline = snap?.optLong("deadline") ?: 0L
+                val resting = restDeadline > now
+                val total = snap?.optInt("total", 0) ?: 0
+                val done = snap?.optInt("done", 0) ?: 0
+                val current = snap?.optInt("index", 0) ?: 0
+                val index = if (restDeadline > 0 && !resting) snap?.optInt("afterRestIndex", current) ?: current
+                    else if (resting) current else page(context, id, active, snap)
+                val row = snap?.optJSONArray("rows")?.optJSONObject(index)
+                val currentRow = snap?.optJSONArray("rows")?.optJSONObject(current)
+                val name = snap?.optString("name")?.takeIf { it.isNotEmpty() }
+                    ?: active?.optJSONObject("workout")?.optString("name")?.takeIf { it.isNotEmpty() }
+                    ?: workoutName(context)
+                val subtitle = when {
+                    resting -> snap?.optString("afterRest").orEmpty()
+                    active != null && total > 0 && done >= total -> "Abra o app para finalizar"
+                    row != null -> row.optString("name") + " · " + row.optString("detail") +
+                        (if (row.optInt("rest") > 0) " · descanso ${row.optInt("rest")}s" else "")
+                    else -> ""
+                }
+                val open = Intent(context, MainActivity::class.java).setAction(OPEN_TODAY)
+                    .setData(Uri.parse("miau-widget://open/$id"))
+                    .putExtra("workoutId", snap?.optString("workoutId").orEmpty())
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                val pending = PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                val revision = WidgetSessionCommands.revision(raw ?: snap?.toString().orEmpty())
+                val views = RemoteViews(context.packageName, R.layout.workout_widget).apply {
+                    setTextViewText(R.id.widget_workout_name, name ?: context.getString(R.string.widget_empty))
+                    setTextViewText(R.id.widget_title, if (active != null) "Treino em andamento · $done/$total" else context.getString(R.string.widget_title))
+                    setTextViewText(R.id.widget_detail, subtitle)
+                    setViewVisibility(R.id.widget_detail, if (subtitle.isEmpty()) View.GONE else View.VISIBLE)
+                    val countdown = resting && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
+                    setViewVisibility(R.id.widget_rest, if (countdown) View.VISIBLE else View.GONE)
+                    setChronometer(R.id.widget_rest, SystemClock.elapsedRealtime() + (restDeadline - now).coerceAtLeast(0L), "Descanso: %s", countdown)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) setChronometerCountDown(R.id.widget_rest, true)
+                    setOnClickPendingIntent(R.id.workout_widget, pending)
+                    fun control(view: Int, visible: Boolean, action: String, target: String = "-") {
+                        setViewVisibility(view, if (visible) View.VISIBLE else View.GONE)
+                        if (visible) setOnClickPendingIntent(view, command(context, id, revision, action, target))
+                    }
+                    val canAct = raw != null && active != null && WidgetSessionCommands.canWrite()
+                    val canDone = canAct && restDeadline == 0L && row?.optBoolean("done") == false
+                    val canSkip = canAct && restDeadline > 0L && currentRow != null
+                    val undo = active?.optJSONObject("widgetUndo")?.optString("exerciseId")
+                    setTextViewText(R.id.widget_action, if (canSkip) "Pular descanso" else "Feito")
+                    control(R.id.widget_action, canDone || canSkip, if (canSkip) "skip" else "done",
+                        (if (canSkip) currentRow else row)?.optString("id").orEmpty())
+                    control(R.id.widget_undo, canAct && restDeadline == 0L && !undo.isNullOrBlank(), "undo", undo.orEmpty())
+                    control(R.id.widget_previous, total > 1 && restDeadline == 0L, "previous")
+                    control(R.id.widget_next, total > 1 && restDeadline == 0L, "next")
+                    control(R.id.widget_switch, raw == null && catalog(context).size > 1, "switch")
+                    control(R.id.widget_minus, canSkip && resting, "minus", currentRow?.optString("id").orEmpty())
+                    control(R.id.widget_plus, canSkip && resting, "plus", currentRow?.optString("id").orEmpty())
+                }
+                manager.updateAppWidget(id, views)
+            }
         }
 
-        private fun update(context: Context, manager: AppWidgetManager, ids: IntArray) {
-            if (ids.isEmpty()) return
-            val preferences = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-            val raw = preferences.getString("flutter.miau_treino_active_session_v1", null)
-            val active = parse(raw)
-            val snapshot = active?.optJSONObject("widget") ?: if (active == null) {
-                parse(preferences.getString("flutter.miau_treino_widget_suggestion_v1", null))
-            } else null
-            val name = snapshot?.optString("name")?.takeIf { it.isNotEmpty() }
-                ?: active?.optJSONObject("workout")?.optString("name")?.takeIf { it.isNotEmpty() }
-                ?: workoutName(context)
-            val now = System.currentTimeMillis()
-            val deadline = snapshot?.optLong("deadline", 0L) ?: 0L
-            val resting = deadline > now
-            val total = snapshot?.optInt("total", 0) ?: 0
-            val done = snapshot?.optInt("done", 0) ?: 0
-            val index = if (deadline > 0 && !resting) {
-                snapshot?.optInt("afterRestIndex", -1) ?: -1
-            } else snapshot?.optInt("index", 0) ?: 0
-            val row = snapshot?.optJSONArray("rows")?.optJSONObject(index)
-            val subtitle = when {
-                resting -> snapshot?.optString("afterRest").orEmpty()
-                active != null && total > 0 && done >= total -> "Abra o app para finalizar"
-                row != null -> row.optString("name") + " · " + row.optString("detail")
-                else -> ""
+        // One silent refresh alarm for all widgets, independent of sound/notification settings.
+        // No repeating per-second work; the launcher renders the countdown itself.
+        private fun scheduleRefresh(context: Context, deadline: Long) {
+            val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val intent = Intent(context, WorkoutWidgetProvider::class.java).setAction(REFRESH_REST)
+            val pending = PendingIntent.getBroadcast(context, 6199, intent, PendingIntent.FLAG_IMMUTABLE)
+            if (deadline <= System.currentTimeMillis()) {
+                alarm.cancel(pending)
+                return
             }
-            val openApp = Intent(context, MainActivity::class.java)
-                .setAction(OPEN_TODAY)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            val pending = PendingIntent.getActivity(context, 6100, openApp, PendingIntent.FLAG_IMMUTABLE)
-            for (id in ids) {
-            val views = RemoteViews(context.packageName, R.layout.workout_widget).apply {
-                setTextViewText(R.id.widget_workout_name, name ?: context.getString(R.string.widget_empty))
-                setTextViewText(R.id.widget_title, if (active != null) "Treino em andamento · $done/$total" else context.getString(R.string.widget_title))
-                setTextViewText(R.id.widget_detail, subtitle)
-                setViewVisibility(R.id.widget_detail, if (subtitle.isEmpty()) View.GONE else View.VISIBLE)
-                val countdown = resting && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
-                setViewVisibility(R.id.widget_rest, if (countdown) View.VISIBLE else View.GONE)
-                setChronometer(R.id.widget_rest, SystemClock.elapsedRealtime() + (deadline - now).coerceAtLeast(0L), "Descanso: %s", countdown)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    setChronometerCountDown(R.id.widget_rest, true)
-                }
-                setOnClickPendingIntent(R.id.workout_widget, pending)
-                val currentRow = snapshot?.let {
-                    it.optJSONArray("rows")?.optJSONObject(it.optInt("index", 0))
-                }
-                val canAct = raw != null && active != null && currentRow != null &&
-                    WidgetSessionCommands.canWrite()
-                val canDone = canAct && deadline == 0L && currentRow?.optBoolean("done") == false
-                val canSkip = canAct && deadline > 0L
-                val undo = active?.optJSONObject("widgetUndo")?.optString("exerciseId")
-                val canUndo = canAct && deadline == 0L && !undo.isNullOrBlank()
-                setViewVisibility(R.id.widget_action, if (canDone || canSkip) View.VISIBLE else View.GONE)
-                setViewVisibility(R.id.widget_undo, if (canUndo) View.VISIBLE else View.GONE)
-                if (raw != null) {
-                    val revision = WidgetSessionCommands.revision(raw)
-                    if (canDone || canSkip) {
-                        setTextViewText(R.id.widget_action, if (canSkip) "Pular descanso" else "Feito")
-                        setOnClickPendingIntent(R.id.widget_action, command(context, id, revision,
-                            if (canSkip) "skip" else "done", currentRow!!.getString("id")))
-                    }
-                    if (canUndo) {
-                        setOnClickPendingIntent(R.id.widget_undo, command(context, id, revision, "undo", undo!!))
-                    }
-                }
+            if (RestAlarm.canScheduleExactly(context)) {
+                try {
+                    alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, deadline, pending)
+                    return
+                } catch (_: SecurityException) { /* Permission revoked. */ }
             }
-            manager.updateAppWidget(id, views)
-            }
+            alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, deadline, pending)
         }
 
         private fun command(context: Context, id: Int, revision: String, action: String, exerciseId: String): PendingIntent {
             val uri = Uri.Builder().scheme("miau-widget").authority(id.toString())
                 .appendPath(revision).appendPath(action).appendPath(exerciseId).build()
             val intent = Intent(context, WorkoutWidgetProvider::class.java)
-                .setAction(COMMAND).setData(uri)
-                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                .setAction(COMMAND).setData(uri).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
             return PendingIntent.getBroadcast(context, id, intent, PendingIntent.FLAG_IMMUTABLE)
         }
 
         private fun parse(value: String?): JSONObject? =
             value?.takeIf { it.isNotBlank() }?.let { runCatching { JSONObject(it) }.getOrNull() }
 
-        // Flutter owns the rotation rule; Android only renders its cached result.
         private fun workoutName(context: Context): String? {
-            val preferences = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+            val preferences = prefs(context)
             val suggestion = preferences.getString("flutter.miau_treino_widget_next_workout_v1", null)
             if (suggestion != null) return suggestion.ifEmpty { null }
-            return if (preferences.contains("flutter.miau_treino_data_v1")) {
-                context.getString(R.string.widget_open_app)
-            } else {
-                context.getString(R.string.widget_starter_workout)
-            }
+            return if (preferences.contains("flutter.miau_treino_data_v1")) context.getString(R.string.widget_open_app)
+                else context.getString(R.string.widget_starter_workout)
         }
     }
 }

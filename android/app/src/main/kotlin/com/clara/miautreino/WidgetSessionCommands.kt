@@ -46,7 +46,17 @@ internal object WidgetSessionCommands {
         val result = runCatching { mutate(raw, action, exerciseId, System.currentTimeMillis()) }
             .getOrNull() ?: return
         if (prefs.edit().putString(KEY, result.first).commit()) {
-            result.second?.let { RestAlarm.cancel(context, it) }
+            result.second?.let { token ->
+                if (action == "expire") RestAlarm.deliver(context, token)
+                else RestAlarm.cancel(context, token)
+            }
+            if (action == "plus" || action == "minus") {
+                val updated = JSONObject(result.first)
+                val nextDeadline = updated.getJSONObject("widget").optLong("deadline")
+                updated.optString("restNotificationId").takeIf { it.isNotBlank() }?.let {
+                    RestAlarm.schedule(context, it, nextDeadline)
+                }
+            }
         }
     }
 
@@ -84,8 +94,19 @@ internal object WidgetSessionCommands {
                 before.put("widgetRevision", UUID.randomUUID().toString())
                 return before.toString() to null
             }
-            "skip" -> {
+            "plus", "minus" -> {
+                if (!hasRest || deadline <= now || rows.getJSONObject(current).optString("id") != exerciseId) return null
+                val delta = if (action == "plus") 15000L else -15000L
+                val adjusted = (deadline + delta).coerceIn(now + 1000L, now + 3600000L)
+                alarm = session.optString("restNotificationId").takeIf { it.isNotBlank() }
+                if (alarm != null) session.put("restNotificationId", UUID.randomUUID().toString())
+                session.put("restEndsAt", iso(adjusted))
+                widget.put("deadline", adjusted)
+                session.remove("widgetUndo")
+            }
+            "skip", "expire" -> {
                 if (!hasRest || rows.getJSONObject(current).optString("id") != exerciseId) return null
+                if (action == "expire" && deadline > now) return null
                 alarm = session.optString("restNotificationId").takeIf { it.isNotBlank() }
                 if (counts.getInt(current) >= count(current)) index = pendingAfter(current) ?: current
                 session.remove("widgetUndo")
@@ -99,13 +120,16 @@ internal object WidgetSessionCommands {
                 // Never mark an exercise during a rest, even an expired one;
                 // first normalize that transition with the skip command.
                 if (hasRest) return null
-                val exercise = rows.getJSONObject(current)
-                if (exercise.optString("id") != exerciseId || counts.getInt(current) >= count(current)) return null
+                val target = (0 until size).firstOrNull {
+                    rows.getJSONObject(it).optString("id") == exerciseId
+                } ?: return null
+                val exercise = rows.getJSONObject(target)
+                if (counts.getInt(target) >= count(target)) return null
                 val previous = JSONObject(raw).apply { remove("widgetUndo") }
                 val performed = session.optJSONArray("performedSets") ?: JSONArray()
                 val updated = JSONArray()
                 val timed = exercise.optInt("durationSeconds") > 0
-                val prior = counts.getInt(current)
+                val prior = counts.getInt(target)
                 for (i in 0 until performed.length()) {
                     val set = performed.getJSONObject(i)
                     if (set.optString("exerciseId") != exerciseId ||
@@ -113,18 +137,20 @@ internal object WidgetSessionCommands {
                         updated.put(set)
                     }
                 }
-                for (ordinal in prior + 1..count(current)) {
+                for (ordinal in prior + 1..count(target)) {
                     // As in the Flutter whole-exercise action, no invented metrics.
                     updated.put(JSONObject().put("exerciseId", exerciseId)
                         .put("name", exercise.getString("name"))
                         .put("focus", exercise.getString("focus"))
                         .put("ordinal", ordinal).put("timed", timed))
                 }
-                counts.put(current, count(current))
+                counts.put(target, count(target))
                 session.put("performedSets", updated)
                 session.put("lastActivity", iso(now))
                 session.put("widgetUndo", JSONObject().put("exerciseId", exerciseId).put("before", previous))
-                index = pendingAfter(current) ?: current
+                index = if (target == current || counts.getInt(current) >= count(current)) {
+                    pendingAfter(target) ?: target
+                } else current
             }
             else -> return null
         }

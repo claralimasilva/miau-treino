@@ -167,6 +167,7 @@ class TrainingStore extends ChangeNotifier {
   );
   TrainingData get data => _data;
   bool workoutRouteActive = false;
+  VoidCallback? openActiveWidgetExercise;
   bool get workoutActive => workoutRouteActive || _activeSession != null;
   bool _cloudApplying = false;
   bool _disposed = false;
@@ -196,7 +197,13 @@ class TrainingStore extends ChangeNotifier {
         'miau_treino_widget_suggestion_v1',
         next == null ? '' : jsonEncode(workoutWidgetSnapshot(next)),
       );
-      if (saved && snapshotSaved) {
+      final catalogSaved = await preferences.setString(
+        'miau_treino_widget_catalog_v1',
+        jsonEncode([
+          for (final workout in _data.workouts) workoutWidgetSnapshot(workout),
+        ]),
+      );
+      if (saved && snapshotSaved && catalogSaved) {
         await homeWidgetChannel.invokeMethod<void>('refresh');
       }
     } on PlatformException {

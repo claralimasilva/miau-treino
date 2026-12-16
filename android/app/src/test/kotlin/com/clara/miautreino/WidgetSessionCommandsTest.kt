@@ -62,6 +62,25 @@ class WidgetSessionCommandsTest {
         assertFalse(state.has("restEndsAt"))
     }
 
+    @Test fun pagedCompletionDoesNotMoveCurrentUnfinishedExercise() {
+        val state = JSONObject(WidgetSessionCommands.mutate(fixture(), "done", "b", 1000L)!!.first)
+        assertEquals(0, state.getInt("exerciseIndex"))
+        assertEquals(1, state.getJSONArray("completed").getInt(0))
+        assertEquals(1, state.getJSONArray("completed").getInt(1))
+    }
+
+    @Test fun restAdjustmentAndExpiryUseSameDeadline() {
+        val before = fixture(true)
+        val adjusted = WidgetSessionCommands.mutate(before, "plus", "a", 123450000L)!!
+        assertEquals("alarm-1", adjusted.second)
+        val state = JSONObject(adjusted.first)
+        assertEquals(123471789L, state.getJSONObject("widget").getLong("deadline"))
+        assertNull(WidgetSessionCommands.mutate(adjusted.first, "expire", "a", 123470000L))
+        val expired = JSONObject(WidgetSessionCommands.mutate(adjusted.first, "expire", "a", 123471789L)!!.first)
+        assertFalse(expired.has("restEndsAt"))
+        assertEquals(1, expired.getJSONArray("completed").getInt(0))
+    }
+
     @Test fun finalCompletionDoesNotCreateHistoryOrAnotherSession() {
         val first = WidgetSessionCommands.mutate(fixture(), "done", "a", 1000L)!!.first
         val last = JSONObject(WidgetSessionCommands.mutate(first, "done", "b", 2000L)!!.first)

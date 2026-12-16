@@ -66,4 +66,11 @@
             android:textColor="@color/widget_ink"
             android:visibility="gone" />
     </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <TextView android:id="@+id/widget_previous" android:layout_width="0dp" android:layout_weight="1" android:layout_height="40dp" android:gravity="center" android:text="‹" android:textColor="@color/widget_ink" android:visibility="gone" />
+        <TextView android:id="@+id/widget_switch" android:layout_width="0dp" android:layout_weight="1" android:layout_height="40dp" android:gravity="center" android:text="Trocar" android:textColor="@color/widget_ink" android:visibility="gone" />
+        <TextView android:id="@+id/widget_next" android:layout_width="0dp" android:layout_weight="1" android:layout_height="40dp" android:gravity="center" android:text="›" android:textColor="@color/widget_ink" android:visibility="gone" />
+        <TextView android:id="@+id/widget_minus" android:layout_width="0dp" android:layout_weight="1" android:layout_height="40dp" android:gravity="center" android:text="−15 s" android:textColor="@color/widget_ink" android:visibility="gone" />
+        <TextView android:id="@+id/widget_plus" android:layout_width="0dp" android:layout_weight="1" android:layout_height="40dp" android:gravity="center" android:text="+15 s" android:textColor="@color/widget_ink" android:visibility="gone" />
+    </LinearLayout>
 </LinearLayout>
