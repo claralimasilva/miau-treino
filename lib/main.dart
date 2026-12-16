@@ -29,6 +29,8 @@ import 'app_settings.dart';
 import 'data_backup.dart';
 import 'cloud_panel.dart';
 import 'cloud_auto.dart';
+import 'gymiau_screen.dart';
+import 'gymiau_invite.dart';
 import 'exercise_picker.dart';
 import 'workout_rating.dart';
 import 'update_dialog.dart';
@@ -154,6 +156,7 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
+  String? _gymiauInvite;
   Timer? _cloudTimer;
   bool _checkingUpdates = false;
   Map<String, dynamic>? _pendingUpdate;
@@ -219,6 +222,10 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
+    if (kIsWeb) {
+      _gymiauInvite = GymiauInvite.parse(Uri.base.toString());
+      if (_gymiauInvite != null) _tab = 2;
+    }
     _cloudTimer = Timer.periodic(const Duration(minutes: 5), (_) {
       _syncCloud();
       unawaited(_checkUpdatesWhenIdle());
@@ -366,6 +373,7 @@ class _HomeShellState extends State<HomeShell> {
         onTrainings: () => setState(() => _tab = 1),
       ),
       _TrainingsScreen(store: widget.store),
+      GymiauScreen(store: widget.store, invite: _gymiauInvite),
       _HistoryScreen(store: widget.store),
       _SettingsScreen(store: widget.store, onReset: _restartAfterReset),
     ];
@@ -443,6 +451,11 @@ class _HomeShellState extends State<HomeShell> {
               selected: true,
             ),
             label: 'Treinos',
+          ),
+          NavigationDestination(
+            icon: MiauIcon.navigation(Icons.groups_rounded),
+            selectedIcon: MiauIcon.navigation(Icons.groups_rounded, selected: true),
+            label: 'Gymiau',
           ),
           NavigationDestination(
             icon: MiauIcon.navigation(Icons.calendar_month_rounded),
