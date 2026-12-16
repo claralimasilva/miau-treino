@@ -141,7 +141,9 @@ class GymiauClient {
   }
 
   Future<Map<String, dynamic>> ranking(
-    String user, String group, String period,
+    String user,
+    String group,
+    String period,
   ) async {
     if (!const {'week', 'month', 'year', 'all'}.contains(period)) {
       throw const FormatException('Período inválido.');
@@ -149,18 +151,21 @@ class GymiauClient {
     if (cloud.userId != user) throw const CloudFailure('A conta mudou.');
     final headers = await cloud.headers();
     if (cloud.userId != user) throw const CloudFailure('A conta mudou.');
-    final response = await cloud.client.post(
-      Uri.parse('$cloudUrl/rest/v1/rpc/gymiau_group_ranking'),
-      headers: headers,
-      body: jsonEncode({
-        'expected_user': user,
-        'group_id': group,
-        'period': period,
-      }),
-    ).timeout(const Duration(seconds: 25));
+    final response = await cloud.client
+        .post(
+          Uri.parse('$cloudUrl/rest/v1/rpc/gymiau_group_ranking'),
+          headers: headers,
+          body: jsonEncode({
+            'expected_user': user,
+            'group_id': group,
+            'period': period,
+          }),
+        )
+        .timeout(const Duration(seconds: 25));
     if (cloud.userId != user) throw const CloudFailure('A conta mudou.');
     if (response.statusCode == 401) {
-      if (headers['Authorization'] == 'Bearer ${cloud.session?['access_token']}') {
+      if (headers['Authorization'] ==
+          'Bearer ${cloud.session?['access_token']}') {
         await cloud.signOut();
       }
       throw const CloudFailure('Sua sessão expirou. Entre novamente.');
