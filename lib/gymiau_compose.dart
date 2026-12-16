@@ -2,6 +2,9 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:file_selector/file_selector.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:image/image.dart' as img;
+import 'package:flutter/foundation.dart' show compute;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
@@ -54,6 +57,31 @@ Future<Uint8List> prepareGymiauImage(Uint8List input) async {
   }
 }
 
+/// Compact archive generated from the metadata-free PNG, with larger
+/// dimensions and quality for workout-card text.
+Uint8List _archiveImage((Uint8List, bool) args) {
+  final (bytes, workout) = args;
+  final source = img.decodePng(bytes);
+  if (source == null) throw const FormatException('Imagem inválida.');
+  final target = workout ? 160 * 1024 : 80 * 1024;
+  final maxSide = workout ? 800 : 480;
+  final longest = source.width > source.height ? source.width : source.height;
+  final resized = longest <= maxSide ? source : img.copyResize(
+    source,
+    width: source.width >= source.height ? maxSide : null,
+    height: source.height > source.width ? maxSide : null,
+    interpolation: img.Interpolation.average,
+  );
+  for (final quality in (workout ? [88, 80, 72, 64] : [60, 45, 32, 22])) {
+    final result = img.encodeJpg(resized, quality: quality);
+    if (result.length <= target) return result;
+  }
+  return img.encodeJpg(resized, quality: workout ? 64 : 22);
+}
+
+Future<Uint8List> prepareGymiauArchive(Uint8List bytes, {required bool workout}) =>
+    compute(_archiveImage, (bytes, workout));
+
 Future<void> showGymiauComposer(
   BuildContext context, {
   Uint8List? source,
@@ -88,15 +116,34 @@ Future<void> showGymiauComposer(
     if (!context.mounted || cloud.userId != user) return;
     Uint8List? input = source;
     if (input == null) {
-      final file = await openFile(
-        acceptedTypeGroups: const [
-          XTypeGroup(
-            label: 'Fotos',
-            extensions: ['jpg', 'jpeg', 'png'],
-            mimeTypes: ['image/jpeg', 'image/png'],
+      final choice = await showModalBottomSheet<String>(
+        context: context,
+        builder: (context) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.camera_alt_outlined),
+                title: const Text('Tirar foto'),
+                onTap: () => Navigator.pop(context, 'camera'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined),
+                title: const Text('Escolher da galeria'),
+                onTap: () => Navigator.pop(context, 'gallery'),
+              ),
+            ],
           ),
-        ],
+        ),
       );
+      if (choice == null || !context.mounted || cloud.userId != user) return;
+      final file = choice == 'camera'
+          ? await ImagePicker().pickImage(source: ImageSource.camera, maxWidth: 1600, maxHeight: 1600, imageQuality: 90)
+          : await openFile(
+              acceptedTypeGroups: const [
+                XTypeGroup(label: 'Fotos', extensions: ['jpg','jpeg','png'], mimeTypes: ['image/jpeg','image/png']),
+              ],
+            );
       if (file == null) return;
       if (await file.length() > 12 * 1024 * 1024) {
         throw const FormatException('Imagem muito grande.');
