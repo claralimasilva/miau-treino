@@ -607,18 +607,21 @@ class _HomeShellState extends State<HomeShell> {
                       if (_gymiauVisited)
                         Offstage(
                           offstage: _tab != 2,
-                          child: TickerMode(
-                            enabled: _tab == 2,
-                            child: GymiauScreen(
-                                    store: widget.store,
-                                    active: _tab == 2,
-                                    invite: _gymiauInvite,
-                                    onInviteUsed: (code) {
-                                      if (mounted && _gymiauInvite == code) {
-                                        setState(() => _gymiauInvite = null);
-                                      }
-                                    },
-                                  ),
+                          child: ExcludeFocus(
+                            excluding: _tab != 2,
+                            child: TickerMode(
+                              enabled: _tab == 2,
+                              child: GymiauScreen(
+                                store: widget.store,
+                                active: _tab == 2,
+                                invite: _gymiauInvite,
+                                onInviteUsed: (code) {
+                                  if (mounted && _gymiauInvite == code) {
+                                    setState(() => _gymiauInvite = null);
+                                  }
+                                },
+                              ),
+                            ),
                           ),
                         ),
                     ],
