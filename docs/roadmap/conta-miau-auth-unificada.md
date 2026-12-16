@@ -3,11 +3,11 @@
 ## Referências verificadas em 16/12/2026
 
 - Miauboxd [PR 107](https://github.com/claralimasilva/Miauboxd/pull/107), mesclado: confirmação de cadastro por código, reenvio em 60 segundos, recuperação de senha e link legado.
-- Miauboxd [PR 109](https://github.com/claralimasilva/Miauboxd/pull/109), ainda aberto no momento da consulta: cliente OAuth público, PKCE S256, integração Android e adaptador de navegador, documentação de isolamento e gates de produção.
+- Miauboxd [PR 109](https://github.com/claralimasilva/Miauboxd/pull/109), mesclado na consulta mais recente, com gates de produção ainda documentados: cliente OAuth público, PKCE S256, integração Android e adaptador de navegador, documentação de isolamento e gates de produção.
 - Miau Treino: lib/cloud_client.dart, lib/cloud_panel.dart, lib/cloud_auto.dart, lib/cloud_payload.dart e onboarding em lib/main.dart. Já existe persistência por Flutter Secure Storage e fila de autenticação, proteção de proprietário e revisão do backup. Preservar essas proteções.
 - Infraestrutura compartilhada: miau-apps; tabela public.miau_backups; app_id miau-treino. Não criar projeto ou modificar configurações globais.
 
-## Checklist de implementação (ainda pendente)
+## Checklist de implementação (parcial)
 
 - [ ] Unificar diálogo de autenticação e boas-vindas com referência visual do Miauboxd; adaptar patinha, Quicksand/Nunito e temas Miau Treino; manter opção offline.
 - [ ] Portar confirmação de cadastro por código e recuperação por código; tratar conta pendente, reenvio, expiração, colagem, erros e carregamento. Manter link existente para outros apps.
@@ -21,4 +21,9 @@
 
 O PR 109 descreve um cliente específico do Miauboxd e validações de acesso ainda pendentes. A existência da origem Vercel e do provedor Google não demonstra que um cliente do Miau Treino esteja registrado ou autorizado a acessar dados. Verificar a configuração real e as políticas por aplicação antes da ativação. Não aplicar SQL candidato ou mudanças globais sem validação. Não registrar segredos no repositório.
 
-Este documento é somente planejamento técnico; não implementa nem habilita autenticação nova.
+## Progresso
+- Boas-vindas com entrada opcional no painel da conta e instruções de uso local.
+- Confirmação existente: formulário numérico com colagem e autofill, reenvio com intervalo local de 60 segundos, retorno após falhas e conta pendente.
+- Identificação de conta conectada e confirmação de logout sem limpar dados. Logout com sincronização e limpeza segura ainda pendente.
+- Teste de primeiro acesso atualizado. Validação CI pendente.
+- Nenhuma alteração nos endpoints de autenticação nem ativação de Google nesta etapa.
