@@ -23,6 +23,9 @@ internal object FitnessWork {
     private const val PREFS = "miau_fitness_work"
     private const val WORK = "miau_fitness_scan"
     private val lock = Any()
+    @Volatile private var foreground = false
+
+    fun setForeground(value: Boolean) { foreground = value }
 
     internal data class Lease(
         val owner: String,
@@ -136,8 +139,51 @@ internal object FitnessWork {
             if (!sameLease(context, expected)) return
             // Replace the snapshot: edited/deleted records do not create extra entries.
             // Delivery tombstones and cross-device idempotency belong to the server stage.
-            check(prefs(context).edit().putStringSet("pending", keys)
+            val p = prefs(context)
+            val confirmed = p.getStringSet("confirmed", emptySet()).orEmpty().intersect(keys)
+            check(p.edit().putStringSet("pending", keys - confirmed)
+                .putStringSet("confirmed", confirmed)
                 .putLong("lastScan", System.currentTimeMillis()).commit())
+        }
+    }
+
+    internal suspend fun backgroundLease(context: Context): Lease? {
+        val expected = synchronized(lock) {
+            if (foreground || prefs(context).getStringSet("pending", emptySet()).isNullOrEmpty()) null
+            else lease(context)
+        } ?: return null
+        return if (canDeliver(context, expected)) expected else null
+    }
+
+    internal suspend fun canDeliver(context: Context, expected: Lease): Boolean {
+        if (foreground || !synchronized(lock) { sameLease(context, expected) }) return false
+        if (Build.VERSION.SDK_INT < 28 ||
+            HealthConnectClient.getSdkStatus(context) != HealthConnectClient.SDK_AVAILABLE) return false
+        return hasAccess(HealthConnectClient.getOrCreate(context), true) &&
+            !foreground && synchronized(lock) { sameLease(context, expected) }
+    }
+
+    internal suspend fun backgroundRecords(context: Context, expected: Lease): List<Map<String, Any>> {
+        if (!canDeliver(context, expected)) throw SecurityException()
+        val records = FitnessSessionReader.read(HealthConnectClient.getOrCreate(context))
+        if (!canDeliver(context, expected)) throw SecurityException()
+        val pending = synchronized(lock) { prefs(context).getStringSet("pending", emptySet()).orEmpty().toSet() }
+        return records.filter { record ->
+            key(expected.owner, record["origin"] as String, record["id"] as String) in pending
+        }
+    }
+
+    internal fun confirm(context: Context, owner: String, hash: String, expected: Lease? = null) {
+        synchronized(lock) {
+            val current = lease(context) ?: return
+            if (current.owner != owner || (expected != null && current.generation != expected.generation)) return
+            if (!hash.matches(Regex("^[0-9a-f]{64}$"))) return
+            val p = prefs(context)
+            val pending = p.getStringSet("pending", emptySet()).orEmpty()
+            if (hash !in pending) return
+            val confirmed = p.getStringSet("confirmed", emptySet()).orEmpty() + hash
+            check(p.edit().putStringSet("pending", pending - hash)
+                .putStringSet("confirmed", confirmed.take(256).toSet()).commit())
         }
     }
 
@@ -151,7 +197,10 @@ class FitnessScanWorker(context: Context, params: WorkerParameters) : CoroutineW
     override suspend fun doWork(): Result {
         return try {
             FitnessWork.scan(applicationContext, background = true)
-            Result.success()
+            val lease = FitnessWork.backgroundLease(applicationContext)
+            if (lease != null && !FitnessBackgroundRunner.deliver(applicationContext, lease)) {
+                Result.retry()
+            } else Result.success()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: SecurityException) {
