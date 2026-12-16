@@ -66,12 +66,14 @@ Uint8List _archiveImage((Uint8List, bool) args) {
   final target = workout ? 160 * 1024 : 80 * 1024;
   final maxSide = workout ? 800 : 480;
   final longest = source.width > source.height ? source.width : source.height;
-  final resized = longest <= maxSide ? source : img.copyResize(
-    source,
-    width: source.width >= source.height ? maxSide : null,
-    height: source.height > source.width ? maxSide : null,
-    interpolation: img.Interpolation.average,
-  );
+  final resized = longest <= maxSide
+      ? source
+      : img.copyResize(
+          source,
+          width: source.width >= source.height ? maxSide : null,
+          height: source.height > source.width ? maxSide : null,
+          interpolation: img.Interpolation.average,
+        );
   for (final quality in (workout ? [88, 80, 72, 64] : [60, 45, 32, 22])) {
     final result = img.encodeJpg(resized, quality: quality);
     if (result.length <= target) return result;
@@ -79,8 +81,10 @@ Uint8List _archiveImage((Uint8List, bool) args) {
   return img.encodeJpg(resized, quality: workout ? 64 : 22);
 }
 
-Future<Uint8List> prepareGymiauArchive(Uint8List bytes, {required bool workout}) =>
-    compute(_archiveImage, (bytes, workout));
+Future<Uint8List> prepareGymiauArchive(
+  Uint8List bytes, {
+  required bool workout,
+}) => compute(_archiveImage, (bytes, workout));
 
 Future<void> showGymiauComposer(
   BuildContext context, {
@@ -138,10 +142,19 @@ Future<void> showGymiauComposer(
       );
       if (choice == null || !context.mounted || cloud.userId != user) return;
       final file = choice == 'camera'
-          ? await ImagePicker().pickImage(source: ImageSource.camera, maxWidth: 1600, maxHeight: 1600, imageQuality: 90)
+          ? await ImagePicker().pickImage(
+              source: ImageSource.camera,
+              maxWidth: 1600,
+              maxHeight: 1600,
+              imageQuality: 90,
+            )
           : await openFile(
               acceptedTypeGroups: const [
-                XTypeGroup(label: 'Fotos', extensions: ['jpg','jpeg','png'], mimeTypes: ['image/jpeg','image/png']),
+                XTypeGroup(
+                  label: 'Fotos',
+                  extensions: ['jpg', 'jpeg', 'png'],
+                  mimeTypes: ['image/jpeg', 'image/png'],
+                ),
               ],
             );
       if (file == null) return;
@@ -151,7 +164,10 @@ Future<void> showGymiauComposer(
       input = await file.readAsBytes();
     }
     final image = await prepareGymiauImage(input);
-    final archive = await prepareGymiauArchive(image, workout: sessionId != null);
+    final archive = await prepareGymiauArchive(
+      image,
+      workout: sessionId != null,
+    );
     if (!context.mounted || cloud.userId != user) return;
     final published = await showDialog<bool>(
       context: context,

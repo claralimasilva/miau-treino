@@ -80,8 +80,9 @@ class GymiauPosts {
     final parts = path.split('/');
     if (parts.length != 2 ||
         parts.any(
-          (part) =>
-              !RegExp(r'^[0-9a-fA-F-]+(?:-small)?(?:\.(?:jpg|png))?$').hasMatch(part),
+          (part) => !RegExp(
+            r'^[0-9a-fA-F-]+(?:-small)?(?:\.(?:jpg|png))?$',
+          ).hasMatch(part),
         )) {
       throw const FormatException('Caminho de imagem inválido.');
     }
@@ -101,7 +102,8 @@ class GymiauPosts {
   }) async {
     if (image.isEmpty ||
         image.length > maxBytes ||
-        archive.isEmpty || archive.length > maxBytes ||
+        archive.isEmpty ||
+        archive.length > maxBytes ||
         !const {'image/png', 'image/jpeg'}.contains(mime) ||
         caption.runes.length > 500) {
       throw const CloudFailure('Imagem ou legenda inválida.');
@@ -129,7 +131,12 @@ class GymiauPosts {
     );
   }
 
-  Future<void> _upload(String user, String path, String mime, Uint8List bytes) async {
+  Future<void> _upload(
+    String user,
+    String path,
+    String mime,
+    Uint8List bytes,
+  ) async {
     final response = await cloud.client
         .post(
           _objectUri(path),
@@ -195,7 +202,9 @@ class GymiauPosts {
       _requireUser(user);
       if (response.statusCode != 404 &&
           (response.statusCode < 200 || response.statusCode >= 300)) {
-        throw const CloudFailure('Publicação excluída. A limpeza da imagem precisa ser repetida.');
+        throw const CloudFailure(
+          'Publicação excluída. A limpeza da imagem precisa ser repetida.',
+        );
       }
     }
   }

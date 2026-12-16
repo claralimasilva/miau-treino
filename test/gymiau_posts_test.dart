@@ -37,7 +37,13 @@ void main() {
       expect(request.headers['authorization'], 'Bearer access-test');
       if (request.url.path.contains('/storage/')) {
         calls.add('upload');
-        expect(request.url.path, anyOf('/storage/v1/object/gymiau-posts/$path', '/storage/v1/object/gymiau-posts/$user/$draft-small.jpg'));
+        expect(
+          request.url.path,
+          anyOf(
+            '/storage/v1/object/gymiau-posts/$path',
+            '/storage/v1/object/gymiau-posts/$user/$draft-small.jpg',
+          ),
+        );
         expect(request.headers['x-upsert'], 'false');
         expect(request.bodyBytes, [1, 2, 3]);
         return http.Response('{}', 200);
@@ -103,7 +109,7 @@ void main() {
         user: user,
         draftId: draft,
         image: Uint8List(0),
-      archive: Uint8List.fromList([1, 2, 3]),
+        archive: Uint8List.fromList([1, 2, 3]),
         mime: 'image/png',
         caption: '',
       ),
