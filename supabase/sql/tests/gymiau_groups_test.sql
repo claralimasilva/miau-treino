@@ -1,0 +1,75 @@
+-- Run after auth_fixture.sql and batch_09_01_gymiau_groups.sql in a disposable DB.
+begin;
+do $$
+begin
+ if has_function_privilege('anon','public.gymiau_action(uuid,text,jsonb)','execute') then
+   raise exception 'Anonymous execute allowed';
+ end if;
+ if has_table_privilege('authenticated','gymiau_private.groups','select') then
+   raise exception 'Direct group access allowed';
+ end if;
+end $$;
+set local role authenticated;
+do $$
+declare
+ a uuid := '00000000-0000-0000-0000-000000000001';
+ b uuid := '00000000-0000-0000-0000-000000000002';
+ c uuid := '00000000-0000-0000-0000-000000000003';
+ g uuid := '00000000-0000-0000-0000-000000000011';
+ h uuid := '00000000-0000-0000-0000-000000000012';
+ first_code text; second_code text; result jsonb;
+begin
+ perform set_config('request.jwt.claim.sub',a::text,true);
+ perform public.gymiau_action(a,'profile','{"name":"A"}');
+ result:=public.gymiau_action(a,'create',jsonb_build_object('id',g,'name','A group'));
+ first_code:=result->'groups'->0->>'invite';
+ perform public.gymiau_action(a,'create',jsonb_build_object('id',h,'name','B group'));
+ result:=public.gymiau_action(a,'list','{}');
+ select row->>'invite' into second_code from jsonb_array_elements(result->'groups') row where row->>'id'=h::text;
+ if jsonb_array_length(result->'groups')<>2 or first_code is null or second_code is null then
+   raise exception 'Multiple groups failed';
+ end if;
+ perform set_config('request.jwt.claim.sub',b::text,true);
+ perform public.gymiau_action(b,'profile','{"name":"B"}');
+ result:=public.gymiau_action(b,'list','{}');
+ if jsonb_array_length(result->'groups')<>0 then raise exception 'Group leak'; end if;
+ begin
+   perform public.gymiau_action(a,'list','{}');
+   raise exception 'Impersonation accepted';
+ exception when insufficient_privilege then null;
+ end;
+ begin
+   perform public.gymiau_action(b,'members',jsonb_build_object('id',g));
+   raise exception 'Nonmember access accepted';
+ exception when insufficient_privilege then null;
+ end;
+ perform public.gymiau_action(b,'join',jsonb_build_object('code',first_code));
+ perform public.gymiau_action(b,'join',jsonb_build_object('code',first_code));
+ result:=public.gymiau_action(b,'join',jsonb_build_object('code',second_code));
+ if jsonb_array_length(result->'groups')<>2 then raise exception 'Join or idempotency failed'; end if;
+ if exists(select 1 from jsonb_array_elements(result->'groups') row where row->>'invite' is not null) then
+   raise exception 'Invitation leak';
+ end if;
+ begin
+   perform public.gymiau_action(b,'rotate',jsonb_build_object('id',g));
+   raise exception 'Nonadministrator rotated invite';
+ exception when insufficient_privilege then null;
+ end;
+ perform set_config('request.jwt.claim.sub',a::text,true);
+ perform public.gymiau_action(a,'rotate',jsonb_build_object('id',g));
+ perform public.gymiau_action(a,'remove',jsonb_build_object('id',g,'user',b));
+ perform set_config('request.jwt.claim.sub',c::text,true);
+ perform public.gymiau_action(c,'profile','{"name":"C"}');
+ begin
+   perform public.gymiau_action(c,'join',jsonb_build_object('code',first_code));
+   raise exception 'Revoked invitation accepted';
+ exception when invalid_parameter_value then null;
+ end;
+ perform set_config('request.jwt.claim.sub',b::text,true);
+ result:=public.gymiau_action(b,'list','{}');
+ if jsonb_array_length(result->'groups')<>1 then raise exception 'Removal failed'; end if;
+ perform public.gymiau_action(b,'leave',jsonb_build_object('id',h));
+ result:=public.gymiau_action(b,'list','{}');
+ if jsonb_array_length(result->'groups')<>0 then raise exception 'Leave failed'; end if;
+end $$;
+rollback;
