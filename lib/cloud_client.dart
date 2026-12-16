@@ -104,6 +104,13 @@ class MiauCloud {
       throw CloudFailure(switch (code) {
         'email_not_confirmed' => 'Confirme o e-mail antes de entrar.',
         'invalid_credentials' => 'E-mail ou senha incorretos.',
+        'weak_password' => 'A senha precisa ter pelo menos 6 caracteres e atender aos requisitos de segurança.',
+        'email_address_invalid' => 'Informe um e-mail válido.',
+        'over_request_rate_limit' => 'Muitas tentativas. Aguarde e tente novamente.',
+        'unexpected_failure' when path == 'signup' || path == 'resend' =>
+          'O servidor não conseguiu concluir o cadastro ou enviar o e-mail de confirmação. Tente novamente mais tarde.',
+        _ when response.statusCode == 429 =>
+          'Muitas tentativas. Aguarde e tente novamente.',
         'over_email_send_rate_limit' =>
           'Limite de e-mails atingido. Tente mais tarde.',
         'otp_expired' => 'Código expirado ou inválido. Solicite outro.',
@@ -121,6 +128,12 @@ class MiauCloud {
     ),
   );
   Future<bool> signUp(String email, String password) async {
+    if (password.runes.length < 6) {
+      throw const CloudFailure(
+        'A senha precisa ter pelo menos 6 caracteres.',
+        code: 'weak_password',
+      );
+    }
     final data = await _auth('signup', {'email': email, 'password': password});
     if (data['access_token'] == null) return false;
     await _save(data);
