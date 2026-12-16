@@ -138,8 +138,9 @@ class _WebPushSettingsState extends State<WebPushSettings> {
         key == null ||
         minute == null ||
         owner == null ||
-        trainingCloudClient.userId != owner)
+        trainingCloudClient.userId != owner) {
       return;
+    }
     final days = widget.days.toList()..sort();
     final generation = ++_generation;
     setState(() => _busy = true);

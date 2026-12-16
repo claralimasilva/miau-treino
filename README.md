@@ -25,7 +25,23 @@ O Treino A é uma ficha inicial de exemplo. Você pode alterá-la ou excluí-la 
 | Chrome/Edge no Android ou computador | Abra a versão web, toque em Instalar app no aviso da tela Hoje ou em Ajustes → Sobre. | Salve o treino, feche todas as abas/janelas do app e abra novamente. |
 | iPhone/iPad | Abra no Safari → Compartilhar → Adicionar à Tela de Início. O Safari não oferece a mesma API de instalação direta. | Feche o app web e reabra após a publicação. |
 
-O botão nativo de instalação aparece quando o navegador oferece essa possibilidade. Fechar o aviso não elimina a opção dos Ajustes. A versão web pode funcionar offline depois de carregar online e concluir o cache. Login e sincronização precisam de internet. Não há APK, alarmes em segundo plano nem widgets Android na web. Não limpe os dados do site sem guardar um backup.
+O botão nativo de instalação aparece quando o navegador oferece essa possibilidade. Fechar o aviso não elimina a opção dos Ajustes. A versão web pode funcionar offline depois de carregar online e concluir o cache. Login e sincronização precisam de internet. Não há APK ou widgets nativos na web. Os alarmes exatos de descanso continuam exclusivos do Android; lembretes Web Push dependem da ativação do serviço. Não limpe os dados do site sem guardar um backup.
+
+## Recursos por plataforma
+
+| Recurso | Android APK | Web / iPhone / iPad |
+|---|---|---|
+| Fichas, séries, cargas, duração, velocidade, histórico e relatórios | Disponível | Disponível |
+| Treino em andamento e recuperação de sessão | Disponível | Painel na aba Hoje, com retomada no exercício |
+| Descanso | Alarme nativo (sujeito às permissões) | Prazo persistido, aviso visual e som opcional quando visível |
+| Conta Miau, backup JSON, sincronização, conquistas e Gymiau | Disponível | Disponível; conexão necessária para recursos de nuvem |
+| Câmera, recorte de avatar/capa e cards | Disponível | Seletor do navegador, HEIC/HEIF se o codec for compatível, compartilhar ou salvar PNG |
+| Lembretes com app fechado | Alarme nativo | Web Push preparado, ainda não ativado em produção |
+| Widgets de tela inicial e Health Connect | Disponível quando suportado | Não disponível como PWA |
+
+No iPhone/iPad, instale pelo Safari (Compartilhar → Adicionar à Tela de Início).
+A PWA usa as mesmas regras de treino do APK; permissões, armazenamento, download e funcionamento em segundo plano dependem do navegador. O Web Push requer iOS/iPadOS 16.4+ e instalação na tela inicial; a entrega não é um alarme exato.
+Consulte [a documentação do Batch 14.5](docs/roadmap/batch-14-5-web-parity.md) para os limites, implantação e validação física.
 
 ## Widgets Android
 
@@ -57,7 +73,7 @@ Apenas modalidade, duração, data e origem declarada aparecem no card. Não sã
 - **Sincronização:** faça a primeira sincronização manual. Depois, se desejar, ative a sincronização a cada sete dias quando o app estiver aberto. Conflitos são apresentados para escolha manual; dados locais de outra conta não são enviados automaticamente.
 - **Arquivo JSON:** exporte em Ajustes → Conta Miau e backup → Exportar backup. Importe o arquivo no novo aparelho, revise a confirmação de substituição e guarde o original. O formato é compatível entre Android e web. Na web, o limite é 32 MB.
 - **Troca de conta:** exporte primeiro, saia, apague dados locais e entre na outra conta. Não envie acidentalmente um histórico de outra pessoa. Evite editar os mesmos dados em duas abas do mesmo navegador.
-- **Sessão interrompida:** ao reabrir, escolha continuar ou descartar a sessão. Se não for possível salvar, mantenha o app aberto e tente novamente. Se uma restauração falhar, reabra para recuperar o estado anterior.
+- **Sessão interrompida:** no Android, ao reabrir, escolha continuar ou descartar a sessão. Na web, a aba Hoje mostra o treino salvo e permite retomá-lo diretamente no exercício. Se não for possível salvar, mantenha o app aberto e tente novamente. Se uma restauração falhar, reabra para recuperar o estado anterior.
 - **Exclusões:** apagar dados locais (Ajustes → Dados e privacidade) não exclui a nuvem. Excluir backup do Miau Treino não exclui os backups dos demais apps. Excluir Conta Miau é global e irreversível para os dados na nuvem.
 - O backup automático e a transferência do Android excluem dados privados do app; use JSON ou Conta Miau antes de trocar de aparelho. Se o navegador limpar o armazenamento, dados locais também podem desaparecer.
 
