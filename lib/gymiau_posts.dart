@@ -56,11 +56,12 @@ class GymiauPosts {
   Future<Map<String, dynamic>> request(
     String user,
     String operation,
-    Map<String, Object> payload,
-  ) async {
+    Map<String, Object> payload, {
+    bool fitness = false,
+  }) async {
     final response = await cloud.client
         .post(
-          Uri.parse('$cloudUrl/rest/v1/rpc/gymiau_post_action'),
+          Uri.parse('$cloudUrl/rest/v1/rpc/${fitness ? 'gymiau_fitness_action' : 'gymiau_post_action'}'),
           headers: await _headers(user),
           body: jsonEncode({
             'expected_user': user,
@@ -105,6 +106,9 @@ class GymiauPosts {
     required String mime,
     required String caption,
     String? sessionId,
+    Set<String>? fitnessGroups,
+    DateTime? fitnessStart,
+    Future<void> Function()? beforeFitnessPublish,
   }) async {
     if (image.isEmpty ||
         image.length > maxBytes ||
@@ -114,6 +118,11 @@ class GymiauPosts {
         caption.runes.length > 500) {
       throw const CloudFailure('Imagem ou legenda inválida.');
     }
+    final fitness = fitnessGroups != null;
+    if (fitness && (fitnessGroups.isEmpty || fitnessStart == null || sessionId == null || beforeFitnessPublish == null)) {
+      throw const CloudFailure('Check-in inválido.');
+    }
+    if (fitness) await beforeFitnessPublish!();
     final draft = GymiauPostReceipt.fromJson(
       await request(user, 'reserve', {
         'id': draftId,
@@ -121,7 +130,9 @@ class GymiauPosts {
         'mime': mime,
         'caption': caption,
         if (sessionId != null) 'session': sessionId,
-      }),
+        if (fitness) 'groups': fitnessGroups.toList()..sort(),
+        if (fitnessStart != null) 'started_at': fitnessStart.toUtc().toIso8601String(),
+      }, fitness: fitness),
     );
     if (draft.deleted) {
       throw const CloudFailure('Esta publicação foi excluída.');
@@ -130,10 +141,13 @@ class GymiauPosts {
     if (draft.mime != mime) {
       throw const CloudFailure('A tentativa anterior usa outro formato.');
     }
+    if (fitness) await beforeFitnessPublish!();
     await _upload(user, draft.path, mime, image);
+    if (fitness) await beforeFitnessPublish!();
     await _upload(user, draft.archivePath, 'image/jpeg', archive);
+    if (fitness) await beforeFitnessPublish!();
     return GymiauPostReceipt.fromJson(
-      await request(user, 'publish', {'id': draft.id}),
+      await request(user, 'publish', {'id': draft.id}, fitness: fitness),
     );
   }
 
