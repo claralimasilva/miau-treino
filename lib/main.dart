@@ -29,6 +29,8 @@ import 'app_settings.dart';
 import 'data_backup.dart';
 import 'cloud_panel.dart';
 import 'cloud_auto.dart';
+import 'gymiau_screen.dart';
+import 'gymiau_invite.dart';
 import 'exercise_picker.dart';
 import 'workout_rating.dart';
 import 'update_dialog.dart';
@@ -154,6 +156,7 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
+  String? _gymiauInvite;
   Timer? _cloudTimer;
   bool _checkingUpdates = false;
   Map<String, dynamic>? _pendingUpdate;
@@ -209,6 +212,27 @@ class _HomeShellState extends State<HomeShell> {
     );
   }
 
+  Future<void> _readNativeGymiauInvite() async {
+    try {
+      final raw = await homeWidgetChannel.invokeMethod<String>(
+        'takeGymiauInvite',
+      );
+      final code = raw == null ? null : GymiauInvite.parse(raw);
+      if (!mounted || code == null) return;
+      setState(() {
+        _gymiauInvite = code;
+        if (!widget.store.workoutActive &&
+            ModalRoute.of(context)?.isCurrent == true) {
+          _tab = 2;
+        }
+      });
+    } on PlatformException {
+      // The invitation can still be pasted manually.
+    } on MissingPluginException {
+      // Native channel is unavailable on test hosts.
+    }
+  }
+
   @override
   void dispose() {
     _cloudTimer?.cancel();
@@ -219,6 +243,10 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
+    if (kIsWeb) {
+      _gymiauInvite = GymiauInvite.parse(Uri.base.toString());
+      if (_gymiauInvite != null) _tab = 2;
+    }
     _cloudTimer = Timer.periodic(const Duration(minutes: 5), (_) {
       _syncCloud();
       unawaited(_checkUpdatesWhenIdle());
@@ -227,7 +255,12 @@ class _HomeShellState extends State<HomeShell> {
       homeWidgetChannel.setMethodCallHandler((call) async {
         if (call.method == 'showToday' && mounted) {
           setState(() => _tab = 0);
+        } else if (call.method == 'gymiauInviteAvailable') {
+          await _readNativeGymiauInvite();
         }
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_readNativeGymiauInvite());
       });
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -366,6 +399,15 @@ class _HomeShellState extends State<HomeShell> {
         onTrainings: () => setState(() => _tab = 1),
       ),
       _TrainingsScreen(store: widget.store),
+      GymiauScreen(
+        store: widget.store,
+        invite: _gymiauInvite,
+        onInviteUsed: (code) {
+          if (mounted && _gymiauInvite == code) {
+            setState(() => _gymiauInvite = null);
+          }
+        },
+      ),
       _HistoryScreen(store: widget.store),
       _SettingsScreen(store: widget.store, onReset: _restartAfterReset),
     ];
@@ -443,6 +485,14 @@ class _HomeShellState extends State<HomeShell> {
               selected: true,
             ),
             label: 'Treinos',
+          ),
+          NavigationDestination(
+            icon: MiauIcon.navigation(Icons.groups_rounded),
+            selectedIcon: MiauIcon.navigation(
+              Icons.groups_rounded,
+              selected: true,
+            ),
+            label: 'Gymiau',
           ),
           NavigationDestination(
             icon: MiauIcon.navigation(Icons.calendar_month_rounded),
@@ -3293,6 +3343,9 @@ class _SessionScreenState extends State<_SessionScreen>
     }
     if (!mounted) return;
     final shareRecord = WorkoutRecord(
+      id: record.id,
+      workoutId: record.workoutId,
+      completedWorkout: record.completedWorkout,
       name: record.name,
       date: record.date,
       minutes: record.minutes,
@@ -3433,6 +3486,8 @@ class _SessionScreenState extends State<_SessionScreen>
     });
     _persist();
   }
+
+  double _swipeDistance = 0;
 
   void _selectExercise(int index) {
     if (_finished || _finishing) return;
@@ -3577,283 +3632,324 @@ class _SessionScreenState extends State<_SessionScreen>
           ),
         ],
       ),
-      bottomNavigationBar: SafeArea(
-        top: false,
-        minimum: const EdgeInsets.fromLTRB(16, 6, 16, 12),
-        child: Center(
-          heightFactor: 1,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
-            child: Row(
-              children: [
-                IconButton.filledTonal(
-                  tooltip: 'Exercício anterior',
-                  onPressed: !_finished && !_finishing && _exerciseIndex > 0
-                      ? () => _selectExercise(_exerciseIndex - 1)
-                      : null,
-                  icon: const Icon(Icons.chevron_left_rounded),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed:
-                        _finished ||
-                            _finishing ||
-                            (!resting && _done >= exercise.completionCount)
-                        ? null
-                        : (resting ? _skipRest : _markSet),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 68),
-                      backgroundColor: const Color(0xFFAE2457),
-                      foregroundColor: Colors.white,
-                    ),
-                    icon: Icon(
-                      resting ? Icons.skip_next_rounded : Icons.check_rounded,
-                    ),
-                    label: Text(
-                      _primaryActionLabel,
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                IconButton.filledTonal(
-                  tooltip: 'Próximo exercício',
-                  onPressed:
-                      !_finished &&
-                          !_finishing &&
-                          _exerciseIndex + 1 < _workout.exercises.length
-                      ? () => _selectExercise(_exerciseIndex + 1)
-                      : null,
-                  icon: const Icon(Icons.chevron_right_rounded),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
       body: SafeArea(
-        bottom: false,
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 520),
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
               children: [
-                Card(
-                  margin: EdgeInsets.zero,
-                  color: context.workoutCard,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(28),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          exercise.name,
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.headlineSmall,
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          exercise.isTimed
-                              ? exercise.timedSummary
-                              : '${exercise.sets} séries  ·  ${exercise.restSeconds}s de descanso',
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 12),
-                        Center(
-                          child: ExerciseIllustration(
-                            exerciseName: exercise.name,
-                            height: 116,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        if (exercise.isTimed &&
-                            !resting &&
-                            _done < exercise.completionCount)
-                          _buildTimedExercise(exercise),
-                        if (!exercise.isTimed)
+                GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onHorizontalDragStart: (_) => _swipeDistance = 0,
+                  onHorizontalDragUpdate: (details) {
+                    _swipeDistance += details.primaryDelta ?? 0;
+                  },
+                  onHorizontalDragCancel: () => _swipeDistance = 0,
+                  onHorizontalDragEnd: (details) {
+                    final distance = _swipeDistance;
+                    _swipeDistance = 0;
+                    if (_finished || _finishing || _sessionOverlay != null) {
+                      return;
+                    }
+                    if (distance.abs() < 48) return;
+                    final next = _exerciseIndex + (distance < 0 ? 1 : -1);
+                    if (next >= 0 && next < _workout.exercises.length) {
+                      _selectExercise(next);
+                    }
+                  },
+                  child: Card(
+                    margin: EdgeInsets.zero,
+                    color: context.workoutCard,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(28),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
                           Text(
-                            '$reps repetições   ·   ${_weightText(weight)} kg',
+                            exercise.name,
                             textAlign: TextAlign.center,
-                            style: theme.textTheme.titleMedium,
+                            style: theme.textTheme.headlineSmall,
                           ),
-                        if (exercise.showsSets) ...[
-                          const SizedBox(height: 8),
-                          Wrap(
-                            key: const ValueKey('session-sets'),
-                            alignment: WrapAlignment.center,
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: List.generate(exercise.completionCount, (
-                              index,
-                            ) {
-                              final active =
-                                  !_finished &&
-                                  (resting
-                                      ? index == _done - 1
-                                      : index == _done);
-                              return _SessionSetMarker(
-                                key: ValueKey((_exerciseIndex, index)),
-                                number: index + 1,
-                                active: active,
-                                resting: active && resting,
-                                completed: index < _done && !active,
-                              );
-                            }),
-                          ),
-                          const SizedBox(height: 8),
-                          if (resting)
-                            Container(
-                              padding: const EdgeInsets.all(14),
-                              decoration: BoxDecoration(
-                                color: exerciseFill,
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              child: Column(
-                                children: [
-                                  Text(
-                                    'Descanso',
-                                    style: theme.textTheme.titleMedium,
-                                  ),
-                                  Text(
-                                    _formatTime(_restRemaining),
-                                    style: theme.textTheme.headlineLarge
-                                        ?.copyWith(
-                                          color: accent,
-                                          fontSize: 46,
-                                          fontWeight: FontWeight.w900,
-                                          fontFeatures: [
-                                            const ui.FontFeature.tabularFigures(),
-                                          ],
-                                        ),
-                                  ),
-                                  Text(
-                                    _restMessage,
-                                    textAlign: TextAlign.center,
-                                  ),
-                                ],
-                              ),
-                            )
-                          else if (!_finished && !exercise.isTimed)
-                            Align(
-                              child: Chip(
-                                label: Text(
-                                  _done >= exercise.completionCount
-                                      ? 'Concluído'
-                                      : 'Em andamento',
-                                ),
-                                shape: const StadiumBorder(),
-                                labelStyle: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                ),
-                                side: BorderSide.none,
-                                backgroundColor: workoutFill,
-                              ),
-                            ),
                           const SizedBox(height: 6),
                           Text(
-                            'Série ${_currentSetIndex + 1} de ${exercise.completionCount}',
+                            exercise.isTimed
+                                ? exercise.timedSummary
+                                : '${exercise.sets} séries  ·  ${exercise.restSeconds}s de descanso',
                             textAlign: TextAlign.center,
                           ),
-                        ],
-                        const SizedBox(height: 12),
-                        Wrap(
-                          alignment: WrapAlignment.center,
-                          spacing: 8,
-                          children: [
-                            OutlinedButton.icon(
-                              onPressed: () =>
-                                  setState(() => _showDetails = !_showDetails),
-                              icon: const Icon(Icons.tune_rounded),
-                              label: Text(
-                                _showDetails
-                                    ? 'Fechar ajustes'
-                                    : exercise.isTimed
-                                    ? 'Ajustar duração e velocidade'
-                                    : 'Alterar carga',
+                          const SizedBox(height: 12),
+                          Center(
+                            child: ExerciseIllustration(
+                              exerciseName: exercise.name,
+                              height: 116,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          if (exercise.isTimed &&
+                              !resting &&
+                              _done < exercise.completionCount)
+                            _buildTimedExercise(exercise),
+                          if (!exercise.isTimed)
+                            Text(
+                              '$reps repetições   ·   ${_weightText(weight)} kg',
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.titleMedium,
+                            ),
+                          if (exercise.showsSets) ...[
+                            const SizedBox(height: 8),
+                            Wrap(
+                              key: const ValueKey('session-sets'),
+                              alignment: WrapAlignment.center,
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: List.generate(
+                                exercise.completionCount,
+                                (index) {
+                                  final active =
+                                      !_finished &&
+                                      (resting
+                                          ? index == _done - 1
+                                          : index == _done);
+                                  return _SessionSetMarker(
+                                    key: ValueKey((_exerciseIndex, index)),
+                                    number: index + 1,
+                                    active: active,
+                                    resting: active && resting,
+                                    completed: index < _done && !active,
+                                  );
+                                },
                               ),
                             ),
-                            OutlinedButton.icon(
-                              onPressed: () => _previewExercise(_exerciseIndex),
-                              icon: const Icon(Icons.list_alt_rounded),
-                              label: const Text('Ficha'),
+                            const SizedBox(height: 8),
+                            if (resting)
+                              Container(
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: exerciseFill,
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Column(
+                                  children: [
+                                    Text(
+                                      'Descanso',
+                                      style: theme.textTheme.titleMedium,
+                                    ),
+                                    Text(
+                                      _formatTime(_restRemaining),
+                                      style: theme.textTheme.headlineLarge
+                                          ?.copyWith(
+                                            color: accent,
+                                            fontSize: 46,
+                                            fontWeight: FontWeight.w900,
+                                            fontFeatures: [
+                                              const ui.FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                    ),
+                                    Text(
+                                      _restMessage,
+                                      textAlign: TextAlign.center,
+                                    ),
+                                  ],
+                                ),
+                              )
+                            else if (!_finished && !exercise.isTimed)
+                              Align(
+                                child: Chip(
+                                  label: Text(
+                                    _done >= exercise.completionCount
+                                        ? 'Concluído'
+                                        : 'Em andamento',
+                                  ),
+                                  shape: const StadiumBorder(),
+                                  labelStyle: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                  side: BorderSide.none,
+                                  backgroundColor: workoutFill,
+                                ),
+                              ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Série ${_currentSetIndex + 1} de ${exercise.completionCount}',
+                              textAlign: TextAlign.center,
                             ),
                           ],
-                        ),
-                        if (_showDetails) ...[
                           const SizedBox(height: 12),
-                          if (!exercise.isTimed)
-                            Container(
-                              padding: const EdgeInsets.all(14),
-                              decoration: BoxDecoration(
-                                color: exerciseFill,
-                                borderRadius: BorderRadius.circular(20),
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            spacing: 8,
+                            children: [
+                              OutlinedButton.icon(
+                                onPressed: () => setState(
+                                  () => _showDetails = !_showDetails,
+                                ),
+                                icon: const Icon(Icons.tune_rounded),
+                                label: Text(
+                                  _showDetails
+                                      ? 'Fechar ajustes'
+                                      : exercise.isTimed
+                                      ? 'Ajustar duração e velocidade'
+                                      : 'Alterar carga',
+                                ),
                               ),
-                              child: Column(
-                                children: [
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: _SessionValue(
-                                          label: 'Repetições',
-                                          value: '$reps',
-                                          onMinus: reps > 1
-                                              ? () => _updateCurrentExercise(
-                                                  reps: reps - 1,
-                                                )
-                                              : null,
-                                          onPlus: () => _updateCurrentExercise(
-                                            reps: reps + 1,
+                              OutlinedButton.icon(
+                                onPressed: () =>
+                                    _previewExercise(_exerciseIndex),
+                                icon: const Icon(Icons.list_alt_rounded),
+                                label: const Text('Ficha'),
+                              ),
+                            ],
+                          ),
+                          if (_showDetails) ...[
+                            const SizedBox(height: 12),
+                            if (!exercise.isTimed)
+                              Container(
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: exerciseFill,
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Column(
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: _SessionValue(
+                                            label: 'Repetições',
+                                            value: '$reps',
+                                            onMinus: reps > 1
+                                                ? () => _updateCurrentExercise(
+                                                    reps: reps - 1,
+                                                  )
+                                                : null,
+                                            onPlus: () =>
+                                                _updateCurrentExercise(
+                                                  reps: reps + 1,
+                                                ),
                                           ),
                                         ),
-                                      ),
-                                      Container(
-                                        width: 1,
-                                        height: 54,
-                                        color: context.workoutTint,
-                                      ),
-                                      Expanded(
-                                        child: _SessionValue(
-                                          label: 'Carga',
-                                          value: _weightText(weight),
-                                          suffix: 'kg',
-                                          onMinus: weight >= 1
-                                              ? () => _updateCurrentExercise(
-                                                  weight: weight - 1,
-                                                )
-                                              : null,
-                                          onPlus: () => _updateCurrentExercise(
-                                            weight: weight + 1,
+                                        Container(
+                                          width: 1,
+                                          height: 54,
+                                          color: context.workoutTint,
+                                        ),
+                                        Expanded(
+                                          child: _SessionValue(
+                                            label: 'Carga',
+                                            value: _weightText(weight),
+                                            suffix: 'kg',
+                                            onMinus: weight >= 1
+                                                ? () => _updateCurrentExercise(
+                                                    weight: weight - 1,
+                                                  )
+                                                : null,
+                                            onPlus: () =>
+                                                _updateCurrentExercise(
+                                                  weight: weight + 1,
+                                                ),
                                           ),
                                         ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 12),
-                                  Text(
-                                    'Descanso: ${exercise.restSeconds}s',
-                                    style: TextStyle(
-                                      color: context.workoutInk.withValues(
-                                        alpha: 0.65,
-                                      ),
-                                      fontSize: 13,
+                                      ],
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      'Descanso: ${exercise.restSeconds}s',
+                                      style: TextStyle(
+                                        color: context.workoutInk.withValues(
+                                          alpha: 0.65,
+                                        ),
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
+                            const SizedBox(height: 12),
+                            OutlinedButton.icon(
+                              onPressed: _editCurrentWorkout,
+                              icon: const Icon(Icons.tune_rounded),
+                              label: const Text('Ajustar treino'),
                             ),
-                          const SizedBox(height: 12),
-                          OutlinedButton.icon(
-                            onPressed: _editCurrentWorkout,
-                            icon: const Icon(Icons.tune_rounded),
-                            label: const Text('Ajustar treino'),
+                          ],
+                          const SizedBox(height: 20),
+                          ExcludeSemantics(
+                            child: Row(
+                              children: [
+                                Expanded(child: Divider(color: accent)),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                  ),
+                                  child: Icon(
+                                    Icons.fitness_center_rounded,
+                                    color: accent,
+                                    size: 28,
+                                  ),
+                                ),
+                                Expanded(child: Divider(color: accent)),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          Row(
+                            children: [
+                              IconButton.filledTonal(
+                                tooltip: 'Exercício anterior',
+                                onPressed:
+                                    !_finished &&
+                                        !_finishing &&
+                                        _exerciseIndex > 0
+                                    ? () => _selectExercise(_exerciseIndex - 1)
+                                    : null,
+                                icon: const Icon(Icons.chevron_left_rounded),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: FilledButton.icon(
+                                  onPressed:
+                                      _finished ||
+                                          _finishing ||
+                                          (!resting &&
+                                              _done >= exercise.completionCount)
+                                      ? null
+                                      : (resting ? _skipRest : _markSet),
+                                  style: FilledButton.styleFrom(
+                                    minimumSize: const Size(0, 68),
+                                    backgroundColor: const Color(0xFFAE2457),
+                                    foregroundColor: Colors.white,
+                                  ),
+                                  icon: Icon(
+                                    resting
+                                        ? Icons.skip_next_rounded
+                                        : Icons.check_rounded,
+                                  ),
+                                  label: Text(
+                                    _primaryActionLabel,
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              IconButton.filledTonal(
+                                tooltip: 'Próximo exercício',
+                                onPressed:
+                                    !_finished &&
+                                        !_finishing &&
+                                        _exerciseIndex + 1 <
+                                            _workout.exercises.length
+                                    ? () => _selectExercise(_exerciseIndex + 1)
+                                    : null,
+                                icon: const Icon(Icons.chevron_right_rounded),
+                              ),
+                            ],
                           ),
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),

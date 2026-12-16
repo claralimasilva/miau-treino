@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'models.dart';
+import 'gymiau_compose.dart';
 import 'workout_rating.dart';
 
 class ShareWorkoutCard extends StatelessWidget {
@@ -368,6 +369,40 @@ class _WorkoutShareDialogState extends State<_WorkoutShareDialog> {
     }
   }
 
+  Future<void> _publishGymiau() async {
+    final id = widget.record.id;
+    if (_sharing || id == null) return;
+    setState(() => _sharing = true);
+    try {
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+      final boundary = _cardKey.currentContext?.findRenderObject();
+      if (boundary is! RenderRepaintBoundary) return;
+      final image = await boundary.toImage(pixelRatio: 3);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      if (!mounted || bytes == null) return;
+      await showGymiauComposer(
+        context,
+        source: bytes.buffer.asUint8List(
+          bytes.offsetInBytes,
+          bytes.lengthInBytes,
+        ),
+        sessionId: id,
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Não foi possível preparar o card para o Gymiau.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sharing = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final record = widget.record;
@@ -416,6 +451,12 @@ class _WorkoutShareDialogState extends State<_WorkoutShareDialog> {
           onPressed: _sharing ? null : () => Navigator.pop(context),
           child: const Text('Feito'),
         ),
+        if (record.id != null && record.workoutId != null)
+          OutlinedButton.icon(
+            onPressed: _sharing ? null : _publishGymiau,
+            icon: const Icon(Icons.groups_rounded),
+            label: const Text('Compartilhar no Gymiau'),
+          ),
         FilledButton.icon(
           onPressed: _sharing ? null : _share,
           icon: const Icon(Icons.ios_share_rounded),

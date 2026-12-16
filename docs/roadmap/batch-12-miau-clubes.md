@@ -8,4 +8,4 @@ Issue #121 contém a checklist atualizada e os critérios de implementação.
 Depende da conclusão do Batch 11.
 
 ## Estado
-Planejado. Não implementar nem mesclar até autorização da mantenedora. Atualizar a branch com a main antes do desenvolvimento. Preservar o uso offline individual e os backups existentes. Nenhuma alteração funcional nesta etapa.
+Em implementação. Moderação local e testes de isolamento adicionados. Preservar o uso offline individual e os backups existentes. Validar CI e ambiente Supabase antes da publicação.
