@@ -22,94 +22,7 @@ Map<String, int> fitnessDeliveryCache(Object? value, String user, DateTime now) 
   return {
     for (final entry in keys.entries)
       if (entry.key is String &&
-          RegExp(r'^fitness:[0-9a-f]{64}
-Future<FitnessWorkStatus> refreshFitnessWork({
-  bool scan = true,
-  bool cloudLockHeld = false,
-  List<WorkoutRecord>? history,
-}) async {
-  const work = FitnessWork();
-  if (!isAndroidPlatform) return const FitnessWorkStatus();
-  if (trainingCloudBusy && !cloudLockHeld) return work.status();
-  if (!cloudLockHeld) trainingCloudBusy = true;
-  try {
-    final cloud = trainingCloudClient;
-    await cloud.readSession();
-    final user = cloud.userId;
-    final consent = user == null
-        ? null
-        : await FitnessConsentStore(cloud).load(user);
-    if (user == null ||
-        consent == null ||
-        consent.mode != FitnessCheckinMode.automatic) {
-      await work.stop();
-      return const FitnessWorkStatus();
-    }
-    final status = await const FitnessConnect().status();
-    if (!status.exerciseGranted) {
-      await FitnessConsentStore(cloud).clear();
-      return const FitnessWorkStatus();
-    }
-    // Refresh the actual account session before granting a bounded native lease.
-    await cloud.headers();
-    final expiry = cloud.session?['local_expiry'];
-    if (cloud.userId != user || expiry is! num) {
-      await work.stop();
-      return const FitnessWorkStatus();
-    }
-    await work.configure(
-      owner: user,
-      activated: consent.activatedAt,
-      expires: expiry.toInt(),
-      background: status.backgroundAvailable && status.backgroundGranted,
-    );
-    final result = await work.status(scan: scan);
-    if (scan && history != null) {
-      const connect = FitnessConnect();
-      final sessions = await connect.readRecentSessions();
-      final delivered = await _deliveryCache(cloud, user);
-      var attempted = 0;
-      for (final session in sessions.reversed) {
-        if (attempted >= 3) break;
-        final key = fitnessSessionKey(user, session);
-        if (delivered.containsKey(key)) continue;
-        if (!consent.allowsAutomatic(
-              session,
-              currentUser: user,
-              exerciseGranted: true,
-              now: DateTime.now().toUtc(),
-            ) ||
-            possiblySameWorkout(session, history)) {
-          continue;
-        }
-        attempted++;
-        final receipt = await publishFitnessSession(
-          cloud: cloud,
-          connect: connect,
-          consent: consent,
-          session: session,
-          groups: consent.groups,
-          automatic: true,
-        );
-        if (receipt.published || receipt.deleted) {
-          await _rememberDelivery(cloud, user, delivered, key);
-        }
-      }
-    }
-    return result;
-  } finally {
-    if (!cloudLockHeld) trainingCloudBusy = false;
-  }
-}
-
-Future<void> refreshFitnessWorkQuietly({List<WorkoutRecord>? history}) async {
-  try {
-    await refreshFitnessWork(history: history);
-  } catch (_) {
-    // Optional integration never blocks the workout or startup.
-  }
-}
-).hasMatch(entry.key as String) &&
+          RegExp(r'^fitness:[0-9a-f]{64}$').hasMatch(entry.key as String) &&
           entry.value is int &&
           (entry.value as int) >= oldest &&
           (entry.value as int) <= latest)
@@ -197,7 +110,12 @@ Future<FitnessWorkStatus> refreshFitnessWork({
     if (scan && history != null) {
       const connect = FitnessConnect();
       final sessions = await connect.readRecentSessions();
-      for (final session in sessions.take(20)) {
+      final delivered = await _deliveryCache(cloud, user);
+      var attempted = 0;
+      for (final session in sessions.reversed) {
+        if (attempted >= 3) break;
+        final key = fitnessSessionKey(user, session);
+        if (delivered.containsKey(key)) continue;
         if (!consent.allowsAutomatic(
               session,
               currentUser: user,
@@ -207,7 +125,8 @@ Future<FitnessWorkStatus> refreshFitnessWork({
             possiblySameWorkout(session, history)) {
           continue;
         }
-        await publishFitnessSession(
+        attempted++;
+        final receipt = await publishFitnessSession(
           cloud: cloud,
           connect: connect,
           consent: consent,
@@ -215,6 +134,9 @@ Future<FitnessWorkStatus> refreshFitnessWork({
           groups: consent.groups,
           automatic: true,
         );
+        if (receipt.published || receipt.deleted) {
+          await _rememberDelivery(cloud, user, delivered, key);
+        }
       }
     }
     return result;
