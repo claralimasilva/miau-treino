@@ -65,7 +65,8 @@ class _GymiauFeedState extends State<GymiauFeed> {
       }
       if (!mounted || !_valid) return;
       final unique = <String, Map<String, dynamic>>{
-        if (append) for (final row in _rows) row['id'] as String: row,
+        if (append)
+          for (final row in _rows) row['id'] as String: row,
         for (final row in page) row['id'] as String: row,
       };
       setState(() {
@@ -94,9 +95,7 @@ class _GymiauFeedState extends State<GymiauFeed> {
 
   Future<void> _manage() async {
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => GymiauMyPosts(user: widget.user),
-      ),
+      MaterialPageRoute<void>(builder: (_) => GymiauMyPosts(user: widget.user)),
     );
     if (mounted) await _load();
   }
@@ -220,9 +219,9 @@ class _FeedCardState extends State<_FeedCard> {
     final row = widget.row;
     final workout = row['kind'] == 'workout';
     final caption = row['caption'] as String;
-    final date = DateFormat('dd/MM/yyyy HH:mm').format(
-      DateTime.parse(row['published_at'] as String).toLocal(),
-    );
+    final date = DateFormat(
+      'dd/MM/yyyy HH:mm',
+    ).format(DateTime.parse(row['published_at'] as String).toLocal());
     return Card(
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -274,10 +273,7 @@ class _FeedCardState extends State<_FeedCard> {
             },
           ),
           if (caption.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(caption),
-            ),
+            Padding(padding: const EdgeInsets.all(16), child: Text(caption)),
         ],
       ),
     );

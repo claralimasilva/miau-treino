@@ -489,10 +489,8 @@ class _GymiauScreenState extends State<GymiauScreen> {
                       ? null
                       : () => Navigator.of(context).push(
                           MaterialPageRoute<void>(
-                            builder: (_) => GymiauFeed(
-                              user: _account!,
-                              group: group,
-                            ),
+                            builder: (_) =>
+                                GymiauFeed(user: _account!, group: group),
                           ),
                         ),
                   trailing: PopupMenuButton<String>(
