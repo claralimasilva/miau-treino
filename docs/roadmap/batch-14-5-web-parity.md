@@ -34,3 +34,10 @@ Preservar modo offline, dados pessoais e todas as funções Android. Não inicia
 - Aviso visual ao expirar; som Miau opcional nos Ajustes com botão de teste. Usa o WAV existente no APK, sem nova biblioteca. Áudio depende de políticas do navegador e não é reproduzido para descansos vencidos há mais de 30 segundos.
 - Não agenda canal Android no navegador. Alarmes nativos permanecem intactos. Web Push e lembretes com app fechado ficam em etapa posterior.
 - Adicionado teste de suspensão e retomadas repetidas. CI e teste Safari/iPhone físico pendentes. Cronômetros de exercício por tempo ainda precisam revisão de persistência separada.
+
+## Etapa 3 — Conta e sincronização (revisão inicial)
+
+- Incorporado Batch 14 já mesclado, preservando a limpeza de consentimento fitness ao trocar de conta.
+- Serializadas leitura, renovação, entrada, confirmação e saída na instância compartilhada de MiauCloud. Evita duas renovações simultâneas no mesmo contexto Dart e sessão ressuscitada por renovação em andamento após logout. Falha transitória preserva os tokens para nova tentativa; sem fallback plaintext.
+- Testes adicionados para renovação concorrente, logout durante renovação e recuperação após falha de rede. A proteção é por instância, não garante coordenação de diferentes abas/dispositivos.
+- Backup continua com revisão otimista e associação de proprietário; sem alterações no Supabase nesta etapa. Verificação de arquivos/fluxo Safari, recuperação de senha e teste entre dispositivos ainda pendentes.

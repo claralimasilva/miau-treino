@@ -36,9 +36,20 @@ class MiauCloud {
   static const fitnessConsentKey = 'miau_treino_fitness_consent_v1';
   static const fitnessDeliveryKey = 'miau_treino_fitness_delivery_v1';
   Map<String, dynamic>? session;
+  Future<void> _authQueue = Future<void>.value();
+
+  // The foreground client is shared by backup and Gymiau. Serialize session
+  // mutations so concurrent requests cannot rotate the same refresh token.
+  Future<T> _serializeAuth<T>(Future<T> Function() action) {
+    final result = _authQueue.then((_) => action());
+    _authQueue = result.then<void>((_) {}, onError: (Object error, StackTrace stack) {});
+    return result;
+  }
   String? get userId => (session?['user'] as Map?)?['id'] as String?;
   String? get email => (session?['user'] as Map?)?['email'] as String?;
-  Future<void> readSession() async {
+  Future<void> readSession() => _serializeAuth(_readSession);
+
+  Future<void> _readSession() async {
     if (!persistSession || session != null) return;
     try {
       final raw = await secure.read(key: sessionKey);
@@ -130,14 +141,19 @@ class MiauCloud {
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
-  Future<void> signIn(String email, String password) async => _save(
-    await _auth(
-      'token',
-      {'email': email, 'password': password},
-      query: {'grant_type': 'password'},
-    ),
-  );
-  Future<bool> signUp(String email, String password) async {
+  Future<void> signIn(String email, String password) =>
+      _serializeAuth(() async => _save(
+        await _auth(
+          'token',
+          {'email': email, 'password': password},
+          query: {'grant_type': 'password'},
+        ),
+      ));
+
+  Future<bool> signUp(String email, String password) =>
+      _serializeAuth(() => _signUp(email, password));
+
+  Future<bool> _signUp(String email, String password) async {
     if (password.runes.length < 6) {
       throw const CloudFailure(
         'A senha precisa ter pelo menos 6 caracteres.',
@@ -150,15 +166,18 @@ class MiauCloud {
     return true;
   }
 
-  Future<void> verifyEmail(String email, String token) async => _save(
-    await _auth('verify', {'email': email, 'token': token, 'type': 'email'}),
-  );
+  Future<void> verifyEmail(String email, String token) =>
+      _serializeAuth(() async => _save(
+        await _auth('verify', {'email': email, 'token': token, 'type': 'email'}),
+      ));
 
   Future<void> resendConfirmation(String email) async {
     await _auth('resend', {'email': email, 'type': 'signup'});
   }
 
-  Future<void> signOut() async {
+  Future<void> signOut() => _serializeAuth(_signOut);
+
+  Future<void> _signOut() async {
     if (persistSession) {
       try {
         await const FitnessWork().stop();
@@ -172,8 +191,10 @@ class MiauCloud {
     session = null;
   }
 
-  Future<Map<String, String>> headers() async {
-    if (session == null) await readSession();
+  Future<Map<String, String>> headers() => _serializeAuth(_headers);
+
+  Future<Map<String, String>> _headers() async {
+    if (session == null) await _readSession();
     if (session == null) throw const CloudFailure('Entre na sua conta.');
     if ((session!['local_expiry'] as num? ?? 0) <
         DateTime.now().millisecondsSinceEpoch + 60000) {
@@ -185,7 +206,7 @@ class MiauCloud {
           query: {'grant_type': 'refresh_token'},
         );
         if ((refreshed['user'] as Map?)?['id'] != previousUser) {
-          await signOut();
+          await _signOut();
           throw const CloudFailure('Entre novamente na conta.');
         }
         await _save(refreshed);
@@ -196,7 +217,7 @@ class MiauCloud {
           'session_not_found',
           'session_expired',
         }.contains(error.code)) {
-          await signOut();
+          await _signOut();
         }
         rethrow;
       }
@@ -222,9 +243,11 @@ class MiauCloud {
     Map<String, String> h,
   ) async {
     if (response.statusCode != 401) return;
-    if (h['Authorization'] == 'Bearer ${session?['access_token']}') {
-      await signOut();
-    }
+    await _serializeAuth(() async {
+      if (h['Authorization'] == 'Bearer ${session?['access_token']}') {
+        await _signOut();
+      }
+    });
     throw const CloudFailure(
       'Sua sessão expirou. Entre novamente na Conta Miau.',
     );
