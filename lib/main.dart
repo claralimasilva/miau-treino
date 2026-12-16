@@ -26,6 +26,9 @@ import 'whats_new.dart';
 import 'reports_screen.dart';
 import 'share_workout_card.dart';
 import 'app_settings.dart';
+import 'fitness_screen.dart';
+import 'fitness_sync.dart';
+import 'fitness_background.dart';
 import 'data_backup.dart';
 import 'cloud_panel.dart';
 import 'cloud_auto.dart';
@@ -57,6 +60,12 @@ Future<void> _sendRestCommand(
 
 Future<void> _cancelRestAlarm(String id) =>
     _sendRestCommand('cancelRestFinished', {'id': id});
+
+@pragma('vm:entry-point')
+Future<void> fitnessBackgroundMain() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await runFitnessBackground();
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -159,6 +168,7 @@ class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
   String? _gymiauInvite;
   Timer? _cloudTimer;
+  AppLifecycleListener? _fitnessLifecycle;
   bool _checkingUpdates = false;
   Map<String, dynamic>? _pendingUpdate;
 
@@ -237,6 +247,7 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void dispose() {
     _cloudTimer?.cancel();
+    _fitnessLifecycle?.dispose();
     if (isAndroidPlatform) homeWidgetChannel.setMethodCallHandler(null);
     super.dispose();
   }
@@ -249,10 +260,28 @@ class _HomeShellState extends State<HomeShell> {
       if (_gymiauInvite != null) _tab = 2;
     }
     _cloudTimer = Timer.periodic(const Duration(minutes: 5), (_) {
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        unawaited(
+          refreshFitnessWorkQuietly(
+            history: widget.store.workoutActive
+                ? null
+                : widget.store.data.history,
+          ),
+        );
+      }
       _syncCloud();
       unawaited(_checkUpdatesWhenIdle());
     });
     if (isAndroidPlatform) {
+      _fitnessLifecycle = AppLifecycleListener(
+        onResume: () => unawaited(
+          refreshFitnessWorkQuietly(
+            history: widget.store.workoutActive
+                ? null
+                : widget.store.data.history,
+          ),
+        ),
+      );
       homeWidgetChannel.setMethodCallHandler((call) async {
         if (call.method == 'widgetOpenAvailable' && mounted) {
           await _openWidgetContext();
@@ -265,7 +294,16 @@ class _HomeShellState extends State<HomeShell> {
       });
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_runStartup().whenComplete(_syncCloud));
+      if (mounted) {
+        unawaited(_runStartup().whenComplete(_syncCloud));
+        unawaited(
+          refreshFitnessWorkQuietly(
+            history: widget.store.workoutActive
+                ? null
+                : widget.store.data.history,
+          ),
+        );
+      }
     });
   }
 
@@ -1938,6 +1976,21 @@ class _SettingsScreenState extends State<_SettingsScreen>
                           : _changeWidgetTheme,
                     ),
                   ],
+                ),
+                const Divider(height: 1),
+              ],
+              if (isAndroidPlatform) ...[
+                ListTile(
+                  leading: const MiauIcon(Icons.favorite_border_rounded),
+                  title: const Text('Integrações fitness'),
+                  subtitle: const Text('Samsung Health e Conexão Saúde'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          FitnessScreen(history: widget.store.data.history),
+                    ),
+                  ),
                 ),
                 const Divider(height: 1),
               ],

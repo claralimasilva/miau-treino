@@ -42,6 +42,14 @@ Em Ajustes → Widgets, selecione rosa Miau ou neutro. Ambos seguem o modo claro
 
 [Checklist de validação dos widgets](docs/batch-12-5-validation.md). Capturas reais dos quatro formatos ainda dependem do teste em launcher Android.
 
+## Integrações fitness (Android)
+
+Em Ajustes → Integrações fitness, autorize o Samsung Health a compartilhar exercícios pela Conexão Saúde (Health Connect). A integração requer Android 9 ou superior e provedor compatível; o APK tem mínimo Android 8. A versão web não oferece esse recurso.
+
+A leitura consulta sessões concluídas dos últimos sete dias. Em Check-ins do Gymiau, selecione explicitamente os grupos e escolha confirmação manual ou publicação automática, desativada por padrão. O modo automático não publica treinos anteriores à autorização. O envio em segundo plano depende de permissão adicional, rede, sessão válida e agendamento pelo Android; não é instantâneo. Abra o app para renovar a sessão e sincronizar novamente. Desconecte ou revogue a autorização quando desejar.
+
+Apenas modalidade, duração, data e origem declarada aparecem no card. Não são consultados passos, sono, frequência cardíaca ou rotas; dados brutos não integram o backup. A prevenção de duplicação com treinos manuais usa o histórico local, sem garantia de equivalência entre aparelhos. Check-ins importados não constituem verificação independente.
+
 ## Dados, Conta Miau e backup
 
 - **Sem conta:** fichas e histórico ficam locais. A Conta Miau mantém a sessão entre reaberturas: no Android, armazenamento protegido pelo sistema; na web, armazenamento do navegador via Flutter Secure Storage/WebCrypto (HTTPS ou localhost). Não guarda a senha nem usa SharedPreferences para tokens. A web depende da disponibilidade do armazenamento, não equivale à proteção de um cofre nativo e não protege contra scripts maliciosos da mesma origem. Use Sair da conta em dispositivos compartilhados; limpar dados do site remove a sessão.
@@ -98,4 +106,4 @@ Desenvolvido por: Clara Cavalcante. [UIcons by Flaticon](https://www.flaticon.co
 
 
 ### Classificação Gymiau
-A aba Classificação mostra dias ativos por participante atual do grupo. Semana começa na segunda-feira; mês e ano são os períodos do calendário corrente, e Geral considera todo o histórico ainda publicado no grupo. O dia é definido pela publicação, no fuso America/Fortaleza (UTC−3), igual para todos. Várias fotos/cards no mesmo dia contam uma vez; exclusão/moderação retira o registro do cálculo. Empates compartilham posição (1, 1, 3). Check-ins são declarados, não comprovação independente de exercício.
+A aba Classificação mostra dias ativos por participante atual do grupo. Semana começa na segunda-feira; mês e ano são os períodos do calendário corrente, e Geral considera todo o histórico ainda publicado no grupo. O dia é definido pela publicação, ou pela data da atividade para check-ins importados do Samsung Health, no fuso America/Fortaleza (UTC−3), igual para todos. Várias fotos/cards no mesmo dia contam uma vez; exclusão/moderação retira o registro do cálculo. Empates compartilham posição (1, 1, 3). Check-ins são declarados, não comprovação independente de exercício.

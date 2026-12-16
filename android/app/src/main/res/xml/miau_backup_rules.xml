@@ -5,4 +5,5 @@
         <exclude domain="sharedpref" path="miau_rest_alarms.xml" />
         <exclude domain="sharedpref" path="miau_workout_reminder.xml" />
         <exclude domain="sharedpref" path="miau_updates.xml" />
+        <exclude domain="sharedpref" path="miau_fitness_work.xml" />
 </full-backup-content>
