@@ -6,6 +6,8 @@ import 'cloud_auto.dart';
 import 'cloud_client.dart';
 import 'cloud_panel.dart';
 import 'gymiau_client.dart';
+import 'gymiau_compose.dart';
+import 'gymiau_my_posts.dart';
 import 'gymiau_avatar.dart';
 import 'gymiau_invite.dart';
 import 'training_store.dart';
@@ -142,8 +144,18 @@ class _GymiauScreenState extends State<GymiauScreen> {
         title: const Text('Foto de perfil'),
         children: [
           SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'camera'),
+            child: const ListTile(
+              leading: Icon(Icons.camera_alt_outlined),
+              title: Text('Tirar foto'),
+            ),
+          ),
+          SimpleDialogOption(
             onPressed: () => Navigator.pop(context, 'pick'),
-            child: const Text('Escolher foto'),
+            child: const ListTile(
+              leading: Icon(Icons.photo_library_outlined),
+              title: Text('Escolher da galeria'),
+            ),
           ),
           if (_data?.avatar != null)
             SimpleDialogOption(
@@ -158,7 +170,10 @@ class _GymiauScreenState extends State<GymiauScreen> {
       if (action == 'remove') {
         await _load('avatar');
       } else {
-        final rgba = await pickGymiauAvatar();
+        final rgba = await pickGymiauAvatar(
+          context,
+          camera: action == 'camera',
+        );
         if (mounted && _cloud.userId == user && rgba != null) {
           await _load('avatar', {'rgba': rgba});
         }
@@ -427,6 +442,23 @@ class _GymiauScreenState extends State<GymiauScreen> {
                   label: const Text('Entrar por convite'),
                 ),
               ],
+            ),
+            if (data.groups.isNotEmpty)
+              FilledButton.icon(
+                onPressed: _busy ? null : () => showGymiauComposer(context),
+                icon: const Icon(Icons.add_a_photo_outlined),
+                label: const Text('Nova publicação'),
+              ),
+            OutlinedButton.icon(
+              onPressed: _busy
+                  ? null
+                  : () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => GymiauMyPosts(user: _account!),
+                      ),
+                    ),
+              icon: const Icon(Icons.photo_library_outlined),
+              label: const Text('Minhas publicações'),
             ),
             if (_pendingInvite != null)
               const Padding(

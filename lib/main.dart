@@ -3343,6 +3343,9 @@ class _SessionScreenState extends State<_SessionScreen>
     }
     if (!mounted) return;
     final shareRecord = WorkoutRecord(
+      id: record.id,
+      workoutId: record.workoutId,
+      completedWorkout: record.completedWorkout,
       name: record.name,
       date: record.date,
       minutes: record.minutes,
