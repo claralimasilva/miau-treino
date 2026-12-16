@@ -170,7 +170,10 @@ class _GymiauScreenState extends State<GymiauScreen> {
       if (action == 'remove') {
         await _load('avatar');
       } else {
-        final rgba = await pickGymiauAvatar(context, camera: action == 'camera');
+        final rgba = await pickGymiauAvatar(
+          context,
+          camera: action == 'camera',
+        );
         if (mounted && _cloud.userId == user && rgba != null) {
           await _load('avatar', {'rgba': rgba});
         }

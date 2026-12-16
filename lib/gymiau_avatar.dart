@@ -15,9 +15,11 @@ const _bytes = _side * _side * 4;
 Rect gymiauAvatarCrop(Size image, double zoom, Offset focus) {
   final side = image.shortestSide / zoom.clamp(1.0, 4.0);
   final left = (focus.dx * image.width - side / 2)
-      .clamp(0.0, image.width - side).toDouble();
+      .clamp(0.0, image.width - side)
+      .toDouble();
   final top = (focus.dy * image.height - side / 2)
-      .clamp(0.0, image.height - side).toDouble();
+      .clamp(0.0, image.height - side)
+      .toDouble();
   return Rect.fromLTWH(left, top, side, side);
 }
 
@@ -46,7 +48,9 @@ Future<String?> pickGymiauAvatar(
   if (await file.length() > 8 * 1024 * 1024) {
     throw const FormatException('Foto muito grande.');
   }
-  final buffer = await ui.ImmutableBuffer.fromUint8List(await file.readAsBytes());
+  final buffer = await ui.ImmutableBuffer.fromUint8List(
+    await file.readAsBytes(),
+  );
   ui.ImageDescriptor? descriptor;
   ui.Codec? codec;
   ui.Image? original;
@@ -120,10 +124,8 @@ class _GymiauAvatarEditorState extends State<GymiauAvatarEditor> {
   double _gestureZoom = 1;
   Offset? _previousPoint;
 
-  Size get _imageSize => Size(
-    widget.image.width.toDouble(),
-    widget.image.height.toDouble(),
-  );
+  Size get _imageSize =>
+      Size(widget.image.width.toDouble(), widget.image.height.toDouble());
 
   Rect get _crop => gymiauAvatarCrop(_imageSize, _zoom, _focus);
 
@@ -159,7 +161,9 @@ class _GymiauAvatarEditorState extends State<GymiauAvatarEditor> {
     content: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Text('Arraste a foto para escolher o foco e use a pinça ou o controle de zoom.'),
+        const Text(
+          'Arraste a foto para escolher o foco e use a pinça ou o controle de zoom.',
+        ),
         const SizedBox(height: 16),
         LayoutBuilder(
           builder: (context, constraints) {
@@ -201,10 +205,7 @@ class _GymiauAvatarEditorState extends State<GymiauAvatarEditor> {
           alignment: WrapAlignment.center,
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 10,
-          children: [
-            _preview(56),
-            const Text('Prévia no perfil'),
-          ],
+          children: [_preview(56), const Text('Prévia no perfil')],
         ),
         TextButton.icon(
           onPressed: () => setState(() {

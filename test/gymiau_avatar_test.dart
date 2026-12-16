@@ -15,25 +15,47 @@ void main() {
 
   test('zoom and focus stay within photo boundaries', () {
     const size = Size(400, 800);
-    expect(gymiauAvatarCrop(size, 2, Offset.zero), const Rect.fromLTWH(0, 0, 200, 200));
-    expect(gymiauAvatarCrop(size, 4, const Offset(1, 1)), const Rect.fromLTWH(300, 700, 100, 100));
+    expect(
+      gymiauAvatarCrop(size, 2, Offset.zero),
+      const Rect.fromLTWH(0, 0, 200, 200),
+    );
+    expect(
+      gymiauAvatarCrop(size, 4, const Offset(1, 1)),
+      const Rect.fromLTWH(300, 700, 100, 100),
+    );
   });
 
-  testWidgets('editor returns adjusted crop and reset restores center', (tester) async {
+  testWidgets('editor returns adjusted crop and reset restores center', (
+    tester,
+  ) async {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
-    canvas.drawRect(const Rect.fromLTWH(0, 0, 400, 200), Paint()..color = Colors.pink);
+    canvas.drawRect(
+      const Rect.fromLTWH(0, 0, 400, 200),
+      Paint()..color = Colors.pink,
+    );
     final picture = recorder.endRecording();
     final image = await tester.runAsync(() => picture.toImage(400, 200));
     picture.dispose();
     addTearDown(image!.dispose);
     Rect? saved;
-    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Scaffold(
-      body: TextButton(
-        onPressed: () async { saved = await showDialog<Rect>(context: context, builder: (_) => GymiauAvatarEditor(image: image)); },
-        child: const Text('Editar'),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async {
+                saved = await showDialog<Rect>(
+                  context: context,
+                  builder: (_) => GymiauAvatarEditor(image: image),
+                );
+              },
+              child: const Text('Editar'),
+            ),
+          ),
+        ),
       ),
-    ))));
+    );
     await tester.tap(find.text('Editar'));
     await tester.pumpAndSettle();
     final slider = find.byKey(const Key('gymiau-avatar-zoom'));
