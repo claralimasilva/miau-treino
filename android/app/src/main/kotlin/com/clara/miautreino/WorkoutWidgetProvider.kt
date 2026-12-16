@@ -42,7 +42,16 @@ class WorkoutWidgetProvider : AppWidgetProvider() {
                 if (widgetId !in ids || parts.size != 3) return
                 when (parts[1]) {
                     "previous", "next", "switch" -> navigate(context, widgetId, parts[0], parts[1])
-                    else -> WidgetSessionCommands.execute(context, parts[0], parts[1], parts[2])
+                    else -> {
+                        val before = prefs(context).getString(ACTIVE, null)
+                        WidgetSessionCommands.execute(context, parts[0], parts[1], parts[2])
+                        val after = prefs(context).getString(ACTIVE, null)
+                        if (before != after && parts[1] in setOf("done", "undo", "skip")) {
+                            val editor = selections(context).edit()
+                            ids.forEach { editor.remove("scope:$it").remove("page:$it") }
+                            editor.apply()
+                        }
+                    }
                 }
                 refresh(context)
             }
@@ -122,11 +131,17 @@ class WorkoutWidgetProvider : AppWidgetProvider() {
             val now = System.currentTimeMillis()
             val deadline = activeView?.optLong("deadline") ?: 0L
             if (raw != null && deadline in 1..now && WidgetSessionCommands.canWrite()) {
+                val before = raw
                 val index = activeView?.optInt("index", 0) ?: 0
                 activeView?.optJSONArray("rows")?.optJSONObject(index)?.optString("id")?.let {
-                    WidgetSessionCommands.execute(context, WidgetSessionCommands.revision(raw!!), "expire", it)
+                    WidgetSessionCommands.execute(context, WidgetSessionCommands.revision(before), "expire", it)
                 }
                 raw = prefs(context).getString(ACTIVE, null)
+                if (before != raw) {
+                    val editor = selections(context).edit()
+                    ids.forEach { editor.remove("scope:$it").remove("page:$it") }
+                    editor.apply()
+                }
                 active = parse(raw)
                 activeView = active?.optJSONObject("widget")
             }
