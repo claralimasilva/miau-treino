@@ -145,25 +145,28 @@ void main() {
     expect(cloud.userId, 'b');
   });
 
-  test('late unauthorized response does not sign out the new account', () async {
-    final started = Completer<void>();
-    final response = Completer<http.Response>();
-    final client = MockClient((_) async {
-      started.complete();
-      return response.future;
-    });
-    addTearDown(client.close);
-    final cloud = MiauCloud(client, persistSession: false)
-      ..session = sessionFor('a');
-    final pending = cloud.fetch();
-    final check = expectLater(pending, throwsA(isA<CloudFailure>()));
-    await started.future;
-    await cloud.signOut();
-    cloud.session = sessionFor('b');
-    response.complete(http.Response('{}', 401));
-    await check;
-    expect(cloud.userId, 'b');
-  });
+  test(
+    'late unauthorized response does not sign out the new account',
+    () async {
+      final started = Completer<void>();
+      final response = Completer<http.Response>();
+      final client = MockClient((_) async {
+        started.complete();
+        return response.future;
+      });
+      addTearDown(client.close);
+      final cloud = MiauCloud(client, persistSession: false)
+        ..session = sessionFor('a');
+      final pending = cloud.fetch();
+      final check = expectLater(pending, throwsA(isA<CloudFailure>()));
+      await started.future;
+      await cloud.signOut();
+      cloud.session = sessionFor('b');
+      response.complete(http.Response('{}', 401));
+      await check;
+      expect(cloud.userId, 'b');
+    },
+  );
 
   test('expired session cannot refresh into another account', () async {
     final client = MockClient((request) async {

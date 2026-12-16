@@ -154,7 +154,10 @@ void main() {
     addTearDown(client.close);
     final cloud = MiauCloud(client);
     await expectLater(cloud.headers(), throwsA(isA<http.ClientException>()));
-    expect(await storage.read(key: MiauCloud.sessionKey), contains('refresh-old'));
+    expect(
+      await storage.read(key: MiauCloud.sessionKey),
+      contains('refresh-old'),
+    );
     expect((await cloud.headers())['Authorization'], 'Bearer new');
   });
 

@@ -42,9 +42,13 @@ class MiauCloud {
   // mutations so concurrent requests cannot rotate the same refresh token.
   Future<T> _serializeAuth<T>(Future<T> Function() action) {
     final result = _authQueue.then((_) => action());
-    _authQueue = result.then<void>((_) {}, onError: (Object error, StackTrace stack) {});
+    _authQueue = result.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stack) {},
+    );
     return result;
   }
+
   String? get userId => (session?['user'] as Map?)?['id'] as String?;
   String? get email => (session?['user'] as Map?)?['email'] as String?;
   Future<void> readSession() => _serializeAuth(_readSession);
@@ -141,14 +145,15 @@ class MiauCloud {
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
-  Future<void> signIn(String email, String password) =>
-      _serializeAuth(() async => _save(
-        await _auth(
-          'token',
-          {'email': email, 'password': password},
-          query: {'grant_type': 'password'},
-        ),
-      ));
+  Future<void> signIn(String email, String password) => _serializeAuth(
+    () async => _save(
+      await _auth(
+        'token',
+        {'email': email, 'password': password},
+        query: {'grant_type': 'password'},
+      ),
+    ),
+  );
 
   Future<bool> signUp(String email, String password) =>
       _serializeAuth(() => _signUp(email, password));
@@ -166,10 +171,11 @@ class MiauCloud {
     return true;
   }
 
-  Future<void> verifyEmail(String email, String token) =>
-      _serializeAuth(() async => _save(
-        await _auth('verify', {'email': email, 'token': token, 'type': 'email'}),
-      ));
+  Future<void> verifyEmail(String email, String token) => _serializeAuth(
+    () async => _save(
+      await _auth('verify', {'email': email, 'token': token, 'type': 'email'}),
+    ),
+  );
 
   Future<void> resendConfirmation(String email) async {
     await _auth('resend', {'email': email, 'type': 'signup'});
