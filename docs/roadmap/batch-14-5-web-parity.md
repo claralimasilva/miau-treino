@@ -1,0 +1,29 @@
+# Batch 14.5 — Paridade APK/PWA
+
+Issue #134 (antes Batch 16). Executar antes do Batch 15 (#133). A branch parte da main para não incorporar trabalho não aprovado do Batch 14 (#132); sincronizar com main após merge do Batch 14.
+
+## Etapa 1 — Inventário inicial
+
+| Recurso | Código compartilhado ou específico | Validação necessária |
+|---|---|---|
+| Fichas, sessões, séries, rotação, descanso, histórico | lib/main.dart, models.dart, active_session.dart, training_store.dart | Persistência e retomada Safari/iOS |
+| Conquistas, temas, mensalidade e relatórios | lib/achievements_screen.dart, training_theme.dart, app_settings.dart, reports_screen.dart, report_exports.dart | Layout, datas, exportação PDF/CSV |
+| Conta Miau e backups | cloud_client.dart, cloud_panel.dart, data_backup.dart | Login após recarga, conflito APK/PWA, arquivos |
+| Gymiau | gymiau_screen.dart, gymiau_client.dart, gymiau_posts.dart, gymiau_feed.dart | Convites, fotos, capa, ranking e isolamento |
+| Câmera/galeria e compartilhamento | gymiau_avatar.dart, gymiau_compose.dart, share_workout_card.dart | HEIC, permissões e fallback de download |
+| Instalação/atualização/offline | pwa_install_web.dart, pwa_update_web.dart, web/miau-sw.js | Safari instalado, cache e atualização segura |
+| Alarmes e lembretes | main.dart, app_settings.dart: canais nativos e condições kIsWeb | Alternativa web em primeiro plano e avaliação de Web Push |
+| Widgets | Android RemoteViews, widget_snapshot.dart | Controle rápido dentro do app, sem alegar widget iOS |
+| Health Connect | Batch 14 ainda não mesclado | Ver feed/ranking de check-ins; integração nativa não disponível no PWA |
+
+O inventário identifica caminhos no código, não confirma execução física. O teste existente de persistência de sessão no Chrome é uma base, não substitui Safari.
+
+## Ordem de implementação
+1. Inventário e testes de regressão do núcleo web.
+2. Sessões e descanso, alertas em primeiro plano e recuperação após suspensão.
+3. Conta, backup, arquivos, mídia e Gymiau.
+4. Experiência PWA/iPhone, instalação e atualização; controle rápido.
+5. Avaliar Web Push com consentimento, segurança e limitações de entrega; não alterar backend compartilhado sem revisão.
+6. CI e documentação; validação física registrada separadamente.
+
+Preservar modo offline, dados pessoais e todas as funções Android. Não iniciar redesign dos widgets Android neste batch.
