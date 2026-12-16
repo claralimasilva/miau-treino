@@ -1,0 +1,99 @@
+name: Android startup smoke
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'lib/**'
+      - 'pubspec.*'
+      - '.github/workflows/android-startup-smoke.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-startup-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  startup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Free runner space and prepare required Android packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$manager" ]; then manager="$(command -v sdkmanager)"; fi
+          ndk="28.2.13676358"
+          image="$sdk/system-images/android-34/google_apis/x86_64"
+          # This is a disposable dedicated runner. Free unrelated toolchains
+          # before any SDK extraction, not after the APK build.
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/ghc
+          find "$sdk/ndk" -mindepth 1 -maxdepth 1 -type d ! -name "$ndk" -exec rm -rf {} + 2>/dev/null || true
+          find "$sdk/system-images" -mindepth 1 -maxdepth 1 -type d ! -name android-34 -exec rm -rf {} + 2>/dev/null || true
+          df -h "$sdk"
+          install_checked() {
+            local pkg="$1" dir="$2" sentinel="$3"
+            for attempt in 1 2 3; do
+              if [ -s "$dir/package.xml" ] && [ -s "$dir/$sentinel" ]; then
+                echo "SDK package ready: $pkg"
+                return 0
+              fi
+              # Remove partial installs left by an interrupted extraction.
+              rm -rf "$dir" "$sdk/.temp"
+              if "$manager" --sdk_root="$sdk" --install "$pkg" && \
+                 [ -s "$dir/package.xml" ] && [ -s "$dir/$sentinel" ]; then
+                return 0
+              fi
+              echo "::warning::SDK package installation failed: $pkg (attempt $attempt/3)"
+              df -h "$sdk"
+              sleep 5
+            done
+            echo "::error::SDK infrastructure unavailable: $pkg; APK startup not tested."
+            return 1
+          }
+          install_checked "ndk;$ndk" "$sdk/ndk/$ndk" "toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
+          install_checked 'system-images;android-34;google_apis;x86_64' "$image" 'system.img'
+          df -h "$sdk"
+      - name: Build release APK for emulator (test signing)
+        run: |
+          flutter pub get
+          flutter build apk --release --target-platform android-x64
+          test -s build/app/outputs/flutter-apk/app-release.apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install and open APK on Android
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: bash scripts/android_startup_smoke.sh
+      - name: Upload startup log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-startup-log
+          path: android-startup.log
+          if-no-files-found: ignore

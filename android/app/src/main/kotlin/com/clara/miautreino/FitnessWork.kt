@@ -5,23 +5,13 @@ import android.os.Build
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.permission.HealthPermission
-import androidx.work.BackoffPolicy
-import androidx.work.Constraints
-import androidx.work.CoroutineWorker
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
-import androidx.work.WorkerParameters
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.CancellationException
 
 // Local detection only. No credentials, raw exercise details or publication calls.
 internal object FitnessWork {
     private const val PREFS = "miau_fitness_work"
-    private const val WORK = "miau_fitness_scan"
     private val lock = Any()
     @Volatile private var foreground = false
 
@@ -61,22 +51,14 @@ internal object FitnessWork {
             }
             check(edit.putString("owner", owner).putLong("activated", activated)
                 .putLong("expires", minOf(expires, now + TimeUnit.HOURS.toMillis(24))).commit())
-            if (!background) {
-                WorkManager.getInstance(context).cancelUniqueWork(WORK)
-                return
-            }
-            val request = PeriodicWorkRequestBuilder<FitnessScanWorker>(15, TimeUnit.MINUTES)
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-                .build()
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP, request)
+            // Keep foreground scanning available. No Android worker is
+            // scheduled until the startup regression is verified on-device.
         }
     }
 
     fun stop(context: Context) {
         synchronized(lock) {
             check(prefs(context).edit().clear().commit())
-            WorkManager.getInstance(context).cancelUniqueWork(WORK)
         }
     }
 
@@ -193,21 +175,3 @@ internal object FitnessWork {
             .joinToString("") { "%02x".format(it.toInt() and 255) }
 }
 
-class FitnessScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result {
-        return try {
-            FitnessWork.scan(applicationContext, background = true)
-            val lease = FitnessWork.backgroundLease(applicationContext)
-            if (lease != null && !FitnessBackgroundRunner.deliver(applicationContext, lease)) {
-                Result.retry()
-            } else Result.success()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: SecurityException) {
-            // Permission may have been revoked during the query; do not retry blindly.
-            Result.success()
-        } catch (_: Exception) {
-            Result.retry()
-        }
-    }
-}

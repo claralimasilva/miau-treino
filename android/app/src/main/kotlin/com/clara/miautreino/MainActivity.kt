@@ -21,13 +21,13 @@ import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val backupPicker = BackupDocumentPicker(this)
-    private val fitnessBridge = FitnessBridge(this)
+    private var fitnessBridge: FitnessBridge? = null
 
     @Deprecated("Used by the Android document picker")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         backupPicker.onActivityResult(requestCode, resultCode, data)
-        fitnessBridge.onActivityResult(requestCode)
+        fitnessBridge?.onActivityResult(requestCode)
         if (requestCode == REQUEST_INSTALL_PERMISSION) {
             val pending = pendingInstall ?: return
             pendingInstall = null
@@ -76,7 +76,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
-        fitnessBridge.unbind()
+        fitnessBridge?.unbind()
         homeWidgetChannel?.setMethodCallHandler(null)
         homeWidgetChannel = null
         WidgetSessionCommands.detach()
@@ -119,7 +119,16 @@ class MainActivity : FlutterActivity() {
             }
         }
         backupPicker.bind(flutterEngine.dartExecutor.binaryMessenger)
-        fitnessBridge.bind(flutterEngine.dartExecutor.binaryMessenger)
+        // Optional integration cannot prevent the main activity from opening.
+        try {
+            val bridge = FitnessBridge(this)
+            bridge.bind(flutterEngine.dartExecutor.binaryMessenger)
+            fitnessBridge = bridge
+        } catch (error: LinkageError) {
+            android.util.Log.w("MiauStartup", "Fitness bridge unavailable: " + error.javaClass.simpleName)
+        } catch (error: Exception) {
+            android.util.Log.w("MiauStartup", "Fitness bridge unavailable: " + error.javaClass.simpleName)
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "miau_treino/app_info")
             .setMethodCallHandler { call, result ->
                 if (call.method != "getVersion") {
@@ -482,8 +491,17 @@ class MainActivity : FlutterActivity() {
     override fun onResume() {
         WidgetSessionCommands.resume()
         super.onResume()
-        WorkoutWidgetProvider.refresh(this)
-        WorkoutReminder.ensureScheduled(this)
+        // A launcher or alarm-service failure must not close the activity.
+        try {
+            WorkoutWidgetProvider.refresh(this)
+        } catch (error: RuntimeException) {
+            android.util.Log.w("MiauStartup", "Widget refresh unavailable: " + error.javaClass.simpleName)
+        }
+        try {
+            WorkoutReminder.ensureScheduled(this)
+        } catch (error: RuntimeException) {
+            android.util.Log.w("MiauStartup", "Reminder unavailable: " + error.javaClass.simpleName)
+        }
         if (pendingWidgetOpen != null) {
             homeWidgetChannel?.invokeMethod("widgetOpenAvailable", null)
         }
@@ -493,7 +511,7 @@ class MainActivity : FlutterActivity() {
         pendingInstall?.second?.error("install_failed", null, null)
         pendingInstall = null
         backupPicker.close()
-        fitnessBridge.close()
+        fitnessBridge?.close()
         executor.shutdownNow()
         super.onDestroy()
     }

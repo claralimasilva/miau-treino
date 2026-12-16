@@ -313,7 +313,7 @@ class _FitnessScreenState extends State<FitnessScreen>
       };
 
   String _backgroundLabel(FitnessStatus status) {
-    if (!status.backgroundAvailable) return 'Indisponível neste dispositivo';
+    if (!status.backgroundAvailable) return 'Temporariamente indisponível';
     return status.backgroundGranted ? 'Permissão concedida' : 'Não autorizado';
   }
 
@@ -349,7 +349,9 @@ class _FitnessScreenState extends State<FitnessScreen>
                     const SizedBox(height: 8),
                     const Text(
                       'Conecte pelo Android Conexão Saúde (Health Connect). '
-                      'A autorização não confirma que o Samsung Health já enviou treinos.',
+                      'A autorização não confirma que o Samsung Health já enviou treinos. '
+                      'Nesta atualização, a sincronização fitness em segundo plano está pausada. '
+                      'Use a leitura de treinos nesta tela.',
                     ),
                     const SizedBox(height: 16),
                     if (_busy)

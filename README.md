@@ -62,6 +62,8 @@ Em Ajustes → Widgets, selecione rosa Miau ou neutro. Ambos seguem o modo claro
 
 Em Ajustes → Integrações fitness, autorize o Samsung Health a compartilhar exercícios pela Conexão Saúde (Health Connect). A integração requer Android 9 ou superior e provedor compatível; o APK tem mínimo Android 8. A versão web não oferece esse recurso.
 
+**Hotfix de inicialização:** processamento automático em segundo plano e consultas fitness na abertura estão temporariamente pausados. A leitura explícita na tela Integrações fitness permanece disponível em dispositivos compatíveis.
+
 A leitura consulta sessões concluídas dos últimos sete dias. Em Check-ins do Gymiau, selecione explicitamente os grupos e escolha confirmação manual ou publicação automática, desativada por padrão. O modo automático não publica treinos anteriores à autorização. O envio em segundo plano depende de permissão adicional, rede, sessão válida e agendamento pelo Android; não é instantâneo. Abra o app para renovar a sessão e sincronizar novamente. Desconecte ou revogue a autorização quando desejar.
 
 Apenas modalidade, duração, data e origem declarada aparecem no card. Não são consultados passos, sono, frequência cardíaca ou rotas; dados brutos não integram o backup. A prevenção de duplicação com treinos manuais usa o histórico local, sem garantia de equivalência entre aparelhos. Check-ins importados não constituem verificação independente.
