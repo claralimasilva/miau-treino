@@ -1589,7 +1589,9 @@ class _SettingsScreenState extends State<_SettingsScreen>
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Não foi possível atualizar os widgets.')),
+          const SnackBar(
+            content: Text('Não foi possível atualizar os widgets.'),
+          ),
         );
       }
     } finally {
