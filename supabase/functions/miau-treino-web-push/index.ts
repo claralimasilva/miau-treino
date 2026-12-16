@@ -128,7 +128,10 @@ Deno.serve(async request => {
       }
       chunks.push(value);
     }
-    const body = JSON.parse(await new Blob(chunks).text());
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+    const body = JSON.parse(new TextDecoder().decode(bytes));
     if (body.expected_user !== user) return reply({error: "forbidden"}, 403);
     if (body.operation === "disable" && typeof body.id === "string" && uuid.test(body.id)) {
       await remove(body.id, user);

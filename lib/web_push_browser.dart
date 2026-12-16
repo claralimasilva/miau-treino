@@ -21,7 +21,7 @@ external JSPromise<JSAny?> _stop();
 
 Future<void> stopWebPush() async {
   try {
-    await _stop().toDart;
+    await _stop().toDart.timeout(const Duration(seconds: 5));
   } catch (_) {
     // Older builds and unavailable browser storage must not block logout.
   }
@@ -91,7 +91,7 @@ class _WebPushSettingsState extends State<WebPushSettings> {
           if (key == null || key.isEmpty) throw StateError('unavailable');
           message = id.isEmpty
               ? 'Receba um aviso cerca de uma hora antes do treino, mesmo com o app fechado. No iPhone, instale o app na tela inicial.'
-              : 'Lembretes ativos neste dispositivo. A entrega pode atrasar; renove a autorização quando expirar.';
+              : 'Lembretes ativos neste dispositivo. A entrega pode atrasar; renove a autorização quando expirar ou alterar o horário.';
         }
       } else {
         message =
