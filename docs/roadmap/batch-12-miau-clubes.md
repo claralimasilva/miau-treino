@@ -1,4 +1,4 @@
-# Batch 12 — Miau Clubes: Notificações, chat e moderação
+# Batch 12 — Gymiau: Notificações, chat e moderação
 
 Issue #121 contém a checklist completa e os critérios de implementação.
 
