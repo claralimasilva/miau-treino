@@ -219,7 +219,9 @@ class _CloudPanelState extends State<CloudPanel> {
                   FilteringTextInputFormatter.digitsOnly,
                   LengthLimitingTextInputFormatter(10),
                 ],
-                decoration: const InputDecoration(labelText: 'Código do e-mail'),
+                decoration: const InputDecoration(
+                  labelText: 'Código do e-mail',
+                ),
               ),
             ],
           ),
