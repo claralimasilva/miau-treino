@@ -37,14 +37,20 @@ class _GymiauMyPostsState extends State<GymiauMyPosts> {
       return;
     }
     trainingCloudBusy = true;
-    setState(() { _busy = true; _error = null; });
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
       await action();
     } catch (error) {
-      if (mounted) setState(() {
-        _error = error is CloudFailure ? error.message : 'Não foi possível concluir. Tente novamente.';
-        if (trainingCloudClient.userId != widget.user) _rows = [];
-      });
+      if (mounted)
+        setState(() {
+          _error = error is CloudFailure
+              ? error.message
+              : 'Não foi possível concluir. Tente novamente.';
+          if (trainingCloudClient.userId != widget.user) _rows = [];
+        });
     } finally {
       trainingCloudBusy = false;
       if (mounted) setState(() => _busy = false);
@@ -52,7 +58,10 @@ class _GymiauMyPostsState extends State<GymiauMyPosts> {
   }
 
   Future<void> _fetch({bool append = false}) async {
-    final rows = await _api.mine(widget.user, offset: append ? _rows.length : 0);
+    final rows = await _api.mine(
+      widget.user,
+      offset: append ? _rows.length : 0,
+    );
     if (!mounted || trainingCloudClient.userId != widget.user) return;
     setState(() {
       _rows = append ? [..._rows, ...rows] : rows;
@@ -76,8 +85,14 @@ class _GymiauMyPostsState extends State<GymiauMyPosts> {
           onChanged: (text) => value = text,
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(context, value.trim()), child: const Text('Salvar')),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, value.trim()),
+            child: const Text('Salvar'),
+          ),
         ],
       ),
     );
@@ -95,8 +110,14 @@ class _GymiauMyPostsState extends State<GymiauMyPosts> {
         title: const Text('Excluir publicação?'),
         content: const Text('Ela será removida de todos os grupos.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Excluir')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Excluir'),
+          ),
         ],
       ),
     );
@@ -115,10 +136,18 @@ class _GymiauMyPostsState extends State<GymiauMyPosts> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Concluir publicação?'),
-        content: const Text('A imagem enviada será publicada em todos os seus grupos atuais.'),
+        content: const Text(
+          'A imagem enviada será publicada em todos os seus grupos atuais.',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Publicar')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Publicar'),
+          ),
         ],
       ),
     );
@@ -131,17 +160,27 @@ class _GymiauMyPostsState extends State<GymiauMyPosts> {
 
   Future<void> _preview(Map<String, dynamic> row) async {
     await _run(() async {
-      final bytes = await _api.download(widget.user, row['object_path'] as String);
+      final bytes = await _api.download(
+        widget.user,
+        row['object_path'] as String,
+      );
       if (!mounted || trainingCloudClient.userId != widget.user) return;
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Sua publicação'),
-          content: SingleChildScrollView(child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [Image.memory(bytes), Text(row['caption'] as String)],
-          )),
-          actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Fechar'))],
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [Image.memory(bytes), Text(row['caption'] as String)],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Fechar'),
+            ),
+          ],
         ),
       );
     });
@@ -153,41 +192,90 @@ class _GymiauMyPostsState extends State<GymiauMyPosts> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Minhas publicações'),
-        actions: [IconButton(tooltip: 'Atualizar', onPressed: _busy || !valid ? null : () => _load(), icon: const Icon(Icons.refresh))],
+        actions: [
+          IconButton(
+            tooltip: 'Atualizar',
+            onPressed: _busy || !valid ? null : () => _load(),
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           if (_busy) const LinearProgressIndicator(),
-          if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-          if (!valid) const Text('A conta mudou. Volte ao Gymiau.')
+          if (_error != null)
+            Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          if (!valid)
+            const Text('A conta mudou. Volte ao Gymiau.')
           else ...[
-            if (!_busy && _rows.isEmpty) const Text('Você ainda não tem publicações.'),
+            if (!_busy && _rows.isEmpty)
+              const Text('Você ainda não tem publicações.'),
             for (final row in _rows)
-              Card(child: ListTile(
-                leading: Icon(row['kind'] == 'workout' ? Icons.fitness_center : Icons.photo_outlined),
-                title: Text((row['caption'] as String).isEmpty ? 'Sem legenda' : row['caption'] as String),
-                subtitle: Text(row['published_at'] == null
-                  ? (row['uploaded'] == true ? 'Envio pendente de confirmação' : 'Envio incompleto — descarte e tente novamente')
-                  : DateFormat('dd/MM/yyyy HH:mm').format(DateTime.parse(row['published_at'] as String).toLocal())),
-                onTap: _busy || row['uploaded'] != true ? null : () => _preview(row),
-                trailing: PopupMenuButton<String>(
-                  enabled: !_busy,
-                  onSelected: (action) {
-                    if (action == 'edit') { _edit(row); }
-                    else if (action == 'resume') { _resume(row); }
-                    else { _delete(row); }
-                  },
-                  itemBuilder: (_) => [
-                    const PopupMenuItem(value: 'edit', child: Text('Editar legenda')),
-                    if (row['published_at'] == null && row['uploaded'] == true)
-                      const PopupMenuItem(value: 'resume', child: Text('Concluir envio')),
-                    const PopupMenuItem(value: 'delete', child: Text('Excluir')),
-                  ],
+              Card(
+                child: ListTile(
+                  leading: Icon(
+                    row['kind'] == 'workout'
+                        ? Icons.fitness_center
+                        : Icons.photo_outlined,
+                  ),
+                  title: Text(
+                    (row['caption'] as String).isEmpty
+                        ? 'Sem legenda'
+                        : row['caption'] as String,
+                  ),
+                  subtitle: Text(
+                    row['published_at'] == null
+                        ? (row['uploaded'] == true
+                              ? 'Envio pendente de confirmação'
+                              : 'Envio incompleto — descarte e tente novamente')
+                        : DateFormat('dd/MM/yyyy HH:mm').format(
+                            DateTime.parse(
+                              row['published_at'] as String,
+                            ).toLocal(),
+                          ),
+                  ),
+                  onTap: _busy || row['uploaded'] != true
+                      ? null
+                      : () => _preview(row),
+                  trailing: PopupMenuButton<String>(
+                    enabled: !_busy,
+                    onSelected: (action) {
+                      if (action == 'edit') {
+                        _edit(row);
+                      } else if (action == 'resume') {
+                        _resume(row);
+                      } else {
+                        _delete(row);
+                      }
+                    },
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(
+                        value: 'edit',
+                        child: Text('Editar legenda'),
+                      ),
+                      if (row['published_at'] == null &&
+                          row['uploaded'] == true)
+                        const PopupMenuItem(
+                          value: 'resume',
+                          child: Text('Concluir envio'),
+                        ),
+                      const PopupMenuItem(
+                        value: 'delete',
+                        child: Text('Excluir'),
+                      ),
+                    ],
+                  ),
                 ),
-              )),
+              ),
             if (_more && _rows.isNotEmpty)
-              TextButton(onPressed: _busy ? null : () => _load(append: true), child: const Text('Carregar mais')),
+              TextButton(
+                onPressed: _busy ? null : () => _load(append: true),
+                child: const Text('Carregar mais'),
+              ),
           ],
         ],
       ),

@@ -437,9 +437,13 @@ class _GymiauScreenState extends State<GymiauScreen> {
                 label: const Text('Nova publicação'),
               ),
             OutlinedButton.icon(
-              onPressed: _busy ? null : () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => GymiauMyPosts(user: _account!)),
-              ),
+              onPressed: _busy
+                  ? null
+                  : () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => GymiauMyPosts(user: _account!),
+                      ),
+                    ),
               icon: const Icon(Icons.photo_library_outlined),
               label: const Text('Minhas publicações'),
             ),
