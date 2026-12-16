@@ -27,3 +27,9 @@ O PR 109 descreve um cliente específico do Miauboxd e validações de acesso ai
 - Identificação de conta conectada e confirmação de logout sem limpar dados. Logout com sincronização e limpeza segura ainda pendente.
 - Teste de primeiro acesso atualizado. Validação CI pendente.
 - Nenhuma alteração nos endpoints de autenticação nem ativação de Google nesta etapa.
+
+## Otimização do Gymiau
+- A aba é mantida em memória após o primeiro acesso; o reset do app descarta a tela e o cache. As demais abas mantêm a navegação existente.
+- Ao retornar, revalida a lista se passaram cinco minutos, houve troca de conta/sessão ou falta cache. Atualização manual pelo botão ou gesto de puxar para baixo; sem polling contínuo.
+- Exibe os dados da mesma conta enquanto atualiza; não mostra dados de outra conta. Chaves estáveis por conta/grupo preservam as capas enquanto o caminho não muda. Mutações atualizam o estado e o retorno de um grupo continua consultando o servidor.
+- Teste de widget com HTTP simulado verifica retorno sem requisição duplicada, atualização manual, troca de conta e logout. Aguardando CI; teste físico ainda pendente.
