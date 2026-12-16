@@ -6,6 +6,8 @@ import 'cloud_client.dart';
 import 'fitness_connect.dart';
 import 'fitness_consent.dart';
 import 'fitness_session.dart';
+import 'fitness_publish.dart';
+import 'models.dart';
 import 'fitness_sync.dart';
 import 'gymiau_client.dart';
 import 'miau_icon.dart';
@@ -67,10 +69,11 @@ class FitnessCheckinPreview extends StatelessWidget {
 }
 
 class FitnessCheckinScreen extends StatefulWidget {
-  const FitnessCheckinScreen({super.key, required this.connect, this.session});
+  const FitnessCheckinScreen({super.key, required this.connect, this.session, this.history = const []});
 
   final FitnessConnect connect;
   final FitnessSession? session;
+  final List<WorkoutRecord> history;
 
   @override
   State<FitnessCheckinScreen> createState() => _FitnessCheckinScreenState();
@@ -275,6 +278,51 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
     }
   }
 
+  Future<void> _publish() async {
+    final user = _user;
+    final session = widget.session;
+    if (_busy || !_ready || user == null || session == null || trainingCloudBusy) return;
+    if (possiblySameWorkout(session, widget.history)) {
+      setState(() => _message = 'Já existe um treino local semelhante. Compartilhe o treino pelo histórico para evitar duplicação.');
+      return;
+    }
+    final groups = Set<String>.of(_selected);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Publicar este check-in?'),
+        content: Text('Compartilhar modalidade, duração e data em ${groups.length} grupo(s) selecionado(s).'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Publicar')),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true || trainingCloudBusy || _cloud.userId != user) return;
+    setState(() { _busy = true; _message = null; });
+    trainingCloudBusy = true;
+    try {
+      final consent = await _store.load(user);
+      if (consent == null || !_saved || !consent.groups.containsAll(groups)) {
+        throw const CloudFailure('Salve a autorização e os grupos primeiro.');
+      }
+      final receipt = await publishFitnessSession(
+        cloud: _cloud, connect: widget.connect, consent: consent,
+        session: session, groups: groups, automatic: false,
+      );
+      if (mounted) {
+        setState(() => _message = receipt.deleted ? 'Este check-in foi excluído anteriormente.' : receipt.published ? 'Check-in publicado.' : 'Envio não confirmado.');
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => _message = error is CloudFailure ? error.message : 'Não foi possível publicar. Tente novamente.');
+      }
+    } finally {
+      trainingCloudBusy = false;
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   void _changed(VoidCallback change) => setState(() {
     change();
     _saved = false;
@@ -351,6 +399,11 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
               onPressed: _busy || _saved || _selected.isEmpty ? null : _save,
               child: const Text('Salvar autorização'),
             ),
+            if (widget.session != null)
+              FilledButton.tonal(
+                onPressed: _busy || !_saved || _selected.isEmpty ? null : _publish,
+                child: const Text('Publicar este check-in'),
+              ),
           ] else
             OutlinedButton(
               onPressed: _busy ? null : _load,
@@ -363,8 +416,8 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
           if (_message case final message?) Text(message),
           const SizedBox(height: 8),
           const Text(
-            'A configuração é local. O envio de check-ins ainda não está disponível '
-            'até a integração segura com o servidor. Nenhuma publicação é feita nesta tela.',
+            'A autorização fica neste aparelho. Check-ins automáticos são enviados '
+            'quando o aplicativo está aberto; a detecção em segundo plano pode atrasar.',
           ),
         ],
       ),
