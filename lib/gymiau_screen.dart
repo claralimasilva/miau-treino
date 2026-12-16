@@ -23,19 +23,25 @@ class GymiauScreen extends StatefulWidget {
     required this.store,
     this.invite,
     this.onInviteUsed,
+    this.active = true,
+    this.cloud,
   });
   final TrainingStore store;
   final String? invite;
   final ValueChanged<String>? onInviteUsed;
+  final bool active;
+  final MiauCloud? cloud;
 
   @override
   State<GymiauScreen> createState() => _GymiauScreenState();
 }
 
 class _GymiauScreenState extends State<GymiauScreen> {
-  final _cloud = trainingCloudClient;
+  late final _cloud = widget.cloud ?? trainingCloudClient;
   GymiauState? _data;
-  bool _busy = true;
+  bool _busy = false;
+  DateTime? _lastLoaded;
+  Map<String, dynamic>? _loadedSession;
   String? _error;
   String? _account;
   String? _pendingInvite;
@@ -45,7 +51,7 @@ class _GymiauScreenState extends State<GymiauScreen> {
   void initState() {
     super.initState();
     _pendingInvite = widget.invite;
-    _load();
+    if (widget.active) _load();
   }
 
   @override
@@ -54,13 +60,31 @@ class _GymiauScreenState extends State<GymiauScreen> {
     if (widget.invite != oldWidget.invite && widget.invite != null) {
       _pendingInvite = widget.invite;
     }
+    if (widget.active && !oldWidget.active) {
+      // Revalidate after switching tabs, without replacing the existing list.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.active) _refreshIfNeeded();
+      });
+    }
+  }
+
+  Future<void> _refreshIfNeeded() async {
+    if (_busy) return;
+    final last = _lastLoaded;
+    if (_data == null ||
+        _account != _cloud.userId ||
+        !identical(_loadedSession, _cloud.session) ||
+        last == null ||
+        DateTime.now().difference(last) >= const Duration(minutes: 5)) {
+      await _load();
+    }
   }
 
   Future<void> _load([
     String operation = 'list',
     Map<String, Object> payload = const {},
   ]) async {
-    if (!mounted) return;
+    if (!mounted || _busy) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -77,11 +101,15 @@ class _GymiauScreenState extends State<GymiauScreen> {
       if (_account != user) {
         _account = user;
         _data = null;
+        _lastLoaded = null;
+        _loadedSession = null;
       }
       if (user == null) return;
       final data = await GymiauClient(_cloud).load(user, operation, payload);
       if (mounted && _cloud.userId == user) {
         _data = data;
+        _lastLoaded = DateTime.now();
+        _loadedSession = _cloud.session;
       }
     } catch (error) {
       _error = error is CloudFailure
@@ -90,6 +118,8 @@ class _GymiauScreenState extends State<GymiauScreen> {
       if (_account != _cloud.userId) {
         _account = _cloud.userId;
         _data = null;
+        _lastLoaded = null;
+        _loadedSession = null;
       }
     } finally {
       if (acquired) trainingCloudBusy = false;
@@ -238,7 +268,7 @@ class _GymiauScreenState extends State<GymiauScreen> {
         ),
       ),
     );
-    if (mounted) await _load();
+    if (mounted) await _refreshIfNeeded();
   }
 
   Future<bool> _confirm(String title, String message) async =>
@@ -477,14 +507,28 @@ class _GymiauScreenState extends State<GymiauScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final data = _data;
-    return ListView(
-      padding: const EdgeInsets.all(18),
-      children: [
-        Text('Gymiau', style: Theme.of(context).textTheme.headlineSmall),
+    final data = _account == _cloud.userId ? _data : null;
+    return RefreshIndicator(
+      onRefresh: () => _load(),
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(18),
+        children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text('Gymiau', style: Theme.of(context).textTheme.headlineSmall),
+            ),
+            IconButton(
+              tooltip: 'Atualizar Gymiau',
+              onPressed: _busy ? null : () => _load(),
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+          ],
+        ),
         const Text('Treine junto, mesmo de longe.'),
         const SizedBox(height: 16),
-        if (_busy) const LinearProgressIndicator(),
+        if (_busy && data == null) const LinearProgressIndicator(),
         if (_error case final message?)
           Card(
             child: ListTile(
@@ -571,6 +615,7 @@ class _GymiauScreenState extends State<GymiauScreen> {
               ),
             for (final group in data.groups)
               Card(
+                key: ValueKey((_account, group.id)),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   onTap: () => _openGroup(group),
@@ -643,7 +688,8 @@ class _GymiauScreenState extends State<GymiauScreen> {
               ),
           ],
         ],
-      ],
+        ],
+      ),
     );
   }
 }
