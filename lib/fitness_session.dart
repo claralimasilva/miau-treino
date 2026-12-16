@@ -65,7 +65,8 @@ class FitnessSession {
         type == 33 ||
         startMs is! int ||
         endMs is! int ||
-        startMs < now.subtract(const Duration(days: 7)).millisecondsSinceEpoch ||
+        startMs <
+            now.subtract(const Duration(days: 7)).millisecondsSinceEpoch ||
         endMs > now.millisecondsSinceEpoch ||
         endMs - startMs < 60000) {
       return null;

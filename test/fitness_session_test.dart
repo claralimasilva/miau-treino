@@ -15,7 +15,9 @@ void main() {
       'id': id,
       'origin': origin,
       'exerciseType': type,
-      'startMs': finish.subtract(Duration(minutes: minutes)).millisecondsSinceEpoch,
+      'startMs': finish
+          .subtract(Duration(minutes: minutes))
+          .millisecondsSinceEpoch,
       'endMs': finish.millisecondsSinceEpoch,
     };
   }
