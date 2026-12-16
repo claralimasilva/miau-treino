@@ -43,11 +43,7 @@ void main() {
           home: Scaffold(
             body: Offstage(
               offstage: !active,
-              child: GymiauScreen(
-                store: store,
-                active: active,
-                cloud: cloud,
-              ),
+              child: GymiauScreen(store: store, active: active, cloud: cloud),
             ),
           ),
         ),
