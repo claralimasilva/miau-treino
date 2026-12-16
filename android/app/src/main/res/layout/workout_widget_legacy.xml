@@ -4,7 +4,7 @@
     android:orientation="vertical" android:gravity="center_vertical" android:padding="5dp"
     android:background="@drawable/workout_widget_background">
     <LinearLayout  android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
-      <ImageView android:id="@+id/widget_paw" android:layout_width="14dp" android:layout_height="14dp" android:layout_marginEnd="4dp" android:src="@drawable/widget_paw" android:contentDescription="@null" />
+      <ImageView android:id="@+id/widget_paw" android:layout_width="14dp" android:layout_height="14dp" android:layout_marginEnd="4dp" android:src="@drawable/widget_paw" android:tint="@color/widget_accent" android:contentDescription="@null" />
       <TextView android:id="@+id/widget_workout_name"
           style="@style/MiauWidgetTitle"
           android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
@@ -79,7 +79,7 @@
       <TextView android:id="@+id/widget_action"
           style="@style/MiauWidgetText"
           android:layout_width="match_parent" android:layout_height="28dp"
-          android:textSize="11sp" android:textColor="@color/widget_ink"
+          android:textSize="11sp" android:textColor="@color/widget_on_accent"
           android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
           android:visibility="gone" android:textStyle="bold" android:text="Iniciar treino" android:gravity="center" android:layout_marginStart="0dp" android:layout_marginTop="2dp" android:layout_marginBottom="2dp" android:minWidth="28dp" android:paddingStart="5dp" android:paddingEnd="5dp" android:contentDescription="Iniciar treino" android:background="@drawable/widget_primary_button" android:textAlignment="center" />
     </LinearLayout>

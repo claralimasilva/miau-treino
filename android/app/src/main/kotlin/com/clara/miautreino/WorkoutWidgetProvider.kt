@@ -228,7 +228,8 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                     })
                     setTextViewText(R.id.widget_progress, progressSegments(snap?.optJSONArray("rows")))
                     setViewVisibility(R.id.widget_progress, if (total > 0 && !compact) View.VISIBLE else View.GONE)
-                    setViewVisibility(R.id.widget_title, if (layout == WidgetFormat.LEGACY) View.GONE else View.VISIBLE)
+                    setViewVisibility(R.id.widget_title, if (layout == WidgetFormat.LEGACY ||
+                        (layout == WidgetFormat.SMALL && resting && usableHeight < 135)) View.GONE else View.VISIBLE)
                     setTextViewText(R.id.widget_current_name, primaryName)
                     setTextViewText(R.id.widget_detail, subtitle)
                     setViewVisibility(R.id.widget_detail, if (subtitle.isEmpty() || (layout == WidgetFormat.LEGACY && !resting)) View.GONE else View.VISIBLE)
@@ -236,7 +237,7 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                     setOnClickPendingIntent(R.id.widget_detail, pending)
                     val countdown = resting && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
                     setViewVisibility(R.id.widget_rest, if (countdown) View.VISIBLE else View.GONE)
-                    setChronometer(R.id.widget_rest, SystemClock.elapsedRealtime() + (restDeadline - now).coerceAtLeast(0L), "%s", countdown)
+                    setChronometer(R.id.widget_rest, SystemClock.elapsedRealtime() + (restDeadline - now).coerceAtLeast(0L), if (layout == WidgetFormat.LEGACY || (layout == WidgetFormat.SMALL && usableHeight < 135)) "Desc. %s" else "%s", countdown)
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) setChronometerCountDown(R.id.widget_rest, true)
                     setOnClickPendingIntent(R.id.workout_widget, pending)
                     setOnClickPendingIntent(R.id.widget_primary, pending)
@@ -250,12 +251,18 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                     val canSkip = canAct && restDeadline > 0L && currentRow != null
                     val undo = active?.optJSONObject("widgetUndo")?.optString("exerciseId")
                     val openAction = !canDone && !canSkip && (total > 0 || active != null)
-                    setTextViewText(R.id.widget_action, when {
-                        canSkip -> "Pular descanso"
+                    val actionLabel = when {
+                        canSkip -> if (compact) "Pular" else "Pular descanso"
                         canDone -> "Feito"
                         active == null && raw == null -> "Iniciar treino"
                         done >= total && total > 0 -> "Finalizar"
                         else -> "Abrir treino"
+                    }
+                    setTextViewText(R.id.widget_action, actionLabel)
+                    setContentDescription(R.id.widget_action, when {
+                        canSkip -> "Pular descanso"
+                        canDone -> "Concluir exercício ${row?.optString("name").orEmpty()}"
+                        else -> actionLabel
                     })
                     control(R.id.widget_action, layout != WidgetFormat.LEGACY && (canDone || canSkip), if (canSkip) "skip" else "done",
                         (if (canSkip) currentRow else row)?.optString("id").orEmpty())
@@ -286,6 +293,8 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                             setTextViewText(extraLabels[offset - 1], (if (finished) "✓ " else "") +
                                 extra.optString("name") + "\n" + extra.optString("detail"))
                             setTextViewText(extraActions[offset - 1], if (finished) "✓" else "Feito")
+                            setContentDescription(extraActions[offset - 1], if (finished)
+                                "${extra.optString("name")} concluído" else "Concluir exercício ${extra.optString("name")}")
                             control(extraActions[offset - 1], canAct && !finished, "done", extra.optString("id"))
                             if (finished) {
                                 setViewVisibility(extraActions[offset - 1], View.VISIBLE)
@@ -316,6 +325,7 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                         if (visible && choice != null) {
                             val selected = choice.optString("workoutId") == snap?.optString("workoutId")
                             setTextViewText(choiceIds[i], (if (selected) "✓ " else "") + choice.optString("name"))
+                            setContentDescription(choiceIds[i], (if (selected) "Ficha selecionada: " else "Selecionar ficha: ") + choice.optString("name"))
                         }
                     }
                     applyPalette(context, this, prefs(context).getBoolean("flutter.miau_widget_neutral_v1", false))
