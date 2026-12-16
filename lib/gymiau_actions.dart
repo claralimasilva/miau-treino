@@ -31,11 +31,14 @@ class GymiauActions extends StatelessWidget {
         'Nova publicação',
         'Minhas publicações',
       ]) {
-        final painter = TextPainter(
-          text: TextSpan(text: label, style: labelStyle),
-          textDirection: Directionality.of(context),
-          textScaler: MediaQuery.textScalerOf(context),
-        )..layout(maxWidth: (width - 16).clamp(1.0, double.infinity).toDouble());
+        final painter =
+            TextPainter(
+              text: TextSpan(text: label, style: labelStyle),
+              textDirection: Directionality.of(context),
+              textScaler: MediaQuery.textScalerOf(context),
+            )..layout(
+              maxWidth: (width - 16).clamp(1.0, double.infinity).toDouble(),
+            );
         final required = painter.height + 21 + 4 + 12 + 8;
         if (required > height) height = required;
         painter.dispose();
