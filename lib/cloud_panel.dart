@@ -1,9 +1,8 @@
 import 'dart:convert';
 
-import 'package:flutter/services.dart';
-
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:intl/intl.dart';
 
@@ -128,12 +127,14 @@ class _CloudPanelState extends State<CloudPanel> {
                 onChanged: (value) => email = value,
                 keyboardType: TextInputType.emailAddress,
                 autofillHints: const [AutofillHints.email],
-              decoration: const InputDecoration(labelText: 'E-mail'),
+                decoration: const InputDecoration(labelText: 'E-mail'),
               ),
               TextField(
                 onChanged: (value) => password = value,
                 obscureText: true,
-                autofillHints: [signup ? AutofillHints.newPassword : AutofillHints.password],
+                autofillHints: [
+                  signup ? AutofillHints.newPassword : AutofillHints.password,
+                ],
                 decoration: InputDecoration(
                   labelText: 'Senha',
                   helperText: signup ? 'Mínimo de 6 caracteres' : null,
@@ -187,7 +188,8 @@ class _CloudPanelState extends State<CloudPanel> {
   Future<void> _confirmEmail({String initialEmail = ''}) async {
     var email = initialEmail;
     var code = '';
-    var feedback = 'Digite o código recebido por e-mail. Você também pode usar o link de confirmação.';
+    var feedback =
+        'Digite o código recebido por e-mail. Você também pode usar o link de confirmação.';
     while (mounted) {
       final action = await showDialog<String>(
         context: context,
@@ -273,7 +275,8 @@ class _CloudPanelState extends State<CloudPanel> {
       } on CloudFailure catch (error) {
         feedback = error.message;
       } catch (_) {
-        feedback = 'Não foi possível concluir. Confira a conexão e tente novamente.';
+        feedback =
+            'Não foi possível concluir. Confira a conexão e tente novamente.';
       }
     }
   }
