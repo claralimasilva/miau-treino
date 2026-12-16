@@ -20,7 +20,7 @@ class FitnessCheckinPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final data = session;
-    final local = data?.start.toLocal();
+    final local = data?.start.toUtc().subtract(const Duration(hours: 3));
     return Card(
       color: theme.colorScheme.primaryContainer,
       child: Padding(
@@ -161,6 +161,7 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
         _automatic =
             consent?.mode == FitnessCheckinMode.automatic &&
             _selected.isNotEmpty;
+        _saved = consent != null && _selected.isNotEmpty && _selected.length == consent.groups.length;
         _ready = true;
       });
     } catch (error) {
