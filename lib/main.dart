@@ -3144,8 +3144,9 @@ class _SessionScreenState extends State<_SessionScreen>
   }
 
   void _refreshClock() {
-    if (!mounted || _finishing || _finished || (kIsWeb && !webRestVisible))
+    if (!mounted || _finishing || _finished || (kIsWeb && !webRestVisible)) {
       return;
+    }
     final restEndsAt = _restEndsAt;
     final now = _now();
     setState(() {
