@@ -524,7 +524,12 @@ class _HomeShellState extends State<HomeShell> {
         store: widget.store,
         onTrainings: () => setState(() => _tab = 1),
       ),
-      _TrainingsScreen(store: widget.store),
+      _TrainingsScreen(
+        store: widget.store,
+        onReturnToToday: () {
+          if (mounted) setState(() => _tab = 0);
+        },
+      ),
       GymiauScreen(
         store: widget.store,
         invite: _gymiauInvite,
@@ -592,7 +597,7 @@ class _HomeShellState extends State<HomeShell> {
         onDestinationSelected: (value) {
           if (!widget.store.cloudApplying) setState(() => _tab = value);
         },
-        labelBehavior: MediaQuery.sizeOf(context).width < 360 ||
+        labelBehavior: (kIsWeb && MediaQuery.sizeOf(context).width < 360) ||
                 MediaQuery.textScalerOf(context).scale(12) > 18
             ? NavigationDestinationLabelBehavior.onlyShowSelected
             : NavigationDestinationLabelBehavior.alwaysShow,
@@ -1198,8 +1203,9 @@ class _SectionTitle extends StatelessWidget {
 }
 
 class _TrainingsScreen extends StatelessWidget {
-  const _TrainingsScreen({required this.store});
+  const _TrainingsScreen({required this.store, required this.onReturnToToday});
   final TrainingStore store;
+  final VoidCallback onReturnToToday;
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
@@ -1222,7 +1228,7 @@ class _TrainingsScreen extends StatelessWidget {
         ...store.data.workouts.map(
           (workout) => _WorkoutRow(
             workout: workout,
-            onStart: () => _startWorkout(context, store, workout),
+            onStart: () => _startWorkout(context, store, workout, onReturnToToday: onReturnToToday),
             onEdit: () => _showWorkoutEditor(context, store, workout),
             onDelete: () =>
                 unawaited(_confirmDeleteWorkout(context, store, workout)),
@@ -2342,6 +2348,7 @@ Future<void> _startWorkout(
   Workout workout, {
   ActiveSession? resume,
   bool openExercise = false,
+  VoidCallback? onReturnToToday,
 }) async {
   if (store.cloudApplying ||
       store.workoutRouteActive ||
@@ -2385,8 +2392,8 @@ Future<void> _startWorkout(
           );
     }
     if (!context.mounted) return;
-    await Navigator.of(context).push(
-      PageRouteBuilder<void>(
+    final returnedHome = await Navigator.of(context).push<bool>(
+      PageRouteBuilder<bool>(
         pageBuilder: (_, animation, secondaryAnimation) => _SessionScreen(
           store: store,
           workout: workout,
@@ -2419,6 +2426,7 @@ Future<void> _startWorkout(
         },
       ),
     );
+    if (returnedHome == true && context.mounted) onReturnToToday?.call();
   } finally {
     store.workoutRouteActive = false;
   }
@@ -3064,6 +3072,7 @@ class _SessionScreenState extends State<_SessionScreen>
   DateTime? _lastActivity;
   bool _saveWarningShown = false;
   bool _widgetSuspended = false;
+  bool _returningToToday = false;
   int _widgetLifecycle = 0;
   WebRestLifecycle? _webRestLifecycle;
 
@@ -3151,16 +3160,18 @@ class _SessionScreenState extends State<_SessionScreen>
   }
 
   Future<void> _returnToToday() async {
-    if (_finishing || _finished || _sessionOverlay != null || _widgetSuspended) return;
-    setState(() => _widgetSuspended = true);
+    if (_finishing || _finished || _sessionOverlay != null || _widgetSuspended || _returningToToday) {
+      return;
+    }
+    setState(() => _returningToToday = true);
     _clock?.cancel();
     _clock = null;
     try {
       await widget.store.saveActiveSession(_sessionSnapshot());
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) Navigator.of(context).pop(true);
     } catch (error) {
       if (!mounted) return;
-      setState(() => _widgetSuspended = false);
+      setState(() => _returningToToday = false);
       _sessionSaveWarning(error);
       _refreshClock();
       _startClock();
@@ -3173,7 +3184,7 @@ class _SessionScreenState extends State<_SessionScreen>
   }
 
   void _refreshClock() {
-    if (!mounted || _finishing || _finished || _widgetSuspended || (kIsWeb && !webRestVisible)) {
+    if (!mounted || _finishing || _finished || _widgetSuspended || _returningToToday || (kIsWeb && !webRestVisible)) {
       return;
     }
     final restEndsAt = _restEndsAt;
@@ -3226,6 +3237,7 @@ class _SessionScreenState extends State<_SessionScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_returningToToday) return;
     final generation = ++_widgetLifecycle;
     if (state != AppLifecycleState.resumed) {
       _clock?.cancel();
@@ -3868,9 +3880,9 @@ class _SessionScreenState extends State<_SessionScreen>
   Widget build(BuildContext context) => PopScope(
     canPop: false,
     onPopInvokedWithResult: (didPop, _) {
-      if (!didPop && !_widgetSuspended) _sessionBack();
+      if (!didPop && !_widgetSuspended && !_returningToToday) _sessionBack();
     },
-    child: _widgetSuspended
+    child: _widgetSuspended || _returningToToday
         ? const Scaffold(body: Center(child: CircularProgressIndicator()))
         : _buildSession(context),
   );
