@@ -16,7 +16,7 @@ import android.widget.RemoteViews
 import org.json.JSONArray
 import org.json.JSONObject
 
-class WorkoutWidgetProvider : AppWidgetProvider() {
+open class WorkoutWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = refresh(context)
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) = refresh(context)
@@ -37,7 +37,7 @@ class WorkoutWidgetProvider : AppWidgetProvider() {
             COMMAND -> {
                 val widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1)
                 val manager = AppWidgetManager.getInstance(context)
-                val ids = manager.getAppWidgetIds(ComponentName(context, WorkoutWidgetProvider::class.java))
+                val ids = allIds(context, manager)
                 val parts = intent.data?.pathSegments ?: return
                 if (widgetId !in ids || parts.size != 3) return
                 when (parts[1]) {
@@ -63,6 +63,19 @@ class WorkoutWidgetProvider : AppWidgetProvider() {
         private const val COMMAND = "com.clara.miautreino.WIDGET_COMMAND"
         private const val REFRESH_REST = "com.clara.miautreino.WIDGET_REST_REFRESH"
         private const val ACTIVE = "flutter.miau_treino_active_session_v1"
+        private fun allIds(context: Context, manager: AppWidgetManager): IntArray =
+            listOf(WorkoutWidgetProvider::class.java, WideWorkoutWidgetProvider::class.java,
+                SquareWorkoutWidgetProvider::class.java, TallWorkoutWidgetProvider::class.java)
+                .flatMap { manager.getAppWidgetIds(ComponentName(context, it)).toList() }
+                .distinct().toIntArray()
+
+        private fun format(manager: AppWidgetManager, id: Int): WidgetFormat {
+            val options = manager.getAppWidgetOptions(id)
+            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 140)
+            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 112)
+            return widgetFormat(width, height)
+        }
+
         private fun prefs(context: Context) = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
         private fun selections(context: Context) = context.getSharedPreferences("miau_widget_selection", Context.MODE_PRIVATE)
 
@@ -113,14 +126,20 @@ class WorkoutWidgetProvider : AppWidgetProvider() {
                 val size = snap.optJSONArray("rows")?.length() ?: 0
                 if (size < 2) return
                 val current = page(context, id, active, snap)
-                val next = (current + (if (action == "next") 1 else size - 1)) % size
+                val capacity = format(AppWidgetManager.getInstance(context), id).rows
+                val next = if (action == "next") {
+                    if (current + capacity >= size) 0 else current + capacity
+                } else {
+                    if (current == 0) ((size - 1) / capacity) * capacity
+                    else (current - capacity).coerceAtLeast(0)
+                }
                 store.edit().putString("scope:$id", scope(active, snap)).putInt("page:$id", next).apply()
             }
         }
 
         fun refresh(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
-            val ids = manager.getAppWidgetIds(ComponentName(context, WorkoutWidgetProvider::class.java))
+            val ids = allIds(context, manager)
             if (ids.isEmpty()) {
                 scheduleRefresh(context, 0L)
                 return
@@ -173,9 +192,12 @@ class WorkoutWidgetProvider : AppWidgetProvider() {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 val pending = PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                 val revision = WidgetSessionCommands.revision(raw ?: snap?.toString().orEmpty())
-                val views = RemoteViews(context.packageName, R.layout.workout_widget).apply {
+                val layout = format(manager, id)
+                val views = RemoteViews(context.packageName, layout.resource).apply {
                     setTextViewText(R.id.widget_workout_name, name ?: context.getString(R.string.widget_empty))
-                    setTextViewText(R.id.widget_title, if (active != null) "Treino em andamento · $done/$total" else context.getString(R.string.widget_title))
+                    setTextViewText(R.id.widget_title, if (active != null) "$done/$total exercícios" else context.getString(R.string.widget_title))
+                    setTextViewText(R.id.widget_progress, progressSegments(snap?.optJSONArray("rows")))
+                    setViewVisibility(R.id.widget_progress, if (total > 0 && layout != WidgetFormat.LEGACY) View.VISIBLE else View.GONE)
                     setTextViewText(R.id.widget_detail, subtitle)
                     setViewVisibility(R.id.widget_detail, if (subtitle.isEmpty()) View.GONE else View.VISIBLE)
                     val countdown = resting && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
@@ -195,11 +217,40 @@ class WorkoutWidgetProvider : AppWidgetProvider() {
                     control(R.id.widget_action, canDone || canSkip, if (canSkip) "skip" else "done",
                         (if (canSkip) currentRow else row)?.optString("id").orEmpty())
                     control(R.id.widget_undo, canAct && restDeadline == 0L && !undo.isNullOrBlank(), "undo", undo.orEmpty())
-                    control(R.id.widget_previous, total > 1 && restDeadline == 0L, "previous")
-                    control(R.id.widget_next, total > 1 && restDeadline == 0L, "next")
+                    val paging = total > layout.rows && restDeadline == 0L
+                    control(R.id.widget_previous, paging, "previous")
+                    control(R.id.widget_next, paging, "next")
                     control(R.id.widget_switch, raw == null && catalog(context).size > 1, "switch")
                     control(R.id.widget_minus, canSkip && resting, "minus", currentRow?.optString("id").orEmpty())
                     control(R.id.widget_plus, canSkip && resting, "plus", currentRow?.optString("id").orEmpty())
+                    val extraRows = intArrayOf(R.id.widget_row2, R.id.widget_row3, R.id.widget_row4)
+                    val extraLabels = intArrayOf(R.id.widget_label2, R.id.widget_label3, R.id.widget_label4)
+                    val extraActions = intArrayOf(R.id.widget_done2, R.id.widget_done3, R.id.widget_done4)
+                    for (offset in 1..3) {
+                        val extra = snap?.optJSONArray("rows")?.optJSONObject(index + offset)
+                        val visible = offset < layout.rows && extra != null &&
+                            restDeadline == 0L && done < total
+                        setViewVisibility(extraRows[offset - 1], if (visible) View.VISIBLE else View.GONE)
+                        if (visible && extra != null) {
+                            val finished = extra.optBoolean("done")
+                            setTextViewText(extraLabels[offset - 1], extra.optString("name") +
+                                " · " + extra.optString("detail"))
+                            setTextViewText(extraActions[offset - 1], if (finished) "✓" else "Feito")
+                            control(extraActions[offset - 1], canAct && !finished, "done", extra.optString("id"))
+                            if (finished) {
+                                setViewVisibility(extraActions[offset - 1], View.VISIBLE)
+                                setOnClickPendingIntent(extraActions[offset - 1], pending)
+                            }
+                        }
+                    }
+                    setViewVisibility(R.id.widget_hint, if (layout == WidgetFormat.SQUARE || layout == WidgetFormat.TALL) View.VISIBLE else View.GONE)
+                    setTextViewText(R.id.widget_hint, if (active != null && done == total && total > 0)
+                        "Miau! Treino completo" else if (resting) "Hora de recuperar as energias" else "Uma série de cada vez")
+                    setViewVisibility(R.id.widget_choices, if (layout == WidgetFormat.TALL && raw == null) View.VISIBLE else View.GONE)
+                    setTextViewText(R.id.widget_choices, catalog(context).joinToString(" · ") {
+                        val title = it.optString("name")
+                        if (it.optString("workoutId") == snap?.optString("workoutId")) "[$title]" else title
+                    })
                 }
                 manager.updateAppWidget(id, views)
             }
@@ -224,6 +275,16 @@ class WorkoutWidgetProvider : AppWidgetProvider() {
             alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, deadline, pending)
         }
 
+        private fun progressSegments(rows: JSONArray?): CharSequence {
+            val count = rows?.length() ?: 0
+            if (count == 0 || rows == null) return ""
+            val shown = minOf(count, 12)
+            val symbols = (0 until shown).joinToString(" ") {
+                if (rows.optJSONObject(it)?.optBoolean("done") == true) "●" else "○"
+            }
+            return if (count > shown) "$symbols +${count - shown}" else symbols
+        }
+
         private fun command(context: Context, id: Int, revision: String, action: String, exerciseId: String): PendingIntent {
             val uri = Uri.Builder().scheme("miau-widget").authority(id.toString())
                 .appendPath(revision).appendPath(action).appendPath(exerciseId).build()
@@ -244,3 +305,7 @@ class WorkoutWidgetProvider : AppWidgetProvider() {
         }
     }
 }
+
+class WideWorkoutWidgetProvider : WorkoutWidgetProvider()
+class SquareWorkoutWidgetProvider : WorkoutWidgetProvider()
+class TallWorkoutWidgetProvider : WorkoutWidgetProvider()
