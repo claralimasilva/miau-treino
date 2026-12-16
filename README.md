@@ -49,14 +49,14 @@ No seletor de widgets do launcher, procure **Miau Treino** e escolha um dos quat
 
 - **2×2:** exercício em destaque, progresso e ação principal.
 - **4×2:** visão compacta de até dois exercícios.
-- **4×4:** até três exercícios por página e mensagem de incentivo.
-- **4×6:** até quatro exercícios, seleção direta de fichas em blocos de quatro e Trocar para percorrer as demais.
+- **4×4:** exercício atual em destaque e até dois outros exercícios por página, conforme a altura.
+- **4×6:** exercício atual em destaque, até três outros exercícios, seleção direta de fichas na prévia e Trocar para percorrer as demais.
 
-Sem sessão, o widget mostra a ficha sugerida ou selecionada; toque no conteúdo para visualizar a ficha e iniciar explicitamente. Com sessão ativa, o treino em andamento tem prioridade. Feito e Desfazer atuam sobre a sessão local, sem inventar métricas e sem salvar o histórico automaticamente. Durante o descanso, o widget mostra o prazo da sessão e oferece Pular e ajuste de ±15 s quando houver espaço. A atualização ao expirar pode atrasar se o Android restringir alarmes.
+Sem sessão, o widget mostra a ficha sugerida ou selecionada; toque em Iniciar treino para abrir a confirmação. Com o treino ativo, o destaque não muda ao paginar outros exercícios. Feito conclui o exercício inteiro, não uma única série; o progresso numérico mostra séries concluídas e prescritas. Para registrar uma série com métricas específicas, abra o exercício no aplicativo. Com sessão ativa, o treino em andamento tem prioridade. Feito e Desfazer atuam sobre a sessão local, sem inventar métricas e sem salvar o histórico automaticamente. Durante o descanso, o widget mostra o prazo da sessão e oferece Pular e ajuste de ±15 s quando houver espaço. A atualização ao expirar pode atrasar se o Android restringir alarmes.
 
 Em Ajustes → Widgets, selecione rosa Miau ou neutro. Ambos seguem o modo claro/escuro do sistema. As fontes Nunito/Quicksand são usadas nos recursos Android a partir da API 26, com fontes do sistema em versões anteriores. Ações podem ficar indisponíveis enquanto o app estiver gravando a sessão, para preservar os dados. Widgets funcionam localmente e não enviam check-ins automaticamente.
 
-[Checklist de validação dos widgets](docs/batch-12-5-validation.md). Capturas reais dos quatro formatos ainda dependem do teste em launcher Android.
+[Checklist de validação dos widgets — Batch 15](docs/roadmap/batch-15-widget-redesign.md#etapa-5--validação-final). Capturas reais dos quatro formatos ainda dependem do teste em launcher Android.
 
 ## Integrações fitness (Android)
 

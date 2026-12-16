@@ -42,3 +42,24 @@ As quatro referências originais do Batch 12.5 não puderam ser recuperadas; usa
 - Sessão retomada aplica o snapshot salvo, não uma comparação com cache já recarregado. Descanso atual recalculado no primeiro frame; treino integralmente concluído sem descanso abre lista com Finalizar. Notificação de descanso usa a mesma abertura contextual.
 - Descanso usa prazo persistido e token único. Recuperação após boot/mudança de horário só rearma token pendente que corresponde à sessão/consentimento. Callback antecipado rearma em vez de tocar; expiração nativa muito antiga não toca som (janela de 60 s). Pular/±15 s não registram novas séries. Testes Kotlin de último descanso, limite inferior e idempotência.
 - A entrega de alarmes pode atrasar por restrições do Android; bloqueio de concorrência e janelas abertas são preservados. Testes físicos com Smart Launcher, processo encerrado e reinício pendentes.
+
+## Etapa 5 — validação final
+
+- Projeção de séries concluídas/total adicionada e atualizada também nos comandos Kotlin. A ação Feito continua integral, sem inventar métricas. Paginação não aparece após conclusão integral.
+- README e changelog atualizados. Scripts e testes verificam a estrutura dos recursos, projeção, revisão e propriedade, persistência, desfazer e transições. Revisão final da CI pendente.
+- Matriz física a executar no Smart Launcher e no launcher padrão após instalar APK da main. Não houve captura real nem teste físico; os exemplos da etapa 1 são conceituais.
+
+| Cenário | Resultado esperado |
+|---|---|
+| 2×2, 4×2, 4×4, 4×6 e tamanho legado | Destaque legível, ação primária sem cortes; tamanhos mínimos podem ocultar extras |
+| Rosa/neutro, claro/escuro, fonte aumentada | Contraste e controles legíveis; reduzir lista antes de esconder ação |
+| Prévia, Trocar, mais de quatro fichas | Seleção sem iniciar ou alterar rotação |
+| Iniciar treino, Feito, Desfazer | Confirmação inicial, conclusão integral, restauração de progresso anterior |
+| Dois widgets, toques repetidos, app em primeiro/segundo plano | Revisão rejeita comandos desatualizados e não sobrescreve sessão |
+| Exercícios de duração e carga | Dados reais; timer concluído limpo; métricas anteriores preservadas |
+| Descanso intermediário/final, pular e ±15 s | Prazo comum, próxima série/exercício, nenhuma série inventada |
+| Processo encerrado, reinício, alarmes restritos | Recuperação do estado; alerta quando permitido, sem garantia de pontualidade |
+| Tocar corpo/notificação e sessão concluída | Abre exercício/descanso ou lista para finalizar, sem salvar histórico por conta própria |
+| Reset, backup/restore e offline | Nenhum check-in automático, sem alteração paralela do Gymiau |
+
+Referências originais do Claude indisponíveis; confirmar a aparência com a mantenedora pelo APK real. Não confundir teste de recursos XML com renderização em launcher.

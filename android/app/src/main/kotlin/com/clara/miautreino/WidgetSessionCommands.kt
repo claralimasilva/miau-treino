@@ -164,7 +164,12 @@ internal object WidgetSessionCommands {
         session.put("exerciseIndex", index)
         widget.put("index", index)
         widget.put("done", (0 until size).count { counts.getInt(it) >= count(it) })
-        for (i in 0 until size) displayRows.getJSONObject(i).put("done", counts.getInt(i) >= count(i))
+        for (i in 0 until size) {
+            displayRows.getJSONObject(i)
+                .put("done", counts.getInt(i) >= count(i))
+                .put("completedSets", counts.getInt(i))
+                .put("totalSets", count(i))
+        }
         return session.toString() to alarm
     }
 

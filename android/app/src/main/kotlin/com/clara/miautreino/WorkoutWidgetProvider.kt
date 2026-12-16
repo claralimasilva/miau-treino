@@ -214,8 +214,19 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                 val subtitle = when {
                     resting -> snap?.optString("afterRest").orEmpty()
                     allDone -> "Salve seu treino no app"
-                    row != null -> row.optString("detail") +
-                        (if (!compact && row.optInt("rest") > 0) " · descanso ${row.optInt("rest")}s" else "")
+                    row != null -> {
+                        val prescribed = row.optString("detail")
+                        val sets = row.optInt("totalSets", 0)
+                        val completed = row.optInt("completedSets", 0)
+                        val detail = if (active != null && sets > 0) {
+                            if (prescribed.contains(" × ")) {
+                                val repsAndWeight = prescribed.substringAfter(" × ")
+                                "$completed/$sets séries · " + repsAndWeight.substringBefore(" · ") +
+                                    " reps" + if (repsAndWeight.contains(" · ")) " · " + repsAndWeight.substringAfter(" · ") else ""
+                            } else "$completed/$sets séries · $prescribed"
+                        } else prescribed
+                        detail + if (!compact && row.optInt("rest") > 0) " · descanso ${row.optInt("rest")}s" else ""
+                    }
                     else -> ""
                 }
 
@@ -279,7 +290,7 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                         setOnClickPendingIntent(R.id.widget_action, pending)
                     }
                     control(R.id.widget_undo, layout != WidgetFormat.LEGACY && canAct && restDeadline == 0L && !undo.isNullOrBlank(), "undo", undo.orEmpty())
-                    val paging = presentation.pageCount > 1 && restDeadline == 0L && !compact
+                    val paging = !allDone && presentation.pageCount > 1 && restDeadline == 0L && !compact
                     setViewVisibility(R.id.widget_page, if (paging) View.VISIBLE else View.GONE)
                     setTextViewText(R.id.widget_page, "${page(context, id, active, snap).coerceIn(0, presentation.pageCount - 1) + 1}/${presentation.pageCount}")
                     control(R.id.widget_previous, paging, "previous")
