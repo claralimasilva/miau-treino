@@ -144,8 +144,18 @@ class _GymiauScreenState extends State<GymiauScreen> {
         title: const Text('Foto de perfil'),
         children: [
           SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'camera'),
+            child: const ListTile(
+              leading: Icon(Icons.camera_alt_outlined),
+              title: Text('Tirar foto'),
+            ),
+          ),
+          SimpleDialogOption(
             onPressed: () => Navigator.pop(context, 'pick'),
-            child: const Text('Escolher foto'),
+            child: const ListTile(
+              leading: Icon(Icons.photo_library_outlined),
+              title: Text('Escolher da galeria'),
+            ),
           ),
           if (_data?.avatar != null)
             SimpleDialogOption(
@@ -160,7 +170,7 @@ class _GymiauScreenState extends State<GymiauScreen> {
       if (action == 'remove') {
         await _load('avatar');
       } else {
-        final rgba = await pickGymiauAvatar();
+        final rgba = await pickGymiauAvatar(context, camera: action == 'camera');
         if (mounted && _cloud.userId == user && rgba != null) {
           await _load('avatar', {'rgba': rgba});
         }
