@@ -11,6 +11,10 @@ import 'gymiau_my_posts.dart';
 import 'gymiau_feed.dart';
 import 'gymiau_avatar.dart';
 import 'gymiau_invite.dart';
+import 'gymiau_actions.dart';
+import 'gymiau_banner.dart';
+import 'gymiau_banner_editor.dart';
+import 'gymiau_banners.dart';
 import 'training_store.dart';
 
 class GymiauScreen extends StatefulWidget {
@@ -35,6 +39,7 @@ class _GymiauScreenState extends State<GymiauScreen> {
   String? _error;
   String? _account;
   String? _pendingInvite;
+  bool _openingGroup = false;
 
   @override
   void initState() {
@@ -335,7 +340,106 @@ class _GymiauScreenState extends State<GymiauScreen> {
     }
   }
 
+  Future<void> _openGroup(GymiauGroup group) async {
+    final user = _account;
+    if (_openingGroup || user == null || _cloud.userId != user) return;
+    _openingGroup = true;
+    try {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => GymiauFeed(
+            user: user,
+            group: group,
+            onGroupAction: (current, action) async {
+              if (!mounted || _account != user || _cloud.userId != user) {
+                throw const CloudFailure('A conta mudou.');
+              }
+              setState(() => _error = null);
+              await _groupAction(current, action);
+              if (_error case final message?) throw CloudFailure(message);
+            },
+          ),
+        ),
+      );
+    } finally {
+      _openingGroup = false;
+      if (mounted && !_busy) await _load();
+    }
+  }
+
+  Future<void> _editBanner(GymiauGroup group) async {
+    final user = _account;
+    if (user == null || !group.owner || _busy || _cloud.userId != user) return;
+    final action = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Capa do grupo'),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'camera'),
+            child: const ListTile(
+              leading: Icon(Icons.camera_alt_outlined),
+              title: Text('Tirar foto'),
+            ),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'gallery'),
+            child: const ListTile(
+              leading: Icon(Icons.photo_library_outlined),
+              title: Text('Escolher da galeria'),
+            ),
+          ),
+          if (group.bannerPath != null)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, 'remove'),
+              child: const Text('Remover capa'),
+            ),
+        ],
+      ),
+    );
+    if (action == null || !mounted || _cloud.userId != user) return;
+    try {
+      final bytes = action == 'remove'
+          ? null
+          : await pickGymiauBanner(context, camera: action == 'camera');
+      if (!mounted ||
+          _cloud.userId != user ||
+          (action != 'remove' && bytes == null)) {
+        return;
+      }
+      if (trainingCloudBusy) {
+        throw const CloudFailure('Conta ocupada. Tente novamente.');
+      }
+      trainingCloudBusy = true;
+      setState(() => _busy = true);
+      try {
+        final api = GymiauBanners(_cloud);
+        if (action == 'remove') {
+          await api.remove(user, group.id);
+        } else {
+          await api.replace(user, group.id, bytes!);
+        }
+      } finally {
+        trainingCloudBusy = false;
+        if (mounted) setState(() => _busy = false);
+      }
+      if (mounted && _cloud.userId == user) await _load();
+    } catch (error) {
+      if (mounted) {
+        setState(
+          () => _error = error is CloudFailure
+              ? error.message
+              : 'Não foi possível preparar a capa. Use JPG ou PNG de até 8 MB.',
+        );
+      }
+    }
+  }
+
   Future<void> _groupAction(GymiauGroup group, String action) async {
+    if (action == 'banner') {
+      await _editBanner(group);
+      return;
+    }
     if (action == 'members') {
       await _members(group);
     } else if (action == 'copy') {
@@ -430,38 +534,23 @@ class _GymiauScreenState extends State<GymiauScreen> {
               icon: const Icon(Icons.add_a_photo_outlined),
               label: const Text('Alterar foto de perfil'),
             ),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                FilledButton.icon(
-                  onPressed: _busy ? null : _create,
-                  icon: const Icon(Icons.add_rounded),
-                  label: const Text('Criar grupo'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: _busy ? null : _join,
-                  icon: const Icon(Icons.link_rounded),
-                  label: const Text('Entrar por convite'),
-                ),
-              ],
-            ),
-            if (data.groups.isNotEmpty)
-              FilledButton.icon(
-                onPressed: _busy ? null : () => showGymiauComposer(context),
-                icon: const Icon(Icons.add_a_photo_outlined),
-                label: const Text('Nova publicação'),
-              ),
-            OutlinedButton.icon(
-              onPressed: _busy
+            GymiauActions(
+              onCreate: _busy ? null : _create,
+              onJoin: _busy ? null : _join,
+              onPublish: _busy || data.groups.isEmpty
                   ? null
-                  : () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => GymiauMyPosts(user: _account!),
-                      ),
-                    ),
-              icon: const Icon(Icons.photo_library_outlined),
-              label: const Text('Minhas publicações'),
+                  : () => showGymiauComposer(context),
+              onMine: _busy
+                  ? null
+                  : () {
+                      final user = _account;
+                      if (user == null || _cloud.userId != user) return;
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => GymiauMyPosts(user: user),
+                        ),
+                      );
+                    },
             ),
             if (_pendingInvite != null)
               const Padding(
@@ -479,43 +568,73 @@ class _GymiauScreenState extends State<GymiauScreen> {
               ),
             for (final group in data.groups)
               Card(
-                child: ListTile(
-                  leading: const Icon(Icons.groups_rounded),
-                  title: Text(group.name),
-                  subtitle: Text(
-                    group.owner ? 'Administrador' : 'Participante',
-                  ),
-                  onTap: _busy
-                      ? null
-                      : () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) =>
-                                GymiauFeed(user: _account!, group: group),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => _openGroup(group),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: SizedBox(
+                            width: 76,
+                            height: 52,
+                            child: GymiauBanner(
+                              api: GymiauBanners(_cloud),
+                              user: _account!,
+                              path: group.bannerPath,
+                            ),
                           ),
                         ),
-                  trailing: PopupMenuButton<String>(
-                    enabled: !_busy,
-                    onSelected: (action) => _groupAction(group, action),
-                    itemBuilder: (_) => [
-                      const PopupMenuItem(
-                        value: 'members',
-                        child: Text('Participantes'),
-                      ),
-                      if (group.invite != null) ...[
-                        const PopupMenuItem(
-                          value: 'copy',
-                          child: Text('Copiar link de convite'),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                group.name,
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                              Text(
+                                group.owner ? 'Administrador' : 'Participante',
+                              ),
+                              const Text('Ver publicações'),
+                            ],
+                          ),
                         ),
-                        const PopupMenuItem(
-                          value: 'rotate',
-                          child: Text('Renovar link'),
+                        const Icon(Icons.chevron_right_rounded),
+                        PopupMenuButton<String>(
+                          enabled: !_busy,
+                          onSelected: (action) => _groupAction(group, action),
+                          itemBuilder: (_) => [
+                            if (group.owner)
+                              const PopupMenuItem(
+                                value: 'banner',
+                                child: Text('Alterar capa'),
+                              ),
+                            const PopupMenuItem(
+                              value: 'members',
+                              child: Text('Participantes'),
+                            ),
+                            if (group.invite != null) ...[
+                              const PopupMenuItem(
+                                value: 'copy',
+                                child: Text('Copiar link de convite'),
+                              ),
+                              const PopupMenuItem(
+                                value: 'rotate',
+                                child: Text('Renovar link'),
+                              ),
+                            ],
+                            const PopupMenuItem(
+                              value: 'leave',
+                              child: Text('Sair do grupo'),
+                            ),
+                          ],
                         ),
                       ],
-                      const PopupMenuItem(
-                        value: 'leave',
-                        child: Text('Sair do grupo'),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),

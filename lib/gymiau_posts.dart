@@ -192,10 +192,11 @@ class GymiauPosts {
     String group, {
     Map<String, dynamic>? before,
   }) async {
+    final headers = await _headers(user);
     final response = await cloud.client
         .post(
           Uri.parse('$cloudUrl/rest/v1/rpc/gymiau_group_feed'),
-          headers: await _headers(user),
+          headers: headers,
           body: jsonEncode({
             'expected_user': user,
             'group_id': group,
@@ -207,8 +208,20 @@ class GymiauPosts {
         )
         .timeout(const Duration(seconds: 25));
     _requireUser(user);
+    if (response.statusCode == 401) {
+      if (headers['Authorization'] ==
+          'Bearer ${cloud.session?['access_token']}') {
+        await cloud.signOut();
+      }
+      throw const CloudFailure('Sua sessão expirou. Entre novamente.');
+    }
+    if (response.statusCode == 403) {
+      throw const CloudFailure('Você não tem mais acesso a este grupo.');
+    }
     if (response.statusCode != 200) {
-      throw const CloudFailure('Não foi possível acessar este grupo.');
+      throw const CloudFailure(
+        'Não foi possível carregar as publicações. Tente novamente.',
+      );
     }
     final result = jsonDecode(response.body) as Map<String, dynamic>;
     return (result['posts'] as List).cast<Map<String, dynamic>>();
