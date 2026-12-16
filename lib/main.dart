@@ -3268,7 +3268,8 @@ class _SessionScreenState extends State<_SessionScreen>
 
   Future<void> _scheduleRestNotification(String id, DateTime deadline) async {
     final preferences = await SharedPreferences.getInstance();
-    if (_widgetSuspended || _restNotificationId != id ||
+    if (_widgetSuspended ||
+        _restNotificationId != id ||
         !(preferences.getBool('miau_notifications_enabled') ?? false)) {
       return;
     }
