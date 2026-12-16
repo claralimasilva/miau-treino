@@ -30,7 +30,10 @@ class FitnessCheckinPreview extends StatelessWidget {
                 const MiauIcon(Icons.pets_rounded, size: 36),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text('Gymiau · Check-in', style: theme.textTheme.titleLarge),
+                  child: Text(
+                    'Gymiau · Check-in',
+                    style: theme.textTheme.titleLarge,
+                  ),
                 ),
               ],
             ),
@@ -40,11 +43,21 @@ class FitnessCheckinPreview extends StatelessWidget {
               style: theme.textTheme.headlineSmall,
             ),
             const SizedBox(height: 8),
-            Text(data == null ? 'Duração do exercício' : '${data.duration.inMinutes} min'),
-            Text(local == null ? 'Data do exercício' : MaterialLocalizations.of(context).formatShortDate(local)),
+            Text(
+              data == null
+                  ? 'Duração do exercício'
+                  : '${data.duration.inMinutes} min',
+            ),
+            Text(
+              local == null
+                  ? 'Data do exercício'
+                  : MaterialLocalizations.of(context).formatShortDate(local),
+            ),
             const SizedBox(height: 12),
             const Text('Origem: Samsung Health'),
-            const Text('Registro importado, não verificado de forma independente.'),
+            const Text(
+              'Registro importado, não verificado de forma independente.',
+            ),
           ],
         ),
       ),
@@ -53,11 +66,7 @@ class FitnessCheckinPreview extends StatelessWidget {
 }
 
 class FitnessCheckinScreen extends StatefulWidget {
-  const FitnessCheckinScreen({
-    super.key,
-    required this.connect,
-    this.session,
-  });
+  const FitnessCheckinScreen({super.key, required this.connect, this.session});
 
   final FitnessConnect connect;
   final FitnessSession? session;
@@ -127,7 +136,8 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
       }
       await _cloud.readSession();
       final user = _cloud.userId;
-      if (user == null) throw const CloudFailure('Entre na Conta Miau pelo Gymiau.');
+      if (user == null)
+        throw const CloudFailure('Entre na Conta Miau pelo Gymiau.');
       final state = await GymiauClient(_cloud).load(user);
       final consent = await _store.load(user);
       if (_cloud.userId != user) throw const CloudFailure('A conta mudou.');
@@ -139,12 +149,22 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
         _user = user;
         _permissionValid = true;
         _groups = state.groups;
-        _selected.addAll(consent?.destinations(state.groups.map((g) => g.id).toSet()) ?? const <String>{});
-        _automatic = consent?.mode == FitnessCheckinMode.automatic && _selected.isNotEmpty;
+        _selected.addAll(
+          consent?.destinations(state.groups.map((g) => g.id).toSet()) ??
+              const <String>{},
+        );
+        _automatic =
+            consent?.mode == FitnessCheckinMode.automatic &&
+            _selected.isNotEmpty;
         _ready = true;
       });
     } catch (error) {
-      if (mounted) setState(() => _message = error is CloudFailure ? error.message : 'Não foi possível carregar os grupos.');
+      if (mounted)
+        setState(
+          () => _message = error is CloudFailure
+              ? error.message
+              : 'Não foi possível carregar os grupos.',
+        );
     } finally {
       trainingCloudBusy = false;
       if (mounted) setState(() => _busy = false);
@@ -158,38 +178,55 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
       await _load();
       return;
     }
-    setState(() { _busy = true; _message = null; _saved = false; });
+    setState(() {
+      _busy = true;
+      _message = null;
+      _saved = false;
+    });
     trainingCloudBusy = true;
     try {
       if (!(await widget.connect.status()).exerciseGranted) {
         await _store.clear();
-        if (mounted) setState(() {
-          _permissionValid = false;
-          _ready = false;
-        });
+        if (mounted)
+          setState(() {
+            _permissionValid = false;
+            _ready = false;
+          });
         throw const CloudFailure('Permissão removida. Conecte novamente.');
       }
       final state = await GymiauClient(_cloud).load(user);
       final current = state.groups.map((g) => g.id).toSet();
       if (!current.containsAll(_selected)) {
-        if (mounted) setState(() {
-          _groups = state.groups;
-          _selected.retainAll(current);
-        });
+        if (mounted)
+          setState(() {
+            _groups = state.groups;
+            _selected.retainAll(current);
+          });
         throw const CloudFailure('Os grupos mudaram. Revise a seleção.');
       }
-      await _store.save(FitnessConsent(
-        user: user,
-        mode: _automatic ? FitnessCheckinMode.automatic : FitnessCheckinMode.manual,
-        activatedAt: DateTime.now().toUtc(),
-        groups: Set.of(_selected),
-      ));
-      if (mounted) setState(() {
-        _saved = true;
-        _message = 'Preferências salvas neste aparelho. Nenhuma publicação enviada.';
-      });
+      await _store.save(
+        FitnessConsent(
+          user: user,
+          mode: _automatic
+              ? FitnessCheckinMode.automatic
+              : FitnessCheckinMode.manual,
+          activatedAt: DateTime.now().toUtc(),
+          groups: Set.of(_selected),
+        ),
+      );
+      if (mounted)
+        setState(() {
+          _saved = true;
+          _message =
+              'Preferências salvas neste aparelho. Nenhuma publicação enviada.';
+        });
     } catch (error) {
-      if (mounted) setState(() => _message = error is CloudFailure ? error.message : 'Não foi possível salvar as preferências.');
+      if (mounted)
+        setState(
+          () => _message = error is CloudFailure
+              ? error.message
+              : 'Não foi possível salvar as preferências.',
+        );
     } finally {
       trainingCloudBusy = false;
       if (mounted) setState(() => _busy = false);
@@ -198,18 +235,26 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
 
   Future<void> _revoke() async {
     if (_busy || trainingCloudBusy) return;
-    setState(() { _busy = true; _message = null; });
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
     trainingCloudBusy = true;
     try {
       await _store.clear();
-      if (mounted) setState(() {
-        _automatic = false;
-        _selected.clear();
-        _saved = false;
-        _message = 'Autorização de publicação removida.';
-      });
+      if (mounted)
+        setState(() {
+          _automatic = false;
+          _selected.clear();
+          _saved = false;
+          _message = 'Autorização de publicação removida.';
+        });
     } catch (_) {
-      if (mounted) setState(() => _message = 'Não foi possível remover a autorização. Tente novamente.');
+      if (mounted)
+        setState(
+          () => _message =
+              'Não foi possível remover a autorização. Tente novamente.',
+        );
     } finally {
       trainingCloudBusy = false;
       if (mounted) setState(() => _busy = false);
@@ -230,10 +275,14 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
         padding: const EdgeInsets.all(12),
         children: [
           Text(
-            widget.session == null ? 'Modelo do card' : 'Prévia do seu check-in',
+            widget.session == null
+                ? 'Modelo do card'
+                : 'Prévia do seu check-in',
             style: Theme.of(context).textTheme.titleMedium,
           ),
-          FitnessCheckinPreview(session: _permissionValid && !_busy ? widget.session : null),
+          FitnessCheckinPreview(
+            session: _permissionValid && !_busy ? widget.session : null,
+          ),
           const SizedBox(height: 12),
           const Text(
             'A publicação compartilha modalidade, duração e data com os grupos escolhidos. '
@@ -248,9 +297,13 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
                 children: [
                   SwitchListTile(
                     title: const Text('Publicar automaticamente'),
-                    subtitle: const Text('Desativado por padrão. Se desligado, cada check-in exige confirmação.'),
+                    subtitle: const Text(
+                      'Desativado por padrão. Se desligado, cada check-in exige confirmação.',
+                    ),
                     value: _automatic,
-                    onChanged: _busy ? null : (value) => _changed(() => _automatic = value),
+                    onChanged: _busy
+                        ? null
+                        : (value) => _changed(() => _automatic = value),
                   ),
                   const Padding(
                     padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -260,13 +313,15 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
                     CheckboxListTile(
                       title: Text(group.name),
                       value: _selected.contains(group.id),
-                      onChanged: _busy ? null : (value) => _changed(() {
-                        if (value == true) {
-                          _selected.add(group.id);
-                        } else {
-                          _selected.remove(group.id);
-                        }
-                      }),
+                      onChanged: _busy
+                          ? null
+                          : (value) => _changed(() {
+                              if (value == true) {
+                                _selected.add(group.id);
+                              } else {
+                                _selected.remove(group.id);
+                              }
+                            }),
                     ),
                   const Padding(
                     padding: EdgeInsets.all(16),

@@ -60,9 +60,11 @@ class FitnessConsent {
         ids.isEmpty ||
         ids.length != groups.length ||
         ids.length > 30 ||
-        ids.any((id) => !RegExp(
-          r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
-        ).hasMatch(id))) {
+        ids.any(
+          (id) => !RegExp(
+            r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+          ).hasMatch(id),
+        )) {
       return null;
     }
     return FitnessConsent(
@@ -103,6 +105,5 @@ class FitnessConsentStore {
     }
   }
 
-  Future<void> clear() =>
-      cloud.secure.delete(key: MiauCloud.fitnessConsentKey);
+  Future<void> clear() => cloud.secure.delete(key: MiauCloud.fitnessConsentKey);
 }

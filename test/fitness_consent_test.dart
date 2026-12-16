@@ -24,21 +24,37 @@ void main() {
   );
 
   test('manual does not authorize automatic publication', () {
-    expect(consent(FitnessCheckinMode.manual).allowsAutomatic(
-      workout(activated), currentUser: 'alice', exerciseGranted: true, now: now,
-    ), isFalse);
+    expect(
+      consent(FitnessCheckinMode.manual).allowsAutomatic(
+        workout(activated),
+        currentUser: 'alice',
+        exerciseGranted: true,
+        now: now,
+      ),
+      isFalse,
+    );
   });
 
-  test('automatic requires correct account, permission and no historical workout', () {
-    final value = consent(FitnessCheckinMode.automatic);
-    bool allowed(DateTime start, String user, bool granted) => value.allowsAutomatic(
-      workout(start), currentUser: user, exerciseGranted: granted, now: now,
-    );
-    expect(allowed(activated, 'alice', true), isTrue);
-    expect(allowed(activated.subtract(const Duration(minutes: 1)), 'alice', true), isFalse);
-    expect(allowed(activated, 'bob', true), isFalse);
-    expect(allowed(activated, 'alice', false), isFalse);
-  });
+  test(
+    'automatic requires correct account, permission and no historical workout',
+    () {
+      final value = consent(FitnessCheckinMode.automatic);
+      bool allowed(DateTime start, String user, bool granted) =>
+          value.allowsAutomatic(
+            workout(start),
+            currentUser: user,
+            exerciseGranted: granted,
+            now: now,
+          );
+      expect(allowed(activated, 'alice', true), isTrue);
+      expect(
+        allowed(activated.subtract(const Duration(minutes: 1)), 'alice', true),
+        isFalse,
+      );
+      expect(allowed(activated, 'bob', true), isFalse);
+      expect(allowed(activated, 'alice', false), isFalse);
+    },
+  );
 
   test('destinations cannot expand to newly joined groups', () {
     final value = consent(FitnessCheckinMode.automatic);
@@ -46,11 +62,20 @@ void main() {
     expect(value.destinations({other}), isEmpty);
   });
 
-  test('consent round trips and is account scoped; malformed config fails closed', () {
-    final json = consent(FitnessCheckinMode.automatic).toJson();
-    expect(FitnessConsent.parse(json, 'alice')?.groups, {group});
-    expect(FitnessConsent.parse(json, 'bob'), isNull);
-    expect(FitnessConsent.parse({...json, 'groups': ['invalid']}, 'alice'), isNull);
-    expect(FitnessConsent.parse({...json, 'groups': []}, 'alice'), isNull);
-  });
+  test(
+    'consent round trips and is account scoped; malformed config fails closed',
+    () {
+      final json = consent(FitnessCheckinMode.automatic).toJson();
+      expect(FitnessConsent.parse(json, 'alice')?.groups, {group});
+      expect(FitnessConsent.parse(json, 'bob'), isNull);
+      expect(
+        FitnessConsent.parse({
+          ...json,
+          'groups': ['invalid'],
+        }, 'alice'),
+        isNull,
+      );
+      expect(FitnessConsent.parse({...json, 'groups': []}, 'alice'), isNull);
+    },
+  );
 }

@@ -198,10 +198,8 @@ class _FitnessScreenState extends State<FitnessScreen>
     if (_status?.exerciseGranted != true || _busy || _reading) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => FitnessCheckinScreen(
-          connect: widget.connect,
-          session: session,
-        ),
+        builder: (_) =>
+            FitnessCheckinScreen(connect: widget.connect, session: session),
       ),
     );
   }
@@ -374,7 +372,9 @@ class _FitnessScreenState extends State<FitnessScreen>
                 child: ListTile(
                   leading: const MiauIcon(Icons.groups_rounded),
                   title: const Text('Check-ins do Gymiau'),
-                  subtitle: const Text('Prévia, modo de publicação e grupos autorizados'),
+                  subtitle: const Text(
+                    'Prévia, modo de publicação e grupos autorizados',
+                  ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: _reading ? null : () => _checkinSettings(),
                 ),
