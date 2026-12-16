@@ -25,16 +25,18 @@ class GymiauGroup {
 }
 
 class GymiauState {
-  const GymiauState({required this.name, required this.groups});
+  const GymiauState({required this.name, required this.groups, this.avatar});
 
   factory GymiauState.fromJson(Map<String, dynamic> row) => GymiauState(
     name: row['name'] as String?,
+    avatar: row['avatar'] as String?,
     groups: (row['groups'] as List)
         .map((item) => GymiauGroup.fromJson(item as Map<String, dynamic>))
         .toList(growable: false),
   );
 
   final String? name;
+  final String? avatar;
   final List<GymiauGroup> groups;
 }
 

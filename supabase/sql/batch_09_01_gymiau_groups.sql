@@ -7,7 +7,8 @@ grant usage on schema gymiau_private to authenticated;
 
 create table gymiau_private.profiles (
   user_id uuid primary key references auth.users(id) on delete cascade,
-  display_name text not null check (char_length(btrim(display_name)) between 1 and 60)
+  display_name text not null check (char_length(btrim(display_name)) between 1 and 60),
+  avatar bytea check (octet_length(avatar)=16384)
 );
 create table gymiau_private.groups (
   id uuid primary key default gen_random_uuid(),
@@ -44,7 +45,7 @@ begin
     or not exists(select 1 from auth.users u where u.id=actor) then
     raise exception 'Invalid actor' using errcode='42501';
   end if;
-  if jsonb_typeof(payload) is distinct from 'object' or octet_length(payload::text)>4096 then
+  if jsonb_typeof(payload) is distinct from 'object' or octet_length(payload::text)>case when operation='avatar' then 24000 else 4096 end then
     raise exception 'Invalid payload' using errcode='22023';
   end if;
   if operation='profile' then
@@ -59,7 +60,13 @@ begin
     if not exists(select 1 from gymiau_private.profiles p where p.user_id=actor) then
       raise exception 'Profile required' using errcode='42501';
     end if;
-    if operation='create' then
+    if operation='avatar' then
+      if payload->>'rgba' is null then
+        update gymiau_private.profiles set avatar=null where user_id=actor;
+      else
+        update gymiau_private.profiles set avatar=decode(payload->>'rgba','base64') where user_id=actor;
+      end if;
+    elsif operation='create' then
       group_name := btrim(payload->>'name');
       if group_name is null or char_length(group_name) not between 1 and 80 then
         raise exception 'Invalid group name' using errcode='22023';
@@ -85,7 +92,7 @@ begin
       if operation='members' then
         return jsonb_build_object('members',coalesce((
           select jsonb_agg(jsonb_build_object('id',p.user_id,'name',p.display_name,
-            'owner',p.user_id=owner) order by m.joined_at,p.user_id)
+            'owner',p.user_id=owner,'avatar',replace(encode(p.avatar,'base64'), E'\\n','')) order by m.joined_at,p.user_id)
           from gymiau_private.members m join gymiau_private.profiles p on p.user_id=m.user_id
           where m.group_id=gid),'[]'::jsonb));
       elsif operation='rotate' then
@@ -118,6 +125,7 @@ begin
     end if;
   end if;
   select jsonb_build_object('name',(select p.display_name from gymiau_private.profiles p where p.user_id=actor),
+    'avatar',(select replace(encode(p.avatar,'base64'),E'\\n','') from gymiau_private.profiles p where p.user_id=actor),
     'groups',coalesce((
       select jsonb_agg(jsonb_build_object('id',g.id,'name',g.name,'owner',g.owner_id=actor,
         'invite',case when g.owner_id=actor then g.invite else null end) order by g.created_at,g.id)

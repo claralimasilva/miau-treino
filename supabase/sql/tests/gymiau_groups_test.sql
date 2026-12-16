@@ -21,6 +21,13 @@ declare
 begin
  perform set_config('request.jwt.claim.sub',a::text,true);
  perform public.gymiau_action(a,'profile','{"name":"A"}');
+ result:=public.gymiau_action(a,'avatar',jsonb_build_object('rgba',encode(decode(repeat('00',16384),'hex'),'base64')));
+ if length(decode(result->>'avatar','base64'))<>16384 then raise exception 'Avatar missing'; end if;
+ begin
+   perform public.gymiau_action(a,'avatar','{"rgba":"AAAA"}');
+   raise exception 'Invalid avatar accepted';
+ exception when check_violation then null;
+ end;
  result:=public.gymiau_action(a,'create',jsonb_build_object('id',g,'name','A group'));
  first_code:=result->'groups'->0->>'invite';
  perform public.gymiau_action(a,'create',jsonb_build_object('id',h,'name','B group'));
@@ -44,6 +51,11 @@ begin
  exception when insufficient_privilege then null;
  end;
  perform public.gymiau_action(b,'join',jsonb_build_object('code',first_code));
+ result:=public.gymiau_action(b,'members',jsonb_build_object('id',g));
+ if not exists(select 1 from jsonb_array_elements(result->'members') item(value)
+   where item.value->>'id'=a::text and length(decode(item.value->>'avatar','base64'))=16384) then
+   raise exception 'Member avatar missing';
+ end if;
  perform public.gymiau_action(b,'join',jsonb_build_object('code',first_code));
  result:=public.gymiau_action(b,'join',jsonb_build_object('code',second_code));
  if jsonb_array_length(result->'groups')<>2 then raise exception 'Join or idempotency failed'; end if;
@@ -76,6 +88,8 @@ begin
  end if;
  perform public.gymiau_action(b,'transfer',jsonb_build_object('id',h,'user',a));
  perform set_config('request.jwt.claim.sub',a::text,true);
+ result:=public.gymiau_action(a,'avatar','{}');
+ if result->>'avatar' is not null then raise exception 'Avatar removal failed'; end if;
  perform public.gymiau_action(a,'rotate',jsonb_build_object('id',g));
  perform public.gymiau_action(a,'remove',jsonb_build_object('id',g,'user',b));
  perform set_config('request.jwt.claim.sub',c::text,true);

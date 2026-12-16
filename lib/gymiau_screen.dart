@@ -6,6 +6,7 @@ import 'cloud_auto.dart';
 import 'cloud_client.dart';
 import 'cloud_panel.dart';
 import 'gymiau_client.dart';
+import 'gymiau_avatar.dart';
 import 'gymiau_invite.dart';
 import 'training_store.dart';
 
@@ -132,6 +133,41 @@ class _GymiauScreenState extends State<GymiauScreen> {
     await _load('profile', {'name': name});
   }
 
+  Future<void> _changeAvatar() async {
+    final user = _account;
+    if (_busy || user == null || _data?.name == null) return;
+    final action = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Foto de perfil'),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'pick'),
+            child: const Text('Escolher foto'),
+          ),
+          if (_data?.avatar != null)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, 'remove'),
+              child: const Text('Remover foto'),
+            ),
+        ],
+      ),
+    );
+    if (!mounted || _cloud.userId != user || action == null) return;
+    try {
+      if (action == 'remove') {
+        await _load('avatar');
+      } else {
+        final rgba = await pickGymiauAvatar();
+        if (mounted && _cloud.userId == user && rgba != null) {
+          await _load('avatar', {'rgba': rgba});
+        }
+      }
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Não foi possível carregar a foto. Use JPG ou PNG de até 8 MB.');
+    }
+  }
+
   Future<void> _create() async {
     final name = await _ask('Criar grupo', 'Nome do grupo', maxLength: 80);
     if (!mounted || name == null || name.isEmpty) return;
@@ -229,7 +265,7 @@ class _GymiauScreenState extends State<GymiauScreen> {
             const Text('Participantes'),
             for (final row in members!)
               ListTile(
-                leading: const Icon(Icons.person_outline_rounded),
+                leading: GymiauAvatar(value: row['avatar'] as String?),
                 title: Text(row['name'] as String),
                 subtitle: row['owner'] == true
                     ? const Text('Administrador')
@@ -349,7 +385,10 @@ class _GymiauScreenState extends State<GymiauScreen> {
           )
         else if (data != null && _account == _cloud.userId) ...[
           ListTile(
-            leading: const CircleAvatar(child: Icon(Icons.pets_rounded)),
+            leading: InkWell(
+              onTap: _busy || data.name == null ? null : _changeAvatar,
+              child: GymiauAvatar(value: data.avatar),
+            ),
             title: Text(data.name ?? 'Escolha seu nome'),
             trailing: IconButton(
               tooltip: 'Editar nome',
@@ -363,6 +402,11 @@ class _GymiauScreenState extends State<GymiauScreen> {
               child: const Text('Definir nome'),
             )
           else ...[
+            TextButton.icon(
+              onPressed: _busy ? null : _changeAvatar,
+              icon: const Icon(Icons.add_a_photo_outlined),
+              label: const Text('Alterar foto de perfil'),
+            ),
             Wrap(
               spacing: 8,
               runSpacing: 8,
