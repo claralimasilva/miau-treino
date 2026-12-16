@@ -3,4 +3,9 @@
     <color name="widget_neutral_ink">#2D302F</color>
     <color name="widget_neutral_control">#E3E4DF</color>
     <color name="widget_neutral_row">#FFFFFF</color>
+    <color name="widget_neutral_primary_surface">#FFFFFF</color>
+    <color name="widget_neutral_primary_outline">#C5C9C2</color>
+    <color name="widget_neutral_accent">#3C5147</color>
+    <color name="widget_neutral_on_accent">#FFFFFF</color>
+    <color name="widget_neutral_muted">#505B54</color>
 </resources>

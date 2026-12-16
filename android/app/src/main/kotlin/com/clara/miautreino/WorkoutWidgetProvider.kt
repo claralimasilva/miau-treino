@@ -104,10 +104,10 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
             } else 0
         }
 
-        private fun capacity(manager: AppWidgetManager, id: Int, selectedFormat: WidgetFormat): Int {
+        private fun capacity(context: Context, manager: AppWidgetManager, id: Int, selectedFormat: WidgetFormat): Int {
             val height = manager.getAppWidgetOptions(id)
                 .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 112)
-            return if (selectedFormat == WidgetFormat.WIDE && height < 130) 1 else selectedFormat.rows
+            return widgetRowCapacity(selectedFormat, height, context.resources.configuration.fontScale)
         }
 
         private fun navigate(context: Context, id: Int, expected: String, action: String, target: String) {
@@ -134,7 +134,7 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                 val manager = AppWidgetManager.getInstance(context)
                 val presentation = widgetPresentation(
                     size, snap.optInt("index", 0), 0,
-                    capacity(manager, id, format(manager, id)), active != null,
+                    capacity(context, manager, id, format(manager, id)), active != null,
                 )
                 val pages = presentation.pageCount
                 if (pages <= 1) return
@@ -183,12 +183,13 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                 val layout = format(manager, id)
                 val height = manager.getAppWidgetOptions(id)
                     .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 112)
-                val compact = layout == WidgetFormat.LEGACY || height < 135
+                val usableHeight = (height / context.resources.configuration.fontScale.coerceAtLeast(1f)).toInt()
+                val compact = layout == WidgetFormat.LEGACY || usableHeight < 145
                 val displayCurrent = if (restDeadline > 0 && !resting)
                     snap?.optInt("afterRestIndex", current) ?: current else current
                 val presentation = widgetPresentation(
                     total, displayCurrent, page(context, id, active, snap),
-                    capacity(manager, id, layout), active != null,
+                    capacity(context, manager, id, layout), active != null,
                 )
                 val index = presentation.primary ?: 0
                 val row = snap?.optJSONArray("rows")?.optJSONObject(index)
@@ -196,13 +197,20 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                 val name = snap?.optString("name")?.takeIf { it.isNotEmpty() }
                     ?: active?.optJSONObject("workout")?.optString("name")?.takeIf { it.isNotEmpty() }
                     ?: workoutName(context)
+                val allDone = active != null && total > 0 && done >= total
+                val primaryName = when {
+                    allDone -> "Treino completo!"
+                    row != null -> (if (row.optBoolean("done") && !resting) "✓ " else "") + row.optString("name")
+                    else -> "Abra o Miau Treino"
+                }
                 val subtitle = when {
                     resting -> snap?.optString("afterRest").orEmpty()
-                    active != null && total > 0 && done >= total -> "Abra o app para finalizar"
-                    row != null -> row.optString("name") + "\n" + row.optString("detail") +
-                        (if (row.optInt("rest") > 0) " · descanso ${row.optInt("rest")}s" else "")
+                    allDone -> "Salve seu treino no app"
+                    row != null -> row.optString("detail") +
+                        (if (!compact && row.optInt("rest") > 0) " · descanso ${row.optInt("rest")}s" else "")
                     else -> ""
                 }
+
                 val open = Intent(context, MainActivity::class.java).setAction(OPEN_TODAY)
                     .setData(Uri.parse("miau-widget://open/$id"))
                     .putExtra("workoutId", snap?.optString("workoutId").orEmpty())
@@ -221,14 +229,18 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                     setTextViewText(R.id.widget_progress, progressSegments(snap?.optJSONArray("rows")))
                     setViewVisibility(R.id.widget_progress, if (total > 0 && !compact) View.VISIBLE else View.GONE)
                     setViewVisibility(R.id.widget_title, if (layout == WidgetFormat.LEGACY) View.GONE else View.VISIBLE)
-                    setTextViewText(R.id.widget_detail, if (!resting && row?.optBoolean("done") == true && done < total)
-                        "✓ $subtitle" else subtitle)
-                    setViewVisibility(R.id.widget_detail, if (subtitle.isEmpty()) View.GONE else View.VISIBLE)
+                    setTextViewText(R.id.widget_current_name, primaryName)
+                    setTextViewText(R.id.widget_detail, subtitle)
+                    setViewVisibility(R.id.widget_detail, if (subtitle.isEmpty() || (layout == WidgetFormat.LEGACY && !resting)) View.GONE else View.VISIBLE)
+                    setOnClickPendingIntent(R.id.widget_current_name, pending)
+                    setOnClickPendingIntent(R.id.widget_detail, pending)
                     val countdown = resting && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
                     setViewVisibility(R.id.widget_rest, if (countdown) View.VISIBLE else View.GONE)
-                    setChronometer(R.id.widget_rest, SystemClock.elapsedRealtime() + (restDeadline - now).coerceAtLeast(0L), "Descanso: %s", countdown)
+                    setChronometer(R.id.widget_rest, SystemClock.elapsedRealtime() + (restDeadline - now).coerceAtLeast(0L), "%s", countdown)
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) setChronometerCountDown(R.id.widget_rest, true)
                     setOnClickPendingIntent(R.id.workout_widget, pending)
+                    setOnClickPendingIntent(R.id.widget_primary, pending)
+                    setOnClickPendingIntent(R.id.widget_rest, pending)
                     fun control(view: Int, visible: Boolean, action: String, target: String = "-") {
                         setViewVisibility(view, if (visible) View.VISIBLE else View.GONE)
                         if (visible) setOnClickPendingIntent(view, command(context, id, revision, action, target))
@@ -253,6 +265,8 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                     }
                     control(R.id.widget_undo, layout != WidgetFormat.LEGACY && canAct && restDeadline == 0L && !undo.isNullOrBlank(), "undo", undo.orEmpty())
                     val paging = presentation.pageCount > 1 && restDeadline == 0L && !compact
+                    setViewVisibility(R.id.widget_page, if (paging) View.VISIBLE else View.GONE)
+                    setTextViewText(R.id.widget_page, "${page(context, id, active, snap).coerceIn(0, presentation.pageCount - 1) + 1}/${presentation.pageCount}")
                     control(R.id.widget_previous, paging, "previous")
                     control(R.id.widget_next, paging, "next")
                     control(R.id.widget_switch, layout != WidgetFormat.LEGACY && raw == null && catalog(context).size > 1, "switch")
@@ -279,7 +293,9 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                             }
                         }
                     }
-                    setViewVisibility(R.id.widget_hint, if (layout == WidgetFormat.SQUARE || layout == WidgetFormat.TALL) View.VISIBLE else View.GONE)
+                    val showHint = (layout == WidgetFormat.SQUARE || layout == WidgetFormat.TALL) &&
+                        usableHeight >= 240 && (presentation.secondary.isNotEmpty() || resting || allDone)
+                    setViewVisibility(R.id.widget_hint, if (showHint) View.VISIBLE else View.GONE)
                     setTextViewText(R.id.widget_hint, when {
                         active != null && done == total && total > 0 -> "Miau! Treino completo"
                         resting -> "Hora de recuperar as energias"
@@ -290,7 +306,7 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                     val choices = catalog(context)
                     val chosen = choices.indexOfFirst { it.optString("workoutId") == snap?.optString("workoutId") }
                     val choiceIds = intArrayOf(R.id.widget_choice1, R.id.widget_choice2, R.id.widget_choice3, R.id.widget_choice4)
-                    val showChoices = layout == WidgetFormat.TALL && raw == null && choices.size > 1
+                    val showChoices = layout == WidgetFormat.TALL && raw == null && choices.size > 1 && usableHeight >= 350
                     setViewVisibility(R.id.widget_choices, if (showChoices) View.VISIBLE else View.GONE)
                     val start = (chosen.coerceAtLeast(0) / 4) * 4
                     for (i in choiceIds.indices) {
@@ -332,7 +348,7 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
             views.setInt(R.id.workout_widget, "setBackgroundResource",
                 if (neutral) R.drawable.widget_neutral_background else R.drawable.workout_widget_background)
             val texts = intArrayOf(R.id.widget_workout_name, R.id.widget_title, R.id.widget_progress,
-                R.id.widget_detail, R.id.widget_rest, R.id.widget_hint, R.id.widget_label2,
+                R.id.widget_detail, R.id.widget_current_name, R.id.widget_page, R.id.widget_rest, R.id.widget_hint, R.id.widget_label2,
                 R.id.widget_label3, R.id.widget_label4)
             val buttons = intArrayOf(R.id.widget_switch, R.id.widget_undo, R.id.widget_action,
                 R.id.widget_done2, R.id.widget_done3, R.id.widget_done4, R.id.widget_previous,
@@ -344,6 +360,19 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                 views.setInt(it, "setBackgroundResource",
                     if (neutral) R.drawable.widget_neutral_button else R.drawable.widget_button)
             }
+            val muted = context.getColor(if (neutral) R.color.widget_neutral_muted else R.color.widget_muted)
+            val accent = context.getColor(if (neutral) R.color.widget_neutral_accent else R.color.widget_accent)
+            val onAccent = context.getColor(if (neutral) R.color.widget_neutral_on_accent else R.color.widget_on_accent)
+            intArrayOf(R.id.widget_title, R.id.widget_detail, R.id.widget_hint, R.id.widget_page).forEach {
+                views.setTextColor(it, muted)
+            }
+            views.setTextColor(R.id.widget_rest, accent)
+            views.setInt(R.id.widget_paw, "setColorFilter", accent)
+            views.setInt(R.id.widget_primary, "setBackgroundResource",
+                if (neutral) R.drawable.widget_neutral_primary_card else R.drawable.widget_primary_card)
+            views.setTextColor(R.id.widget_action, onAccent)
+            views.setInt(R.id.widget_action, "setBackgroundResource",
+                if (neutral) R.drawable.widget_neutral_primary_button else R.drawable.widget_primary_button)
             intArrayOf(R.id.widget_row2, R.id.widget_row3, R.id.widget_row4).forEach {
                 views.setInt(it, "setBackgroundResource",
                     if (neutral) R.drawable.widget_neutral_row else R.drawable.widget_row_background)

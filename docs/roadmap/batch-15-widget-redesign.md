@@ -22,3 +22,10 @@ As quatro referências originais do Batch 12.5 não puderam ser recuperadas; usa
 3. Revisar comandos e propriedade da sessão, incluindo retorno do app e toques concorrentes.
 4. Descanso, atualização, abertura contextual e casos de processo morto.
 5. Testes, README e revisão final (matriz Smart Launcher e launcher padrão pendente de aparelho).
+
+## Etapa 2 — XML e identidade visual
+
+- Quatro formatos e legado reestruturados em RemoteViews, com cabeçalho/patinha, status, progresso, card destacado, nome/métricas separados, ação primária de alto contraste, lista secundária e controles de paginação/descanso. Paletas rosa/neutra e claro/escuro com cores específicas para destaque e texto. No compacto, ícones Trocar/Desfazer têm descrições de acessibilidade; em tamanhos maiores, rótulos completos.
+- Capacidade de linhas depende da altura efetiva e da escala de fonte; espaços reduzidos priorizam exercício atual e ação principal. 4×2 baixo pode mostrar só o principal, 4×4 com altura mínima pode mostrar uma linha secundária, formatos maiores exibem até três secundárias. Sem áreas de peso vertical forçadas. Legado muito baixo é informativo.
+- Descanso mostra nome, contagem nativa e próxima série/exercício, sem temporizador extra. Seleção de fichas no tamanho grande quando couber; progresso/paginação ocultados quando reduzidos.
+- Testes Kotlin de capacidade e script de contrato XML/IDs/RemoteViews na CI. Não são capturas nem prova de renderização no Smart Launcher. Ajustes finos após teste físico.

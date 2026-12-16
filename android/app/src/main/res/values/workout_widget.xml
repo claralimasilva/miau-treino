@@ -7,4 +7,9 @@
     <color name="widget_ink">#70163B</color>
     <color name="widget_control">#FFD1E0</color>
     <color name="widget_row">#FFF5F8</color>
+    <color name="widget_primary_surface">#FFFFFF</color>
+    <color name="widget_primary_outline">#EAB6CC</color>
+    <color name="widget_accent">#A52D60</color>
+    <color name="widget_on_accent">#FFFFFF</color>
+    <color name="widget_muted">#85415E</color>
 </resources>
