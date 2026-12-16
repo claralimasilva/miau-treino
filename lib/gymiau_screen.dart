@@ -12,6 +12,9 @@ import 'gymiau_feed.dart';
 import 'gymiau_avatar.dart';
 import 'gymiau_invite.dart';
 import 'gymiau_actions.dart';
+import 'gymiau_banner.dart';
+import 'gymiau_banner_editor.dart';
+import 'gymiau_banners.dart';
 import 'training_store.dart';
 
 class GymiauScreen extends StatefulWidget {
@@ -353,7 +356,54 @@ class _GymiauScreenState extends State<GymiauScreen> {
     }
   }
 
+  Future<void> _editBanner(GymiauGroup group) async {
+    final user = _account;
+    if (user == null || !group.owner || _busy || _cloud.userId != user) return;
+    final action = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Capa do grupo'),
+        children: [
+          SimpleDialogOption(onPressed: () => Navigator.pop(context, 'camera'),
+            child: const ListTile(leading: Icon(Icons.camera_alt_outlined), title: Text('Tirar foto'))),
+          SimpleDialogOption(onPressed: () => Navigator.pop(context, 'gallery'),
+            child: const ListTile(leading: Icon(Icons.photo_library_outlined), title: Text('Escolher da galeria'))),
+          if (group.bannerPath != null)
+            SimpleDialogOption(onPressed: () => Navigator.pop(context, 'remove'),
+              child: const Text('Remover capa')),
+        ],
+      ),
+    );
+    if (action == null || !mounted || _cloud.userId != user) return;
+    try {
+      final bytes = action == 'remove' ? null : await pickGymiauBanner(context, camera: action == 'camera');
+      if (!mounted || _cloud.userId != user || (action != 'remove' && bytes == null)) return;
+      if (trainingCloudBusy) throw const CloudFailure('Conta ocupada. Tente novamente.');
+      trainingCloudBusy = true;
+      setState(() => _busy = true);
+      try {
+        final api = GymiauBanners(_cloud);
+        if (action == 'remove') {
+          await api.remove(user, group.id);
+        } else {
+          await api.replace(user, group.id, bytes!);
+        }
+      } finally {
+        trainingCloudBusy = false;
+        if (mounted) setState(() => _busy = false);
+      }
+      if (mounted && _cloud.userId == user) await _load();
+    } catch (error) {
+      if (mounted) setState(() => _error = error is CloudFailure
+        ? error.message : 'Não foi possível preparar a capa. Use JPG ou PNG de até 8 MB.');
+    }
+  }
+
   Future<void> _groupAction(GymiauGroup group, String action) async {
+    if (action == 'banner') {
+      await _editBanner(group);
+      return;
+    }
     if (action == 'members') {
       await _members(group);
     } else if (action == 'copy') {
@@ -489,16 +539,14 @@ class _GymiauScreenState extends State<GymiauScreen> {
                     padding: const EdgeInsets.all(12),
                     child: Row(
                       children: [
-                        Container(
-                          width: 52,
-                          height: 52,
-                          decoration: BoxDecoration(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.primaryContainer,
-                            borderRadius: BorderRadius.circular(14),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: SizedBox(
+                            width: 76,
+                            height: 52,
+                            child: GymiauBanner(api: GymiauBanners(_cloud),
+                              user: _account!, path: group.bannerPath),
                           ),
-                          child: const Icon(Icons.groups_rounded),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -521,6 +569,8 @@ class _GymiauScreenState extends State<GymiauScreen> {
                           enabled: !_busy,
                           onSelected: (action) => _groupAction(group, action),
                           itemBuilder: (_) => [
+                            if (group.owner)
+                              const PopupMenuItem(value: 'banner', child: Text('Alterar capa')),
                             const PopupMenuItem(
                               value: 'members',
                               child: Text('Participantes'),

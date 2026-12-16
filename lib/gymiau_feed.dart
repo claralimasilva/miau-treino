@@ -7,6 +7,8 @@ import 'package:intl/intl.dart';
 import 'cloud_auto.dart';
 import 'cloud_client.dart';
 import 'gymiau_avatar.dart';
+import 'gymiau_banner.dart';
+import 'gymiau_banners.dart';
 import 'gymiau_client.dart';
 import 'gymiau_compose.dart';
 import 'gymiau_my_posts.dart';
@@ -191,8 +193,22 @@ class _GymiauFeedState extends State<GymiauFeed> {
             child: ListView.builder(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
-              itemCount: _rows.length + 1,
-              itemBuilder: (context, index) {
+              itemCount: _rows.length + 2,
+              itemBuilder: (context, position) {
+                if (position == 0) {
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(18),
+                      child: AspectRatio(
+                        aspectRatio: 3,
+                        child: GymiauBanner(api: GymiauBanners(_api.cloud),
+                          user: widget.user, path: widget.group.bannerPath),
+                      ),
+                    ),
+                  );
+                }
+                final index = position - 1;
                 if (index == _rows.length) {
                   if (_busy) {
                     return const Padding(

@@ -13,3 +13,7 @@ Planejado. Não implementar nem mesclar até autorização da mantenedora. Atual
 
 ## Etapa 1 — navegação e organização
 Branch sincronizada após batch 12.5. Ações em grade adaptativa; card de grupo inteiro clicável, captura da identidade na navegação, feedback de erro de feed/conta, ação de primeira publicação e testes de tela estreita e retry. A causa do relato em dispositivo real ainda precisa de reprodução. Banners, página de grupo, classificação e validação final pendentes.
+
+
+## Etapa 2 — capas privadas
+Capa 3:1 com câmera/galeria, arrastar, zoom e prévia; JPEG 900×300 sem metadados, até 256 KiB. Bucket dedicado privado, versões imutáveis, cinco novas reservas por grupo/24 h, somente administrador atual publica/remove, membros atuais leem somente versão publicada. Limpeza de versões aposentadas via Edge Function existente. Migração, testes e atualização da função ainda precisam ser validados e aplicados ao Supabase hospedado.

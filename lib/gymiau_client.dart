@@ -9,6 +9,7 @@ class GymiauGroup {
     required this.name,
     required this.owner,
     this.invite,
+    this.bannerPath,
   });
 
   factory GymiauGroup.fromJson(Map<String, dynamic> row) => GymiauGroup(
@@ -16,12 +17,14 @@ class GymiauGroup {
     name: row['name'] as String,
     owner: row['owner'] as bool,
     invite: row['invite'] as String?,
+    bannerPath: row['banner_path'] as String?,
   );
 
   final String id;
   final String name;
   final bool owner;
   final String? invite;
+  final String? bannerPath;
 }
 
 class GymiauState {

@@ -53,5 +53,24 @@ Deno.serve(async (request: Request) => {
       done++;
     } catch { failed++; }
   }
+  // Separate bucket; only permanently retired or expired banner versions.
+  try {
+    const response = await fetch(base + "/rest/v1/rpc/gymiau_banner_cleanup", {
+      method: "POST", headers: { ...auth, "Content-Type": "application/json" },
+      body: JSON.stringify({ token_arg: token }),
+    });
+    if (!response.ok) throw new Error("banner cleanup RPC failed");
+    const paths: string[] = await response.json();
+    for (const path of paths) {
+      try {
+        if (!/^[0-9a-f-]{36}\\/[0-9a-f-]{36}\\.jpg$/.test(path)) throw new Error("invalid banner path");
+        const removed = await fetch(base + "/storage/v1/object/gymiau-banners/" + path, {
+          method: "DELETE", headers: auth,
+        });
+        if (!removed.ok && removed.status !== 404) throw new Error("banner delete failed");
+        done++;
+      } catch { failed++; }
+    }
+  } catch { failed++; }
   return Response.json({ done, failed }, { status: failed ? 207 : 200 });
 });
