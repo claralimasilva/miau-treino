@@ -13,10 +13,11 @@ Criar o Minirreprodutor Miau, opcional, abaixo do card de exercício atual e tam
 - [ ] Tratar ausência de sessão, desconexão, troca de app, permissão revogada e erros sem interromper treino ou descanso.
 
 ## Etapa 16.2 — Interface Miau
-- [ ] Card compacto abaixo do card de exercício atual; disponível durante descanso sem deslocar controles essenciais.
+- [ ] Card compacto abaixo do card de exercício atual; disponível durante descanso sem deslocar controles essenciais. A tela de exercício deve caber integralmente na área útil, sem rolagem vertical com o minirreprodutor visível (incluindo o descanso).
 - [ ] Capa (fallback com gatinho/patinha), título, artista e nome do aplicativo; truncamento acessível e layout responsivo.
 - [ ] Controles anterior, play/pause e próxima; barra de progresso e tempo atual/duração quando disponíveis.
-- [ ] Recolher/expandir, guardar preferência e ocultar se não houver sessão válida; preservar estado ao mudar de exercício.
+- [ ] Exibir somente quando a preferência estiver ativada e houver uma sessão de música em reprodução. Se pausada pelo minirreprodutor, manter temporariamente um controle compacto para retomar; ocultar ao encerrar a sessão ou após pausa prolongada. Não reservar espaço vazio quando oculto. Preservar preferência ao mudar de exercício.
+- [ ] Usar layout adaptativo pela altura útil: reduzir ilustração e espaçamentos, manter controles de treino visíveis e utilizáveis; mover edição de carga e ficha para modal quando necessário. Não reduzir alvos de toque abaixo dos mínimos acessíveis. Em alturas extremas, priorizar controles de treino e usar modo compacto do player.
 - [ ] Seguir temas rosa/neutro, claro/escuro, tipografia e cantos da família Miau.
 
 ## Etapa 16.3 — Ajustes, privacidade e desempenho
@@ -28,7 +29,7 @@ Criar o Minirreprodutor Miau, opcional, abaixo do card de exercício atual e tam
 
 ## Etapa 16.4 — Validação e publicação
 - [ ] Testes Kotlin e Flutter com sessões simuladas (permissão, metadados ausentes, múltiplas sessões, ações indisponíveis, pause/seek, desconexão).
-- [ ] Testes de layout pequeno, fontes grandes, temas e regressão de cronômetro/séries/descanso.
+- [ ] Testes de layout pequeno (320×480 e 360×640 de área de tela), fontes grandes, insets do sistema, temas, visibilidade do card e regressão de cronômetro/séries/descanso. Verificar que a tela principal não exige rolagem quando o player está visível; ajuste de detalhes em modal separado.
 - [ ] Validar APK com Spotify e YouTube Music em dispositivo real; checar comportamento com áudio pausado, app fechado, troca de música e revogação de permissão.
 - [ ] CI Android e Web sem regressões, README, changelog e versionamento conforme fluxo de releases existente.
 - [ ] Manter PR independente da Conta Miau (#139) e dos lembretes (#140); não mesclar automaticamente.
