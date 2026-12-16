@@ -135,6 +135,7 @@ class GymiauPosts {
       }, fitness: fitness),
     );
     if (draft.deleted) {
+      if (fitness) return draft;
       throw const CloudFailure('Esta publicação foi excluída.');
     }
     if (draft.published) return draft;
