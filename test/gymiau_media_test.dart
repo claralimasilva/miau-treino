@@ -4,10 +4,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:miau_treino/gymiau_media.dart';
 
 Uint8List box(String major, String compatible) => Uint8List.fromList([
-  0, 0, 0, 20,
+  0,
+  0,
+  0,
+  20,
   ...'ftyp'.codeUnits,
   ...major.codeUnits,
-  0, 0, 0, 0,
+  0,
+  0,
+  0,
+  0,
   ...compatible.codeUnits,
 ]);
 

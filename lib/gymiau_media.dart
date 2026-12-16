@@ -9,15 +9,27 @@ import 'gymiau_media_stub.dart'
 
 /// Inspect bytes, not the filename: iOS may transcode a selected photo.
 bool isGymiauHeic(Uint8List bytes) {
-  if (bytes.length < 16 || String.fromCharCodes(bytes.sublist(4, 8)) != 'ftyp') {
+  if (bytes.length < 16 ||
+      String.fromCharCodes(bytes.sublist(4, 8)) != 'ftyp') {
     return false;
   }
-  const brands = {'heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'mif1', 'msf1'};
+  const brands = {
+    'heic',
+    'heix',
+    'hevc',
+    'hevx',
+    'heim',
+    'heis',
+    'mif1',
+    'msf1',
+  };
   final length = ByteData.sublistView(bytes).getUint32(0);
   final end = length < bytes.length ? length : bytes.length;
   for (var offset = 8; offset + 4 <= end && offset < 256; offset += 4) {
     if (offset == 12) continue;
-    if (brands.contains(String.fromCharCodes(bytes.sublist(offset, offset + 4)))) {
+    if (brands.contains(
+      String.fromCharCodes(bytes.sublist(offset, offset + 4)),
+    )) {
       return true;
     }
   }
@@ -41,11 +53,14 @@ Future<XFile?> pickGymiauMedia({
           XTypeGroup(
             label: 'Fotos',
             extensions: [
-              'jpg', 'jpeg', 'png',
+              'jpg',
+              'jpeg',
+              'png',
               if (kIsWeb) ...['heic', 'heif'],
             ],
             mimeTypes: [
-              'image/jpeg', 'image/png',
+              'image/jpeg',
+              'image/png',
               if (kIsWeb) ...['image/heic', 'image/heif'],
             ],
           ),

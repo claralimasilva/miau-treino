@@ -39,10 +39,7 @@ Future<Uint8List?> pickGymiauBanner(
   BuildContext context, {
   bool camera = false,
 }) async {
-  final file = await pickGymiauMedia(
-    camera: camera,
-    maxSide: 2000,
-  );
+  final file = await pickGymiauMedia(camera: camera, maxSide: 2000);
   if (file == null || !context.mounted) return null;
   final buffer = await ui.ImmutableBuffer.fromUint8List(
     await readGymiauMedia(

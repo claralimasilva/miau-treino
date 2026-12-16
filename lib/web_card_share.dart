@@ -57,7 +57,10 @@ class _PreparedCardState extends State<_PreparedCard> {
       );
     } catch (_) {
       if (mounted) {
-        setState(() => _message = 'O navegador não abriu o compartilhamento. Use Salvar PNG.');
+        setState(
+          () => _message =
+              'O navegador não abriu o compartilhamento. Use Salvar PNG.',
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -67,7 +70,10 @@ class _PreparedCardState extends State<_PreparedCard> {
   void _save() {
     try {
       downloadBrowserFile(widget.bytes, widget.filename, 'image/png');
-      setState(() => _message = 'Download solicitado. Confira os Arquivos do dispositivo.');
+      setState(
+        () => _message =
+            'Download solicitado. Confira os Arquivos do dispositivo.',
+      );
     } catch (_) {
       setState(() => _message = 'Não foi possível solicitar o download.');
     }
