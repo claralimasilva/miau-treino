@@ -16,9 +16,11 @@ class CloudPanel extends StatefulWidget {
     required this.store,
     required this.onRestored,
     this.compact = false,
+    this.authOnly = false,
     this.additionalChildren = const [],
   });
   final bool compact;
+  final bool authOnly;
   final List<Widget> additionalChildren;
   final TrainingStore store;
   final Future<void> Function() onRestored;
@@ -428,7 +430,8 @@ class _CloudPanelState extends State<CloudPanel> {
   Widget build(BuildContext context) {
     final tile = ExpansionTile(
       maintainState: true,
-      title: const Text('Conta Miau e backup'),
+      initiallyExpanded: widget.authOnly,
+      title: Text(widget.authOnly ? 'Conta Miau' : 'Conta Miau e backup'),
       leading: const Icon(Icons.cloud_outlined),
       subtitle: Text(
         _loading ? 'Verificando conta…' : _cloud.email ?? 'Conta opcional',
@@ -437,10 +440,10 @@ class _CloudPanelState extends State<CloudPanel> {
       ),
       children: [
         Padding(padding: const EdgeInsets.all(12), child: Text(_message)),
-        if (_lastSync case final date?)
+        if (!widget.authOnly && _lastSync != null)
           ListTile(
             title: const Text('Última sincronização'),
-            subtitle: Text(DateFormat('dd/MM/yyyy HH:mm').format(date)),
+            subtitle: Text(DateFormat('dd/MM/yyyy HH:mm').format(_lastSync!)),
           ),
         if (_busy || _loading) const LinearProgressIndicator(),
         if (_loading)
@@ -457,6 +460,11 @@ class _CloudPanelState extends State<CloudPanel> {
           ListTile(
             title: const Text('Confirmar e-mail'),
             onTap: _busy ? null : () => _run(() => _confirmEmail()),
+          ),
+        ] else if (widget.authOnly) ...[
+          const ListTile(
+            title: Text('Conta conectada'),
+            subtitle: Text('Volte ao Gymiau para acessar seus grupos.'),
           ),
         ] else if (!_loading) ...[
           SwitchListTile(

@@ -8,4 +8,4 @@ Issue #119 contém a checklist atualizada e os critérios de implementação.
 Depende da conclusão do Batch 9.
 
 ## Estado
-Planejado. Não implementar nem mesclar até autorização da mantenedora. Atualizar a branch com a main antes do desenvolvimento. Preservar o uso offline individual e os backups existentes. Nenhuma alteração funcional nesta etapa.
+Em desenvolvimento. Base atualizada com o Batch 9 mesclado. Não mesclar antes das verificações. Preservar o uso offline individual e os backups existentes. 
