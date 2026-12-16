@@ -214,12 +214,13 @@ class _GymiauFeedState extends State<GymiauFeed> {
         _membersBusy ||
         !_verified ||
         !_valid ||
-        widget.onGroupAction == null)
+        widget.onGroupAction == null) {
       return;
+    }
     try {
       await widget.onGroupAction!(_group, action);
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -229,6 +230,7 @@ class _GymiauFeedState extends State<GymiauFeed> {
             ),
           ),
         );
+      }
     }
     if (!mounted || !_valid) return;
     await _load();
@@ -347,12 +349,13 @@ class _GymiauFeedState extends State<GymiauFeed> {
   );
 
   Widget _status() {
-    if (_busy)
+    if (_busy) {
       return const Padding(
         padding: EdgeInsets.all(24),
         child: Center(child: CircularProgressIndicator()),
       );
-    if (_error != null)
+    }
+    if (_error != null) {
       return Column(
         children: [
           Text(_error!, textAlign: TextAlign.center),
@@ -365,7 +368,8 @@ class _GymiauFeedState extends State<GymiauFeed> {
           ),
         ],
       );
-    if (_rows.isEmpty)
+    }
+    if (_rows.isEmpty) {
       return Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
@@ -385,6 +389,7 @@ class _GymiauFeedState extends State<GymiauFeed> {
           ],
         ),
       );
+    }
     return _more
         ? TextButton(
             onPressed: () => _load(append: true),
@@ -439,7 +444,7 @@ class _GymiauFeedState extends State<GymiauFeed> {
                 itemBuilder: (context, position) {
                   if (position == 0) return _header(context);
                   if (!_verified || _error != null) return _status();
-                  if (_tab == 1)
+                  if (_tab == 1) {
                     return const Padding(
                       padding: EdgeInsets.all(24),
                       child: Text(
@@ -447,6 +452,7 @@ class _GymiauFeedState extends State<GymiauFeed> {
                         textAlign: TextAlign.center,
                       ),
                     );
+                  }
                   if (_tab == 2) return _details();
                   final index = position - 1;
                   if (index == _rows.length) return _status();
@@ -643,7 +649,7 @@ class _PostDetailState extends State<_PostDetail> {
         if (widget.api.cloud.userId != widget.user) {
           return const Center(child: Text('A conta mudou.'));
         }
-        if (snapshot.hasError)
+        if (snapshot.hasError) {
           return Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -656,8 +662,10 @@ class _PostDetailState extends State<_PostDetail> {
               ],
             ),
           );
-        if (!snapshot.hasData)
+        }
+        if (!snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
+        }
         return ListView(
           padding: const EdgeInsets.all(12),
           children: [

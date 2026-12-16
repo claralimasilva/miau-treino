@@ -108,10 +108,7 @@ void main() {
     await tester.scrollUntilVisible(
       find.text('Ver publicação'),
       150,
-      scrollable: find.descendant(
-        of: find.byType(ListView),
-        matching: find.byType(Scrollable),
-      ),
+      scrollable: find.byWidgetPredicate((widget) => widget is Scrollable && widget.axisDirection == AxisDirection.down),
     );
     await tester.tap(find.text('Ver publicação'));
     await tester.pumpAndSettle();
@@ -224,15 +221,12 @@ void main() {
       await tester.scrollUntilVisible(
         find.text('Participante'),
         150,
-        scrollable: find.descendant(
-          of: find.byType(ListView),
-          matching: find.byType(Scrollable),
-        ),
+        scrollable: find.byWidgetPredicate((widget) => widget is Scrollable && widget.axisDirection == AxisDirection.down),
       );
       expect(find.text('Participante'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('Card de treino informado pelo autor (não verificado)'),
-        100,
+        100, scrollable: find.byWidgetPredicate((widget) => widget is Scrollable && widget.axisDirection == AxisDirection.down),
       );
       expect(
         find.text('Card de treino informado pelo autor (não verificado)'),
