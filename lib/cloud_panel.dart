@@ -518,6 +518,11 @@ class _CloudPanelState extends State<CloudPanel> {
             subtitle: Text('Sua Conta Miau está disponível neste aplicativo.'),
           ),
         ] else if (!_loading) ...[
+          ListTile(
+            leading: const Icon(Icons.account_circle_outlined),
+            title: const Text('Conta conectada'),
+            subtitle: Text(_cloud.email ?? 'Conta Miau'),
+          ),
           SwitchListTile(
             title: const Text('Sincronização automática'),
             subtitle: const Text('A cada 7 dias, com o app aberto.'),
@@ -554,6 +559,12 @@ class _CloudPanelState extends State<CloudPanel> {
             onTap: _busy
                 ? null
                 : () => _run(() async {
+                    if (!await _confirm(
+                      'Sair da Conta Miau?',
+                      'Seus dados locais e o backup remoto serão mantidos. Sincronize antes de trocar de aparelho.',
+                    )) {
+                      return;
+                    }
                     final prefs = await SharedPreferences.getInstance();
                     await prefs.setBool(trainingAutoKey, false);
                     _automatic = false;
