@@ -379,7 +379,9 @@ class _HomeShellState extends State<HomeShell> {
               .where((item) => item.id == workout.id)
               .firstOrNull;
           if (current != null && current.exercises.isNotEmpty) {
-            unawaited(_startWorkout(context, widget.store, current));
+            unawaited(
+              _startWorkout(context, widget.store, current, openExercise: true),
+            );
           }
         }
         return true;

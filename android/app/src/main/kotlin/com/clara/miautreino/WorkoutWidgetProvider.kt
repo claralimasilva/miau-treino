@@ -95,16 +95,19 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
         }
 
         private fun scope(active: JSONObject?, snapshot: JSONObject?): String =
-            (active?.optString("id") ?: "preview") + ":" + (snapshot?.optString("workoutId") ?: "")
+            "v2:" + (active?.optString("id") ?: "preview") + ":" + (snapshot?.optString("workoutId") ?: "")
 
         private fun page(context: Context, id: Int, active: JSONObject?, snapshot: JSONObject?): Int {
-            val size = snapshot?.optJSONArray("rows")?.length() ?: 0
-            if (size == 0) return 0
-            val current = snapshot?.optInt("index", 0) ?: 0
             val store = selections(context)
             return if (store.getString("scope:$id", null) == scope(active, snapshot)) {
-                store.getInt("page:$id", current).coerceIn(0, size - 1)
-            } else current.coerceIn(0, size - 1)
+                store.getInt("page:$id", 0).coerceAtLeast(0)
+            } else 0
+        }
+
+        private fun capacity(manager: AppWidgetManager, id: Int, selectedFormat: WidgetFormat): Int {
+            val height = manager.getAppWidgetOptions(id)
+                .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 112)
+            return if (selectedFormat == WidgetFormat.WIDE && height < 130) 1 else selectedFormat.rows
         }
 
         private fun navigate(context: Context, id: Int, expected: String, action: String, target: String) {
@@ -128,18 +131,16 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                 if (snap.optLong("deadline") > 0L) return
                 val size = snap.optJSONArray("rows")?.length() ?: 0
                 if (size < 2) return
-                val current = page(context, id, active, snap)
                 val manager = AppWidgetManager.getInstance(context)
-                val selectedFormat = format(manager, id)
-                val height = manager.getAppWidgetOptions(id)
-                    .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 112)
-                val capacity = if (selectedFormat == WidgetFormat.WIDE && height < 130) 1 else selectedFormat.rows
-                val next = if (action == "next") {
-                    if (current + capacity >= size) 0 else current + capacity
-                } else {
-                    if (current == 0) ((size - 1) / capacity) * capacity
-                    else (current - capacity).coerceAtLeast(0)
-                }
+                val presentation = widgetPresentation(
+                    size, snap.optInt("index", 0), 0,
+                    capacity(manager, id, format(manager, id)), active != null,
+                )
+                val pages = presentation.pageCount
+                if (pages <= 1) return
+                val current = page(context, id, active, snap).coerceIn(0, pages - 1)
+                val next = if (action == "next") (current + 1) % pages
+                    else (current + pages - 1) % pages
                 store.edit().putString("scope:$id", scope(active, snap)).putInt("page:$id", next).apply()
             }
         }
@@ -179,8 +180,17 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                 val total = snap?.optInt("total", 0) ?: 0
                 val done = snap?.optInt("done", 0) ?: 0
                 val current = snap?.optInt("index", 0) ?: 0
-                val index = if (restDeadline > 0 && !resting) snap?.optInt("afterRestIndex", current) ?: current
-                    else if (resting) current else page(context, id, active, snap)
+                val layout = format(manager, id)
+                val height = manager.getAppWidgetOptions(id)
+                    .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 112)
+                val compact = layout == WidgetFormat.LEGACY || height < 135
+                val displayCurrent = if (restDeadline > 0 && !resting)
+                    snap?.optInt("afterRestIndex", current) ?: current else current
+                val presentation = widgetPresentation(
+                    total, displayCurrent, page(context, id, active, snap),
+                    capacity(manager, id, layout), active != null,
+                )
+                val index = presentation.primary ?: 0
                 val row = snap?.optJSONArray("rows")?.optJSONObject(index)
                 val currentRow = snap?.optJSONArray("rows")?.optJSONObject(current)
                 val name = snap?.optString("name")?.takeIf { it.isNotEmpty() }
@@ -189,7 +199,7 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                 val subtitle = when {
                     resting -> snap?.optString("afterRest").orEmpty()
                     active != null && total > 0 && done >= total -> "Abra o app para finalizar"
-                    row != null -> row.optString("name") + " · " + row.optString("detail") +
+                    row != null -> row.optString("name") + "\n" + row.optString("detail") +
                         (if (row.optInt("rest") > 0) " · descanso ${row.optInt("rest")}s" else "")
                     else -> ""
                 }
@@ -199,14 +209,15 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 val pending = PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                 val revision = WidgetSessionCommands.revision(raw ?: snap?.toString().orEmpty())
-                val layout = format(manager, id)
-                val height = manager.getAppWidgetOptions(id)
-                    .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 112)
-                val compact = layout == WidgetFormat.LEGACY || height < 135
-                val visibleRows = if (layout == WidgetFormat.WIDE && height < 130) 1 else layout.rows
                 val views = RemoteViews(context.packageName, layout.resource).apply {
                     setTextViewText(R.id.widget_workout_name, name ?: context.getString(R.string.widget_empty))
-                    setTextViewText(R.id.widget_title, if (active != null) "$done/$total exercícios" else context.getString(R.string.widget_title))
+                    setTextViewText(R.id.widget_title, when {
+                        resting -> "Descanso · $done/$total exercícios"
+                        active != null && total > 0 && done >= total -> "Treino completo"
+                        active != null -> "Atual ${index + 1}/$total · $done feitos"
+                        total > 0 -> "Treino sugerido · $total exercícios"
+                        else -> context.getString(R.string.widget_title)
+                    })
                     setTextViewText(R.id.widget_progress, progressSegments(snap?.optJSONArray("rows")))
                     setViewVisibility(R.id.widget_progress, if (total > 0 && !compact) View.VISIBLE else View.GONE)
                     setViewVisibility(R.id.widget_title, if (layout == WidgetFormat.LEGACY) View.GONE else View.VISIBLE)
@@ -226,11 +237,22 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                     val canDone = canAct && restDeadline == 0L && row?.optBoolean("done") == false
                     val canSkip = canAct && restDeadline > 0L && currentRow != null
                     val undo = active?.optJSONObject("widgetUndo")?.optString("exerciseId")
-                    setTextViewText(R.id.widget_action, if (canSkip) "Pular descanso" else "Feito")
+                    val openAction = !canDone && !canSkip && (total > 0 || active != null)
+                    setTextViewText(R.id.widget_action, when {
+                        canSkip -> "Pular descanso"
+                        canDone -> "Feito"
+                        active == null && raw == null -> "Iniciar treino"
+                        done >= total && total > 0 -> "Finalizar"
+                        else -> "Abrir treino"
+                    })
                     control(R.id.widget_action, layout != WidgetFormat.LEGACY && (canDone || canSkip), if (canSkip) "skip" else "done",
                         (if (canSkip) currentRow else row)?.optString("id").orEmpty())
+                    if (layout != WidgetFormat.LEGACY && openAction) {
+                        setViewVisibility(R.id.widget_action, View.VISIBLE)
+                        setOnClickPendingIntent(R.id.widget_action, pending)
+                    }
                     control(R.id.widget_undo, layout != WidgetFormat.LEGACY && canAct && restDeadline == 0L && !undo.isNullOrBlank(), "undo", undo.orEmpty())
-                    val paging = total > visibleRows && restDeadline == 0L && !compact
+                    val paging = presentation.pageCount > 1 && restDeadline == 0L && !compact
                     control(R.id.widget_previous, paging, "previous")
                     control(R.id.widget_next, paging, "next")
                     control(R.id.widget_switch, layout != WidgetFormat.LEGACY && raw == null && catalog(context).size > 1, "switch")
@@ -240,14 +262,15 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                     val extraLabels = intArrayOf(R.id.widget_label2, R.id.widget_label3, R.id.widget_label4)
                     val extraActions = intArrayOf(R.id.widget_done2, R.id.widget_done3, R.id.widget_done4)
                     for (offset in 1..3) {
-                        val extra = snap?.optJSONArray("rows")?.optJSONObject(index + offset)
-                        val visible = offset < visibleRows && extra != null &&
+                        val extraIndex = presentation.secondary.getOrNull(offset - 1)
+                        val extra = extraIndex?.let { snap?.optJSONArray("rows")?.optJSONObject(it) }
+                        val visible = extra != null &&
                             restDeadline == 0L && done < total
                         setViewVisibility(extraRows[offset - 1], if (visible) View.VISIBLE else View.GONE)
                         if (visible && extra != null) {
                             val finished = extra.optBoolean("done")
-                            setTextViewText(extraLabels[offset - 1], extra.optString("name") +
-                                " · " + extra.optString("detail"))
+                            setTextViewText(extraLabels[offset - 1], (if (finished) "✓ " else "") +
+                                extra.optString("name") + "\n" + extra.optString("detail"))
                             setTextViewText(extraActions[offset - 1], if (finished) "✓" else "Feito")
                             control(extraActions[offset - 1], canAct && !finished, "done", extra.optString("id"))
                             if (finished) {
@@ -257,8 +280,13 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                         }
                     }
                     setViewVisibility(R.id.widget_hint, if (layout == WidgetFormat.SQUARE || layout == WidgetFormat.TALL) View.VISIBLE else View.GONE)
-                    setTextViewText(R.id.widget_hint, if (active != null && done == total && total > 0)
-                        "Miau! Treino completo" else if (resting) "Hora de recuperar as energias" else "Uma série de cada vez")
+                    setTextViewText(R.id.widget_hint, when {
+                        active != null && done == total && total > 0 -> "Miau! Treino completo"
+                        resting -> "Hora de recuperar as energias"
+                        active != null && !canAct -> "Abra o app para continuar"
+                        active != null -> "Outros exercícios"
+                        else -> "Prévia da ficha"
+                    })
                     val choices = catalog(context)
                     val chosen = choices.indexOfFirst { it.optString("workoutId") == snap?.optString("workoutId") }
                     val choiceIds = intArrayOf(R.id.widget_choice1, R.id.widget_choice2, R.id.widget_choice3, R.id.widget_choice4)
