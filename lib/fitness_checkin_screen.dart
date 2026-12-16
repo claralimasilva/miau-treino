@@ -76,6 +76,7 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
   bool _automatic = false;
   bool _ready = false;
   bool _saved = false;
+  bool _permissionValid = false;
   String? _message;
   FitnessConsentStore get _store => FitnessConsentStore(_cloud);
 
@@ -102,6 +103,7 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
     setState(() {
       _busy = true;
       _ready = false;
+      _permissionValid = false;
       _saved = false;
       _message = null;
       _selected.clear();
@@ -135,6 +137,7 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
       if (!mounted) return;
       setState(() {
         _user = user;
+        _permissionValid = true;
         _groups = state.groups;
         _selected.addAll(consent?.destinations(state.groups.map((g) => g.id).toSet()) ?? const <String>{});
         _automatic = consent?.mode == FitnessCheckinMode.automatic && _selected.isNotEmpty;
@@ -160,6 +163,10 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
     try {
       if (!(await widget.connect.status()).exerciseGranted) {
         await _store.clear();
+        if (mounted) setState(() {
+          _permissionValid = false;
+          _ready = false;
+        });
         throw const CloudFailure('Permissão removida. Conecte novamente.');
       }
       final state = await GymiauClient(_cloud).load(user);
@@ -226,7 +233,7 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
             widget.session == null ? 'Modelo do card' : 'Prévia do seu check-in',
             style: Theme.of(context).textTheme.titleMedium,
           ),
-          FitnessCheckinPreview(session: widget.session),
+          FitnessCheckinPreview(session: _permissionValid && !_busy ? widget.session : null),
           const SizedBox(height: 12),
           const Text(
             'A publicação compartilha modalidade, duração e data com os grupos escolhidos. '

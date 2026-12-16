@@ -7,6 +7,7 @@ import 'fitness_connect.dart';
 import 'fitness_checkin_screen.dart';
 import 'fitness_consent.dart';
 import 'cloud_auto.dart';
+import 'platform_support.dart';
 import 'fitness_session.dart';
 import 'miau_icon.dart';
 
@@ -83,6 +84,9 @@ class _FitnessScreenState extends State<FitnessScreen>
     });
     try {
       final status = await action();
+      if (isAndroidPlatform && !status.exerciseGranted) {
+        await FitnessConsentStore(trainingCloudClient).clear();
+      }
       if (!mounted) return;
       setState(() {
         _status = status;
@@ -138,7 +142,9 @@ class _FitnessScreenState extends State<FitnessScreen>
     if (!mounted || confirm != true || _busy) return;
     await _run(
       () async {
-        await FitnessConsentStore(trainingCloudClient).clear();
+        if (isAndroidPlatform) {
+          await FitnessConsentStore(trainingCloudClient).clear();
+        }
         return widget.connect.revokePermissions();
       },
       message: (status) => status.exerciseGranted
