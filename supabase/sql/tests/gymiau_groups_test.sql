@@ -111,10 +111,10 @@ begin
  select item.value->>'invite' into second_code from jsonb_array_elements(result->'groups') item(value) where item.value->>'id'=h::text;
  perform set_config('request.jwt.claim.sub',b::text,true);
  perform public.gymiau_action(b,'join',jsonb_build_object('code',second_code));
-end $;
+end $$;
 reset role;
 delete from auth.users where id='00000000-0000-0000-0000-000000000001';
-do $
+do $$
 begin
  if exists(select 1 from gymiau_private.groups where id='00000000-0000-0000-0000-000000000011') then
    raise exception 'Empty group retained';
@@ -127,5 +127,5 @@ begin
  if exists(select 1 from gymiau_private.profiles where user_id='00000000-0000-0000-0000-000000000001') then
    raise exception 'Deleted profile retained';
  end if;
-end $;
+end $$;
 rollback;
