@@ -5,7 +5,12 @@ import 'package:flutter/material.dart';
 import 'gymiau_banners.dart';
 
 class GymiauBanner extends StatefulWidget {
-  const GymiauBanner({super.key, required this.api, required this.user, this.path});
+  const GymiauBanner({
+    super.key,
+    required this.api,
+    required this.user,
+    this.path,
+  });
   final GymiauBanners api;
   final String user;
   final String? path;
@@ -21,11 +26,13 @@ class _GymiauBannerState extends State<GymiauBanner> {
     super.initState();
     _load();
   }
+
   @override
   void didUpdateWidget(covariant GymiauBanner oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.path != widget.path || oldWidget.user != widget.user) _load();
   }
+
   void _load() {
     final path = widget.path;
     _image = path == null ? null : widget.api.download(widget.user, path);
@@ -33,8 +40,12 @@ class _GymiauBannerState extends State<GymiauBanner> {
 
   Widget _placeholder(BuildContext context) => ColoredBox(
     color: Theme.of(context).colorScheme.primaryContainer,
-    child: Center(child: Icon(Icons.pets_rounded,
-      color: Theme.of(context).colorScheme.onPrimaryContainer)),
+    child: Center(
+      child: Icon(
+        Icons.pets_rounded,
+        color: Theme.of(context).colorScheme.onPrimaryContainer,
+      ),
+    ),
   );
 
   @override
@@ -43,15 +54,20 @@ class _GymiauBannerState extends State<GymiauBanner> {
       return _placeholder(context);
     }
     return FutureBuilder<Uint8List>(
-      key: ValueKey((widget.user, widget.path)), future: _image,
+      key: ValueKey((widget.user, widget.path)),
+      future: _image,
       builder: (context, snapshot) {
         if (widget.api.cloud.userId != widget.user || !snapshot.hasData) {
           return _placeholder(context);
         }
-        return Image.memory(snapshot.data!, fit: BoxFit.cover,
-          width: double.infinity, height: double.infinity,
+        return Image.memory(
+          snapshot.data!,
+          fit: BoxFit.cover,
+          width: double.infinity,
+          height: double.infinity,
           semanticLabel: 'Capa do grupo',
-          errorBuilder: (_, _, _) => _placeholder(context));
+          errorBuilder: (_, _, _) => _placeholder(context),
+        );
       },
     );
   }

@@ -202,8 +202,11 @@ class _GymiauFeedState extends State<GymiauFeed> {
                       borderRadius: BorderRadius.circular(18),
                       child: AspectRatio(
                         aspectRatio: 3,
-                        child: GymiauBanner(api: GymiauBanners(_api.cloud),
-                          user: widget.user, path: widget.group.bannerPath),
+                        child: GymiauBanner(
+                          api: GymiauBanners(_api.cloud),
+                          user: widget.user,
+                          path: widget.group.bannerPath,
+                        ),
                       ),
                     ),
                   );
