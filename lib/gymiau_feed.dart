@@ -55,7 +55,7 @@ class _GymiauFeedState extends State<GymiauFeed> {
   }
 
   Future<void> _load({bool append = false}) async {
-    if (_busy) return;
+    if (_busy || _membersBusy) return;
     setState(() {
       _busy = true;
       _error = null;

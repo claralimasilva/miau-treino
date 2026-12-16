@@ -22,6 +22,59 @@ http.Response groupHeader() => http.Response(
 );
 
 void main() {
+  testWidgets('details tab shows current participant list and count', (tester) async {
+    final transport = MockClient((request) async {
+      if (request.url.path.endsWith('gymiau_group_view')) return groupHeader();
+      if (request.url.path.endsWith('gymiau_action')) {
+        return http.Response(jsonEncode({'members': [
+          {'id': user, 'name': 'Clara', 'owner': true},
+          {'id': draft, 'name': 'Outro membro', 'owner': false},
+        ]}), 200);
+      }
+      return http.Response('{"posts":[]}', 200);
+    });
+    addTearDown(transport.close);
+    final cloud = MiauCloud(transport, persistSession: false)..session = session();
+    await tester.pumpWidget(MaterialApp(home: GymiauFeed(user: user,
+      group: const GymiauGroup(id: draft, name: 'Grupo', owner: true), cloud: cloud)));
+    await tester.pumpAndSettle();
+    expect(find.text('2 participantes'), findsOneWidget);
+    await tester.tap(find.text('Detalhes'));
+    await tester.pumpAndSettle();
+    expect(find.text('Outro membro'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('post detail rejects a post removed from the group', (tester) async {
+    var checked = false;
+    final transport = MockClient((request) async {
+      if (request.url.path.endsWith('gymiau_group_view')) {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        if (body['post_id'] != null) {
+          checked = body['group_id'] == draft && body['post_id'] == draft;
+          return http.Response('{}', 403);
+        }
+        return groupHeader();
+      }
+      if (request.url.path.contains('/storage/')) return http.Response('{}', 404);
+      return http.Response(jsonEncode({'posts': [
+        {'id': draft, 'published_at': '2026-12-16T00:00:00Z', 'object_path': path,
+          'caption': 'Treino', 'kind': 'photo', 'author_name': 'Membro', 'mine': false},
+      ]}), 200);
+    });
+    addTearDown(transport.close);
+    final cloud = MiauCloud(transport, persistSession: false)..session = session();
+    await tester.pumpWidget(MaterialApp(home: GymiauFeed(user: user,
+      group: const GymiauGroup(id: draft, name: 'Grupo', owner: true), cloud: cloud)));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Ver publicação'), 150,
+      scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)));
+    await tester.tap(find.text('Ver publicação'));
+    await tester.pumpAndSettle();
+    expect(checked, isTrue);
+    expect(find.text('Publicação indisponível.'), findsOneWidget);
+  });
+
   testWidgets('empty group offers a first publication', (tester) async {
     final transport = MockClient(
       (request) async => request.url.path.endsWith('gymiau_group_view')
@@ -124,7 +177,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Participante'), 150);
+      await tester.scrollUntilVisible(find.text('Participante'), 150, scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)));
       expect(find.text('Participante'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('Card de treino informado pelo autor (não verificado)'),
