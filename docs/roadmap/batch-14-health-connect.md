@@ -46,3 +46,11 @@ Referências: https://developer.samsung.com/health/health-connect-faq.html e htt
 - Fila local de hashes SHA-256 de conta/origem/sessão, snapshot deduplicado das sessões elegíveis; não guarda modalidade, datas individuais, dados brutos ou credenciais. Excluída do backup do Android. Edições/exclusões refletidas na próxima leitura.
 - Detecção ao abrir, durante uso do app e ao sincronizar manualmente; indicador de fila e última detecção. Sem transmissão até implementação do RPC, idempotência no servidor, deduplicação com treinos manuais e verificação de destinos. A fila não é comprovante de publicação.
 - Corrige os oito avisos de blocos condicionais da análise anterior. Testes e build Android pendentes.
+
+## 14.6 — Envio com escopo de grupo
+
+- RPC exclusiva em migration batch_14_01, com autorização de ator, cota existente, destinos fixos, associação contínua e chave por conta/origem/sessão. API legada não publica rascunho fitness. Tombstone preserva deduplicação; ranking considera data da atividade em Fortaleza.
+- Card PNG local de modalidade, duração, data e origem declarada; nenhum dado bruto, identificação de relógio, localização ou afirmação de verificação independente. Upload pelo bucket privado já existente.
+- Confirmação manual após autorização; publicação automática somente no foreground com histórico local disponível. Releitura e validação da sessão, conta e consentimento antes do envio. Supressão conservadora de registros semelhantes no histórico local; não garante equivalência com treino manual realizado em outro aparelho.
+- Worker Android continua detectando localmente: envio com app fechado ainda não implementado. Não entrega credenciais ao worker. Reenvio por identidade estável e sem republicar registros excluídos.
+- Esquema de produção consultado sem alterar dados. Migração e testes adicionados ao GitHub; não aplicar no projeto compartilhado antes da revisão e CI SQL. Validação real de envio, build Android e teste físico pendentes.
