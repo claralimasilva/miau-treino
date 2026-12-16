@@ -123,7 +123,7 @@ internal object WorkoutReminder {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val tap = PendingIntent.getActivity(context, NOTIFICATION_ID, openApp, PendingIntent.FLAG_IMMUTABLE)
         val prefs = preferences(context)
-        val phrase = nextWorkoutPhrase(prefs.getString(LAST_PHRASE, null))
+        val phrase = nextWorkoutPhrase(prefs.getString(LAST_PHRASE, workoutReminderPhrases.first()))
         manager.notify(
             NOTIFICATION_ID,
             builder.setSmallIcon(R.drawable.ic_notification)
