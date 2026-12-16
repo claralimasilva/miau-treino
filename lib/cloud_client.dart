@@ -230,10 +230,25 @@ class MiauCloud {
     };
   }
 
-  Uri _uri({int? revision}) =>
+  String _requestOwner(Map<String, String> headers) {
+    final owner = userId;
+    if (owner == null ||
+        headers['Authorization'] != 'Bearer ${session?['access_token']}') {
+      throw const CloudFailure('A sessão mudou. Tente novamente.');
+    }
+    return owner;
+  }
+
+  void _requireOwner(String owner) {
+    if (userId != owner) {
+      throw const CloudFailure('A conta mudou. Tente novamente.');
+    }
+  }
+
+  Uri _uri(String owner, {int? revision}) =>
       Uri.parse('$cloudUrl/rest/v1/miau_backups').replace(
         queryParameters: {
-          'user_id': 'eq.$userId',
+          'user_id': 'eq.$owner',
           'app_id': 'eq.$cloudApp',
           if (revision != null) 'revision': 'eq.$revision',
         },
@@ -255,10 +270,12 @@ class MiauCloud {
 
   Future<CloudSnapshot?> fetch() async {
     final h = await headers();
+    final owner = _requestOwner(h);
     final response = await client
-        .get(_uri(), headers: h)
+        .get(_uri(owner), headers: h)
         .timeout(const Duration(seconds: 25));
     await _checkUnauthorized(response, h);
+    _requireOwner(owner);
     if (response.statusCode != 200) {
       throw const CloudFailure('Não foi possível consultar a nuvem.');
     }
@@ -276,13 +293,14 @@ class MiauCloud {
   }) async {
     validateTrainingCloud(payload);
     final h = await headers();
+    final owner = _requestOwner(h);
     final response = expectedRevision == null
         ? await client
               .post(
                 Uri.parse('$cloudUrl/rest/v1/miau_backups'),
                 headers: h,
                 body: jsonEncode({
-                  'user_id': userId,
+                  'user_id': owner,
                   'app_id': cloudApp,
                   'payload': payload,
                 }),
@@ -290,12 +308,13 @@ class MiauCloud {
               .timeout(const Duration(seconds: 30))
         : await client
               .patch(
-                _uri(revision: expectedRevision),
+                _uri(owner, revision: expectedRevision),
                 headers: h,
                 body: jsonEncode({'payload': payload}),
               )
               .timeout(const Duration(seconds: 30));
     await _checkUnauthorized(response, h);
+    _requireOwner(owner);
     if (response.statusCode == 409) {
       throw const CloudFailure(
         'Outro dispositivo alterou o backup. Consulte a nuvem novamente.',
@@ -315,6 +334,7 @@ class MiauCloud {
 
   Future<void> deleteAccount(String password) async {
     final h = await headers();
+    final owner = _requestOwner(h);
     final response = await client
         .post(
           Uri.parse('$cloudUrl/functions/v1/delete-miau-account'),
@@ -330,15 +350,20 @@ class MiauCloud {
         'Não foi possível excluir a conta. Confira sua senha e conexão.',
       );
     }
-    await signOut();
+    await _serializeAuth(() async {
+      _requireOwner(owner);
+      await _signOut();
+    });
   }
 
   Future<void> delete(int revision) async {
     final h = await headers();
+    final owner = _requestOwner(h);
     final response = await client
-        .delete(_uri(revision: revision), headers: h)
+        .delete(_uri(owner, revision: revision), headers: h)
         .timeout(const Duration(seconds: 20));
     await _checkUnauthorized(response, h);
+    _requireOwner(owner);
     if (response.statusCode != 200 ||
         (jsonDecode(response.body) as List).isEmpty) {
       throw const CloudFailure('O backup mudou ou não pôde ser excluído.');

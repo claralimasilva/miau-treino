@@ -41,3 +41,5 @@ Preservar modo offline, dados pessoais e todas as funções Android. Não inicia
 - Serializadas leitura, renovação, entrada, confirmação e saída na instância compartilhada de MiauCloud. Evita duas renovações simultâneas no mesmo contexto Dart e sessão ressuscitada por renovação em andamento após logout. Falha transitória preserva os tokens para nova tentativa; sem fallback plaintext.
 - Testes adicionados para renovação concorrente, logout durante renovação e recuperação após falha de rede. A proteção é por instância, não garante coordenação de diferentes abas/dispositivos.
 - Backup continua com revisão otimista e associação de proprietário; sem alterações no Supabase nesta etapa. Verificação de arquivos/fluxo Safari, recuperação de senha e teste entre dispositivos ainda pendentes.
+
+- Requisições de backup fixam o usuário associado ao cabeçalho e rejeitam respostas tardias após troca de conta. Um 401 antigo não desconecta uma nova conta. CI Chrome ampliada para testes de backup UTF-8, sincronização e conflitos, além da persistência de autenticação.
