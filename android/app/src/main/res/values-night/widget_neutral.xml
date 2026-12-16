@@ -1,0 +1,6 @@
+<resources>
+    <color name="widget_neutral_background">#242725</color>
+    <color name="widget_neutral_ink">#E5E8E3</color>
+    <color name="widget_neutral_control">#3D443E</color>
+    <color name="widget_neutral_row">#303531</color>
+</resources>

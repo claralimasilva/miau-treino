@@ -27,9 +27,24 @@ O Treino A é uma ficha inicial de exemplo. Você pode alterá-la ou excluí-la 
 
 O botão nativo de instalação aparece quando o navegador oferece essa possibilidade. Fechar o aviso não elimina a opção dos Ajustes. A versão web pode funcionar offline depois de carregar online e concluir o cache. Login e sincronização precisam de internet. Não há APK, alarmes em segundo plano nem widgets Android na web. Não limpe os dados do site sem guardar um backup.
 
+## Widgets Android
+
+No seletor de widgets do launcher, procure **Miau Treino** e escolha um dos quatro formatos aproximados (2×2, 4×2, 4×4, 4×6). O conteúdo adapta-se ao espaço disponível; grades muito compactas reduzem os controles secundários. Widgets instalados antes da atualização continuam compatíveis.
+
+- **2×2:** exercício em destaque, progresso e ação principal.
+- **4×2:** visão compacta de até dois exercícios.
+- **4×4:** até três exercícios por página e mensagem de incentivo.
+- **4×6:** até quatro exercícios, seleção direta de fichas em blocos de quatro e Trocar para percorrer as demais.
+
+Sem sessão, o widget mostra a ficha sugerida ou selecionada; toque no conteúdo para visualizar a ficha e iniciar explicitamente. Com sessão ativa, o treino em andamento tem prioridade. Feito e Desfazer atuam sobre a sessão local, sem inventar métricas e sem salvar o histórico automaticamente. Durante o descanso, o widget mostra o prazo da sessão e oferece Pular e ajuste de ±15 s quando houver espaço. A atualização ao expirar pode atrasar se o Android restringir alarmes.
+
+Em Ajustes → Widgets, selecione rosa Miau ou neutro. Ambos seguem o modo claro/escuro do sistema. As fontes Nunito/Quicksand são usadas nos recursos Android a partir da API 26, com fontes do sistema em versões anteriores. Ações podem ficar indisponíveis enquanto o app estiver gravando a sessão, para preservar os dados. Widgets funcionam localmente e não enviam check-ins automaticamente.
+
+[Checklist de validação dos widgets](docs/batch-12-5-validation.md). Capturas reais dos quatro formatos ainda dependem do teste em launcher Android.
+
 ## Dados, Conta Miau e backup
 
-- **Sem conta:** fichas e histórico ficam locais. A web mantém a sessão da Conta Miau somente em memória: recarregar exige novo login. No Android, credenciais de sessão são armazenadas com proteção do sistema.
+- **Sem conta:** fichas e histórico ficam locais. A Conta Miau mantém a sessão entre reaberturas: no Android, armazenamento protegido pelo sistema; na web, armazenamento do navegador via Flutter Secure Storage/WebCrypto (HTTPS ou localhost). Não guarda a senha nem usa SharedPreferences para tokens. A web depende da disponibilidade do armazenamento, não equivale à proteção de um cofre nativo e não protege contra scripts maliciosos da mesma origem. Use Sair da conta em dispositivos compartilhados; limpar dados do site remove a sessão.
 - **Conta Miau:** Ajustes → Conta Miau e backup. Entre com o e-mail dos demais apps Miau ou crie uma conta, confirme pelo código/link e entre.
 - **Sincronização:** faça a primeira sincronização manual. Depois, se desejar, ative a sincronização a cada sete dias quando o app estiver aberto. Conflitos são apresentados para escolha manual; dados locais de outra conta não são enviados automaticamente.
 - **Arquivo JSON:** exporte em Ajustes → Conta Miau e backup → Exportar backup. Importe o arquivo no novo aparelho, revise a confirmação de substituição e guarde o original. O formato é compatível entre Android e web. Na web, o limite é 32 MB.
@@ -80,3 +95,7 @@ GitHub Actions valida formatação, análise, testes Flutter, testes Android qua
 ## Créditos
 
 Desenvolvido por: Clara Cavalcante. [UIcons by Flaticon](https://www.flaticon.com/uicons). Fontes Quicksand e Nunito sob SIL Open Font License, licenças em `assets/fonts/`.
+
+
+### Classificação Gymiau
+A aba Classificação mostra dias ativos por participante atual do grupo. Semana começa na segunda-feira; mês e ano são os períodos do calendário corrente, e Geral considera todo o histórico ainda publicado no grupo. O dia é definido pela publicação, no fuso America/Fortaleza (UTC−3), igual para todos. Várias fotos/cards no mesmo dia contam uma vez; exclusão/moderação retira o registro do cálculo. Empates compartilham posição (1, 1, 3). Check-ins são declarados, não comprovação independente de exercício.

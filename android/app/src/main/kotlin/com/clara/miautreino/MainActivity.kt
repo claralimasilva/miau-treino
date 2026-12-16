@@ -21,11 +21,13 @@ import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val backupPicker = BackupDocumentPicker(this)
+    private val fitnessBridge = FitnessBridge(this)
 
     @Deprecated("Used by the Android document picker")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         backupPicker.onActivityResult(requestCode, resultCode, data)
+        fitnessBridge.onActivityResult(requestCode)
         if (requestCode == REQUEST_INSTALL_PERMISSION) {
             val pending = pendingInstall ?: return
             pendingInstall = null
@@ -48,6 +50,7 @@ class MainActivity : FlutterActivity() {
 
     private var homeWidgetChannel: MethodChannel? = null
     private var pendingGymiauInvite: String? = null
+    private var pendingWidgetOpen: String? = null
 
     private fun acceptGymiauInvite(intent: Intent?) {
         val uri = intent?.data ?: return
@@ -65,19 +68,27 @@ class MainActivity : FlutterActivity() {
         super.onNewIntent(intent)
         acceptGymiauInvite(intent)
         if (intent.action == WorkoutWidgetProvider.OPEN_TODAY) {
-            homeWidgetChannel?.invokeMethod("showToday", null)
+            pendingWidgetOpen = intent.getStringExtra("workoutId") ?: ""
+            homeWidgetChannel?.invokeMethod("widgetOpenAvailable", null)
         }
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        fitnessBridge.unbind()
         homeWidgetChannel?.setMethodCallHandler(null)
         homeWidgetChannel = null
+        WidgetSessionCommands.detach()
+        WorkoutWidgetProvider.refresh(this)
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        WidgetSessionCommands.attach()
         super.configureFlutterEngine(flutterEngine)
         acceptGymiauInvite(intent)
+        pendingWidgetOpen = if (intent?.action == WorkoutWidgetProvider.OPEN_TODAY) {
+            intent.getStringExtra("workoutId") ?: ""
+        } else null
         homeWidgetChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "com.clara.miautreino/home_widget",
@@ -86,6 +97,13 @@ class MainActivity : FlutterActivity() {
                 if (call.method == "refresh") {
                     WorkoutWidgetProvider.refresh(this@MainActivity)
                     result.success(null)
+                } else if (call.method == "yieldSessionToWidget") {
+                    result.success(WidgetSessionCommands.yieldSession())
+                    WorkoutWidgetProvider.refresh(this@MainActivity)
+                } else if (call.method == "takeWidgetOpen") {
+                    val requested = pendingWidgetOpen
+                    pendingWidgetOpen = null
+                    result.success(requested)
                 } else if (call.method == "takeGymiauInvite") {
                     val code = pendingGymiauInvite
                     pendingGymiauInvite = null
@@ -96,6 +114,7 @@ class MainActivity : FlutterActivity() {
             }
         }
         backupPicker.bind(flutterEngine.dartExecutor.binaryMessenger)
+        fitnessBridge.bind(flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "miau_treino/app_info")
             .setMethodCallHandler { call, result ->
                 if (call.method != "getVersion") {
@@ -265,6 +284,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun clearLocalAppData() {
+        WorkoutWidgetProvider.clearSelections(this)
         RestAlarm.clear(this)
         WorkoutReminder.configure(this, null)
         val downloads = getSharedPreferences("miau_updates", Context.MODE_PRIVATE)
@@ -438,8 +458,15 @@ class MainActivity : FlutterActivity() {
         return 0
     }
 
+    override fun onPause() {
+        WidgetSessionCommands.pause()
+        super.onPause()
+    }
+
     override fun onResume() {
+        WidgetSessionCommands.resume()
         super.onResume()
+        WorkoutWidgetProvider.refresh(this)
         WorkoutReminder.ensureScheduled(this)
     }
 
@@ -447,6 +474,7 @@ class MainActivity : FlutterActivity() {
         pendingInstall?.second?.error("install_failed", null, null)
         pendingInstall = null
         backupPicker.close()
+        fitnessBridge.close()
         executor.shutdownNow()
         super.onDestroy()
     }

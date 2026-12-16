@@ -129,7 +129,10 @@ class _CloudPanelState extends State<CloudPanel> {
               TextField(
                 onChanged: (value) => password = value,
                 obscureText: true,
-                decoration: const InputDecoration(labelText: 'Senha'),
+                decoration: InputDecoration(
+                  labelText: 'Senha',
+                  helperText: signup ? 'Mínimo de 6 caracteres' : null,
+                ),
               ),
             ],
           ),

@@ -5,4 +5,6 @@
     <string name="widget_starter_workout">Treino A</string>
     <color name="widget_background">#FCE8F0</color>
     <color name="widget_ink">#70163B</color>
+    <color name="widget_control">#FFD1E0</color>
+    <color name="widget_row">#FFF5F8</color>
 </resources>

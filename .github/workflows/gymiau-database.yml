@@ -49,4 +49,15 @@ jobs:
             -f supabase/sql/batch_11_01_gymiau_feed.sql \
             -f supabase/sql/tests/gymiau_posts_test.sql \
             -f supabase/sql/batch_10_02_gymiau_maintenance.sql \
-            -f supabase/sql/tests/gymiau_maintenance_test.sql
+            -f supabase/sql/tests/gymiau_maintenance_test.sql \
+            -f supabase/sql/batch_12_01_gymiau_security.sql \
+            -f supabase/sql/tests/gymiau_security_test.sql \
+            -f supabase/sql/batch_12_02_gymiau_privacy.sql \
+            -f supabase/sql/tests/gymiau_privacy_test.sql \
+            -f supabase/sql/batch_13_01_gymiau_banners.sql \
+            -f supabase/sql/tests/gymiau_banners_test.sql \
+            -f supabase/sql/batch_13_02_gymiau_group_view.sql \
+            -f supabase/sql/tests/gymiau_group_view_test.sql \
+            -f supabase/sql/batch_13_03_gymiau_ranking.sql \
+            -f supabase/sql/tests/gymiau_ranking_test.sql \
+            -f supabase/sql/batch_13_04_gymiau_banner_index.sql

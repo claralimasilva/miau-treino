@@ -31,6 +31,36 @@ String receipt({bool published = false}) => jsonEncode({
 });
 
 void main() {
+  test('moderation binds actor, group and post; denial is an error', () async {
+    var calls = 0;
+    final transport = MockClient((request) async {
+      calls++;
+      expect(request.url.path, '/rest/v1/rpc/gymiau_moderate_post');
+      expect(request.headers['authorization'], 'Bearer access-test');
+      expect(jsonDecode(request.body), {
+        'expected_user': user,
+        'group_id': draft,
+        'post_id': draft,
+      });
+      return http.Response('{}', calls == 1 ? 200 : 403);
+    });
+    addTearDown(transport.close);
+    final cloud = MiauCloud(transport, persistSession: false)
+      ..session = session();
+    final api = GymiauPosts(cloud);
+    await api.moderate(user, draft, draft);
+    await expectLater(
+      api.moderate(user, draft, draft),
+      throwsA(isA<CloudFailure>()),
+    );
+    cloud.session = null;
+    await expectLater(
+      api.moderate(user, draft, draft),
+      throwsA(isA<CloudFailure>()),
+    );
+    expect(calls, 2);
+  });
+
   test('feed sends an authenticated cursor and handles denial', () async {
     var calls = 0;
     final transport = MockClient((request) async {

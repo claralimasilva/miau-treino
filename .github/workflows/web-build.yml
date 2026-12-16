@@ -62,6 +62,10 @@ jobs:
           cache: true
       - run: flutter pub get
         if: steps.scope.outputs.build == 'true'
+      - name: Verify account persistence on the browser platform
+        if: steps.scope.outputs.build == 'true'
+        timeout-minutes: 5
+        run: flutter test --no-pub --platform chrome test/cloud_session_persistence_test.dart
       - name: Prepare web icons
         if: steps.scope.outputs.build == 'true'
         run: |
