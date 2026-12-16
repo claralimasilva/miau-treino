@@ -38,6 +38,7 @@ import 'exercise_picker.dart';
 import 'workout_rating.dart';
 import 'web_rest.dart';
 import 'web_active_workout_card.dart';
+import 'web_push.dart';
 import 'update_dialog.dart';
 
 const _pink = Color(0xFFD84678);
@@ -2095,7 +2096,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
                       ),
                       subtitle: const Text(
                         kIsWeb
-                            ? 'Planeje seus dias de treino, sem alarmes no navegador.'
+                            ? 'Planeje seus dias de treino. Os lembretes web são opcionais.'
                             : 'Receba um aviso 1 hora antes do horário habitual.',
                       ),
                       activeTrackColor: _pink,
@@ -2137,6 +2138,8 @@ class _SettingsScreenState extends State<_SettingsScreen>
                     ],
                   ],
 
+                  if (kIsWeb)
+                    WebPushSettings(minute: _reminderTime, days: _reminderDays),
                   if (_updateMessage != null && !_busy) Text(_updateMessage!),
                 ],
               ),

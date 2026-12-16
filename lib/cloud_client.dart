@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import 'cloud_payload.dart';
 import 'fitness_work.dart';
+import 'web_push.dart';
 
 const cloudUrl = 'https://gpdlrimrskohvgcanuod.supabase.co';
 const cloudKey = 'sb_publishable_s_rss8MaInl5RhnhbaltRQ_ey0oqBMM';
@@ -88,6 +89,7 @@ class MiauCloud {
     if (persistSession) {
       try {
         if (userId != (data['user'] as Map)['id']) {
+          await stopWebPush();
           await const FitnessWork().stop();
           await secure.delete(key: fitnessConsentKey);
           await secure.delete(key: fitnessDeliveryKey);
@@ -186,6 +188,7 @@ class MiauCloud {
   Future<void> _signOut() async {
     if (persistSession) {
       try {
+        await stopWebPush();
         await const FitnessWork().stop();
         await secure.delete(key: fitnessConsentKey);
         await secure.delete(key: fitnessDeliveryKey);
