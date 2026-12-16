@@ -65,37 +65,54 @@ void main() {
     final cloud = MiauCloud(client, persistSession: false);
     await expectLater(
       cloud.signUp('a@example.test', '12345'),
-      throwsA(isA<CloudFailure>()
-        .having((error) => error.code, 'code', 'weak_password')
-        .having((error) => error.message, 'message', contains('6 caracteres'))),
+      throwsA(
+        isA<CloudFailure>()
+            .having((error) => error.code, 'code', 'weak_password')
+            .having(
+              (error) => error.message,
+              'message',
+              contains('6 caracteres'),
+            ),
+      ),
     );
     expect(cloud.userId, isNull);
   });
 
-  test('server password and confirmation failures have specific messages', () async {
-    var requests = 0;
-    final client = MockClient((_) async {
-      requests++;
-      return requests == 1
-          ? http.Response('{"error_code":"weak_password"}', 422)
-          : http.Response('{"error_code":"unexpected_failure"}', 500);
-    });
-    addTearDown(client.close);
-    final cloud = MiauCloud(client, persistSession: false);
-    await expectLater(
-      cloud.signUp('a@example.test', 'long-enough'),
-      throwsA(isA<CloudFailure>().having(
-        (error) => error.message, 'message', contains('6 caracteres'),
-      )),
-    );
-    await expectLater(
-      cloud.resendConfirmation('a@example.test'),
-      throwsA(isA<CloudFailure>().having(
-        (error) => error.message, 'message', contains('e-mail de confirmação'),
-      )),
-    );
-    expect(cloud.userId, isNull);
-  });
+  test(
+    'server password and confirmation failures have specific messages',
+    () async {
+      var requests = 0;
+      final client = MockClient((_) async {
+        requests++;
+        return requests == 1
+            ? http.Response('{"error_code":"weak_password"}', 422)
+            : http.Response('{"error_code":"unexpected_failure"}', 500);
+      });
+      addTearDown(client.close);
+      final cloud = MiauCloud(client, persistSession: false);
+      await expectLater(
+        cloud.signUp('a@example.test', 'long-enough'),
+        throwsA(
+          isA<CloudFailure>().having(
+            (error) => error.message,
+            'message',
+            contains('6 caracteres'),
+          ),
+        ),
+      );
+      await expectLater(
+        cloud.resendConfirmation('a@example.test'),
+        throwsA(
+          isA<CloudFailure>().having(
+            (error) => error.message,
+            'message',
+            contains('e-mail de confirmação'),
+          ),
+        ),
+      );
+      expect(cloud.userId, isNull);
+    },
+  );
 
   test('401 on backup clears the expired account', () async {
     final client = MockClient((request) async => http.Response('{}', 401));
