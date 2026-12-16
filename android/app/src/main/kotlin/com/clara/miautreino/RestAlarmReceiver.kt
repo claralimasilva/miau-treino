@@ -19,6 +19,7 @@ class RestAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.data?.schemeSpecificPart ?: return
         RestAlarm.deliver(context, id)
+        WorkoutWidgetProvider.refresh(context)
     }
 }
 

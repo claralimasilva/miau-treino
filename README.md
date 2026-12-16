@@ -27,6 +27,21 @@ O Treino A é uma ficha inicial de exemplo. Você pode alterá-la ou excluí-la 
 
 O botão nativo de instalação aparece quando o navegador oferece essa possibilidade. Fechar o aviso não elimina a opção dos Ajustes. A versão web pode funcionar offline depois de carregar online e concluir o cache. Login e sincronização precisam de internet. Não há APK, alarmes em segundo plano nem widgets Android na web. Não limpe os dados do site sem guardar um backup.
 
+## Widgets Android
+
+No seletor de widgets do launcher, procure **Miau Treino** e escolha um dos quatro formatos aproximados (2×2, 4×2, 4×4, 4×6). O conteúdo adapta-se ao espaço disponível; grades muito compactas reduzem os controles secundários. Widgets instalados antes da atualização continuam compatíveis.
+
+- **2×2:** exercício em destaque, progresso e ação principal.
+- **4×2:** visão compacta de até dois exercícios.
+- **4×4:** até três exercícios por página e mensagem de incentivo.
+- **4×6:** até quatro exercícios, seleção direta de fichas em blocos de quatro e Trocar para percorrer as demais.
+
+Sem sessão, o widget mostra a ficha sugerida ou selecionada; toque no conteúdo para visualizar a ficha e iniciar explicitamente. Com sessão ativa, o treino em andamento tem prioridade. Feito e Desfazer atuam sobre a sessão local, sem inventar métricas e sem salvar o histórico automaticamente. Durante o descanso, o widget mostra o prazo da sessão e oferece Pular e ajuste de ±15 s quando houver espaço. A atualização ao expirar pode atrasar se o Android restringir alarmes.
+
+Em Ajustes → Widgets, selecione rosa Miau ou neutro. Ambos seguem o modo claro/escuro do sistema. As fontes Nunito/Quicksand são usadas nos recursos Android a partir da API 26, com fontes do sistema em versões anteriores. Ações podem ficar indisponíveis enquanto o app estiver gravando a sessão, para preservar os dados. Widgets funcionam localmente e não enviam check-ins automaticamente.
+
+[Checklist de validação dos widgets](docs/batch-12-5-validation.md). Capturas reais dos quatro formatos ainda dependem do teste em launcher Android.
+
 ## Dados, Conta Miau e backup
 
 - **Sem conta:** fichas e histórico ficam locais. A web mantém a sessão da Conta Miau somente em memória: recarregar exige novo login. No Android, credenciais de sessão são armazenadas com proteção do sistema.
