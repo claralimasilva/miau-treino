@@ -44,13 +44,14 @@ class _GymiauMyPostsState extends State<GymiauMyPosts> {
     try {
       await action();
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _error = error is CloudFailure
               ? error.message
               : 'Não foi possível concluir. Tente novamente.';
           if (trainingCloudClient.userId != widget.user) _rows = [];
         });
+      }
     } finally {
       trainingCloudBusy = false;
       if (mounted) setState(() => _busy = false);
