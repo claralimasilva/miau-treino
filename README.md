@@ -95,3 +95,7 @@ GitHub Actions valida formatação, análise, testes Flutter, testes Android qua
 ## Créditos
 
 Desenvolvido por: Clara Cavalcante. [UIcons by Flaticon](https://www.flaticon.com/uicons). Fontes Quicksand e Nunito sob SIL Open Font License, licenças em `assets/fonts/`.
+
+
+### Classificação Gymiau
+A aba Classificação mostra dias ativos por participante atual do grupo. Semana começa na segunda-feira; mês e ano são os períodos do calendário corrente, e Geral considera todo o histórico ainda publicado no grupo. O dia é definido pela publicação, no fuso America/Fortaleza (UTC−3), igual para todos. Várias fotos/cards no mesmo dia contam uma vez; exclusão/moderação retira o registro do cálculo. Empates compartilham posição (1, 1, 3). Check-ins são declarados, não comprovação independente de exercício.

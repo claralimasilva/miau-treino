@@ -57,4 +57,6 @@ jobs:
             -f supabase/sql/batch_13_01_gymiau_banners.sql \
             -f supabase/sql/tests/gymiau_banners_test.sql \
             -f supabase/sql/batch_13_02_gymiau_group_view.sql \
-            -f supabase/sql/tests/gymiau_group_view_test.sql
+            -f supabase/sql/tests/gymiau_group_view_test.sql \
+            -f supabase/sql/batch_13_03_gymiau_ranking.sql \
+            -f supabase/sql/tests/gymiau_ranking_test.sql

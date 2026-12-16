@@ -40,6 +40,10 @@ class _GymiauFeedState extends State<GymiauFeed> {
   String? _membersError;
   bool _verified = false;
   bool _membersBusy = false;
+  bool _rankingBusy = false;
+  String _period = 'week';
+  Map<String, dynamic>? _ranking;
+  String? _rankingError;
   int _tab = 0;
   bool _busy = false;
   bool _more = false;
@@ -55,7 +59,7 @@ class _GymiauFeedState extends State<GymiauFeed> {
   }
 
   Future<void> _load({bool append = false}) async {
-    if (_busy || _membersBusy) return;
+    if (_busy || _membersBusy || _rankingBusy) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -66,6 +70,8 @@ class _GymiauFeedState extends State<GymiauFeed> {
         _verified = false;
         _members = null;
         _membersError = null;
+        _ranking = null;
+        _rankingError = null;
       }
     });
     try {
@@ -112,6 +118,7 @@ class _GymiauFeedState extends State<GymiauFeed> {
           _rows = [];
           _verified = false;
           _members = null;
+          _ranking = null;
           _more = false;
           _error = error is CloudFailure
               ? error.message
@@ -179,8 +186,49 @@ class _GymiauFeedState extends State<GymiauFeed> {
     if (mounted) await _load();
   }
 
+  Future<void> _loadRanking([String? period]) async {
+    if (_rankingBusy || _busy || _membersBusy || !_verified || !_valid) return;
+    final selected = period ?? _period;
+    final generation = _generation;
+    setState(() {
+      _period = selected;
+      _ranking = null;
+      _rankingError = null;
+      _rankingBusy = true;
+    });
+    var acquired = false;
+    try {
+      if (trainingCloudBusy) {
+        throw const CloudFailure('Conta ocupada. Tente novamente.');
+      }
+      trainingCloudBusy = true;
+      acquired = true;
+      final result = await GymiauClient(_api.cloud).ranking(
+        widget.user, _group.id, selected,
+      );
+      if (!mounted || !_valid || generation != _generation) return;
+      setState(() => _ranking = result);
+    } catch (error) {
+      if (mounted && generation == _generation) {
+        setState(() => _rankingError = error is CloudFailure
+            ? error.message : 'Não foi possível carregar a classificação.');
+      }
+    } finally {
+      if (acquired) trainingCloudBusy = false;
+      if (mounted) setState(() => _rankingBusy = false);
+    }
+  }
+
+  Future<void> _reloadGroup() async {
+    if (_busy || _membersBusy || _rankingBusy) return;
+    await _load();
+    if (!mounted || !_verified || !_valid) return;
+    if (_tab == 1) await _loadRanking();
+    if (_tab == 2) await _loadMembers();
+  }
+
   Future<void> _loadMembers() async {
-    if (_membersBusy || !_verified || !_valid || trainingCloudBusy) return;
+    if (_membersBusy || _rankingBusy || !_verified || !_valid || trainingCloudBusy) return;
     final generation = _generation;
     setState(() {
       _membersBusy = true;
@@ -212,6 +260,7 @@ class _GymiauFeedState extends State<GymiauFeed> {
   Future<void> _action(String action) async {
     if (_busy ||
         _membersBusy ||
+        _rankingBusy ||
         !_verified ||
         !_valid ||
         widget.onGroupAction == null) {
@@ -284,6 +333,7 @@ class _GymiauFeedState extends State<GymiauFeed> {
         tabAlignment: TabAlignment.start,
         onTap: (index) {
           setState(() => _tab = index);
+          if (index == 1) _loadRanking();
           if (index == 2 && _members == null) _loadMembers();
         },
         tabs: const [
@@ -295,6 +345,61 @@ class _GymiauFeedState extends State<GymiauFeed> {
       const SizedBox(height: 12),
     ],
   );
+
+  Widget _rankingView() {
+    final result = _ranking;
+    final rows = (result?['rows'] as List?)?.cast<Map<String, dynamic>>() ?? const <Map<String, dynamic>>[];
+    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Dias ativos', style: theme.titleLarge),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 6, children: [
+          for (final entry in const {
+            'week': 'Semana', 'month': 'Mês', 'year': 'Ano', 'all': 'Geral',
+          }.entries)
+            ChoiceChip(label: Text(entry.value), selected: _period == entry.key,
+              onSelected: _rankingBusy ? null : (_) => _loadRanking(entry.key)),
+        ]),
+        const SizedBox(height: 8),
+        const Text('1 dia por participante, mesmo com vários check-ins. Horário de Brasília (UTC−3).'),
+        const Text('Registros declarados, não verificados.'),
+        if (_rankingBusy) const Padding(
+          padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
+        if (_rankingError != null) ...[
+          Text(_rankingError!),
+          TextButton(onPressed: _loadRanking, child: const Text('Tentar novamente')),
+        ],
+        if (!_rankingBusy && result == null && _rankingError == null)
+          TextButton(onPressed: _loadRanking, child: const Text('Consultar classificação')),
+        if (result != null) ...[
+          const SizedBox(height: 8),
+          if (rows.isEmpty || rows.every((row) => row['days'] == 0))
+            const Padding(padding: EdgeInsets.symmetric(vertical: 12),
+              child: Text('Nenhum check-in registrado neste período.')),
+          for (final row in rows)
+            Card(
+              color: row['mine'] == true ? scheme.primaryContainer : null,
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: scheme.secondaryContainer,
+                  foregroundColor: scheme.onSecondaryContainer,
+                  child: FittedBox(child: Text('${row['position']}º')),
+                ),
+                title: Text(row['name'] as String),
+                subtitle: row['mine'] == true ? const Text('Você') : null,
+                trailing: Text(
+                  row['days'] == 1 ? '1 dia' : '${row['days']} dias',
+                  style: theme.titleMedium,
+                ),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
 
   Widget _details() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -360,10 +465,7 @@ class _GymiauFeedState extends State<GymiauFeed> {
         children: [
           Text(_error!, textAlign: TextAlign.center),
           TextButton(
-            onPressed: () async {
-              await _load();
-              if (_tab == 2 && _verified) await _loadMembers();
-            },
+            onPressed: _reloadGroup,
             child: const Text('Tentar novamente'),
           ),
         ],
@@ -412,19 +514,15 @@ class _GymiauFeedState extends State<GymiauFeed> {
           ),
           IconButton(
             tooltip: 'Atualizar feed',
-            onPressed: _busy || !_valid || _membersBusy
-                ? null
-                : () async {
-                    await _load();
-                    if (_tab == 2 && _verified) await _loadMembers();
-                  },
+            onPressed: _busy || !_valid || _membersBusy || _rankingBusy
+                ? null : _reloadGroup,
             icon: const Icon(Icons.refresh),
           ),
         ],
       ),
       floatingActionButton: _valid && _verified && _tab == 0
           ? FloatingActionButton(
-              onPressed: _busy ? null : _compose,
+              onPressed: _busy || _rankingBusy || _membersBusy ? null : _compose,
               tooltip: 'Nova publicação',
               child: const Icon(Icons.add_rounded),
             )
@@ -432,11 +530,7 @@ class _GymiauFeedState extends State<GymiauFeed> {
       body: !_valid
           ? const Center(child: Text('A conta mudou. Volte ao Gymiau.'))
           : RefreshIndicator(
-              onRefresh: () async {
-                if (_membersBusy) return;
-                await _load();
-                if (_tab == 2 && _verified) await _loadMembers();
-              },
+              onRefresh: _reloadGroup,
               child: ListView.builder(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
@@ -444,15 +538,7 @@ class _GymiauFeedState extends State<GymiauFeed> {
                 itemBuilder: (context, position) {
                   if (position == 0) return _header(context);
                   if (!_verified || _error != null) return _status();
-                  if (_tab == 1) {
-                    return const Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Text(
-                        'Classificação em preparação. Nenhum resultado disponível.',
-                        textAlign: TextAlign.center,
-                      ),
-                    );
-                  }
+                  if (_tab == 1) return _rankingView();
                   if (_tab == 2) return _details();
                   final index = position - 1;
                   if (index == _rows.length) return _status();

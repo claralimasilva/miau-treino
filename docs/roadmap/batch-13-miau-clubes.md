@@ -21,3 +21,7 @@ Capa 3:1 com câmera/galeria, arrastar, zoom e prévia; JPEG 900×300 sem metada
 
 ## Etapa 3 — página do grupo
 Cabeçalho com capa, contagem real de membros e papel atualizado. Abas Publicações, Classificação (conteúdo na etapa 4) e Detalhes, lista de participantes e ações administrativas reutilizadas. Detalhe de publicação consultado individualmente via RPC autorizada por grupo atual; zoom da imagem. Migração e testes de isolamento adicionados; produção ainda pendente.
+
+
+## Etapa 4 — classificação
+Ranking no servidor por dias distintos de publicação no calendário America/Fortaleza. Semana (segunda a domingo), mês e ano correntes, geral. Fotos e cards publicados contam como check-ins declarados; excluídos, moderados, drafts e registros futuros não contam. Somente membros atuais; empate usa rank de competição (1,1,3), zero dias incluso; nenhuma métrica verificada. Filtros e retry na aba Classificação. SQL e testes Flutter acrescentados; deploy e CI pendentes.
