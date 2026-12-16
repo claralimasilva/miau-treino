@@ -1,4 +1,3 @@
-// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 /// Equal-height action tiles that wrap to one column at large text scales.
@@ -22,7 +21,25 @@ class GymiauActions extends StatelessWidget {
       final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
       final columns = constraints.maxWidth >= 280 * scale ? 2 : 1;
       final width = (constraints.maxWidth - 10 * (columns - 1)) / columns;
-      final height = 76.0 * scale.clamp(1.0, 2.0);
+      // Measure all four labels with the actual font and accessibility scale.
+      // Keep a shared height without clipping wrapped labels.
+      final labelStyle = Theme.of(context).textTheme.labelLarge!;
+      var height = 76.0;
+      for (final label in const [
+        'Criar grupo',
+        'Entrar por convite',
+        'Nova publicação',
+        'Minhas publicações',
+      ]) {
+        final painter = TextPainter(
+          text: TextSpan(text: label, style: labelStyle),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout(maxWidth: (width - 16).clamp(1.0, double.infinity).toDouble());
+        final required = painter.height + 21 + 4 + 12 + 8;
+        if (required > height) height = required;
+        painter.dispose();
+      }
       Widget action(String label, IconData icon, VoidCallback? callback) =>
           SizedBox(
             width: width,
@@ -30,6 +47,7 @@ class GymiauActions extends StatelessWidget {
             child: FilledButton.tonal(
               onPressed: callback,
               style: FilledButton.styleFrom(
+                textStyle: labelStyle,
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
@@ -40,7 +58,7 @@ class GymiauActions extends StatelessWidget {
                 children: [
                   Icon(icon, size: 21),
                   const SizedBox(height: 4),
-                  Text(label, textAlign: TextAlign.center),
+                  Text(label, textAlign: TextAlign.center, style: labelStyle),
                 ],
               ),
             ),

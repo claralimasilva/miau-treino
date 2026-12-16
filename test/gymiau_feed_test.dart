@@ -172,6 +172,12 @@ void main() {
             widget is Scrollable && widget.axisDirection == AxisDirection.down,
       ),
     );
+    await Scrollable.ensureVisible(
+      tester.element(find.text('Ver publicação')),
+      alignment: .5,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Ver publicação').hitTestable(), findsOneWidget);
     await tester.tap(find.text('Ver publicação'));
     await tester.pumpAndSettle();
     expect(checked, isTrue);
