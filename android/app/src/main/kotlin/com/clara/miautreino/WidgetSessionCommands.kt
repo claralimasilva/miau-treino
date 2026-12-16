@@ -42,8 +42,10 @@ internal object WidgetSessionCommands {
             .getOrNull() ?: return WidgetCommandResult.STALE
         if (!prefs.edit().putString(KEY, result.first).commit()) return WidgetCommandResult.FAILED
         result.second?.let { token ->
-            if (action == "expire") RestAlarm.deliver(context, token)
-            else RestAlarm.cancel(context, token)
+            if (action == "expire" &&
+                System.currentTimeMillis() - JSONObject(raw).getJSONObject("widget").optLong("deadline") <= 60_000L) {
+                RestAlarm.deliver(context, token)
+            } else RestAlarm.cancel(context, token)
         }
         if (action == "plus" || action == "minus") {
             val updated = JSONObject(result.first)

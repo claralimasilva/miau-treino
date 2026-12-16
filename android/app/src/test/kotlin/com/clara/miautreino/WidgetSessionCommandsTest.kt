@@ -102,6 +102,30 @@ class WidgetSessionCommandsTest {
         assertEquals(1, state.getJSONObject("beforeCheck").getInt("a"))
     }
 
+    @Test fun finalSeriesRestMovesToNextExerciseWithoutRecordingAnotherSet() {
+        val raw = JSONObject(fixture(true))
+        raw.getJSONArray("completed").put(0, 3)
+        raw.getJSONObject("widget").getJSONArray("rows").getJSONObject(0).put("done", true)
+        val result = WidgetSessionCommands.mutate(raw.toString(), "expire", "a", 123456789L)!!
+        val state = JSONObject(result.first)
+        assertEquals("alarm-1", result.second)
+        assertEquals(1, state.getInt("exerciseIndex"))
+        assertEquals(3, state.getJSONArray("completed").getInt(0))
+        assertEquals(0, state.getJSONArray("completed").getInt(1))
+        assertFalse(state.has("restEndsAt"))
+        assertNull(WidgetSessionCommands.mutate(result.first, "expire", "a", 123456789L))
+    }
+
+    @Test fun minusNeverMakesDeadlineNegativeOrCompletesSet() {
+        val now = 123450000L
+        val result = WidgetSessionCommands.mutate(fixture(true), "minus", "a", now)!!
+        val state = JSONObject(result.first)
+        assertEquals(now + 1000L, state.getJSONObject("widget").getLong("deadline"))
+        assertEquals(1, state.getJSONArray("completed").getInt(0))
+        assertNotEquals("alarm-1", state.getString("restNotificationId"))
+        assertNull(WidgetSessionCommands.mutate(result.first, "expire", "a", now))
+    }
+
     @Test fun finalCompletionDoesNotCreateHistoryOrAnotherSession() {
         val first = WidgetSessionCommands.mutate(fixture(), "done", "a", 1000L)!!.first
         val last = JSONObject(WidgetSessionCommands.mutate(first, "done", "b", 2000L)!!.first)

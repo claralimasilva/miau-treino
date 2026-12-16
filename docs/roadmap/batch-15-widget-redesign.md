@@ -36,3 +36,9 @@ As quatro referências originais do Batch 12.5 não puderam ser recuperadas; usa
 - Feito integral remove prazo do exercício por duração e guarda contagem anterior em beforeCheck compatível com Dart; Desfazer nativo restaura snapshot anterior com nova revisão. Flutter preserva contagem anterior ao retomar/desmarcar, sem apagar séries detalhadas anteriores à marcação.
 - Corrigido início confirmado pelo widget para abrir o exercício mesmo em sessão nova.
 - Testes Kotlin de propriedade, timer, projeção e contagem; teste Dart de persistência. Ainda não prova funcionamento em launcher físico. Abertura contextual e descanso serão revisados na etapa 4.
+
+## Etapa 4 — descanso e abertura contextual
+- Corrigido lint Dart de handoff. Solicitações de abertura são serializadas e preservadas quando uma janela ou transição impede navegar; retomada consulta novamente, sem fechar editor à força. Intent consumido não é reaproveitado na recriação da Activity.
+- Sessão retomada aplica o snapshot salvo, não uma comparação com cache já recarregado. Descanso atual recalculado no primeiro frame; treino integralmente concluído sem descanso abre lista com Finalizar. Notificação de descanso usa a mesma abertura contextual.
+- Descanso usa prazo persistido e token único. Recuperação após boot/mudança de horário só rearma token pendente que corresponde à sessão/consentimento. Callback antecipado rearma em vez de tocar; expiração nativa muito antiga não toca som (janela de 60 s). Pular/±15 s não registram novas séries. Testes Kotlin de último descanso, limite inferior e idempotência.
+- A entrega de alarmes pode atrasar por restrições do Android; bloqueio de concorrência e janelas abertas são preservados. Testes físicos com Smart Launcher, processo encerrado e reinício pendentes.

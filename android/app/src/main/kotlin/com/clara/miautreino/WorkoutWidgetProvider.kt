@@ -206,6 +206,7 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                     ?: workoutName(context)
                 val allDone = active != null && total > 0 && done >= total
                 val primaryName = when {
+                    resting && currentRow != null -> currentRow.optString("name")
                     allDone -> "Treino completo!"
                     row != null -> (if (row.optBoolean("done") && !resting) "✓ " else "") + row.optString("name")
                     else -> "Abra o Miau Treino"
