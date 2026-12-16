@@ -1,4 +1,4 @@
-# Batch 13 — Miau Clubes: Conquistas coletivas, retrospectivas e otimizações
+# Batch 13 — Gymiau: Conquistas coletivas, retrospectivas e otimizações
 
 Issue #122 contém a checklist completa e os critérios de implementação.
 
