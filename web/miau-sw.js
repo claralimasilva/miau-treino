@@ -76,22 +76,43 @@ self.addEventListener('fetch', event => {
 
 const PUSH_CACHE = 'miau-treino-push-consent-v1';
 const PUSH_KEY = new URL('__push_consent__', BASE).href;
+const PHRASE_KEY = new URL('__last_workout_phrase__', BASE).href;
+const REMINDER_PHRASES = [
+  'Seu horário habitual de treino está chegando.',
+  'Miau! Separe sua água, o treino está chegando.',
+  'É quase hora de mexer as patinhas!',
+  'Prepare a garrafinha: seu momento de treino está chegando.',
+  'Seu gatinho está na torcida pelo próximo treino!',
+  'Uma patinha de cada vez: prepare-se para o treino.',
+  'Miau! Reserve um tempinho para cuidar de você.',
+  'Alongue as patinhas e se prepare para o treino!',
+  'Hora de movimento chegando. Miau, você consegue!',
+  'Seu gatinho já está de olho no relógio. Treino chegando!'
+];
+let pushQueue = Promise.resolve();
 self.addEventListener('push', event => {
-  event.waitUntil((async () => {
+  pushQueue = pushQueue.then(async () => {
     try {
       const data = event.data?.json();
       if (data?.kind !== 'miau-treino-reminder' || typeof data.id !== 'string') return;
-      const response = await (await caches.open(PUSH_CACHE)).match(PUSH_KEY);
+      const cache = await caches.open(PUSH_CACHE);
+      const response = await cache.match(PUSH_KEY);
       const consent = response ? await response.json() : null;
       if (!consent || consent.id !== data.id || !(Date.parse(consent.expires) > Date.now())) return;
+      const previous = await cache.match(PHRASE_KEY);
+      const last = previous ? await previous.text() : REMINDER_PHRASES[0];
+      const choices = REMINDER_PHRASES.filter(phrase => phrase !== last);
+      const body = choices[Math.floor(Math.random() * choices.length)];
       await self.registration.showNotification('Miau Treino', {
-        body: 'Seu horário habitual de treino está chegando.',
+        body,
         icon: new URL('icons/Icon-192.png', BASE).href,
         tag: 'miau-treino-reminder',
         data: {kind: 'miau-treino-reminder'}
       });
+      await cache.put(PHRASE_KEY, new Response(body));
     } catch (_) { /* Invalid, revoked or expired messages are ignored. */ }
-  })());
+  });
+  event.waitUntil(pushQueue);
 });
 self.addEventListener('notificationclick', event => {
   if (event.notification.data?.kind !== 'miau-treino-reminder') return;
