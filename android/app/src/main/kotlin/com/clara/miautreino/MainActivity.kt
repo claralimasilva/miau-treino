@@ -21,11 +21,13 @@ import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val backupPicker = BackupDocumentPicker(this)
+    private val fitnessBridge = FitnessBridge(this)
 
     @Deprecated("Used by the Android document picker")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         backupPicker.onActivityResult(requestCode, resultCode, data)
+        fitnessBridge.onActivityResult(requestCode)
         if (requestCode == REQUEST_INSTALL_PERMISSION) {
             val pending = pendingInstall ?: return
             pendingInstall = null
@@ -72,6 +74,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        fitnessBridge.unbind()
         homeWidgetChannel?.setMethodCallHandler(null)
         homeWidgetChannel = null
         WidgetSessionCommands.detach()
@@ -111,6 +114,7 @@ class MainActivity : FlutterActivity() {
             }
         }
         backupPicker.bind(flutterEngine.dartExecutor.binaryMessenger)
+        fitnessBridge.bind(flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "miau_treino/app_info")
             .setMethodCallHandler { call, result ->
                 if (call.method != "getVersion") {
@@ -280,6 +284,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun clearLocalAppData() {
+        FitnessWork.stop(this)
         WorkoutWidgetProvider.clearSelections(this)
         RestAlarm.clear(this)
         WorkoutReminder.configure(this, null)
@@ -454,6 +459,16 @@ class MainActivity : FlutterActivity() {
         return 0
     }
 
+    override fun onStart() {
+        FitnessWork.setForeground(true)
+        super.onStart()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        FitnessWork.setForeground(false)
+    }
+
     override fun onPause() {
         WidgetSessionCommands.pause()
         super.onPause()
@@ -470,6 +485,7 @@ class MainActivity : FlutterActivity() {
         pendingInstall?.second?.error("install_failed", null, null)
         pendingInstall = null
         backupPicker.close()
+        fitnessBridge.close()
         executor.shutdownNow()
         super.onDestroy()
     }
