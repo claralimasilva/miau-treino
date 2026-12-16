@@ -37,7 +37,10 @@ Future<Uint8List> prepareGymiauImage(Uint8List input) async {
         image = (await codec.getNextFrame()).image;
         final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
         if (bytes != null && bytes.lengthInBytes <= GymiauPosts.maxBytes) {
-          return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
+          return bytes.buffer.asUint8List(
+            bytes.offsetInBytes,
+            bytes.lengthInBytes,
+          );
         }
       } finally {
         image?.dispose();
@@ -68,7 +71,9 @@ Future<void> showGymiauComposer(
       await cloud.readSession();
       final current = cloud.userId;
       if (current == null) {
-        throw const CloudFailure('Entre na Conta Miau pelo Gymiau antes de publicar.');
+        throw const CloudFailure(
+          'Entre na Conta Miau pelo Gymiau antes de publicar.',
+        );
       }
       user = current;
       state = await GymiauClient(cloud).load(user);
@@ -76,14 +81,22 @@ Future<void> showGymiauComposer(
       trainingCloudBusy = false;
     }
     if (state.name == null || state.groups.isEmpty) {
-      throw const CloudFailure('Entre em pelo menos um grupo do Gymiau antes de publicar.');
+      throw const CloudFailure(
+        'Entre em pelo menos um grupo do Gymiau antes de publicar.',
+      );
     }
     if (!context.mounted || cloud.userId != user) return;
     Uint8List? input = source;
     if (input == null) {
-      final file = await openFile(acceptedTypeGroups: const [
-        XTypeGroup(label: 'Fotos', extensions: ['jpg','jpeg','png'], mimeTypes: ['image/jpeg','image/png']),
-      ]);
+      final file = await openFile(
+        acceptedTypeGroups: const [
+          XTypeGroup(
+            label: 'Fotos',
+            extensions: ['jpg', 'jpeg', 'png'],
+            mimeTypes: ['image/jpeg', 'image/png'],
+          ),
+        ],
+      );
       if (file == null) return;
       if (await file.length() > 12 * 1024 * 1024) {
         throw const FormatException('Imagem muito grande.');
@@ -110,9 +123,13 @@ Future<void> showGymiauComposer(
   } catch (error) {
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(error is CloudFailure
-          ? error.message
-          : 'Não foi possível preparar a imagem. Use JPG ou PNG de até 12 MB.')),
+      SnackBar(
+        content: Text(
+          error is CloudFailure
+              ? error.message
+              : 'Não foi possível preparar a imagem. Use JPG ou PNG de até 12 MB.',
+        ),
+      ),
     );
   }
 }
@@ -165,9 +182,11 @@ class _GymiauComposerState extends State<_GymiauComposer> {
       if (mounted) Navigator.pop(context, true);
     } catch (error) {
       if (mounted) {
-        setState(() => _error = error is CloudFailure
-            ? error.message
-            : 'Não foi possível confirmar o envio. Tente novamente.');
+        setState(
+          () => _error = error is CloudFailure
+              ? error.message
+              : 'Não foi possível confirmar o envio. Tente novamente.',
+        );
       }
     } finally {
       trainingCloudBusy = false;
@@ -185,7 +204,11 @@ class _GymiauComposerState extends State<_GymiauComposer> {
   Widget build(BuildContext context) => PopScope(
     canPop: !_busy,
     child: AlertDialog(
-      title: Text(widget.sessionId == null ? 'Nova publicação' : 'Compartilhar treino no Gymiau'),
+      title: Text(
+        widget.sessionId == null
+            ? 'Nova publicação'
+            : 'Compartilhar treino no Gymiau',
+      ),
       scrollable: true,
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -202,13 +225,22 @@ class _GymiauComposerState extends State<_GymiauComposer> {
             maxLines: 3,
             decoration: const InputDecoration(labelText: 'Legenda (opcional)'),
           ),
-          Text('Será publicado em todos os seus grupos no momento do envio (atualmente ${widget.groupCount}).'),
-          if (_error case final error?) Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          Text(
+            'Será publicado em todos os seus grupos no momento do envio (atualmente ${widget.groupCount}).',
+          ),
+          if (_error case final error?)
+            Text(
+              error,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
           if (_busy) const LinearProgressIndicator(),
         ],
       ),
       actions: [
-        TextButton(onPressed: _busy ? null : () => Navigator.pop(context, false), child: const Text('Fechar')),
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.pop(context, false),
+          child: const Text('Fechar'),
+        ),
         FilledButton(
           onPressed: _busy ? null : _publish,
           child: Text(_attempted ? 'Tentar novamente' : 'Publicar'),

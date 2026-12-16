@@ -384,13 +384,18 @@ class _WorkoutShareDialogState extends State<_WorkoutShareDialog> {
       if (!mounted || bytes == null) return;
       await showGymiauComposer(
         context,
-        source: bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+        source: bytes.buffer.asUint8List(
+          bytes.offsetInBytes,
+          bytes.lengthInBytes,
+        ),
         sessionId: id,
       );
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Não foi possível preparar o card para o Gymiau.')),
+          const SnackBar(
+            content: Text('Não foi possível preparar o card para o Gymiau.'),
+          ),
         );
       }
     } finally {

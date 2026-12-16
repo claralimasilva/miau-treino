@@ -15,7 +15,9 @@ Map<String, dynamic> session() => {
   'user': {'id': user},
   'access_token': 'access-test',
   'refresh_token': 'refresh-test',
-  'local_expiry': DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch,
+  'local_expiry': DateTime.now()
+      .add(const Duration(hours: 1))
+      .millisecondsSinceEpoch,
 };
 
 String receipt({bool published = false}) => jsonEncode({
@@ -50,13 +52,18 @@ void main() {
       return http.Response(receipt(published: operation == 'publish'), 200);
     });
     addTearDown(transport.close);
-    final cloud = MiauCloud(transport, persistSession: false)..session = session();
+    final cloud = MiauCloud(transport, persistSession: false)
+      ..session = session();
     final result = await GymiauPosts(cloud).publish(
-      user: user, draftId: draft, image: Uint8List.fromList([1,2,3]),
-      mime: 'image/png', caption: 'Treino', sessionId: 'record-1',
+      user: user,
+      draftId: draft,
+      image: Uint8List.fromList([1, 2, 3]),
+      mime: 'image/png',
+      caption: 'Treino',
+      sessionId: 'record-1',
     );
     expect(result.groups, 2);
-    expect(calls, ['reserve','upload','publish']);
+    expect(calls, ['reserve', 'upload', 'publish']);
   });
 
   test('already published workout is not uploaded again', () async {
@@ -67,21 +74,35 @@ void main() {
       return http.Response(receipt(published: true), 200);
     });
     addTearDown(transport.close);
-    final cloud = MiauCloud(transport, persistSession: false)..session = session();
+    final cloud = MiauCloud(transport, persistSession: false)
+      ..session = session();
     final result = await GymiauPosts(cloud).publish(
-      user: user, draftId: draft, image: Uint8List.fromList([1]),
-      mime: 'image/png', caption: '', sessionId: 'record-1',
+      user: user,
+      draftId: draft,
+      image: Uint8List.fromList([1]),
+      mime: 'image/png',
+      caption: '',
+      sessionId: 'record-1',
     );
     expect(result.published, isTrue);
     expect(requests, 1);
   });
 
   test('invalid image fails before contacting server', () async {
-    final transport = MockClient((_) async => throw StateError('Unexpected request'));
+    final transport = MockClient(
+      (_) async => throw StateError('Unexpected request'),
+    );
     addTearDown(transport.close);
-    final cloud = MiauCloud(transport, persistSession: false)..session = session();
+    final cloud = MiauCloud(transport, persistSession: false)
+      ..session = session();
     await expectLater(
-      GymiauPosts(cloud).publish(user: user, draftId: draft, image: Uint8List(0), mime: 'image/png', caption: ''),
+      GymiauPosts(cloud).publish(
+        user: user,
+        draftId: draft,
+        image: Uint8List(0),
+        mime: 'image/png',
+        caption: '',
+      ),
       throwsA(isA<CloudFailure>()),
     );
   });
