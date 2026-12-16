@@ -112,7 +112,8 @@ class ActiveSession {
       if (rawBefore is Map) {
         for (final (i, exercise) in workout.exercises.indexed) {
           final value = rawBefore[exercise.id];
-          if (value is int && value >= 0 &&
+          if (value is int &&
+              value >= 0 &&
               value < exercise.completionCount &&
               completed[i] >= exercise.completionCount) {
             before[exercise.id] = value;

@@ -116,11 +116,16 @@ void main() {
     final session = ActiveSession(
       workout: _workout,
       started: DateTime(2026, 12, 16),
-      completed: [exercise.completionCount, ..._workout.exercises.skip(1).map((_) => 0)],
+      completed: [
+        exercise.completionCount,
+        ..._workout.exercises.skip(1).map((_) => 0),
+      ],
       exerciseIndex: 0,
       beforeCheck: {exercise.id: 1, 'missing': 1},
     );
-    expect(ActiveSession.tryDecode(session.encode())!.beforeCheck, {exercise.id: 1});
+    expect(ActiveSession.tryDecode(session.encode())!.beforeCheck, {
+      exercise.id: 1,
+    });
   });
 
   test('a session that does not match its workout is not resumed', () {
