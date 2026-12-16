@@ -163,7 +163,7 @@ class MiauCloud {
       try {
         await const FitnessWork().stop();
         await secure.delete(key: fitnessConsentKey);
-          await secure.delete(key: fitnessDeliveryKey);
+        await secure.delete(key: fitnessDeliveryKey);
         await secure.delete(key: sessionKey);
       } on MissingPluginException {
         // On the test host only; no persisted session exists there.

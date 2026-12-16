@@ -12,7 +12,11 @@ import 'platform_support.dart';
 // Foreground publication only; native worker detects locally.
 const _cacheLifetime = Duration(days: 8);
 
-Map<String, int> fitnessDeliveryCache(Object? value, String user, DateTime now) {
+Map<String, int> fitnessDeliveryCache(
+  Object? value,
+  String user,
+  DateTime now,
+) {
   if (value is! Map || value['user'] != user || value['keys'] is! Map) {
     return {};
   }

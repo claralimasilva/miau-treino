@@ -144,7 +144,10 @@ Future<void> runFitnessBackground() async {
       );
       if (receipt.published || receipt.deleted) {
         await _background.invokeMethod<void>('confirm', {
-          'hash': fitnessSessionKey(owner, session).substring('fitness:'.length),
+          'hash': fitnessSessionKey(
+            owner,
+            session,
+          ).substring('fitness:'.length),
         });
       }
     }
