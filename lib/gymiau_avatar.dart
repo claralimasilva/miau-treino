@@ -159,74 +159,75 @@ class _GymiauAvatarEditorState extends State<GymiauAvatarEditor> {
     // AlertDialog measures intrinsic dimensions; an inner LayoutBuilder
     // cannot participate in that pass. Size the crop from the usable viewport.
     final previewSide = (MediaQuery.sizeOf(context).width - 128)
-        .clamp(1.0, 240.0).toDouble();
+        .clamp(1.0, 240.0)
+        .toDouble();
     return AlertDialog(
-    title: const Text('Ajustar foto de perfil'),
-    scrollable: true,
-    content: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Text(
-          'Arraste a foto para escolher o foco e use a pinça ou o controle de zoom.',
-        ),
-        const SizedBox(height: 16),
-        Semantics(
-          label: 'Área de recorte da foto de perfil',
-          child: GestureDetector(
-            key: const Key('gymiau-avatar-crop'),
-            behavior: HitTestBehavior.opaque,
-            onScaleStart: (details) {
-              _gestureZoom = _zoom;
-              _previousPoint = details.localFocalPoint;
-            },
-            onScaleUpdate: (details) {
-              final previous = _previousPoint ?? details.localFocalPoint;
-              _adjust(
-                _gestureZoom * details.scale,
-                details.localFocalPoint - previous,
-                previewSide,
-              );
-              _previousPoint = details.localFocalPoint;
-            },
-            onScaleEnd: (_) => _previousPoint = null,
-            child: _preview(previewSide),
+      title: const Text('Ajustar foto de perfil'),
+      scrollable: true,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            'Arraste a foto para escolher o foco e use a pinça ou o controle de zoom.',
           ),
+          const SizedBox(height: 16),
+          Semantics(
+            label: 'Área de recorte da foto de perfil',
+            child: GestureDetector(
+              key: const Key('gymiau-avatar-crop'),
+              behavior: HitTestBehavior.opaque,
+              onScaleStart: (details) {
+                _gestureZoom = _zoom;
+                _previousPoint = details.localFocalPoint;
+              },
+              onScaleUpdate: (details) {
+                final previous = _previousPoint ?? details.localFocalPoint;
+                _adjust(
+                  _gestureZoom * details.scale,
+                  details.localFocalPoint - previous,
+                  previewSide,
+                );
+                _previousPoint = details.localFocalPoint;
+              },
+              onScaleEnd: (_) => _previousPoint = null,
+              child: _preview(previewSide),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text('Zoom: ${_zoom.toStringAsFixed(1)}×'),
+          Slider(
+            key: const Key('gymiau-avatar-zoom'),
+            value: _zoom,
+            min: 1,
+            max: 4,
+            onChanged: (value) => _adjust(value, Offset.zero, 1),
+          ),
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 10,
+            children: [_preview(56), const Text('Prévia no perfil')],
+          ),
+          TextButton.icon(
+            onPressed: () => setState(() {
+              _zoom = 1;
+              _focus = const Offset(0.5, 0.5);
+            }),
+            icon: const Icon(Icons.restart_alt_rounded),
+            label: const Text('Redefinir enquadramento'),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
         ),
-        const SizedBox(height: 12),
-        Text('Zoom: ${_zoom.toStringAsFixed(1)}×'),
-        Slider(
-          key: const Key('gymiau-avatar-zoom'),
-          value: _zoom,
-          min: 1,
-          max: 4,
-          onChanged: (value) => _adjust(value, Offset.zero, 1),
-        ),
-        Wrap(
-          alignment: WrapAlignment.center,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 10,
-          children: [_preview(56), const Text('Prévia no perfil')],
-        ),
-        TextButton.icon(
-          onPressed: () => setState(() {
-            _zoom = 1;
-            _focus = const Offset(0.5, 0.5);
-          }),
-          icon: const Icon(Icons.restart_alt_rounded),
-          label: const Text('Redefinir enquadramento'),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _crop),
+          child: const Text('Salvar foto'),
         ),
       ],
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancelar'),
-      ),
-      FilledButton(
-        onPressed: () => Navigator.pop(context, _crop),
-        child: const Text('Salvar foto'),
-      ),
-    ],
     );
   }
 }

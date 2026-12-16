@@ -48,7 +48,9 @@ class MiauIcon extends StatelessWidget {
             width: size + 4,
             height: size,
             fit: BoxFit.contain,
-            color: IconTheme.of(context).color ?? Theme.of(context).colorScheme.onSurface,
+            color:
+                IconTheme.of(context).color ??
+                Theme.of(context).colorScheme.onSurface,
             colorBlendMode: BlendMode.srcIn,
           ),
         );
