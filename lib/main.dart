@@ -33,6 +33,7 @@ import 'gymiau_screen.dart';
 import 'gymiau_invite.dart';
 import 'exercise_picker.dart';
 import 'workout_rating.dart';
+import 'web_rest.dart';
 import 'update_dialog.dart';
 
 const _pink = Color(0xFFD84678);
@@ -1679,7 +1680,9 @@ class _SettingsScreenState extends State<_SettingsScreen>
         _notificationsEnabled = accepted;
         _needsRestAlarmPermission = false;
         _updateMessage = enabled && !accepted
-            ? 'Permissão de notificações não concedida. Você pode ativá-la nas configurações do Android.'
+            ? (kIsWeb
+                  ? 'Não foi possível ativar o som.'
+                  : 'Permissão de notificações não concedida. Você pode ativá-la nas configurações do Android.')
             : null;
       });
       unawaited(_refreshRestAlarmPermission());
@@ -1694,6 +1697,18 @@ class _SettingsScreenState extends State<_SettingsScreen>
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _testWebRestSound() async {
+    final played = await playWebRestSound();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(played
+            ? 'Som Miau reproduzido.'
+            : 'O navegador não permitiu o som. Confira o volume e tente novamente.'),
+      ),
+    );
   }
 
   Future<void> _toggleAutomaticUpdates(bool enabled) async {
@@ -1927,17 +1942,33 @@ class _SettingsScreenState extends State<_SettingsScreen>
               _category(
                 title: 'Treino e notificações',
                 subtitle: kIsWeb
-                    ? 'Horários e dias de treino'
+                    ? 'Horários e avisos de descanso'
                     : 'Lembretes e avisos',
                 icon: Icons.notifications_rounded,
                 children: [
-                  if (kIsWeb)
-                    const ListTile(
-                      title: Text('Lembretes do Android'),
-                      subtitle: Text(
-                        'Alarmes em segundo plano estão disponíveis apenas no APK. Os horários sincronizados são preservados.',
+                  if (kIsWeb) ...[
+                    SwitchListTile.adaptive(
+                      contentPadding: EdgeInsets.zero,
+                      value: _notificationsEnabled,
+                      onChanged: _loading || _busy ? null : _toggleNotifications,
+                      title: const Text('Som Miau no fim do descanso'),
+                      subtitle: const Text(
+                        'Funciona com o app visível, quando o navegador permite áudio.',
                       ),
                     ),
+                    if (_notificationsEnabled)
+                      ListTile(
+                        title: const Text('Testar som Miau'),
+                        leading: const Icon(Icons.volume_up_rounded),
+                        onTap: _testWebRestSound,
+                      ),
+                    const ListTile(
+                      title: Text('Avisos no navegador'),
+                      subtitle: Text(
+                        'O descanso é recalculado ao retornar. O som e o aviso podem atrasar com a tela bloqueada; alarmes exatos em segundo plano ainda não estão disponíveis.',
+                      ),
+                    ),
+                  ],
                   if (!kIsWeb) ...[
                     SwitchListTile.adaptive(
                       contentPadding: EdgeInsets.zero,
@@ -2962,6 +2993,7 @@ class _SessionScreenState extends State<_SessionScreen>
   bool _saveWarningShown = false;
   bool _widgetSuspended = false;
   int _widgetLifecycle = 0;
+  WebRestLifecycle? _webRestLifecycle;
 
   void _sessionSaveWarning(Object error) {
     if (!mounted || _saveWarningShown) return;
@@ -3014,6 +3046,13 @@ class _SessionScreenState extends State<_SessionScreen>
     }
     _persist();
     _startClock();
+    if (kIsWeb) {
+      _webRestLifecycle = WebRestLifecycle(() {
+        if (!mounted) return;
+        _refreshClock();
+        _startClock();
+      });
+    }
   }
 
   /// Saves the session after every change so it survives the app being
@@ -3048,7 +3087,7 @@ class _SessionScreenState extends State<_SessionScreen>
   }
 
   void _refreshClock() {
-    if (!mounted || _finishing || _finished) return;
+    if (!mounted || _finishing || _finished || (kIsWeb && !webRestVisible)) return;
     final restEndsAt = _restEndsAt;
     final now = _now();
     setState(() {
@@ -3065,11 +3104,35 @@ class _SessionScreenState extends State<_SessionScreen>
     });
     if (restEndsAt != null && _restEndsAt == null) {
       _endRestNotification('deliverRestFinished');
+      if (kIsWeb) _announceWebRestFinished(restEndsAt, now);
       if (_finished) {
         unawaited(_finish(endedAt: restEndsAt));
       } else {
         _persist();
       }
+    }
+  }
+
+  void _announceWebRestFinished(DateTime deadline, DateTime now) {
+    if (!_finished) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(content: Text('Miau! Descanso concluído.')),
+      );
+    }
+    // Don't replay old sounds when reopening an hours-old session.
+    if (now.difference(deadline) <= const Duration(seconds: 30)) {
+      unawaited(_playRestIfEnabled());
+    }
+  }
+
+  Future<void> _playRestIfEnabled() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (mounted && (prefs.getBool(AppSettings.notificationsKey) ?? false)) {
+        await playWebRestSound();
+      }
+    } catch (_) {
+      // The browser may block audio; the workout continues normally.
     }
   }
 
@@ -3146,6 +3209,7 @@ class _SessionScreenState extends State<_SessionScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _clock?.cancel();
+    _webRestLifecycle?.dispose();
     widget.store.openActiveWidgetExercise = null;
     _endRestNotification('cancelRestFinished');
     super.dispose();
@@ -3375,6 +3439,7 @@ class _SessionScreenState extends State<_SessionScreen>
   }
 
   Future<void> _scheduleRestNotification(String id, DateTime deadline) async {
+    if (kIsWeb) return;
     final preferences = await SharedPreferences.getInstance();
     if (_widgetSuspended ||
         _restNotificationId != id ||

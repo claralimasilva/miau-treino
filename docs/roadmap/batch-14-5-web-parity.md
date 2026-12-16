@@ -27,3 +27,10 @@ O inventário identifica caminhos no código, não confirma execução física. 
 6. CI e documentação; validação física registrada separadamente.
 
 Preservar modo offline, dados pessoais e todas as funções Android. Não iniciar redesign dos widgets Android neste batch.
+
+## Etapa 2 — Descanso e suspensão no navegador
+
+- Reutiliza o prazo absoluto já persistido em ActiveSession; reconcilia também em visibilitychange/pageshow visível, sem depender de ticks durante suspensão. Eventos repetidos não concluem outra série.
+- Aviso visual ao expirar; som Miau opcional nos Ajustes com botão de teste. Usa o WAV existente no APK, sem nova biblioteca. Áudio depende de políticas do navegador e não é reproduzido para descansos vencidos há mais de 30 segundos.
+- Não agenda canal Android no navegador. Alarmes nativos permanecem intactos. Web Push e lembretes com app fechado ficam em etapa posterior.
+- Adicionado teste de suspensão e retomadas repetidas. CI e teste Safari/iPhone físico pendentes. Cronômetros de exercício por tempo ainda precisam revisão de persistência separada.

@@ -105,6 +105,12 @@ class AppSettings {
 
   Future<bool> setNotificationsEnabled(bool enabled) async {
     final preferences = await SharedPreferences.getInstance();
+    if (kIsWeb) {
+      if (!await preferences.setBool(_notificationsKey, enabled)) {
+        throw StateError('Não foi possível salvar a preferência de som.');
+      }
+      return enabled;
+    }
     if (enabled) {
       final accepted =
           await _channel.invokeMethod<bool>('requestNotificationsPermission') ??
