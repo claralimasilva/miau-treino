@@ -2332,6 +2332,46 @@ Future<void> _showUserNameEditor(
         children: [
           if (firstUse) ...[
             Text(
+              'Organize suas fichas, registre séries e acompanhe sua evolução.',
+              textAlign: TextAlign.center,
+              style: Theme.of(dialogContext).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'A Conta Miau é opcional: sincronize seus treinos ou use tudo localmente.',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.cloud_outlined),
+              label: const Text('Acessar Conta Miau'),
+              onPressed: () async {
+                await showDialog<void>(
+                  context: dialogContext,
+                  builder: (accountContext) => AlertDialog(
+                    scrollable: true,
+                    title: const Text('Sua Conta Miau'),
+                    content: SizedBox(
+                      width: 420,
+                      child: CloudPanel(
+                        store: store,
+                        compact: true,
+                        authOnly: true,
+                        onRestored: () async {},
+                      ),
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(accountContext),
+                        child: const Text('Voltar'),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 12),
+            Text(
               'Como podemos chamar você?',
               style: Theme.of(dialogContext).textTheme.bodyMedium,
             ),
