@@ -46,4 +46,6 @@ jobs:
             -f supabase/sql/tests/gymiau_groups_test.sql \
             -f supabase/sql/tests/storage_fixture.sql \
             -f supabase/sql/batch_10_01_gymiau_posts.sql \
-            -f supabase/sql/tests/gymiau_posts_test.sql
+            -f supabase/sql/tests/gymiau_posts_test.sql \
+            -f supabase/sql/batch_10_02_gymiau_maintenance.sql \
+            -f supabase/sql/tests/gymiau_maintenance_test.sql
