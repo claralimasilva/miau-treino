@@ -105,22 +105,28 @@ class GymiauClient {
       GymiauState.fromJson(await request(expectedUser, operation, payload));
 
   Future<Map<String, dynamic>> groupView(
-    String user, String group, {String? post}
-  ) async {
+    String user,
+    String group, {
+    String? post,
+  }) async {
     if (cloud.userId != user) throw const CloudFailure('A conta mudou.');
     final headers = await cloud.headers();
     if (cloud.userId != user) throw const CloudFailure('A conta mudou.');
-    final response = await cloud.client.post(
-      Uri.parse('$cloudUrl/rest/v1/rpc/gymiau_group_view'),
-      headers: headers,
-      body: jsonEncode({
-        'expected_user': user, 'group_id': group,
-        if (post != null) 'post_id': post,
-      }),
-    ).timeout(const Duration(seconds: 25));
+    final response = await cloud.client
+        .post(
+          Uri.parse('$cloudUrl/rest/v1/rpc/gymiau_group_view'),
+          headers: headers,
+          body: jsonEncode({
+            'expected_user': user,
+            'group_id': group,
+            if (post != null) 'post_id': post,
+          }),
+        )
+        .timeout(const Duration(seconds: 25));
     if (cloud.userId != user) throw const CloudFailure('A conta mudou.');
     if (response.statusCode == 401) {
-      if (headers['Authorization'] == 'Bearer ${cloud.session?['access_token']}') {
+      if (headers['Authorization'] ==
+          'Bearer ${cloud.session?['access_token']}') {
         await cloud.signOut();
       }
       throw const CloudFailure('Sua sessão expirou. Entre novamente.');

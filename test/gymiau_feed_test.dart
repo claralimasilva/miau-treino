@@ -11,15 +11,22 @@ import 'package:miau_treino/gymiau_feed.dart';
 
 import 'gymiau_posts_test.dart' show session, user, draft, path;
 
-http.Response groupHeader() => http.Response(jsonEncode({
-  'id': draft, 'name': 'Grupo de treino', 'owner': true, 'member_count': 2,
-}), 200);
+http.Response groupHeader() => http.Response(
+  jsonEncode({
+    'id': draft,
+    'name': 'Grupo de treino',
+    'owner': true,
+    'member_count': 2,
+  }),
+  200,
+);
 
 void main() {
   testWidgets('empty group offers a first publication', (tester) async {
     final transport = MockClient(
       (request) async => request.url.path.endsWith('gymiau_group_view')
-          ? groupHeader() : http.Response('{"posts":[]}', 200),
+          ? groupHeader()
+          : http.Response('{"posts":[]}', 200),
     );
     addTearDown(transport.close);
     final cloud = MiauCloud(transport, persistSession: false)
@@ -77,7 +84,8 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final transport = MockClient((request) async {
-        if (request.url.path.endsWith('gymiau_group_view')) return groupHeader();
+        if (request.url.path.endsWith('gymiau_group_view'))
+          return groupHeader();
         if (request.url.path.contains('/storage/')) {
           return http.Response('{}', 404);
         }
@@ -119,7 +127,8 @@ void main() {
       await tester.scrollUntilVisible(find.text('Participante'), 150);
       expect(find.text('Participante'), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.text('Card de treino informado pelo autor (não verificado)'), 100,
+        find.text('Card de treino informado pelo autor (não verificado)'),
+        100,
       );
       expect(
         find.text('Card de treino informado pelo autor (não verificado)'),

@@ -348,7 +348,8 @@ class _GymiauScreenState extends State<GymiauScreen> {
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => GymiauFeed(
-            user: user, group: group,
+            user: user,
+            group: group,
             onGroupAction: (current, action) async {
               if (!mounted || _account != user || _cloud.userId != user) {
                 throw const CloudFailure('A conta mudou.');
