@@ -8,12 +8,22 @@ const window = {
   addEventListener: (name, handler) => handlers[name] = handler,
   dispatchEvent: () => {}
 };
+const navigator = {};
 vm.runInNewContext(fs.readFileSync('web/pwa-install.js', 'utf8'), {
-  window, navigator: {}, Event, Promise,
+  window, navigator, Event, Promise,
   localStorage: {getItem: k => storage.get(k), setItem: (k,v) => storage.set(k,v)}
 });
 (async () => {
   assert.equal(window.miauInstallAvailable(), false);
+  assert.equal(window.miauAppleMobile(), false);
+  navigator.userAgent = 'Mozilla/5.0 (iPhone)';
+  assert.equal(window.miauAppleMobile(), true);
+  navigator.userAgent = 'Mozilla/5.0 (Macintosh)';
+  navigator.platform = 'MacIntel';
+  navigator.maxTouchPoints = 5;
+  assert.equal(window.miauAppleMobile(), true);
+  navigator.maxTouchPoints = 0;
+  assert.equal(window.miauAppleMobile(), false);
   let prevented = false, prompted = 0;
   const event = {
     preventDefault: () => prevented = true,

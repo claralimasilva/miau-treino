@@ -1,8 +1,6 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:file_selector/file_selector.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:image/image.dart' as img;
 import 'package:flutter/foundation.dart' show compute;
 // ignore: deprecated_member_use
@@ -12,6 +10,7 @@ import 'cloud_auto.dart';
 import 'cloud_client.dart';
 import 'gymiau_client.dart';
 import 'gymiau_posts.dart';
+import 'gymiau_media.dart';
 
 /// Re-render only the first image frame; never upload the source file or EXIF.
 /// Keep aspect ratio and reduce dimensions until the private bucket limit is met.
@@ -141,27 +140,17 @@ Future<void> showGymiauComposer(
         ),
       );
       if (choice == null || !context.mounted || cloud.userId != user) return;
-      final file = choice == 'camera'
-          ? await ImagePicker().pickImage(
-              source: ImageSource.camera,
-              maxWidth: 1600,
-              maxHeight: 1600,
-              imageQuality: 90,
-            )
-          : await openFile(
-              acceptedTypeGroups: const [
-                XTypeGroup(
-                  label: 'Fotos',
-                  extensions: ['jpg', 'jpeg', 'png'],
-                  mimeTypes: ['image/jpeg', 'image/png'],
-                ),
-              ],
-            );
+      final file = await pickGymiauMedia(
+        camera: choice == 'camera',
+        maxSide: 1600,
+      );
       if (file == null) return;
-      if (await file.length() > 12 * 1024 * 1024) {
-        throw const FormatException('Imagem muito grande.');
-      }
-      input = await file.readAsBytes();
+      input = await readGymiauMedia(
+        file,
+        maxBytes: 12 * 1024 * 1024,
+        maxPixels: 40000000,
+        maxSide: 1600,
+      );
     }
     final image = await prepareGymiauImage(input);
     final archive = await prepareGymiauArchive(
@@ -191,6 +180,8 @@ Future<void> showGymiauComposer(
       SnackBar(
         content: Text(
           error is CloudFailure
+              ? error.message
+              : error is FormatException
               ? error.message
               : 'Não foi possível preparar a imagem. Use JPG ou PNG de até 12 MB.',
         ),

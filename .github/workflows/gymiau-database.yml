@@ -62,4 +62,6 @@ jobs:
             -f supabase/sql/tests/gymiau_ranking_test.sql \
             -f supabase/sql/batch_13_04_gymiau_banner_index.sql \
             -f supabase/sql/batch_14_01_gymiau_fitness.sql \
-            -f supabase/sql/tests/gymiau_fitness_test.sql
+            -f supabase/sql/tests/gymiau_fitness_test.sql \
+            -f supabase/sql/batch_14_5_01_web_push.sql \
+            -f supabase/sql/tests/miau_treino_web_push_test.sql

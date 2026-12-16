@@ -1,3 +1,13 @@
+# Novidades — Miau Treino Web / iPhone (em desenvolvimento)
+
+- Instalação guiada no iPhone/iPad e layout mais compacto em telas pequenas.
+- Retome o exercício atual pela aba Hoje e volte ao início sem encerrar o treino.
+- Cronômetros de descanso e exercícios por duração preservam o prazo; aviso visual e som Miau opcional no navegador.
+- Melhorias na renovação da sessão da Conta Miau e proteção contra respostas tardias de outra conta.
+- Seleção de fotos HEIC/HEIF quando o navegador suporta o formato, com conversão local; cards compartilháveis com opção Salvar PNG.
+- Infraestrutura de lembretes Web Push preparada, com consentimento por dispositivo. Serviço ainda desativado; não substitui alarmes exatos de descanso.
+- Testes automatizados ampliados; validação física em Safari/iPhone pendente.
+
 # Novidades — Gymiau e Samsung Health (em desenvolvimento)
 
 - Conecte o Samsung Health pelo Health Connect no Android e consulte exercícios concluídos.

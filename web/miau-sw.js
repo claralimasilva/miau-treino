@@ -73,3 +73,38 @@ self.addEventListener('fetch', event => {
     return response || fetch(request);
   })());
 });
+
+const PUSH_CACHE = 'miau-treino-push-consent-v1';
+const PUSH_KEY = new URL('__push_consent__', BASE).href;
+self.addEventListener('push', event => {
+  event.waitUntil((async () => {
+    try {
+      const data = event.data?.json();
+      if (data?.kind !== 'miau-treino-reminder' || typeof data.id !== 'string') return;
+      const response = await (await caches.open(PUSH_CACHE)).match(PUSH_KEY);
+      const consent = response ? await response.json() : null;
+      if (!consent || consent.id !== data.id || !(Date.parse(consent.expires) > Date.now())) return;
+      await self.registration.showNotification('Miau Treino', {
+        body: 'Seu horário habitual de treino está chegando.',
+        icon: new URL('icons/Icon-192.png', BASE).href,
+        tag: 'miau-treino-reminder',
+        data: {kind: 'miau-treino-reminder'}
+      });
+    } catch (_) { /* Invalid, revoked or expired messages are ignored. */ }
+  })());
+});
+self.addEventListener('notificationclick', event => {
+  if (event.notification.data?.kind !== 'miau-treino-reminder') return;
+  event.notification.close();
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({type: 'window', includeUncontrolled: true});
+    for (const client of windows) {
+      const url = new URL(client.url);
+      if (url.origin === BASE.origin && url.pathname.startsWith(BASE.pathname)) {
+        await client.focus();
+        return;
+      }
+    }
+    await self.clients.openWindow(BASE.href);
+  })());
+});

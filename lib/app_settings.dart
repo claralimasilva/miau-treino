@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'platform_support.dart';
+import 'web_push.dart';
 
 class TrainingReminder {
   const TrainingReminder(this.minute, this.days);
@@ -61,6 +62,7 @@ class AppSettings {
   }
 
   Future<void> applyRestoredReminder(TrainingReminder reminder) async {
+    if (kIsWeb) await stopWebPush();
     if (!isAndroidPlatform) return;
     // Restore the schedule without requesting OS permissions in the background.
     await _channel.invokeMethod<void>('configureWorkoutReminder', {
@@ -79,6 +81,7 @@ class AppSettings {
   }
 
   Future<void> clearNativeAppData() async {
+    if (kIsWeb) await stopWebPush();
     _resetGeneration++;
     _checkedAtStartup = false;
     try {
@@ -105,6 +108,12 @@ class AppSettings {
 
   Future<bool> setNotificationsEnabled(bool enabled) async {
     final preferences = await SharedPreferences.getInstance();
+    if (kIsWeb) {
+      if (!await preferences.setBool(_notificationsKey, enabled)) {
+        throw StateError('Não foi possível salvar a preferência de som.');
+      }
+      return enabled;
+    }
     if (enabled) {
       final accepted =
           await _channel.invokeMethod<bool>('requestNotificationsPermission') ??
@@ -138,6 +147,7 @@ class AppSettings {
     Set<int> days = const {1, 2, 3, 4, 5, 6, 7},
   }) async {
     if (kIsWeb) {
+      await stopWebPush();
       final prefs = await SharedPreferences.getInstance();
       return prefs.setString(
         reminderBackupKey,

@@ -2,10 +2,12 @@ import 'dart:ui' as ui;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'models.dart';
+import 'web_card_share.dart';
 import 'training_store.dart';
 import 'training_theme.dart';
 import 'achievement_mascot.dart';
@@ -492,6 +494,16 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
       image.dispose();
       if (bytes == null) throw StateError('PNG indisponível');
+      if (kIsWeb) {
+        if (!mounted) return;
+        await showPreparedWebCard(
+          context,
+          bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+          filename: 'miau-conquista.png',
+          text: '${award.title} — Miau Treino',
+        );
+        return;
+      }
       await SharePlus.instance.share(
         ShareParams(
           files: [
@@ -765,6 +777,16 @@ class _UnlockedAchievementsDialogState
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
       image.dispose();
       if (bytes == null) throw StateError('PNG indisponível');
+      if (kIsWeb) {
+        if (!mounted) return;
+        await showPreparedWebCard(
+          context,
+          bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+          filename: 'miau-conquista.png',
+          text: '${award.title} — Miau Treino',
+        );
+        return;
+      }
       await SharePlus.instance.share(
         ShareParams(
           files: [

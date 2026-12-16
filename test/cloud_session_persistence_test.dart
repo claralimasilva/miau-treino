@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -91,6 +92,73 @@ void main() {
     final again = MiauCloud(client);
     await again.readSession();
     expect(again.userId, isNull);
+  });
+
+  test('simultaneous requests rotate an expired token only once', () async {
+    const storage = FlutterSecureStorage();
+    await storage.write(
+      key: MiauCloud.sessionKey,
+      value: jsonEncode(_session('old')..['local_expiry'] = 0),
+    );
+    var requests = 0;
+    final client = MockClient((request) async {
+      requests++;
+      expect(jsonDecode(request.body)['refresh_token'], 'refresh-old');
+      return http.Response(jsonEncode(_session('new')), 200);
+    });
+    addTearDown(client.close);
+    final cloud = MiauCloud(client);
+    final headers = await Future.wait(List.generate(5, (_) => cloud.headers()));
+    expect(requests, 1);
+    expect(headers.every((h) => h['Authorization'] == 'Bearer new'), isTrue);
+    final reopened = MiauCloud(client);
+    await reopened.readSession();
+    expect(reopened.session?['refresh_token'], 'refresh-new');
+  });
+
+  test('logout queued during refresh cannot resurrect the session', () async {
+    const storage = FlutterSecureStorage();
+    await storage.write(
+      key: MiauCloud.sessionKey,
+      value: jsonEncode(_session('old')..['local_expiry'] = 0),
+    );
+    final started = Completer<void>();
+    final response = Completer<http.Response>();
+    final client = MockClient((_) async {
+      started.complete();
+      return response.future;
+    });
+    addTearDown(client.close);
+    final cloud = MiauCloud(client);
+    final refreshing = cloud.headers();
+    await started.future;
+    final signingOut = cloud.signOut();
+    response.complete(http.Response(jsonEncode(_session('new')), 200));
+    await refreshing;
+    await signingOut;
+    expect(cloud.userId, isNull);
+    expect(await storage.read(key: MiauCloud.sessionKey), isNull);
+  });
+
+  test('network failure preserves session for a later refresh', () async {
+    const storage = FlutterSecureStorage();
+    await storage.write(
+      key: MiauCloud.sessionKey,
+      value: jsonEncode(_session('old')..['local_expiry'] = 0),
+    );
+    var requests = 0;
+    final client = MockClient((_) async {
+      if (++requests == 1) throw http.ClientException('offline');
+      return http.Response(jsonEncode(_session('new')), 200);
+    });
+    addTearDown(client.close);
+    final cloud = MiauCloud(client);
+    await expectLater(cloud.headers(), throwsA(isA<http.ClientException>()));
+    expect(
+      await storage.read(key: MiauCloud.sessionKey),
+      contains('refresh-old'),
+    );
+    expect((await cloud.headers())['Authorization'], 'Bearer new');
   });
 
   test('explicit in-memory mode never writes tokens', () async {

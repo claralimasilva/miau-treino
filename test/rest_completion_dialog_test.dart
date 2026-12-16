@@ -337,6 +337,26 @@ void main() {
     expect(find.text('Pular descanso'), findsNothing);
   });
 
+  testWidgets('descanso vencido durante suspensão avança somente uma vez', (
+    tester,
+  ) async {
+    await _startRest(tester, sets: 3, notificationsEnabled: false);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(seconds: 12));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('Série 2 de 3'), findsOneWidget);
+    expect(_setStatus('Série 1 concluída'), findsOneWidget);
+    expect(_setStatus('Série 2 em andamento'), findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('Série 2 de 3'), findsOneWidget);
+    expect(_setStatus('Série 3 concluída'), findsNothing);
+    expect(find.text('Pular descanso'), findsNothing);
+  });
+
   testWidgets('voltar no resumo final retorna ao início', (tester) async {
     await _startLastRest(tester);
     await tester.pump(const Duration(seconds: 3));

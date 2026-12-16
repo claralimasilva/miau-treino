@@ -62,10 +62,10 @@ jobs:
           cache: true
       - run: flutter pub get
         if: steps.scope.outputs.build == 'true'
-      - name: Verify account persistence on the browser platform
+      - name: Verify account, sync and backup on the browser platform
         if: steps.scope.outputs.build == 'true'
         timeout-minutes: 5
-        run: flutter test --no-pub --platform chrome test/cloud_session_persistence_test.dart
+        run: flutter test --no-pub --platform chrome test/cloud_session_persistence_test.dart test/cloud_client_test.dart test/browser_backup_test.dart test/cloud_merge_test.dart test/gymiau_media_test.dart test/gymiau_posts_test.dart
       - name: Prepare web icons
         if: steps.scope.outputs.build == 'true'
         run: |
@@ -89,6 +89,8 @@ jobs:
           python scripts/prepare_web.py manifest
           node --check build/web/miau-sw.js
           node --check build/web/pwa-register.js
+          node --check build/web/gymiau-media.js
+          node --check build/web/miau-push.js
           node scripts/test_web_worker.cjs
           node scripts/test_pwa_install.cjs
       - uses: actions/upload-artifact@v4

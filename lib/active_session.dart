@@ -17,6 +17,7 @@ class ActiveSession {
     this.lastActivity,
     this.restEndsAt,
     this.restNotificationId,
+    this.timedDeadlines = const {},
   });
 
   /// The workout as edited during the session (exercise ids and order match
@@ -36,6 +37,7 @@ class ActiveSession {
 
   /// Id of the native rest-end alarm, so a resumed session can cancel it.
   final String? restNotificationId;
+  final Map<String, DateTime> timedDeadlines;
 
   bool get hasProgress => completed.any((sets) => sets > 0);
 
@@ -58,6 +60,11 @@ class ActiveSession {
     if (lastActivity != null) 'lastActivity': lastActivity!.toIso8601String(),
     if (restEndsAt != null) 'restEndsAt': restEndsAt!.toIso8601String(),
     if (restNotificationId != null) 'restNotificationId': restNotificationId,
+    if (timedDeadlines.isNotEmpty)
+      'timedDeadlines': {
+        for (final entry in timedDeadlines.entries)
+          entry.key: entry.value.toIso8601String(),
+      },
   });
 
   /// Returns null for anything that cannot be resumed safely.
@@ -81,6 +88,22 @@ class ActiveSession {
         return null;
       }
       final index = json['exerciseIndex'];
+      final rawTimers = json['timedDeadlines'];
+      final timers = <String, DateTime>{};
+      if (rawTimers is Map) {
+        for (final (i, exercise) in workout.exercises.indexed) {
+          final raw = rawTimers[exercise.id];
+          if (!exercise.isTimed ||
+              completed[i] >= exercise.completionCount ||
+              raw is! String) {
+            continue;
+          }
+          final deadline = DateTime.tryParse(raw);
+          if (deadline != null && !deadline.isBefore(started)) {
+            timers[exercise.id] = deadline;
+          }
+        }
+      }
       return ActiveSession(
         workout: workout,
         started: started,
@@ -97,6 +120,7 @@ class ActiveSession {
         lastActivity: DateTime.tryParse('${json['lastActivity']}'),
         restEndsAt: DateTime.tryParse('${json['restEndsAt']}'),
         restNotificationId: json['restNotificationId'] as String?,
+        timedDeadlines: timers,
       );
     } on FormatException {
       return null;

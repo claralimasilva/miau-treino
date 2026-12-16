@@ -184,11 +184,12 @@ class _GymiauScreenState extends State<GymiauScreen> {
           await _load('avatar', {'rgba': rgba});
         }
       }
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
         setState(
-          () => _error =
-              'Não foi possível carregar a foto. Use JPG ou PNG de até 8 MB.',
+          () => _error = error is FormatException
+              ? error.message
+              : 'Não foi possível carregar a foto. Use JPG ou PNG de até 8 MB.',
         );
       }
     }
@@ -428,6 +429,8 @@ class _GymiauScreenState extends State<GymiauScreen> {
       if (mounted) {
         setState(
           () => _error = error is CloudFailure
+              ? error.message
+              : error is FormatException
               ? error.message
               : 'Não foi possível preparar a capa. Use JPG ou PNG de até 8 MB.',
         );

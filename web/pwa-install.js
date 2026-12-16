@@ -4,6 +4,8 @@
   const changed = () => window.dispatchEvent(new Event('miau-install-change'));
   window.miauInstallAvailable = () => pending !== null && !installed;
   window.miauIsInstalled = () => installed;
+  window.miauAppleMobile = () => /iPhone|iPad|iPod/i.test(navigator.userAgent || '') ||
+    (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
   window.miauInstallDismissed = () => {
     try { return localStorage.getItem('miau-install-dismissed') === '1'; }
     catch (_) { return false; }

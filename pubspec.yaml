@@ -39,6 +39,7 @@ flutter:
     - assets/images/miau-treino-logo.webp
     - assets/fonts/Quicksand-OFL.txt
     - assets/fonts/Nunito-OFL.txt
+    - android/app/src/main/res/raw/miau_alerta.wav
   fonts:
     - family: Quicksand
       fonts:

@@ -36,6 +36,9 @@ import 'gymiau_screen.dart';
 import 'gymiau_invite.dart';
 import 'exercise_picker.dart';
 import 'workout_rating.dart';
+import 'web_rest.dart';
+import 'web_active_workout_card.dart';
+import 'web_push.dart';
 import 'update_dialog.dart';
 
 const _pink = Color(0xFFD84678);
@@ -393,7 +396,8 @@ class _HomeShellState extends State<HomeShell> {
     final settings = AppSettings();
     if (await _openWidgetContext()) return;
     if (!mounted) return;
-    if (widget.store.activeSession case final session?) {
+    if (!kIsWeb && widget.store.activeSession != null) {
+      final session = widget.store.activeSession!;
       if (await _offerResume(session)) return;
       if (!mounted) return;
     }
@@ -521,7 +525,12 @@ class _HomeShellState extends State<HomeShell> {
         store: widget.store,
         onTrainings: () => setState(() => _tab = 1),
       ),
-      _TrainingsScreen(store: widget.store),
+      _TrainingsScreen(
+        store: widget.store,
+        onReturnToToday: () {
+          if (mounted) setState(() => _tab = 0);
+        },
+      ),
       GymiauScreen(
         store: widget.store,
         invite: _gymiauInvite,
@@ -589,7 +598,9 @@ class _HomeShellState extends State<HomeShell> {
         onDestinationSelected: (value) {
           if (!widget.store.cloudApplying) setState(() => _tab = value);
         },
-        labelBehavior: MediaQuery.textScalerOf(context).scale(12) > 18
+        labelBehavior:
+            (kIsWeb && MediaQuery.sizeOf(context).width < 360) ||
+                MediaQuery.textScalerOf(context).scale(12) > 18
             ? NavigationDestinationLabelBehavior.onlyShowSelected
             : NavigationDestinationLabelBehavior.alwaysShow,
         destinations: const [
@@ -671,7 +682,24 @@ class _TodayScreen extends StatelessWidget {
           PwaUpdateNotice(store: store),
           const PwaInstallNotice(),
           const SizedBox(height: 18),
-          if (workout == null)
+          if (kIsWeb && store.activeSession != null)
+            WebActiveWorkoutCard(
+              session: store.activeSession!,
+              onContinue: () {
+                final active = store.activeSession;
+                if (active == null) return;
+                unawaited(
+                  _startWorkout(
+                    context,
+                    store,
+                    active.workout,
+                    resume: active,
+                    openExercise: true,
+                  ),
+                );
+              },
+            )
+          else if (workout == null)
             _InfoCard(
               icon: Icons.fitness_center_rounded,
               title: 'Sua próxima ficha começa aqui',
@@ -1182,8 +1210,9 @@ class _SectionTitle extends StatelessWidget {
 }
 
 class _TrainingsScreen extends StatelessWidget {
-  const _TrainingsScreen({required this.store});
+  const _TrainingsScreen({required this.store, required this.onReturnToToday});
   final TrainingStore store;
+  final VoidCallback onReturnToToday;
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
@@ -1206,7 +1235,12 @@ class _TrainingsScreen extends StatelessWidget {
         ...store.data.workouts.map(
           (workout) => _WorkoutRow(
             workout: workout,
-            onStart: () => _startWorkout(context, store, workout),
+            onStart: () => _startWorkout(
+              context,
+              store,
+              workout,
+              onReturnToToday: onReturnToToday,
+            ),
             onEdit: () => _showWorkoutEditor(context, store, workout),
             onDelete: () =>
                 unawaited(_confirmDeleteWorkout(context, store, workout)),
@@ -1717,7 +1751,9 @@ class _SettingsScreenState extends State<_SettingsScreen>
         _notificationsEnabled = accepted;
         _needsRestAlarmPermission = false;
         _updateMessage = enabled && !accepted
-            ? 'Permissão de notificações não concedida. Você pode ativá-la nas configurações do Android.'
+            ? (kIsWeb
+                  ? 'Não foi possível ativar o som.'
+                  : 'Permissão de notificações não concedida. Você pode ativá-la nas configurações do Android.')
             : null;
       });
       unawaited(_refreshRestAlarmPermission());
@@ -1732,6 +1768,20 @@ class _SettingsScreenState extends State<_SettingsScreen>
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _testWebRestSound() async {
+    final played = await playWebRestSound();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          played
+              ? 'Som Miau reproduzido.'
+              : 'O navegador não permitiu o som. Confira o volume e tente novamente.',
+        ),
+      ),
+    );
   }
 
   Future<void> _toggleAutomaticUpdates(bool enabled) async {
@@ -1980,17 +2030,35 @@ class _SettingsScreenState extends State<_SettingsScreen>
               _category(
                 title: 'Treino e notificações',
                 subtitle: kIsWeb
-                    ? 'Horários e dias de treino'
+                    ? 'Horários e avisos de descanso'
                     : 'Lembretes e avisos',
                 icon: Icons.notifications_rounded,
                 children: [
-                  if (kIsWeb)
-                    const ListTile(
-                      title: Text('Lembretes do Android'),
-                      subtitle: Text(
-                        'Alarmes em segundo plano estão disponíveis apenas no APK. Os horários sincronizados são preservados.',
+                  if (kIsWeb) ...[
+                    SwitchListTile.adaptive(
+                      contentPadding: EdgeInsets.zero,
+                      value: _notificationsEnabled,
+                      onChanged: _loading || _busy
+                          ? null
+                          : _toggleNotifications,
+                      title: const Text('Som Miau no fim do descanso'),
+                      subtitle: const Text(
+                        'Funciona com o app visível, quando o navegador permite áudio.',
                       ),
                     ),
+                    if (_notificationsEnabled)
+                      ListTile(
+                        title: const Text('Testar som Miau'),
+                        leading: const Icon(Icons.volume_up_rounded),
+                        onTap: _testWebRestSound,
+                      ),
+                    const ListTile(
+                      title: Text('Avisos no navegador'),
+                      subtitle: Text(
+                        'O descanso é recalculado ao retornar. O som e o aviso podem atrasar com a tela bloqueada; alarmes exatos em segundo plano ainda não estão disponíveis.',
+                      ),
+                    ),
+                  ],
                   if (!kIsWeb) ...[
                     SwitchListTile.adaptive(
                       contentPadding: EdgeInsets.zero,
@@ -2028,7 +2096,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
                       ),
                       subtitle: const Text(
                         kIsWeb
-                            ? 'Planeje seus dias de treino, sem alarmes no navegador.'
+                            ? 'Planeje seus dias de treino. Os lembretes web são opcionais.'
                             : 'Receba um aviso 1 hora antes do horário habitual.',
                       ),
                       activeTrackColor: _pink,
@@ -2070,6 +2138,8 @@ class _SettingsScreenState extends State<_SettingsScreen>
                     ],
                   ],
 
+                  if (kIsWeb)
+                    WebPushSettings(minute: _reminderTime, days: _reminderDays),
                   if (_updateMessage != null && !_busy) Text(_updateMessage!),
                 ],
               ),
@@ -2292,6 +2362,7 @@ Future<void> _startWorkout(
   Workout workout, {
   ActiveSession? resume,
   bool openExercise = false,
+  VoidCallback? onReturnToToday,
 }) async {
   if (store.cloudApplying ||
       store.workoutRouteActive ||
@@ -2335,8 +2406,8 @@ Future<void> _startWorkout(
           );
     }
     if (!context.mounted) return;
-    await Navigator.of(context).push(
-      PageRouteBuilder<void>(
+    final returnedHome = await Navigator.of(context).push<bool>(
+      PageRouteBuilder<bool>(
         pageBuilder: (_, animation, secondaryAnimation) => _SessionScreen(
           store: store,
           workout: workout,
@@ -2369,6 +2440,7 @@ Future<void> _startWorkout(
         },
       ),
     );
+    if (returnedHome == true && context.mounted) onReturnToToday?.call();
   } finally {
     store.workoutRouteActive = false;
   }
@@ -3014,7 +3086,9 @@ class _SessionScreenState extends State<_SessionScreen>
   DateTime? _lastActivity;
   bool _saveWarningShown = false;
   bool _widgetSuspended = false;
+  bool _returningToToday = false;
   int _widgetLifecycle = 0;
+  WebRestLifecycle? _webRestLifecycle;
 
   void _sessionSaveWarning(Object error) {
     if (!mounted || _saveWarningShown) return;
@@ -3052,6 +3126,7 @@ class _SessionScreenState extends State<_SessionScreen>
       _workout = resume.workout;
       _completed = [...resume.completed];
       _performedSets.addAll(resume.performedSets ?? const []);
+      _timedDeadlines.addAll(resume.timedDeadlines);
       _exerciseIndex = resume.exerciseIndex;
       if (widget.openExercise) _showList = false;
       _lastActivity = resume.lastActivity;
@@ -3067,32 +3142,61 @@ class _SessionScreenState extends State<_SessionScreen>
     }
     _persist();
     _startClock();
+    if (kIsWeb) {
+      _webRestLifecycle = WebRestLifecycle(() {
+        if (!mounted) return;
+        _refreshClock();
+        _startClock();
+      });
+    }
   }
 
   /// Saves the session after every change so it survives the app being
   /// closed by the system in the background.
+  ActiveSession _sessionSnapshot() => ActiveSession(
+    workout: _workout,
+    started: _started,
+    id: _sessionId,
+    completed: [..._completed],
+    performedSets: [..._performedSets],
+    weeklyPlan: widget.weeklyPlan,
+    exerciseIndex: _exerciseIndex,
+    lastActivity: _lastActivity,
+    restEndsAt: _restEndsAt,
+    restNotificationId: _restNotificationScheduled ? _restNotificationId : null,
+    timedDeadlines: Map.of(_timedDeadlines),
+  );
+
   void _persist() {
     if (_finishing || _finished || _widgetSuspended) return;
     unawaited(
       widget.store
-          .saveActiveSession(
-            ActiveSession(
-              workout: _workout,
-              started: _started,
-              id: _sessionId,
-              completed: [..._completed],
-              performedSets: [..._performedSets],
-              weeklyPlan: widget.weeklyPlan,
-              exerciseIndex: _exerciseIndex,
-              lastActivity: _lastActivity,
-              restEndsAt: _restEndsAt,
-              restNotificationId: _restNotificationScheduled
-                  ? _restNotificationId
-                  : null,
-            ),
-          )
+          .saveActiveSession(_sessionSnapshot())
           .catchError(_sessionSaveWarning),
     );
+  }
+
+  Future<void> _returnToToday() async {
+    if (_finishing ||
+        _finished ||
+        _sessionOverlay != null ||
+        _widgetSuspended ||
+        _returningToToday) {
+      return;
+    }
+    setState(() => _returningToToday = true);
+    _clock?.cancel();
+    _clock = null;
+    try {
+      await widget.store.saveActiveSession(_sessionSnapshot());
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _returningToToday = false);
+      _sessionSaveWarning(error);
+      _refreshClock();
+      _startClock();
+    }
   }
 
   void _startClock() {
@@ -3101,7 +3205,14 @@ class _SessionScreenState extends State<_SessionScreen>
   }
 
   void _refreshClock() {
-    if (!mounted || _finishing || _finished) return;
+    if (!mounted ||
+        _finishing ||
+        _finished ||
+        _widgetSuspended ||
+        _returningToToday ||
+        (kIsWeb && !webRestVisible)) {
+      return;
+    }
     final restEndsAt = _restEndsAt;
     final now = _now();
     setState(() {
@@ -3118,6 +3229,7 @@ class _SessionScreenState extends State<_SessionScreen>
     });
     if (restEndsAt != null && _restEndsAt == null) {
       _endRestNotification('deliverRestFinished');
+      if (kIsWeb) _announceWebRestFinished(restEndsAt, now);
       if (_finished) {
         unawaited(_finish(endedAt: restEndsAt));
       } else {
@@ -3126,8 +3238,32 @@ class _SessionScreenState extends State<_SessionScreen>
     }
   }
 
+  void _announceWebRestFinished(DateTime deadline, DateTime now) {
+    if (!_finished) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(content: Text('Miau! Descanso concluído.')),
+      );
+    }
+    // Don't replay old sounds when reopening an hours-old session.
+    if (now.difference(deadline) <= const Duration(seconds: 30)) {
+      unawaited(_playRestIfEnabled());
+    }
+  }
+
+  Future<void> _playRestIfEnabled() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (mounted && (prefs.getBool(AppSettings.notificationsKey) ?? false)) {
+        await playWebRestSound();
+      }
+    } catch (_) {
+      // The browser may block audio; the workout continues normally.
+    }
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_returningToToday) return;
     final generation = ++_widgetLifecycle;
     if (state != AppLifecycleState.resumed) {
       _clock?.cancel();
@@ -3181,7 +3317,9 @@ class _SessionScreenState extends State<_SessionScreen>
           _restNotificationScheduled = saved.restNotificationId != null;
           _restRemaining = _restEndsAt == null ? 0 : 1;
           _beforeCheck.clear();
-          _timedDeadlines.clear();
+          _timedDeadlines
+            ..clear()
+            ..addAll(saved.timedDeadlines);
         });
       }
     } catch (error) {
@@ -3199,6 +3337,7 @@ class _SessionScreenState extends State<_SessionScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _clock?.cancel();
+    _webRestLifecycle?.dispose();
     widget.store.openActiveWidgetExercise = null;
     _endRestNotification('cancelRestFinished');
     super.dispose();
@@ -3428,6 +3567,7 @@ class _SessionScreenState extends State<_SessionScreen>
   }
 
   Future<void> _scheduleRestNotification(String id, DateTime deadline) async {
+    if (kIsWeb) return;
     final preferences = await SharedPreferences.getInstance();
     if (_widgetSuspended ||
         _restNotificationId != id ||
@@ -3766,9 +3906,9 @@ class _SessionScreenState extends State<_SessionScreen>
   Widget build(BuildContext context) => PopScope(
     canPop: false,
     onPopInvokedWithResult: (didPop, _) {
-      if (!didPop && !_widgetSuspended) _sessionBack();
+      if (!didPop && !_widgetSuspended && !_returningToToday) _sessionBack();
     },
-    child: _widgetSuspended
+    child: _widgetSuspended || _returningToToday
         ? const Scaffold(body: Center(child: CircularProgressIndicator()))
         : _buildSession(context),
   );
@@ -3780,6 +3920,12 @@ class _SessionScreenState extends State<_SessionScreen>
           leading: BackButton(onPressed: _sessionBack),
           title: Text(_workout.name),
           actions: [
+            if (kIsWeb)
+              IconButton(
+                tooltip: 'Voltar para Hoje sem encerrar',
+                onPressed: _returnToToday,
+                icon: const Icon(Icons.home_outlined),
+              ),
             Padding(
               padding: const EdgeInsets.only(right: 16),
               child: Text(_time),
@@ -3880,6 +4026,12 @@ class _SessionScreenState extends State<_SessionScreen>
           ],
         ),
         actions: [
+          if (kIsWeb)
+            IconButton(
+              tooltip: 'Voltar para Hoje sem encerrar',
+              onPressed: _returnToToday,
+              icon: const Icon(Icons.home_outlined),
+            ),
           IconButton(
             tooltip: 'Detalhes do treino',
             icon: const Icon(Icons.tune_rounded),
@@ -4237,11 +4389,14 @@ class _SessionScreenState extends State<_SessionScreen>
         ),
         if (remaining == 0) const Text('Tempo concluído'),
         TextButton.icon(
-          onPressed: () => setState(() {
-            _timedDeadlines[exercise.id] = _now().add(
-              Duration(seconds: exercise.durationSeconds),
-            );
-          }),
+          onPressed: () {
+            setState(() {
+              _timedDeadlines[exercise.id] = _now().add(
+                Duration(seconds: exercise.durationSeconds),
+              );
+            });
+            _persist();
+          },
           icon: Icon(
             deadline == null
                 ? Icons.play_arrow_rounded

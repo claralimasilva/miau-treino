@@ -2,14 +2,13 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart' show compute;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
-import 'package:image_picker/image_picker.dart';
 
 import 'gymiau_banners.dart';
+import 'gymiau_media.dart';
 
 Rect gymiauBannerCrop(Size size, double zoom, Offset focus) {
   final width = math.min(size.width, size.height * 3) / zoom.clamp(1.0, 4.0);
@@ -40,27 +39,15 @@ Future<Uint8List?> pickGymiauBanner(
   BuildContext context, {
   bool camera = false,
 }) async {
-  final file = camera
-      ? await ImagePicker().pickImage(
-          source: ImageSource.camera,
-          maxWidth: 2000,
-          maxHeight: 2000,
-        )
-      : await openFile(
-          acceptedTypeGroups: const [
-            XTypeGroup(
-              label: 'Fotos',
-              extensions: ['jpg', 'jpeg', 'png'],
-              mimeTypes: ['image/jpeg', 'image/png'],
-            ),
-          ],
-        );
+  final file = await pickGymiauMedia(camera: camera, maxSide: 2000);
   if (file == null || !context.mounted) return null;
-  if (await file.length() > 8 * 1024 * 1024) {
-    throw const FormatException('Foto muito grande.');
-  }
   final buffer = await ui.ImmutableBuffer.fromUint8List(
-    await file.readAsBytes(),
+    await readGymiauMedia(
+      file,
+      maxBytes: 8 * 1024 * 1024,
+      maxPixels: 25000000,
+      maxSide: 1800,
+    ),
   );
   ui.ImageDescriptor? descriptor;
   ui.Codec? codec;

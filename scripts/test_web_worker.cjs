@@ -7,6 +7,9 @@ const cached = new Map();
 const removed = [];
 let windows = [];
 let skipped = 0;
+const notifications = [];
+let focused = 0;
+let opened = '';
 const home = 'https://example.test/miau-treino/index.html';
 const cache = {
   addAll: async requests => {
@@ -16,8 +19,14 @@ const cache = {
 };
 const context = {
   self: {
-    registration: { scope: 'https://example.test/miau-treino/' },
-    clients: {matchAll: async () => windows},
+    registration: {
+      scope: 'https://example.test/miau-treino/',
+      showNotification: async (title, options) => notifications.push({title, options})
+    },
+    clients: {
+      matchAll: async () => windows,
+      openWindow: async url => { opened = url; }
+    },
     skipWaiting: async () => { skipped++; },
     addEventListener: (name, fn) => handlers[name] = fn
   },
@@ -75,5 +84,47 @@ const request = (url, {mode = 'cors', method = 'GET', headers = []} = {}) => {
   assert.equal(skipped, 1);
   await lifecycle('activate');
   assert.deepEqual(removed, ['miau-treino-pwa-old']);
-  console.log('Offline cache and API isolation checks passed.');
+  const consentKey = 'https://example.test/miau-treino/__push_consent__';
+  const id = '00000000-0000-0000-0000-000000000001';
+  const push = async data => {
+    let pending;
+    handlers.push({data: {json: () => data}, waitUntil: value => pending = value});
+    await pending;
+  };
+  await push({kind: 'miau-treino-reminder', id});
+  assert.equal(notifications.length, 0);
+  cached.set(consentKey, {json: async () => ({
+    id, expires: new Date(Date.now() + 3600000).toISOString()
+  })});
+  await push({kind: 'other-app', id});
+  await push({kind: 'miau-treino-reminder', id: 'other'});
+  assert.equal(notifications.length, 0);
+  await push({kind: 'miau-treino-reminder', id, body: 'untrusted'});
+  assert.equal(notifications.length, 1);
+  assert.equal(notifications[0].options.body, 'Seu horário habitual de treino está chegando.');
+  cached.delete(consentKey);
+  await push({kind: 'miau-treino-reminder', id});
+  assert.equal(notifications.length, 1);
+  cached.set(consentKey, {json: async () => ({id, expires: '2000-01-01T00:00:00Z'})});
+  await push({kind: 'miau-treino-reminder', id});
+  assert.equal(notifications.length, 1);
+  const click = async () => {
+    let pending;
+    handlers.notificationclick({
+      notification: {data: {kind: 'miau-treino-reminder'}, close: () => {}},
+      waitUntil: value => pending = value
+    });
+    await pending;
+  };
+  windows = [
+    {url: 'https://example.test/another-app/', focus: async () => { throw Error('wrong app'); }},
+    {url: home, focus: async () => { focused++; }}
+  ];
+  await click();
+  assert.equal(focused, 1);
+  assert.equal(opened, '');
+  windows = [{url: 'https://example.test/another-app/'}];
+  await click();
+  assert.equal(opened, 'https://example.test/miau-treino/');
+  console.log('Offline cache, API isolation and push consent checks passed.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

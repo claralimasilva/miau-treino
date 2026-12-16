@@ -110,6 +110,7 @@ class TrainingStore extends ChangeNotifier {
     await _checkedString(preferences, activeSessionKey, session.encode());
     _activeSession = session;
     if (isAndroidPlatform) await _refreshHomeWidget();
+    _changed();
   });
 
   Future<void> clearActiveSession() => _serial(() async {
@@ -120,6 +121,7 @@ class TrainingStore extends ChangeNotifier {
     }
     _activeSession = null;
     if (isAndroidPlatform) await _refreshHomeWidget();
+    _changed();
   });
 
   /// Reload only the session after the native widget has yielded ownership.
