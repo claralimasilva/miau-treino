@@ -220,10 +220,10 @@ class _GymiauScreenState extends State<GymiauScreen> {
                 trailing: group.owner && row['owner'] != true
                     ? PopupMenuButton<String>(
                         tooltip: 'Administrar participante',
-                        onSelected: (operation) => Navigator.pop(
-                          context,
-                          (operation, row['id'] as String),
-                        ),
+                        onSelected: (operation) => Navigator.pop(context, (
+                          operation,
+                          row['id'] as String,
+                        )),
                         itemBuilder: (_) => const [
                           PopupMenuItem(
                             value: 'transfer',
