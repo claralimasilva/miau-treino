@@ -3653,22 +3653,23 @@ class _SessionScreenState extends State<_SessionScreen>
                               alignment: WrapAlignment.center,
                               spacing: 6,
                               runSpacing: 6,
-                              children: List.generate(exercise.completionCount, (
-                                index,
-                              ) {
-                                final active =
-                                    !_finished &&
-                                    (resting
-                                        ? index == _done - 1
-                                        : index == _done);
-                                return _SessionSetMarker(
-                                  key: ValueKey((_exerciseIndex, index)),
-                                  number: index + 1,
-                                  active: active,
-                                  resting: active && resting,
-                                  completed: index < _done && !active,
-                                );
-                              }),
+                              children: List.generate(
+                                exercise.completionCount,
+                                (index) {
+                                  final active =
+                                      !_finished &&
+                                      (resting
+                                          ? index == _done - 1
+                                          : index == _done);
+                                  return _SessionSetMarker(
+                                    key: ValueKey((_exerciseIndex, index)),
+                                    number: index + 1,
+                                    active: active,
+                                    resting: active && resting,
+                                    completed: index < _done && !active,
+                                  );
+                                },
+                              ),
                             ),
                             const SizedBox(height: 8),
                             if (resting)
@@ -3731,8 +3732,9 @@ class _SessionScreenState extends State<_SessionScreen>
                             spacing: 8,
                             children: [
                               OutlinedButton.icon(
-                                onPressed: () =>
-                                    setState(() => _showDetails = !_showDetails),
+                                onPressed: () => setState(
+                                  () => _showDetails = !_showDetails,
+                                ),
                                 icon: const Icon(Icons.tune_rounded),
                                 label: Text(
                                   _showDetails
@@ -3743,7 +3745,8 @@ class _SessionScreenState extends State<_SessionScreen>
                                 ),
                               ),
                               OutlinedButton.icon(
-                                onPressed: () => _previewExercise(_exerciseIndex),
+                                onPressed: () =>
+                                    _previewExercise(_exerciseIndex),
                                 icon: const Icon(Icons.list_alt_rounded),
                                 label: const Text('Ficha'),
                               ),
@@ -3771,9 +3774,10 @@ class _SessionScreenState extends State<_SessionScreen>
                                                     reps: reps - 1,
                                                   )
                                                 : null,
-                                            onPlus: () => _updateCurrentExercise(
-                                              reps: reps + 1,
-                                            ),
+                                            onPlus: () =>
+                                                _updateCurrentExercise(
+                                                  reps: reps + 1,
+                                                ),
                                           ),
                                         ),
                                         Container(
@@ -3791,9 +3795,10 @@ class _SessionScreenState extends State<_SessionScreen>
                                                     weight: weight - 1,
                                                   )
                                                 : null,
-                                            onPlus: () => _updateCurrentExercise(
-                                              weight: weight + 1,
-                                            ),
+                                            onPlus: () =>
+                                                _updateCurrentExercise(
+                                                  weight: weight + 1,
+                                                ),
                                           ),
                                         ),
                                       ],
@@ -3842,7 +3847,10 @@ class _SessionScreenState extends State<_SessionScreen>
                             children: [
                               IconButton.filledTonal(
                                 tooltip: 'Exercício anterior',
-                                onPressed: !_finished && !_finishing && _exerciseIndex > 0
+                                onPressed:
+                                    !_finished &&
+                                        !_finishing &&
+                                        _exerciseIndex > 0
                                     ? () => _selectExercise(_exerciseIndex - 1)
                                     : null,
                                 icon: const Icon(Icons.chevron_left_rounded),
@@ -3853,7 +3861,8 @@ class _SessionScreenState extends State<_SessionScreen>
                                   onPressed:
                                       _finished ||
                                           _finishing ||
-                                          (!resting && _done >= exercise.completionCount)
+                                          (!resting &&
+                                              _done >= exercise.completionCount)
                                       ? null
                                       : (resting ? _skipRest : _markSet),
                                   style: FilledButton.styleFrom(
@@ -3862,7 +3871,9 @@ class _SessionScreenState extends State<_SessionScreen>
                                     foregroundColor: Colors.white,
                                   ),
                                   icon: Icon(
-                                    resting ? Icons.skip_next_rounded : Icons.check_rounded,
+                                    resting
+                                        ? Icons.skip_next_rounded
+                                        : Icons.check_rounded,
                                   ),
                                   label: Text(
                                     _primaryActionLabel,
@@ -3876,7 +3887,8 @@ class _SessionScreenState extends State<_SessionScreen>
                                 onPressed:
                                     !_finished &&
                                         !_finishing &&
-                                        _exerciseIndex + 1 < _workout.exercises.length
+                                        _exerciseIndex + 1 <
+                                            _workout.exercises.length
                                     ? () => _selectExercise(_exerciseIndex + 1)
                                     : null,
                                 icon: const Icon(Icons.chevron_right_rounded),
