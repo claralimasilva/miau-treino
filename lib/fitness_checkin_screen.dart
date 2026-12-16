@@ -467,7 +467,8 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
           const SizedBox(height: 8),
           const Text(
             'A autorização fica neste aparelho. Check-ins automáticos são enviados '
-            'quando o aplicativo está aberto; a detecção em segundo plano pode atrasar.',
+            'ao abrir o app ou em segundo plano, se autorizado e com sessão válida. '
+            'O Android e o Samsung Health podem atrasar o envio; abra o app para sincronizar novamente.',
           ),
         ],
       ),
