@@ -10,6 +10,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.drawable.Icon
 import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
@@ -130,6 +131,8 @@ internal object RestAlarm {
             NOTIFICATION_ID,
             builder
                 .setSmallIcon(R.drawable.ic_notification)
+                .setLargeIcon(Icon.createWithResource(context, R.drawable.miau_launcher_art))
+                .setColor(0xFFD84678.toInt())
                 .setContentTitle("Descanso concluído")
                 .setContentText("Hora de continuar o treino!")
                 .setContentIntent(openAppOnTap)

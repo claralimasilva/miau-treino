@@ -1,0 +1,119 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:miau_treino/cloud_client.dart';
+import 'package:miau_treino/gymiau_posts.dart';
+
+const user = '00000000-0000-0000-0000-000000000001';
+const draft = '00000000-0000-0000-0000-000000000031';
+const path = '$user/$draft.png';
+
+Map<String, dynamic> session() => {
+  'user': {'id': user},
+  'access_token': 'access-test',
+  'refresh_token': 'refresh-test',
+  'local_expiry': DateTime.now()
+      .add(const Duration(hours: 1))
+      .millisecondsSinceEpoch,
+};
+
+String receipt({bool published = false}) => jsonEncode({
+  'id': draft,
+  'path': path,
+  'archive_path': '$user/$draft-small.jpg',
+  'mime': 'image/png',
+  'published': published,
+  'deleted': false,
+  'groups': published ? 2 : 0,
+});
+
+void main() {
+  test('one upload and server publication for all groups', () async {
+    final calls = <String>[];
+    final transport = MockClient((request) async {
+      expect(request.headers['authorization'], 'Bearer access-test');
+      if (request.url.path.contains('/storage/')) {
+        calls.add('upload');
+        expect(
+          request.url.path,
+          anyOf(
+            '/storage/v1/object/gymiau-posts/$path',
+            '/storage/v1/object/gymiau-posts/$user/$draft-small.jpg',
+          ),
+        );
+        expect(request.headers['x-upsert'], 'false');
+        expect(request.bodyBytes, [1, 2, 3]);
+        return http.Response('{}', 200);
+      }
+      final body = jsonDecode(request.body) as Map;
+      expect(body['expected_user'], user);
+      final operation = body['operation'] as String;
+      calls.add(operation);
+      if (operation == 'reserve') {
+        expect(body['payload']['session'], 'record-1');
+        expect(body['payload']['kind'], 'workout');
+      }
+      return http.Response(receipt(published: operation == 'publish'), 200);
+    });
+    addTearDown(transport.close);
+    final cloud = MiauCloud(transport, persistSession: false)
+      ..session = session();
+    final result = await GymiauPosts(cloud).publish(
+      user: user,
+      draftId: draft,
+      image: Uint8List.fromList([1, 2, 3]),
+      archive: Uint8List.fromList([1, 2, 3]),
+      mime: 'image/png',
+      caption: 'Treino',
+      sessionId: 'record-1',
+    );
+    expect(result.groups, 2);
+    expect(calls, ['reserve', 'upload', 'upload', 'publish']);
+  });
+
+  test('already published workout is not uploaded again', () async {
+    var requests = 0;
+    final transport = MockClient((request) async {
+      requests++;
+      expect(request.url.path, '/rest/v1/rpc/gymiau_post_action');
+      return http.Response(receipt(published: true), 200);
+    });
+    addTearDown(transport.close);
+    final cloud = MiauCloud(transport, persistSession: false)
+      ..session = session();
+    final result = await GymiauPosts(cloud).publish(
+      user: user,
+      draftId: draft,
+      image: Uint8List.fromList([1]),
+      archive: Uint8List.fromList([1, 2, 3]),
+      mime: 'image/png',
+      caption: '',
+      sessionId: 'record-1',
+    );
+    expect(result.published, isTrue);
+    expect(requests, 1);
+  });
+
+  test('invalid image fails before contacting server', () async {
+    final transport = MockClient(
+      (_) async => throw StateError('Unexpected request'),
+    );
+    addTearDown(transport.close);
+    final cloud = MiauCloud(transport, persistSession: false)
+      ..session = session();
+    await expectLater(
+      GymiauPosts(cloud).publish(
+        user: user,
+        draftId: draft,
+        image: Uint8List(0),
+        archive: Uint8List.fromList([1, 2, 3]),
+        mime: 'image/png',
+        caption: '',
+      ),
+      throwsA(isA<CloudFailure>()),
+    );
+  });
+}

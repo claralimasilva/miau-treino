@@ -47,9 +47,23 @@ class MainActivity : FlutterActivity() {
     @Volatile private var verifiedDownloadId: Long = -1L
 
     private var homeWidgetChannel: MethodChannel? = null
+    private var pendingGymiauInvite: String? = null
+
+    private fun acceptGymiauInvite(intent: Intent?) {
+        val uri = intent?.data ?: return
+        if (intent.action != Intent.ACTION_VIEW || uri.scheme != "miau-treino" ||
+            uri.host != "gymiau" || !uri.path.isNullOrEmpty() ||
+            uri.userInfo != null || uri.port != -1 || uri.fragment != null) return
+        val codes = uri.getQueryParameters("gymiau")
+        val code = codes.singleOrNull() ?: return
+        if (!Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$").matches(code)) return
+        pendingGymiauInvite = code.lowercase(java.util.Locale.ROOT)
+        homeWidgetChannel?.invokeMethod("gymiauInviteAvailable", null)
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        acceptGymiauInvite(intent)
         if (intent.action == WorkoutWidgetProvider.OPEN_TODAY) {
             homeWidgetChannel?.invokeMethod("showToday", null)
         }
@@ -63,6 +77,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        acceptGymiauInvite(intent)
         homeWidgetChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "com.clara.miautreino/home_widget",
@@ -71,6 +86,10 @@ class MainActivity : FlutterActivity() {
                 if (call.method == "refresh") {
                     WorkoutWidgetProvider.refresh(this@MainActivity)
                     result.success(null)
+                } else if (call.method == "takeGymiauInvite") {
+                    val code = pendingGymiauInvite
+                    pendingGymiauInvite = null
+                    result.success(code)
                 } else {
                     result.notImplemented()
                 }

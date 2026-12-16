@@ -1,0 +1,238 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'cloud_client.dart';
+
+class GymiauPostReceipt {
+  const GymiauPostReceipt({
+    required this.id,
+    required this.path,
+    required this.archivePath,
+    required this.mime,
+    required this.published,
+    required this.deleted,
+    required this.groups,
+  });
+
+  factory GymiauPostReceipt.fromJson(Map<String, dynamic> data) =>
+      GymiauPostReceipt(
+        id: data['id'] as String,
+        path: data['path'] as String,
+        archivePath: data['archive_path'] as String,
+        mime: data['mime'] as String,
+        published: data['published'] as bool,
+        deleted: data['deleted'] as bool,
+        groups: data['groups'] as int,
+      );
+
+  final String id;
+  final String path;
+  final String archivePath;
+  final String mime;
+  final bool published;
+  final bool deleted;
+  final int groups;
+}
+
+/// Private media transport. Each retry keeps the original draft ID.
+class GymiauPosts {
+  const GymiauPosts(this.cloud);
+  final MiauCloud cloud;
+  static const maxBytes = 2 * 1024 * 1024;
+
+  void _requireUser(String user) {
+    if (cloud.userId != user) {
+      throw const CloudFailure('A conta mudou. Entre novamente.');
+    }
+  }
+
+  Future<Map<String, String>> _headers(String user) async {
+    _requireUser(user);
+    final headers = await cloud.headers();
+    _requireUser(user);
+    return headers;
+  }
+
+  Future<Map<String, dynamic>> request(
+    String user,
+    String operation,
+    Map<String, Object> payload,
+  ) async {
+    final response = await cloud.client
+        .post(
+          Uri.parse('$cloudUrl/rest/v1/rpc/gymiau_post_action'),
+          headers: await _headers(user),
+          body: jsonEncode({
+            'expected_user': user,
+            'operation': operation,
+            'payload': payload,
+          }),
+        )
+        .timeout(const Duration(seconds: 25));
+    _requireUser(user);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw const CloudFailure('Não foi possível concluir a publicação.');
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  Uri _objectUri(String path, {bool download = false}) {
+    final parts = path.split('/');
+    if (parts.length != 2 ||
+        parts.any(
+          (part) => !RegExp(
+            r'^[0-9a-fA-F-]+(?:-small)?(?:\.(?:jpg|png))?$',
+          ).hasMatch(part),
+        )) {
+      throw const FormatException('Caminho de imagem inválido.');
+    }
+    return Uri.parse(
+      '$cloudUrl/storage/v1/object/${download ? 'authenticated/' : ''}gymiau-posts/$path',
+    );
+  }
+
+  Future<GymiauPostReceipt> publish({
+    required String user,
+    required String draftId,
+    required Uint8List image,
+    required Uint8List archive,
+    required String mime,
+    required String caption,
+    String? sessionId,
+  }) async {
+    if (image.isEmpty ||
+        image.length > maxBytes ||
+        archive.isEmpty ||
+        archive.length > maxBytes ||
+        !const {'image/png', 'image/jpeg'}.contains(mime) ||
+        caption.runes.length > 500) {
+      throw const CloudFailure('Imagem ou legenda inválida.');
+    }
+    final draft = GymiauPostReceipt.fromJson(
+      await request(user, 'reserve', {
+        'id': draftId,
+        'kind': sessionId == null ? 'photo' : 'workout',
+        'mime': mime,
+        'caption': caption,
+        if (sessionId != null) 'session': sessionId,
+      }),
+    );
+    if (draft.deleted) {
+      throw const CloudFailure('Esta publicação foi excluída.');
+    }
+    if (draft.published) return draft;
+    if (draft.mime != mime) {
+      throw const CloudFailure('A tentativa anterior usa outro formato.');
+    }
+    await _upload(user, draft.path, mime, image);
+    await _upload(user, draft.archivePath, 'image/jpeg', archive);
+    return GymiauPostReceipt.fromJson(
+      await request(user, 'publish', {'id': draft.id}),
+    );
+  }
+
+  Future<void> _upload(
+    String user,
+    String path,
+    String mime,
+    Uint8List bytes,
+  ) async {
+    final response = await cloud.client
+        .post(
+          _objectUri(path),
+          headers: {
+            ...await _headers(user),
+            'Content-Type': mime,
+            'x-upsert': 'false',
+          },
+          body: bytes,
+        )
+        .timeout(const Duration(seconds: 40));
+    _requireUser(user);
+    // A retried upload may report a duplicate. The server checks that the
+    // original object actually exists before publishing to any group.
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final body = response.body.toLowerCase();
+      final duplicate =
+          response.statusCode == 409 ||
+          (response.statusCode == 400 &&
+              (body.contains('duplicate') || body.contains('already exists')));
+      if (!duplicate) {
+        throw const CloudFailure(
+          'Não foi possível enviar a imagem. Tente novamente.',
+        );
+      }
+    }
+  }
+
+  Future<Uint8List> download(String user, String path) async {
+    final response = await cloud.client
+        .get(_objectUri(path, download: true), headers: await _headers(user))
+        .timeout(const Duration(seconds: 25));
+    _requireUser(user);
+    if (response.statusCode != 200 || response.bodyBytes.length > maxBytes) {
+      throw const CloudFailure('Imagem indisponível.');
+    }
+    return response.bodyBytes;
+  }
+
+  Future<List<Map<String, dynamic>>> mine(String user, {int offset = 0}) async {
+    final result = await request(user, 'mine', {'offset': offset});
+    return (result['posts'] as List).cast<Map<String, dynamic>>();
+  }
+
+  Future<List<Map<String, dynamic>>> feed(
+    String user,
+    String group, {
+    Map<String, dynamic>? before,
+  }) async {
+    final response = await cloud.client
+        .post(
+          Uri.parse('$cloudUrl/rest/v1/rpc/gymiau_group_feed'),
+          headers: await _headers(user),
+          body: jsonEncode({
+            'expected_user': user,
+            'group_id': group,
+            if (before != null) ...{
+              'before_time': before['published_at'],
+              'before_id': before['id'],
+            },
+          }),
+        )
+        .timeout(const Duration(seconds: 25));
+    _requireUser(user);
+    if (response.statusCode != 200) {
+      throw const CloudFailure('Não foi possível acessar este grupo.');
+    }
+    final result = jsonDecode(response.body) as Map<String, dynamic>;
+    return (result['posts'] as List).cast<Map<String, dynamic>>();
+  }
+
+  Future<void> finishUploadedDraft(String user, String id) async {
+    await request(user, 'publish', {'id': id});
+  }
+
+  Future<void> edit(String user, String id, String caption) async {
+    await request(user, 'edit', {'id': id, 'caption': caption});
+  }
+
+  /// Hide the post in all groups before removing its object via Storage API.
+  /// A failed cleanup can be retried using the same post ID.
+  Future<void> delete(String user, String id) async {
+    final receipt = GymiauPostReceipt.fromJson(
+      await request(user, 'delete', {'id': id}),
+    );
+    for (final path in [receipt.path, receipt.archivePath]) {
+      final response = await cloud.client
+          .delete(_objectUri(path), headers: await _headers(user))
+          .timeout(const Duration(seconds: 25));
+      _requireUser(user);
+      if (response.statusCode != 404 &&
+          (response.statusCode < 200 || response.statusCode >= 300)) {
+        throw const CloudFailure(
+          'Publicação excluída. A limpeza da imagem precisa ser repetida.',
+        );
+      }
+    }
+  }
+}

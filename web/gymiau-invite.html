@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#D84678">
+  <title>Convite Gymiau — Miau Treino</title>
+  <style>
+    :root{color-scheme:light dark;font:16px system-ui,sans-serif}
+    body{min-height:100vh;margin:0;display:grid;place-items:center;background:#fff1f5;color:#542739}
+    main{width:min(90%,420px);box-sizing:border-box;padding:32px;border-radius:26px;background:white;text-align:center}
+    h1{margin:0 0 12px;color:#b82f63}
+    p{line-height:1.5}
+    a{display:block;padding:14px;margin-top:12px;border-radius:16px;color:#fff;background:#ae2457;text-decoration:none;font-weight:600}
+    a.secondary{background:transparent;color:inherit;border:1px solid #d84678}
+    [hidden]{display:none!important}
+    @media(prefers-color-scheme:dark){body{background:#251b26;color:#ffd4e3}main{background:#392635}h1{color:#ffa8c8}}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Gymiau</h1>
+    <p id="status">Você recebeu um convite para participar de um grupo privado.</p>
+    <a id="native" hidden>Abrir no aplicativo Android</a>
+    <a id="web" class="secondary" hidden>Continuar pelo navegador</a>
+    <p id="hint" hidden>Se o aplicativo não abrir, continue pelo navegador. A entrada no grupo será confirmada após o login.</p>
+    <noscript>Ative o JavaScript para abrir este convite.</noscript>
+  </main>
+  <script>
+    const values = new URLSearchParams(location.search).getAll('gymiau');
+    const code = values.length === 1 ? values[0] : '';
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(code)) {
+      const token = code.toLowerCase();
+      const web = new URL('./?gymiau=' + token, location.href);
+      const native = document.getElementById('native');
+      native.href = 'intent://gymiau?gymiau=' + token + '#Intent;scheme=miau-treino;package=com.clara.miautreino;S.browser_fallback_url=' + encodeURIComponent(web.href) + ';end';
+      native.hidden = !/Android/i.test(navigator.userAgent);
+      document.getElementById('web').href = web.href;
+      document.getElementById('web').hidden = false;
+      document.getElementById('hint').hidden = false;
+    } else {
+      document.getElementById('status').textContent = 'Convite inválido. Solicite um novo link ao administrador do grupo.';
+    }
+  </script>
+</body>
+</html>
