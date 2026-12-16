@@ -8,6 +8,7 @@ import 'cloud_panel.dart';
 import 'gymiau_client.dart';
 import 'gymiau_compose.dart';
 import 'gymiau_my_posts.dart';
+import 'gymiau_feed.dart';
 import 'gymiau_avatar.dart';
 import 'gymiau_invite.dart';
 import 'training_store.dart';
@@ -335,7 +336,9 @@ class _GymiauScreenState extends State<GymiauScreen> {
   }
 
   Future<void> _groupAction(GymiauGroup group, String action) async {
-    if (action == 'copy') {
+    if (action == 'members') {
+      await _members(group);
+    } else if (action == 'copy') {
       final invite = group.invite;
       if (invite == null) return;
       await Clipboard.setData(
@@ -482,11 +485,22 @@ class _GymiauScreenState extends State<GymiauScreen> {
                   subtitle: Text(
                     group.owner ? 'Administrador' : 'Participante',
                   ),
-                  onTap: _busy ? null : () => _members(group),
+                  onTap: _busy
+                      ? null
+                      : () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                GymiauFeed(user: _account!, group: group),
+                          ),
+                        ),
                   trailing: PopupMenuButton<String>(
                     enabled: !_busy,
                     onSelected: (action) => _groupAction(group, action),
                     itemBuilder: (_) => [
+                      const PopupMenuItem(
+                        value: 'members',
+                        child: Text('Participantes'),
+                      ),
                       if (group.invite != null) ...[
                         const PopupMenuItem(
                           value: 'copy',

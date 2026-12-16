@@ -1,0 +1,71 @@
+import 'dart:convert';
+
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:miau_treino/cloud_client.dart';
+import 'package:miau_treino/gymiau_client.dart';
+import 'package:miau_treino/gymiau_feed.dart';
+
+import 'gymiau_posts_test.dart' show session, user, draft, path;
+
+void main() {
+  for (final brightness in Brightness.values) {
+    testWidgets('feed accessible in ${brightness.name} at narrow width', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 640);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final transport = MockClient((request) async {
+        if (request.url.path.contains('/storage/')) {
+          return http.Response('{}', 404);
+        }
+        return http.Response(
+          jsonEncode({
+            'posts': [
+              {
+                'id': draft,
+                'published_at': '2026-12-16T00:00:00Z',
+                'object_path': path,
+                'caption': 'Treino concluído',
+                'kind': 'workout',
+                'author_name': 'Participante',
+                'mine': true,
+              },
+            ],
+          }),
+          200,
+        );
+      });
+      addTearDown(transport.close);
+      final cloud = MiauCloud(transport, persistSession: false)
+        ..session = session();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(brightness: brightness),
+          home: GymiauFeed(
+            user: user,
+            group: const GymiauGroup(
+              id: draft,
+              name: 'Grupo de treino',
+              owner: true,
+            ),
+            cloud: cloud,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Participante'), findsOneWidget);
+      expect(find.text('Treino registrado no Miau Treino'), findsOneWidget);
+      expect(find.byTooltip('Atualizar feed'), findsOneWidget);
+      expect(find.byTooltip('Minhas publicações'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+}

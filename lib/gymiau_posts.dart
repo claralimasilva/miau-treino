@@ -181,6 +181,33 @@ class GymiauPosts {
     return (result['posts'] as List).cast<Map<String, dynamic>>();
   }
 
+  Future<List<Map<String, dynamic>>> feed(
+    String user,
+    String group, {
+    Map<String, dynamic>? before,
+  }) async {
+    final response = await cloud.client
+        .post(
+          Uri.parse('$cloudUrl/rest/v1/rpc/gymiau_group_feed'),
+          headers: await _headers(user),
+          body: jsonEncode({
+            'expected_user': user,
+            'group_id': group,
+            if (before != null) ...{
+              'before_time': before['published_at'],
+              'before_id': before['id'],
+            },
+          }),
+        )
+        .timeout(const Duration(seconds: 25));
+    _requireUser(user);
+    if (response.statusCode != 200) {
+      throw const CloudFailure('Não foi possível acessar este grupo.');
+    }
+    final result = jsonDecode(response.body) as Map<String, dynamic>;
+    return (result['posts'] as List).cast<Map<String, dynamic>>();
+  }
+
   Future<void> finishUploadedDraft(String user, String id) async {
     await request(user, 'publish', {'id': id});
   }

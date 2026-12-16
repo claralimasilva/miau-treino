@@ -31,6 +31,41 @@ String receipt({bool published = false}) => jsonEncode({
 });
 
 void main() {
+  test('feed sends an authenticated cursor and handles denial', () async {
+    var calls = 0;
+    final transport = MockClient((request) async {
+      calls++;
+      expect(request.url.path, '/rest/v1/rpc/gymiau_group_feed');
+      expect(request.headers['authorization'], 'Bearer access-test');
+      final body = jsonDecode(request.body) as Map;
+      expect(body['expected_user'], user);
+      expect(body['group_id'], draft);
+      if (calls == 1) {
+        expect(body.containsKey('before_id'), isFalse);
+        return http.Response(
+          jsonEncode({
+            'posts': [
+              {'id': draft, 'published_at': '2026-12-16T00:00:00Z'},
+            ],
+          }),
+          200,
+        );
+      }
+      expect(body['before_id'], draft);
+      expect(body['before_time'], '2026-12-16T00:00:00Z');
+      return http.Response('{}', 403);
+    });
+    addTearDown(transport.close);
+    final cloud = MiauCloud(transport, persistSession: false)
+      ..session = session();
+    final api = GymiauPosts(cloud);
+    final page = await api.feed(user, draft);
+    await expectLater(
+      api.feed(user, draft, before: page.last),
+      throwsA(isA<CloudFailure>()),
+    );
+  });
+
   test('one upload and server publication for all groups', () async {
     final calls = <String>[];
     final transport = MockClient((request) async {
