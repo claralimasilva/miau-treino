@@ -253,14 +253,14 @@ class _HomeShellState extends State<HomeShell> {
     }
     _cloudTimer = Timer.periodic(const Duration(minutes: 5), (_) {
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
-        unawaited(refreshFitnessWorkQuietly());
+        unawaited(refreshFitnessWorkQuietly(history: widget.store.workoutActive ? null : widget.store.data.history));
       }
       _syncCloud();
       unawaited(_checkUpdatesWhenIdle());
     });
     if (isAndroidPlatform) {
       _fitnessLifecycle = AppLifecycleListener(
-        onResume: () => unawaited(refreshFitnessWorkQuietly()),
+        onResume: () => unawaited(refreshFitnessWorkQuietly(history: widget.store.workoutActive ? null : widget.store.data.history)),
       );
       homeWidgetChannel.setMethodCallHandler((call) async {
         if (call.method == 'widgetOpenAvailable' && mounted) {
@@ -276,7 +276,7 @@ class _HomeShellState extends State<HomeShell> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         unawaited(_runStartup().whenComplete(_syncCloud));
-        unawaited(refreshFitnessWorkQuietly());
+        unawaited(refreshFitnessWorkQuietly(history: widget.store.workoutActive ? null : widget.store.data.history));
       }
     });
   }
@@ -1945,7 +1945,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      builder: (_) => const FitnessScreen(),
+                      builder: (_) => FitnessScreen(history: widget.store.data.history),
                     ),
                   ),
                 ),
