@@ -69,7 +69,12 @@ class FitnessCheckinPreview extends StatelessWidget {
 }
 
 class FitnessCheckinScreen extends StatefulWidget {
-  const FitnessCheckinScreen({super.key, required this.connect, this.session, this.history = const []});
+  const FitnessCheckinScreen({
+    super.key,
+    required this.connect,
+    this.session,
+    this.history = const [],
+  });
 
   final FitnessConnect connect;
   final FitnessSession? session;
@@ -161,7 +166,10 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
         _automatic =
             consent?.mode == FitnessCheckinMode.automatic &&
             _selected.isNotEmpty;
-        _saved = consent != null && _selected.isNotEmpty && _selected.length == consent.groups.length;
+        _saved =
+            consent != null &&
+            _selected.isNotEmpty &&
+            _selected.length == consent.groups.length;
         _ready = true;
       });
     } catch (error) {
@@ -282,9 +290,17 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
   Future<void> _publish() async {
     final user = _user;
     final session = widget.session;
-    if (_busy || !_ready || user == null || session == null || trainingCloudBusy) return;
+    if (_busy ||
+        !_ready ||
+        user == null ||
+        session == null ||
+        trainingCloudBusy)
+      return;
     if (possiblySameWorkout(session, widget.history)) {
-      setState(() => _message = 'Já existe um treino local semelhante. Compartilhe o treino pelo histórico para evitar duplicação.');
+      setState(
+        () => _message =
+            'Já existe um treino local semelhante. Compartilhe o treino pelo histórico para evitar duplicação.',
+      );
       return;
     }
     final groups = Set<String>.of(_selected);
@@ -292,15 +308,30 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Publicar este check-in?'),
-        content: Text('Compartilhar modalidade, duração e data em ${groups.length} grupo(s) selecionado(s).'),
+        content: Text(
+          'Compartilhar modalidade, duração e data em ${groups.length} grupo(s) selecionado(s).',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Publicar')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Publicar'),
+          ),
         ],
       ),
     );
-    if (!mounted || confirmed != true || trainingCloudBusy || _cloud.userId != user) return;
-    setState(() { _busy = true; _message = null; });
+    if (!mounted ||
+        confirmed != true ||
+        trainingCloudBusy ||
+        _cloud.userId != user)
+      return;
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
     trainingCloudBusy = true;
     try {
       final consent = await _store.load(user);
@@ -308,15 +339,29 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
         throw const CloudFailure('Salve a autorização e os grupos primeiro.');
       }
       final receipt = await publishFitnessSession(
-        cloud: _cloud, connect: widget.connect, consent: consent,
-        session: session, groups: groups, automatic: false,
+        cloud: _cloud,
+        connect: widget.connect,
+        consent: consent,
+        session: session,
+        groups: groups,
+        automatic: false,
       );
       if (mounted) {
-        setState(() => _message = receipt.deleted ? 'Este check-in foi excluído anteriormente.' : receipt.published ? 'Check-in publicado.' : 'Envio não confirmado.');
+        setState(
+          () => _message = receipt.deleted
+              ? 'Este check-in foi excluído anteriormente.'
+              : receipt.published
+              ? 'Check-in publicado.'
+              : 'Envio não confirmado.',
+        );
       }
     } catch (error) {
       if (mounted) {
-        setState(() => _message = error is CloudFailure ? error.message : 'Não foi possível publicar. Tente novamente.');
+        setState(
+          () => _message = error is CloudFailure
+              ? error.message
+              : 'Não foi possível publicar. Tente novamente.',
+        );
       }
     } finally {
       trainingCloudBusy = false;
@@ -402,7 +447,9 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
             ),
             if (widget.session != null)
               FilledButton.tonal(
-                onPressed: _busy || !_saved || _selected.isEmpty ? null : _publish,
+                onPressed: _busy || !_saved || _selected.isEmpty
+                    ? null
+                    : _publish,
                 child: const Text('Publicar este check-in'),
               ),
           ] else

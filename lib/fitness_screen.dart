@@ -15,7 +15,11 @@ import 'miau_icon.dart';
 import 'models.dart';
 
 class FitnessScreen extends StatefulWidget {
-  const FitnessScreen({super.key, this.connect = const FitnessConnect(), this.history = const []});
+  const FitnessScreen({
+    super.key,
+    this.connect = const FitnessConnect(),
+    this.history = const [],
+  });
 
   final FitnessConnect connect;
   final List<WorkoutRecord> history;
@@ -232,8 +236,11 @@ class _FitnessScreenState extends State<FitnessScreen>
     if (_status?.exerciseGranted != true || _busy || _reading) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) =>
-            FitnessCheckinScreen(connect: widget.connect, session: session, history: widget.history),
+        builder: (_) => FitnessCheckinScreen(
+          connect: widget.connect,
+          session: session,
+          history: widget.history,
+        ),
       ),
     );
   }

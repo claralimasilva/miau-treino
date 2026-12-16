@@ -61,7 +61,9 @@ class GymiauPosts {
   }) async {
     final response = await cloud.client
         .post(
-          Uri.parse('$cloudUrl/rest/v1/rpc/${fitness ? 'gymiau_fitness_action' : 'gymiau_post_action'}'),
+          Uri.parse(
+            '$cloudUrl/rest/v1/rpc/${fitness ? 'gymiau_fitness_action' : 'gymiau_post_action'}',
+          ),
           headers: await _headers(user),
           body: jsonEncode({
             'expected_user': user,
@@ -119,7 +121,11 @@ class GymiauPosts {
       throw const CloudFailure('Imagem ou legenda inválida.');
     }
     final fitness = fitnessGroups != null;
-    if (fitness && (fitnessGroups.isEmpty || fitnessStart == null || sessionId == null || beforeFitnessPublish == null)) {
+    if (fitness &&
+        (fitnessGroups.isEmpty ||
+            fitnessStart == null ||
+            sessionId == null ||
+            beforeFitnessPublish == null)) {
       throw const CloudFailure('Check-in inválido.');
     }
     if (fitness) await beforeFitnessPublish!();
@@ -131,7 +137,8 @@ class GymiauPosts {
         'caption': caption,
         if (sessionId != null) 'session': sessionId,
         if (fitness) 'groups': fitnessGroups.toList()..sort(),
-        if (fitnessStart != null) 'started_at': fitnessStart.toUtc().toIso8601String(),
+        if (fitnessStart != null)
+          'started_at': fitnessStart.toUtc().toIso8601String(),
       }, fitness: fitness),
     );
     if (draft.deleted) {

@@ -24,11 +24,21 @@ void main() {
 
   test('overlapping local workouts are excluded conservatively', () {
     final imported = session('a');
-    expect(possiblySameWorkout(imported, [
-      WorkoutRecord(name: 'A', date: end, minutes: 30),
-    ]), isTrue);
-    expect(possiblySameWorkout(imported, [
-      WorkoutRecord(name: 'A', date: end.subtract(const Duration(days: 1)), minutes: 30),
-    ]), isFalse);
+    expect(
+      possiblySameWorkout(imported, [
+        WorkoutRecord(name: 'A', date: end, minutes: 30),
+      ]),
+      isTrue,
+    );
+    expect(
+      possiblySameWorkout(imported, [
+        WorkoutRecord(
+          name: 'A',
+          date: end.subtract(const Duration(days: 1)),
+          minutes: 30,
+        ),
+      ]),
+      isFalse,
+    );
   });
 }

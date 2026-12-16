@@ -53,14 +53,21 @@ Future<FitnessWorkStatus> refreshFitnessWork({
       final sessions = await connect.readRecentSessions();
       for (final session in sessions.take(20)) {
         if (!consent.allowsAutomatic(
-              session, currentUser: user, exerciseGranted: true, now: DateTime.now().toUtc(),
+              session,
+              currentUser: user,
+              exerciseGranted: true,
+              now: DateTime.now().toUtc(),
             ) ||
             possiblySameWorkout(session, history)) {
           continue;
         }
         await publishFitnessSession(
-          cloud: cloud, connect: connect, consent: consent, session: session,
-          groups: consent.groups, automatic: true,
+          cloud: cloud,
+          connect: connect,
+          consent: consent,
+          session: session,
+          groups: consent.groups,
+          automatic: true,
         );
       }
     }

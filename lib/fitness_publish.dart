@@ -18,7 +18,10 @@ import 'models.dart';
 String fitnessSessionKey(String user, FitnessSession session) =>
     'fitness:${sha256.convert(utf8.encode('$user\u0000${session.origin}\u0000${session.id}'))}';
 
-bool possiblySameWorkout(FitnessSession session, Iterable<WorkoutRecord> history) {
+bool possiblySameWorkout(
+  FitnessSession session,
+  Iterable<WorkoutRecord> history,
+) {
   for (final record in history) {
     if (record.minutes <= 0) continue;
     final time = record.date.toUtc();
@@ -57,7 +60,8 @@ Future<Uint8List> _card(FitnessSession session) async {
   }
 
   final day = session.start.toUtc().subtract(const Duration(hours: 3));
-  final date = '${day.day.toString().padLeft(2, '0')}/${day.month.toString().padLeft(2, '0')}/${day.year}';
+  final date =
+      '${day.day.toString().padLeft(2, '0')}/${day.month.toString().padLeft(2, '0')}/${day.year}';
   line('GYMIAU · CHECK-IN', 26, 23, bold: true);
   line(session.label, 82, 36, bold: true);
   line('${session.duration.inMinutes} min · $date', 180, 25);
@@ -100,12 +104,13 @@ Future<GymiauPostReceipt> publishFitnessSession({
         current.mode != consent.mode ||
         groups.isEmpty ||
         !current.groups.containsAll(groups) ||
-        (automatic && !current.allowsAutomatic(
-          session,
-          currentUser: consent.user,
-          exerciseGranted: true,
-          now: DateTime.now().toUtc(),
-        ))) {
+        (automatic &&
+            !current.allowsAutomatic(
+              session,
+              currentUser: consent.user,
+              exerciseGranted: true,
+              now: DateTime.now().toUtc(),
+            ))) {
       throw const CloudFailure('Autorização alterada. Revise os grupos.');
     }
     if (cloud.userId != consent.user) {
@@ -115,10 +120,14 @@ Future<GymiauPostReceipt> publishFitnessSession({
 
   await guard();
   final latest = await connect.readRecentSessions();
-  if (!latest.any((item) =>
-      item.id == session.id && item.origin == session.origin &&
-      item.start == session.start && item.end == session.end &&
-      item.exerciseType == session.exerciseType)) {
+  if (!latest.any(
+    (item) =>
+        item.id == session.id &&
+        item.origin == session.origin &&
+        item.start == session.start &&
+        item.end == session.end &&
+        item.exerciseType == session.exerciseType,
+  )) {
     throw const CloudFailure('O exercício mudou. Sincronize novamente.');
   }
   final state = await GymiauClient(cloud).load(consent.user);
@@ -133,7 +142,8 @@ Future<GymiauPostReceipt> publishFitnessSession({
     image: image,
     archive: archive,
     mime: 'image/png',
-    caption: 'Check-in importado do Samsung Health. Não verificado de forma independente.',
+    caption:
+        'Check-in importado do Samsung Health. Não verificado de forma independente.',
     sessionId: fitnessSessionKey(consent.user, session),
     fitnessGroups: groups,
     fitnessStart: session.start,
