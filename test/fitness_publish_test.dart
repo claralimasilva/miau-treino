@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miau_treino/fitness_publish.dart';
 import 'package:miau_treino/fitness_session.dart';
+import 'package:miau_treino/fitness_sync.dart';
 import 'package:miau_treino/models.dart';
 
 void main() {
@@ -40,5 +41,25 @@ void main() {
       ]),
       isFalse,
     );
+  });
+
+  test('delivery cache keeps only recent valid hashes for current account', () {
+    final now = DateTime.utc(2026, 12, 16);
+    final recent = now.millisecondsSinceEpoch;
+    final valid = fitnessSessionKey('alice', session('valid'));
+    final old = fitnessSessionKey('alice', session('old'));
+    final future = fitnessSessionKey('alice', session('future'));
+    final data = {
+      'user': 'alice',
+      'keys': {
+        valid: recent,
+        old: now.subtract(const Duration(days: 9)).millisecondsSinceEpoch,
+        future: now.add(const Duration(minutes: 1)).millisecondsSinceEpoch,
+        'fitness:invalid': recent,
+      },
+    };
+    expect(fitnessDeliveryCache(data, 'alice', now), {valid: recent});
+    expect(fitnessDeliveryCache(data, 'bob', now), isEmpty);
+    expect(fitnessDeliveryCache(null, 'alice', now), isEmpty);
   });
 }
