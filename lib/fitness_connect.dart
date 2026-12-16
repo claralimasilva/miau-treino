@@ -24,12 +24,14 @@ class FitnessStatus {
       _ => FitnessAvailability.unsupported,
     };
     final available = availability == FitnessAvailability.available;
-    final backgroundAvailable = available && data['backgroundAvailable'] == true;
+    final backgroundAvailable =
+        available && data['backgroundAvailable'] == true;
     return FitnessStatus(
       availability: availability,
       exerciseGranted: available && data['exerciseGranted'] == true,
       backgroundAvailable: backgroundAvailable,
-      backgroundGranted: backgroundAvailable && data['backgroundGranted'] == true,
+      backgroundGranted:
+          backgroundAvailable && data['backgroundGranted'] == true,
     );
   }
 }
