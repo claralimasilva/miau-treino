@@ -360,7 +360,9 @@ class _FitnessScreenState extends State<FitnessScreen>
                           !status.backgroundGranted)
                         TextButton(
                           onPressed: _allowBackground,
-                          child: const Text('Autorizar leitura em segundo plano'),
+                          child: const Text(
+                            'Autorizar leitura em segundo plano',
+                          ),
                         ),
                       if (status.availability ==
                           FitnessAvailability.providerRequired)

@@ -3,7 +3,11 @@ import 'package:flutter/services.dart';
 import 'platform_support.dart';
 
 class FitnessWorkStatus {
-  const FitnessWorkStatus({this.active = false, this.pending = 0, this.lastScan});
+  const FitnessWorkStatus({
+    this.active = false,
+    this.pending = 0,
+    this.lastScan,
+  });
 
   final bool active;
   final int pending;
