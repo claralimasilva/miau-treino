@@ -294,8 +294,9 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
         !_ready ||
         user == null ||
         session == null ||
-        trainingCloudBusy)
+        trainingCloudBusy) {
       return;
+    }
     if (possiblySameWorkout(session, widget.history)) {
       setState(
         () => _message =
@@ -326,8 +327,9 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
     if (!mounted ||
         confirmed != true ||
         trainingCloudBusy ||
-        _cloud.userId != user)
+        _cloud.userId != user) {
       return;
+    }
     setState(() {
       _busy = true;
       _message = null;
