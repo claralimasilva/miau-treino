@@ -59,7 +59,9 @@ class _PwaInstallNoticeState extends State<PwaInstallNotice> {
           SizedBox(height: 8),
           Text('3. Confirme em Adicionar e abra o ícone Miau Treino.'),
           SizedBox(height: 12),
-          Text('Se a opção não aparecer, abra esta página no Safari. Entre na Conta Miau e restaure o backup no app instalado, se necessário.'),
+          Text(
+            'Se a opção não aparecer, abra esta página no Safari. Entre na Conta Miau e restaure o backup no app instalado, se necessário.',
+          ),
         ],
       ),
       actions: [

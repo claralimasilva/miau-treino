@@ -94,7 +94,12 @@ void main() {
         id: 'timer',
         name: 'Tempo',
         exercises: [
-          Exercise(id: 'wall', name: 'Parede', focus: 'Coxas', durationSeconds: 20),
+          Exercise(
+            id: 'wall',
+            name: 'Parede',
+            focus: 'Coxas',
+            durationSeconds: 20,
+          ),
         ],
       ),
       started: started,

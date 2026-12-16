@@ -76,21 +76,36 @@ class _WebActiveWorkoutCardState extends State<WebActiveWorkoutCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Treino em andamento', style: Theme.of(context).textTheme.labelLarge),
+            Text(
+              'Treino em andamento',
+              style: Theme.of(context).textTheme.labelLarge,
+            ),
             const SizedBox(height: 4),
-            Text(session.workout.name, style: Theme.of(context).textTheme.titleLarge),
+            Text(
+              session.workout.name,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
             Text('$count de ${exercises.length} exercícios concluídos'),
             const SizedBox(height: 8),
             LinearProgressIndicator(value: count / exercises.length),
             const SizedBox(height: 14),
             Text(
-              deadline == null ? 'Exercício atual' : resting ? 'Descanso' : 'Descanso concluído',
-              style: TextStyle(color: context.workoutPrimary, fontWeight: FontWeight.bold),
+              deadline == null
+                  ? 'Exercício atual'
+                  : resting
+                  ? 'Descanso'
+                  : 'Descanso concluído',
+              style: TextStyle(
+                color: context.workoutPrimary,
+                fontWeight: FontWeight.bold,
+              ),
             ),
             Text(exercise.name, style: Theme.of(context).textTheme.titleMedium),
-            Text(exercise.isTimed
-                ? exercise.timedSummary
-                : '$done/${exercise.sets} séries · ${exercise.reps} repetições · ${exercise.weight} kg'),
+            Text(
+              exercise.isTimed
+                  ? exercise.timedSummary
+                  : '$done/${exercise.sets} séries · ${exercise.reps} repetições · ${exercise.weight} kg',
+            ),
             if (time != null)
               Text(time, style: Theme.of(context).textTheme.headlineMedium),
             if (deadline != null) Text(nextLabel),

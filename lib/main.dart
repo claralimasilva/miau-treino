@@ -597,7 +597,8 @@ class _HomeShellState extends State<HomeShell> {
         onDestinationSelected: (value) {
           if (!widget.store.cloudApplying) setState(() => _tab = value);
         },
-        labelBehavior: (kIsWeb && MediaQuery.sizeOf(context).width < 360) ||
+        labelBehavior:
+            (kIsWeb && MediaQuery.sizeOf(context).width < 360) ||
                 MediaQuery.textScalerOf(context).scale(12) > 18
             ? NavigationDestinationLabelBehavior.onlyShowSelected
             : NavigationDestinationLabelBehavior.alwaysShow,
@@ -686,10 +687,15 @@ class _TodayScreen extends StatelessWidget {
               onContinue: () {
                 final active = store.activeSession;
                 if (active == null) return;
-                unawaited(_startWorkout(
-                  context, store, active.workout,
-                  resume: active, openExercise: true,
-                ));
+                unawaited(
+                  _startWorkout(
+                    context,
+                    store,
+                    active.workout,
+                    resume: active,
+                    openExercise: true,
+                  ),
+                );
               },
             )
           else if (workout == null)
@@ -1228,7 +1234,12 @@ class _TrainingsScreen extends StatelessWidget {
         ...store.data.workouts.map(
           (workout) => _WorkoutRow(
             workout: workout,
-            onStart: () => _startWorkout(context, store, workout, onReturnToToday: onReturnToToday),
+            onStart: () => _startWorkout(
+              context,
+              store,
+              workout,
+              onReturnToToday: onReturnToToday,
+            ),
             onEdit: () => _showWorkoutEditor(context, store, workout),
             onDelete: () =>
                 unawaited(_confirmDeleteWorkout(context, store, workout)),
@@ -3155,12 +3166,19 @@ class _SessionScreenState extends State<_SessionScreen>
 
   void _persist() {
     if (_finishing || _finished || _widgetSuspended) return;
-    unawaited(widget.store.saveActiveSession(_sessionSnapshot())
-        .catchError(_sessionSaveWarning));
+    unawaited(
+      widget.store
+          .saveActiveSession(_sessionSnapshot())
+          .catchError(_sessionSaveWarning),
+    );
   }
 
   Future<void> _returnToToday() async {
-    if (_finishing || _finished || _sessionOverlay != null || _widgetSuspended || _returningToToday) {
+    if (_finishing ||
+        _finished ||
+        _sessionOverlay != null ||
+        _widgetSuspended ||
+        _returningToToday) {
       return;
     }
     setState(() => _returningToToday = true);
@@ -3184,7 +3202,12 @@ class _SessionScreenState extends State<_SessionScreen>
   }
 
   void _refreshClock() {
-    if (!mounted || _finishing || _finished || _widgetSuspended || _returningToToday || (kIsWeb && !webRestVisible)) {
+    if (!mounted ||
+        _finishing ||
+        _finished ||
+        _widgetSuspended ||
+        _returningToToday ||
+        (kIsWeb && !webRestVisible)) {
       return;
     }
     final restEndsAt = _restEndsAt;
