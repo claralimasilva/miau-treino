@@ -110,7 +110,7 @@ const request = (url, {mode = 'cors', method = 'GET', headers = []} = {}) => {
   const lastKey = 'https://example.test/miau-treino/__last_workout_phrase__';
   assert.equal(await cached.get(lastKey).clone().text(), notifications[0].options.body);
   // Simulate a new worker process; the last phrase is retained in the cache.
-  vm.runInNewContext(fs.readFileSync('build/web/miau-sw.js', 'utf8'), context);
+  vm.runInNewContext(fs.readFileSync('build/web/miau-sw.js', 'utf8'), {...context});
   await push({kind: 'miau-treino-reminder', id});
   assert.equal(notifications.length, 2);
   assert.notEqual(notifications[1].options.body, notifications[0].options.body);
