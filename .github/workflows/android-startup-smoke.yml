@@ -38,15 +38,38 @@ jobs:
         run: |
           flutter pub get
           flutter build apk --release --target-platform android-x64
+          test -s build/app/outputs/flutter-apk/app-release.apk
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Prepare Android system image with retry
+        shell: bash
+        run: |
+          sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$manager" ]; then manager="$(command -v sdkmanager)"; fi
+          df -h "$sdk"
+          # Free preinstalled SDK images not needed by this isolated smoke test.
+          # Keep platforms, build tools and the APK already built above.
+          find "$sdk/system-images" -mindepth 1 -maxdepth 1 -type d ! -name android-34 -exec rm -rf {} + 2>/dev/null || true
+          for attempt in 1 2 3; do
+            if "$manager" --install 'system-images;android-34;google_apis;x86_64' && \
+               test -s "$sdk/system-images/android-34/google_apis/x86_64/system.img" && \
+               test -s "$sdk/system-images/android-34/google_apis/x86_64/package.xml"; then
+              exit 0
+            fi
+            echo "::warning::System image download or extraction failed (attempt $attempt/3)"
+            rm -rf "$sdk/system-images/android-34/google_apis/x86_64" "$sdk/.temp"
+            sleep 5
+          done
+          echo "::error::Unable to prepare Android system image; APK startup not tested."
+          exit 1
       - name: Install and open APK on Android
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: 34
           target: google_apis
           arch: x86_64
           disable-animations: true
