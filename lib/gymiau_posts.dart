@@ -76,7 +76,10 @@ class GymiauPosts {
   Uri _objectUri(String path, {bool download = false}) {
     final parts = path.split('/');
     if (parts.length != 2 ||
-        parts.any((part) => !RegExp(r'^[0-9a-fA-F-]+(?:\.(?:jpg|png))?$').hasMatch(part))) {
+        parts.any(
+          (part) =>
+              !RegExp(r'^[0-9a-fA-F-]+(?:\.(?:jpg|png))?$').hasMatch(part),
+        )) {
       throw const FormatException('Caminho de imagem inválido.');
     }
     return Uri.parse(
@@ -92,18 +95,21 @@ class GymiauPosts {
     required String caption,
     String? sessionId,
   }) async {
-    if (image.isEmpty || image.length > maxBytes ||
+    if (image.isEmpty ||
+        image.length > maxBytes ||
         !const {'image/png', 'image/jpeg'}.contains(mime) ||
         caption.runes.length > 500) {
       throw const CloudFailure('Imagem ou legenda inválida.');
     }
-    final draft = GymiauPostReceipt.fromJson(await request(user, 'reserve', {
-      'id': draftId,
-      'kind': sessionId == null ? 'photo' : 'workout',
-      'mime': mime,
-      'caption': caption,
-      if (sessionId != null) 'session': sessionId,
-    }));
+    final draft = GymiauPostReceipt.fromJson(
+      await request(user, 'reserve', {
+        'id': draftId,
+        'kind': sessionId == null ? 'photo' : 'workout',
+        'mime': mime,
+        'caption': caption,
+        if (sessionId != null) 'session': sessionId,
+      }),
+    );
     if (draft.deleted) {
       throw const CloudFailure('Esta publicação foi excluída.');
     }
@@ -127,16 +133,19 @@ class GymiauPosts {
     // original object actually exists before publishing to any group.
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final body = response.body.toLowerCase();
-      final duplicate = response.statusCode == 409 ||
+      final duplicate =
+          response.statusCode == 409 ||
           (response.statusCode == 400 &&
               (body.contains('duplicate') || body.contains('already exists')));
       if (!duplicate) {
-        throw const CloudFailure('Não foi possível enviar a imagem. Tente novamente.');
+        throw const CloudFailure(
+          'Não foi possível enviar a imagem. Tente novamente.',
+        );
       }
     }
-    return GymiauPostReceipt.fromJson(await request(user, 'publish', {
-      'id': draft.id,
-    }));
+    return GymiauPostReceipt.fromJson(
+      await request(user, 'publish', {'id': draft.id}),
+    );
   }
 
   Future<Uint8List> download(String user, String path) async {
@@ -157,16 +166,18 @@ class GymiauPosts {
   /// Hide the post in all groups before removing its object via Storage API.
   /// A failed cleanup can be retried using the same post ID.
   Future<void> delete(String user, String id) async {
-    final receipt = GymiauPostReceipt.fromJson(await request(user, 'delete', {
-      'id': id,
-    }));
+    final receipt = GymiauPostReceipt.fromJson(
+      await request(user, 'delete', {'id': id}),
+    );
     final response = await cloud.client
         .delete(_objectUri(receipt.path), headers: await _headers(user))
         .timeout(const Duration(seconds: 25));
     _requireUser(user);
     if (response.statusCode != 404 &&
         (response.statusCode < 200 || response.statusCode >= 300)) {
-      throw const CloudFailure('Publicação excluída. A limpeza da imagem precisa ser repetida.');
+      throw const CloudFailure(
+        'Publicação excluída. A limpeza da imagem precisa ser repetida.',
+      );
     }
   }
 }
