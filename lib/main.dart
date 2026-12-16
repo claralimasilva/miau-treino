@@ -173,6 +173,9 @@ class _HomeShellState extends State<HomeShell> {
   AppLifecycleListener? _fitnessLifecycle;
   bool _checkingUpdates = false;
   Map<String, dynamic>? _pendingUpdate;
+  String? _pendingWidgetRequest;
+  bool _widgetOpening = false;
+  Timer? _widgetOpenRetry;
 
   Future<void> _checkUpdatesWhenIdle() async {
     bool idle() =>
@@ -249,6 +252,7 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void dispose() {
     _cloudTimer?.cancel();
+    _widgetOpenRetry?.cancel();
     _fitnessLifecycle?.dispose();
     if (isAndroidPlatform) homeWidgetChannel.setMethodCallHandler(null);
     super.dispose();
@@ -276,13 +280,16 @@ class _HomeShellState extends State<HomeShell> {
     });
     if (isAndroidPlatform) {
       _fitnessLifecycle = AppLifecycleListener(
-        onResume: () => unawaited(
-          refreshFitnessWorkQuietly(
-            history: widget.store.workoutActive
-                ? null
-                : widget.store.data.history,
-          ),
-        ),
+        onResume: () {
+          unawaited(_openWidgetContext());
+          unawaited(
+            refreshFitnessWorkQuietly(
+              history: widget.store.workoutActive
+                  ? null
+                  : widget.store.data.history,
+            ),
+          );
+        },
       );
       homeWidgetChannel.setMethodCallHandler((call) async {
         if (call.method == 'widgetOpenAvailable' && mounted) {
@@ -309,18 +316,50 @@ class _HomeShellState extends State<HomeShell> {
     });
   }
 
+  void _retryWidgetOpen() {
+    _widgetOpenRetry?.cancel();
+    if (!mounted) return;
+    _widgetOpenRetry = Timer(const Duration(milliseconds: 350), () {
+      if (mounted) unawaited(_openWidgetContext());
+    });
+  }
+
   Future<bool> _openWidgetContext() async {
     if (!isAndroidPlatform || !mounted) return false;
+    if (_widgetOpening) {
+      _retryWidgetOpen();
+      return true;
+    }
+    _widgetOpening = true;
     try {
-      final requested = await homeWidgetChannel.invokeMethod<String>(
+      final incoming = await homeWidgetChannel.invokeMethod<String>(
         'takeWidgetOpen',
       );
-      if (requested == null || !mounted) return false;
-      if (widget.store.workoutRouteActive) {
-        widget.store.openActiveWidgetExercise?.call();
+      if (!mounted) return false;
+      if (incoming != null) _pendingWidgetRequest = incoming;
+      final requested = _pendingWidgetRequest;
+      if (requested == null) return false;
+      // Don't drop an intent received during startup, a route transition,
+      // or an editor/confirmation. Do not dismiss another dialog silently.
+      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
         return true;
       }
-      if (ModalRoute.of(context)?.isCurrent != true) return false;
+      if (widget.store.workoutRouteActive) {
+        final open = widget.store.openActiveWidgetExercise;
+        if (open == null) {
+          _retryWidgetOpen();
+          return true;
+        }
+        _pendingWidgetRequest = null;
+        open();
+        return true;
+      }
+      if (widget.store.cloudApplying ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        _retryWidgetOpen();
+        return true;
+      }
+      _pendingWidgetRequest = null;
       setState(() => _tab = 0);
       if (widget.store.activeSession case final session?) {
         unawaited(
@@ -379,7 +418,9 @@ class _HomeShellState extends State<HomeShell> {
               .where((item) => item.id == workout.id)
               .firstOrNull;
           if (current != null && current.exercises.isNotEmpty) {
-            unawaited(_startWorkout(context, widget.store, current));
+            unawaited(
+              _startWorkout(context, widget.store, current, openExercise: true),
+            );
           }
         }
         return true;
@@ -388,6 +429,8 @@ class _HomeShellState extends State<HomeShell> {
       // Opening Hoje remains available if the channel is unavailable.
     } on MissingPluginException {
       // Native channel is unavailable on test hosts.
+    } finally {
+      _widgetOpening = false;
     }
     return false;
   }
@@ -3086,6 +3129,7 @@ class _SessionScreenState extends State<_SessionScreen>
   DateTime? _lastActivity;
   bool _saveWarningShown = false;
   bool _widgetSuspended = false;
+  bool _widgetHandoffRequested = false;
   bool _returningToToday = false;
   int _widgetLifecycle = 0;
   WebRestLifecycle? _webRestLifecycle;
@@ -3107,7 +3151,12 @@ class _SessionScreenState extends State<_SessionScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.store.openActiveWidgetExercise = () {
-      if (mounted) setState(() => _showList = false);
+      if (mounted) {
+        setState(() {
+          _showList = _restEndsAt == null && _allExercisesDone;
+          _showDetails = false;
+        });
+      }
     };
     final resume = widget.resume;
     final random = math.Random.secure();
@@ -3121,14 +3170,16 @@ class _SessionScreenState extends State<_SessionScreen>
       _started = _now();
       _workout = widget.workout;
       _completed = _workout.exercises.map((_) => 0).toList();
+      if (widget.openExercise) _showList = false;
     } else {
       _started = resume.started;
       _workout = resume.workout;
       _completed = [...resume.completed];
       _performedSets.addAll(resume.performedSets ?? const []);
       _timedDeadlines.addAll(resume.timedDeadlines);
+      _beforeCheck.addAll(resume.beforeCheck);
       _exerciseIndex = resume.exerciseIndex;
-      if (widget.openExercise) _showList = false;
+      if (widget.openExercise) _showList = _allExercisesDone;
       _lastActivity = resume.lastActivity;
       _restNotificationId = resume.restNotificationId;
       _restNotificationScheduled = resume.restNotificationId != null;
@@ -3142,6 +3193,11 @@ class _SessionScreenState extends State<_SessionScreen>
     }
     _persist();
     _startClock();
+    if (_restEndsAt != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _refreshClock();
+      });
+    }
     if (kIsWeb) {
       _webRestLifecycle = WebRestLifecycle(() {
         if (!mounted) return;
@@ -3165,6 +3221,7 @@ class _SessionScreenState extends State<_SessionScreen>
     restEndsAt: _restEndsAt,
     restNotificationId: _restNotificationScheduled ? _restNotificationId : null,
     timedDeadlines: Map.of(_timedDeadlines),
+    beforeCheck: Map.of(_beforeCheck),
   );
 
   void _persist() {
@@ -3282,28 +3339,49 @@ class _SessionScreenState extends State<_SessionScreen>
   }
 
   Future<void> _yieldToWidget(int generation) async {
-    if (_finishing || _finished || _sessionOverlay != null) return;
+    if (_finishing ||
+        _finished ||
+        _sessionOverlay != null ||
+        _widgetSuspended) {
+      return;
+    }
     setState(() => _widgetSuspended = true);
-    await widget.store.waitForWrites();
-    if (!mounted || generation != _widgetLifecycle) return;
+    _widgetHandoffRequested = false;
     try {
+      // Waiting for the queue alone cannot detect an earlier write failure.
+      // Persist the exact in-memory snapshot before allowing native changes.
+      await widget.store.saveActiveSession(_sessionSnapshot());
+      if (!mounted || generation != _widgetLifecycle) return;
+      _widgetHandoffRequested = true;
       await homeWidgetChannel.invokeMethod<bool>('yieldSessionToWidget');
     } on PlatformException {
       // Flutter remains the owner when the native handoff is unavailable.
     } on MissingPluginException {
       // Test hosts do not provide this channel.
+    } catch (error) {
+      _sessionSaveWarning(error);
     }
   }
 
   Future<void> _resumeFromWidget(int generation) async {
     try {
-      final prior = widget.store.activeSession;
+      await widget.store.waitForWrites();
+      if (!mounted || generation != _widgetLifecycle) return;
+      // If the save failed or resume won the race before the handoff,
+      // keep the newer in-memory state instead of loading a stale snapshot.
+      if (!_widgetHandoffRequested) {
+        setState(() => _widgetSuspended = false);
+        _refreshClock();
+        _startClock();
+        _persist();
+        return;
+      }
       final saved = await widget.store.reloadWidgetSession();
       if (!mounted || generation != _widgetLifecycle) return;
       if (saved == null || saved.id != _sessionId) {
         throw StateError('Sessão alterada. Reabra o aplicativo.');
       }
-      if (saved.encode() != prior?.encode()) {
+      if (saved.encode() != _sessionSnapshot().encode()) {
         setState(() {
           _workout = saved.workout;
           _completed = [...saved.completed];
@@ -3316,7 +3394,14 @@ class _SessionScreenState extends State<_SessionScreen>
           _restNotificationId = saved.restNotificationId;
           _restNotificationScheduled = saved.restNotificationId != null;
           _restRemaining = _restEndsAt == null ? 0 : 1;
-          _beforeCheck.clear();
+          if (_restEndsAt != null) {
+            _showList = false;
+          } else if (_allExercisesDone) {
+            _showList = true;
+          }
+          _beforeCheck
+            ..clear()
+            ..addAll(saved.beforeCheck);
           _timedDeadlines
             ..clear()
             ..addAll(saved.timedDeadlines);
@@ -3328,6 +3413,7 @@ class _SessionScreenState extends State<_SessionScreen>
       return;
     }
     if (!mounted || generation != _widgetLifecycle) return;
+    _widgetHandoffRequested = false;
     setState(() => _widgetSuspended = false);
     _refreshClock();
     _startClock();
@@ -3342,6 +3428,10 @@ class _SessionScreenState extends State<_SessionScreen>
     _endRestNotification('cancelRestFinished');
     super.dispose();
   }
+
+  bool get _allExercisesDone => _workout.exercises.indexed.every(
+    (entry) => _completed[entry.$1] >= entry.$2.completionCount,
+  );
 
   Exercise get _exercise => _workout.exercises[_exerciseIndex];
   int get _done => _completed[_exerciseIndex];

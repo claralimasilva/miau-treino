@@ -38,6 +38,10 @@ Map<String, Object?> workoutWidgetSnapshot(
             ? exercise.timedSummary
             : '${exercise.sets} × ${exercise.reps} · ${exercise.weight.toString().replaceFirst(RegExp(r'\.0$'), '')} kg',
         'rest': exercise.restSeconds,
+        'completedSets': progress[index]
+            .clamp(0, exercise.completionCount)
+            .toInt(),
+        'totalSets': exercise.completionCount,
         'done': progress[index] >= exercise.completionCount,
       },
   ];

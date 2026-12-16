@@ -1,3 +1,11 @@
+# Novidades — Widgets Android (em desenvolvimento)
+
+- Quatro formatos redesenhados com patinha, tema rosa/neutro e destaque independente para o exercício atual.
+- Iniciar treino abre confirmação; Feito conclui o exercício inteiro e Desfazer preserva séries anteriores.
+- Descanso sincronizado com a sessão, com ajuste de ±15 s nos formatos que comportam os controles.
+- Abra a sessão atual pelo widget ou pela notificação de descanso; progresso persistido e proteção contra ações concorrentes.
+- Validação física dos layouts em launchers Android pendente.
+
 # Novidades — Miau Treino Web / iPhone (em desenvolvimento)
 
 - Instalação guiada no iPhone/iPad e layout mais compacto em telas pequenas.

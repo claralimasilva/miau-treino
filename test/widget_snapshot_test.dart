@@ -26,6 +26,19 @@ void main() {
     expect(state['afterRest'], 'Próximo: Esteira');
   });
 
+  test(
+    'widget projects actual series progress separately from prescription',
+    () {
+      final state = workoutWidgetSnapshot(workout, completed: [1, 0]);
+      final rows = (state['rows'] as List).cast<Map<String, Object?>>();
+      expect(rows.first['completedSets'], 1);
+      expect(rows.first['totalSets'], 3);
+      expect(rows.first['done'], false);
+      expect(rows.last['completedSets'], 0);
+      expect(rows.last['totalSets'], 1);
+    },
+  );
+
   test('rest between sets stays on the current exercise', () {
     final state = workoutWidgetSnapshot(
       workout,

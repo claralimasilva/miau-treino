@@ -1,4 +1,168 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/workout_widget" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:background="@drawable/workout_widget_background" android:gravity="top" android:padding="10dp">
-<LinearLayout android:layout_width="0dp" android:layout_weight="2" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center_vertical" android:paddingEnd="6dp"><LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" ><TextView style="@style/MiauWidgetTitle" android:id="@+id/widget_workout_name" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="start" android:text="Treino A" android:textColor="@color/widget_ink" android:textSize="16sp" android:maxLines="1" android:ellipsize="end" android:visibility="visible" android:textStyle="bold"  /><TextView style="@style/MiauWidgetText" android:id="@+id/widget_switch" android:layout_width="wrap_content" android:layout_height="28dp"  android:gravity="center" android:text="Trocar" android:textColor="@color/widget_ink" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" android:visibility="gone" android:textStyle="bold" android:paddingHorizontal="5dp" android:background="@drawable/widget_button" android:layout_margin="2dp" android:minWidth="28dp" /><TextView style="@style/MiauWidgetText" android:id="@+id/widget_undo" android:layout_width="wrap_content" android:layout_height="28dp"  android:gravity="center" android:text="Desfazer" android:textColor="@color/widget_ink" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" android:visibility="gone" android:textStyle="bold" android:paddingHorizontal="5dp" android:background="@drawable/widget_button" android:layout_margin="2dp" android:minWidth="28dp" /></LinearLayout><TextView style="@style/MiauWidgetText" android:id="@+id/widget_title" android:layout_width="match_parent" android:layout_height="wrap_content"  android:gravity="start" android:text="Treino do dia" android:textColor="@color/widget_ink" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" android:visibility="visible"   /><TextView style="@style/MiauWidgetText" android:id="@+id/widget_progress" android:layout_width="match_parent" android:layout_height="wrap_content"  android:gravity="start" android:text="○ ○ ○" android:textColor="@color/widget_ink" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" android:visibility="gone"   /><TextView style="@style/MiauWidgetText" android:id="@+id/widget_hint" android:layout_width="match_parent" android:layout_height="wrap_content"  android:gravity="start" android:text="Uma série de cada vez" android:textColor="@color/widget_ink" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" android:visibility="gone"  android:paddingVertical="4dp" /><LinearLayout android:id="@+id/widget_choices" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:visibility="gone"><TextView style="@style/MiauWidgetText" android:id="@+id/widget_choice1" android:layout_width="0dp" android:layout_weight="1" android:layout_height="34dp" android:layout_margin="2dp" android:gravity="center" android:textColor="@color/widget_ink" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" android:background="@drawable/widget_button" android:visibility="gone" /><TextView style="@style/MiauWidgetText" android:id="@+id/widget_choice2" android:layout_width="0dp" android:layout_weight="1" android:layout_height="34dp" android:layout_margin="2dp" android:gravity="center" android:textColor="@color/widget_ink" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" android:background="@drawable/widget_button" android:visibility="gone" /><TextView style="@style/MiauWidgetText" android:id="@+id/widget_choice3" android:layout_width="0dp" android:layout_weight="1" android:layout_height="34dp" android:layout_margin="2dp" android:gravity="center" android:textColor="@color/widget_ink" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" android:background="@drawable/widget_button" android:visibility="gone" /><TextView style="@style/MiauWidgetText" android:id="@+id/widget_choice4" android:layout_width="0dp" android:layout_weight="1" android:layout_height="34dp" android:layout_margin="2dp" android:gravity="center" android:textColor="@color/widget_ink" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" android:background="@drawable/widget_button" android:visibility="gone" /></LinearLayout></LinearLayout><LinearLayout android:layout_width="0dp" android:layout_weight="3" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center_vertical"><Chronometer style="@style/MiauWidgetTitle" android:id="@+id/widget_rest" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone" android:textColor="@color/widget_ink" android:textSize="23sp" android:textStyle="bold" /><LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" ><TextView style="@style/MiauWidgetText" android:id="@+id/widget_detail" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="start" android:text="" android:textColor="@color/widget_ink" android:textSize="14sp" android:maxLines="2" android:ellipsize="end" android:visibility="gone"   /><TextView style="@style/MiauWidgetText" android:id="@+id/widget_action" android:layout_width="wrap_content" android:layout_height="32dp"  android:gravity="center" android:text="Feito" android:textColor="@color/widget_ink" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" android:visibility="gone" android:textStyle="bold" android:paddingHorizontal="5dp" android:background="@drawable/widget_button" android:layout_margin="2dp" android:minWidth="28dp" /></LinearLayout><LinearLayout android:id="@+id/widget_row2" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:visibility="gone" android:layout_marginTop="3dp" android:background="@drawable/widget_row_background" android:paddingHorizontal="6dp"><TextView style="@style/MiauWidgetText" android:id="@+id/widget_label2" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="start" android:text="" android:textColor="@color/widget_ink" android:textSize="12sp" android:maxLines="2" android:ellipsize="end" android:visibility="visible"   /><TextView style="@style/MiauWidgetText" android:id="@+id/widget_done2" android:layout_width="wrap_content" android:layout_height="32dp"  android:gravity="center" android:text="Feito" android:textColor="@color/widget_ink" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" android:visibility="gone" android:textStyle="bold" android:paddingHorizontal="5dp" android:background="@drawable/widget_button" android:layout_margin="2dp" android:minWidth="28dp" /></LinearLayout><LinearLayout android:id="@+id/widget_row3" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:visibility="gone" android:layout_marginTop="3dp" android:background="@drawable/widget_row_background" android:paddingHorizontal="6dp"><TextView style="@style/MiauWidgetText" android:id="@+id/widget_label3" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="start" android:text="" android:textColor="@color/widget_ink" android:textSize="12sp" android:maxLines="2" android:ellipsize="end" android:visibility="visible"   /><TextView style="@style/MiauWidgetText" android:id="@+id/widget_done3" android:layout_width="wrap_content" android:layout_height="32dp"  android:gravity="center" android:text="Feito" android:textColor="@color/widget_ink" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" android:visibility="gone" android:textStyle="bold" android:paddingHorizontal="5dp" android:background="@drawable/widget_button" android:layout_margin="2dp" android:minWidth="28dp" /></LinearLayout><LinearLayout android:id="@+id/widget_row4" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:visibility="gone" android:layout_marginTop="3dp" android:background="@drawable/widget_row_background" android:paddingHorizontal="6dp"><TextView style="@style/MiauWidgetText" android:id="@+id/widget_label4" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="start" android:text="" android:textColor="@color/widget_ink" android:textSize="12sp" android:maxLines="2" android:ellipsize="end" android:visibility="visible"   /><TextView style="@style/MiauWidgetText" android:id="@+id/widget_done4" android:layout_width="wrap_content" android:layout_height="32dp"  android:gravity="center" android:text="Feito" android:textColor="@color/widget_ink" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" android:visibility="gone" android:textStyle="bold" android:paddingHorizontal="5dp" android:background="@drawable/widget_button" android:layout_margin="2dp" android:minWidth="28dp" /></LinearLayout><LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" ><TextView style="@style/MiauWidgetText" android:id="@+id/widget_previous" android:layout_width="0dp" android:layout_height="26dp" android:layout_weight="1" android:gravity="center" android:text="‹" android:textColor="@color/widget_ink" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" android:visibility="gone" android:textStyle="bold" android:paddingHorizontal="5dp" android:background="@drawable/widget_button" android:layout_margin="2dp" android:minWidth="28dp" /><TextView style="@style/MiauWidgetText" android:id="@+id/widget_minus" android:layout_width="0dp" android:layout_height="26dp" android:layout_weight="1" android:gravity="center" android:text="−15 s" android:textColor="@color/widget_ink" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" android:visibility="gone" android:textStyle="bold" android:paddingHorizontal="5dp" android:background="@drawable/widget_button" android:layout_margin="2dp" android:minWidth="28dp" /><TextView style="@style/MiauWidgetText" android:id="@+id/widget_plus" android:layout_width="0dp" android:layout_height="26dp" android:layout_weight="1" android:gravity="center" android:text="+15 s" android:textColor="@color/widget_ink" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" android:visibility="gone" android:textStyle="bold" android:paddingHorizontal="5dp" android:background="@drawable/widget_button" android:layout_margin="2dp" android:minWidth="28dp" /><TextView style="@style/MiauWidgetText" android:id="@+id/widget_next" android:layout_width="0dp" android:layout_height="26dp" android:layout_weight="1" android:gravity="center" android:text="›" android:textColor="@color/widget_ink" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" android:visibility="gone" android:textStyle="bold" android:paddingHorizontal="5dp" android:background="@drawable/widget_button" android:layout_margin="2dp" android:minWidth="28dp" /></LinearLayout></LinearLayout>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/workout_widget" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="top" android:padding="7dp"
+    android:background="@drawable/workout_widget_background">
+    <LinearLayout  android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+      <ImageView android:id="@+id/widget_paw" android:layout_width="20dp" android:layout_height="20dp" android:layout_marginEnd="4dp" android:src="@drawable/widget_paw" android:tint="@color/widget_accent" android:contentDescription="@null" />
+      <TextView android:id="@+id/widget_workout_name"
+          style="@style/MiauWidgetTitle"
+          android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+          android:textSize="16sp" android:textColor="@color/widget_ink"
+          android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
+          android:visibility="visible" android:textStyle="bold" android:text="Treino A"  />
+      <TextView android:id="@+id/widget_switch"
+          style="@style/MiauWidgetText"
+          android:layout_width="wrap_content" android:layout_height="28dp"
+          android:textSize="12sp" android:textColor="@color/widget_ink"
+          android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
+          android:visibility="gone" android:textStyle="bold" android:text="Trocar" android:gravity="center" android:layout_marginStart="2dp" android:layout_marginTop="2dp" android:layout_marginBottom="2dp" android:minWidth="28dp" android:paddingStart="5dp" android:paddingEnd="5dp" android:contentDescription="Trocar ficha" android:background="@drawable/widget_button" />
+      <TextView android:id="@+id/widget_undo"
+          style="@style/MiauWidgetText"
+          android:layout_width="wrap_content" android:layout_height="28dp"
+          android:textSize="12sp" android:textColor="@color/widget_ink"
+          android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
+          android:visibility="gone" android:textStyle="bold" android:text="Desfazer" android:gravity="center" android:layout_marginStart="2dp" android:layout_marginTop="2dp" android:layout_marginBottom="2dp" android:minWidth="28dp" android:paddingStart="5dp" android:paddingEnd="5dp" android:contentDescription="Desfazer conclusão" android:background="@drawable/widget_button" />
+    </LinearLayout>
+    <TextView android:id="@+id/widget_title"
+        style="@style/MiauWidgetText"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textSize="11sp" android:textColor="@color/widget_ink"
+        android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
+        android:visibility="visible" android:textStyle="bold" android:text="Treino sugerido · 5 exercícios" android:layout_marginTop="2dp" />
+    <TextView android:id="@+id/widget_progress"
+        style="@style/MiauWidgetText"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textSize="11sp" android:textColor="@color/widget_ink"
+        android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
+        android:visibility="gone" android:text="● ● ○ ○ ○" android:layout_marginTop="2dp" />
+    <LinearLayout android:id="@+id/widget_choices" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:visibility="gone" android:layout_marginTop="3dp">
+      <TextView android:id="@+id/widget_choice1"
+          style="@style/MiauWidgetText"
+          android:layout_width="0dp" android:layout_height="30dp" android:layout_weight="1"
+          android:textSize="12sp" android:textColor="@color/widget_ink"
+          android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
+          android:visibility="gone" android:textStyle="bold" android:text="A" android:gravity="center" android:layout_marginStart="2dp" android:layout_marginTop="2dp" android:layout_marginBottom="2dp" android:minWidth="28dp" android:paddingStart="5dp" android:paddingEnd="5dp" android:contentDescription="A" android:background="@drawable/widget_button" />
+      <TextView android:id="@+id/widget_choice2"
+          style="@style/MiauWidgetText"
+          android:layout_width="0dp" android:layout_height="30dp" android:layout_weight="1"
+          android:textSize="12sp" android:textColor="@color/widget_ink"
+          android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
+          android:visibility="gone" android:textStyle="bold" android:text="B" android:gravity="center" android:layout_marginStart="2dp" android:layout_marginTop="2dp" android:layout_marginBottom="2dp" android:minWidth="28dp" android:paddingStart="5dp" android:paddingEnd="5dp" android:contentDescription="B" android:background="@drawable/widget_button" />
+      <TextView android:id="@+id/widget_choice3"
+          style="@style/MiauWidgetText"
+          android:layout_width="0dp" android:layout_height="30dp" android:layout_weight="1"
+          android:textSize="12sp" android:textColor="@color/widget_ink"
+          android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
+          android:visibility="gone" android:textStyle="bold" android:text="C" android:gravity="center" android:layout_marginStart="2dp" android:layout_marginTop="2dp" android:layout_marginBottom="2dp" android:minWidth="28dp" android:paddingStart="5dp" android:paddingEnd="5dp" android:contentDescription="C" android:background="@drawable/widget_button" />
+      <TextView android:id="@+id/widget_choice4"
+          style="@style/MiauWidgetText"
+          android:layout_width="0dp" android:layout_height="30dp" android:layout_weight="1"
+          android:textSize="12sp" android:textColor="@color/widget_ink"
+          android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
+          android:visibility="gone" android:textStyle="bold" android:text="D" android:gravity="center" android:layout_marginStart="2dp" android:layout_marginTop="2dp" android:layout_marginBottom="2dp" android:minWidth="28dp" android:paddingStart="5dp" android:paddingEnd="5dp" android:contentDescription="D" android:background="@drawable/widget_button" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/widget_primary" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="5dp" android:background="@drawable/widget_primary_card" android:padding="6dp">
+      <LinearLayout  android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" >
+        <TextView android:id="@+id/widget_current_name"
+            style="@style/MiauWidgetTitle"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textSize="15sp" android:textColor="@color/widget_ink"
+            android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
+            android:visibility="visible" android:textStyle="bold" android:text="Agachamento sumô"  />
+        <Chronometer android:id="@+id/widget_rest" style="@style/MiauWidgetTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone" android:includeFontPadding="false" android:textSize="24sp" android:textStyle="bold" android:textColor="@color/widget_ink" />
+        <TextView android:id="@+id/widget_detail"
+            style="@style/MiauWidgetText"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textSize="12sp" android:textColor="@color/widget_ink"
+            android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
+            android:visibility="visible" android:text="3 × 12 · 10 kg" android:layout_marginTop="2dp" />
+      </LinearLayout>
+      <TextView android:id="@+id/widget_action"
+          style="@style/MiauWidgetText"
+          android:layout_width="wrap_content" android:layout_height="36dp"
+          android:textSize="13sp" android:textColor="@color/widget_on_accent"
+          android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
+          android:visibility="visible" android:textStyle="bold" android:text="Iniciar treino" android:gravity="center" android:layout_marginStart="6dp" android:layout_marginTop="2dp" android:layout_marginBottom="2dp" android:minWidth="28dp" android:paddingStart="5dp" android:paddingEnd="5dp" android:contentDescription="Iniciar treino" android:background="@drawable/widget_primary_button" android:textAlignment="center" />
+    </LinearLayout>
+    <TextView android:id="@+id/widget_hint"
+        style="@style/MiauWidgetText"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textSize="11sp" android:textColor="@color/widget_ink"
+        android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
+        android:visibility="gone" android:textStyle="bold" android:text="Outros exercícios" android:layout_marginTop="5dp" />
+    <LinearLayout android:id="@+id/widget_row2" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:visibility="gone" android:layout_marginTop="4dp" android:background="@drawable/widget_row_background" android:paddingStart="8dp" android:paddingEnd="4dp" android:paddingTop="3dp" android:paddingBottom="3dp">
+      <TextView android:id="@+id/widget_label2"
+          style="@style/MiauWidgetText"
+          android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+          android:textSize="12sp" android:textColor="@color/widget_ink"
+          android:includeFontPadding="false" android:maxLines="2" android:ellipsize="end"
+          android:visibility="visible"  />
+      <TextView android:id="@+id/widget_done2"
+          style="@style/MiauWidgetText"
+          android:layout_width="wrap_content" android:layout_height="34dp"
+          android:textSize="12sp" android:textColor="@color/widget_ink"
+          android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
+          android:visibility="gone" android:textStyle="bold" android:text="Feito" android:gravity="center" android:layout_marginStart="2dp" android:layout_marginTop="2dp" android:layout_marginBottom="2dp" android:minWidth="28dp" android:paddingStart="5dp" android:paddingEnd="5dp" android:contentDescription="Feito" android:background="@drawable/widget_button" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/widget_row3" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:visibility="gone" android:layout_marginTop="4dp" android:background="@drawable/widget_row_background" android:paddingStart="8dp" android:paddingEnd="4dp" android:paddingTop="3dp" android:paddingBottom="3dp">
+      <TextView android:id="@+id/widget_label3"
+          style="@style/MiauWidgetText"
+          android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+          android:textSize="12sp" android:textColor="@color/widget_ink"
+          android:includeFontPadding="false" android:maxLines="2" android:ellipsize="end"
+          android:visibility="visible"  />
+      <TextView android:id="@+id/widget_done3"
+          style="@style/MiauWidgetText"
+          android:layout_width="wrap_content" android:layout_height="34dp"
+          android:textSize="12sp" android:textColor="@color/widget_ink"
+          android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
+          android:visibility="gone" android:textStyle="bold" android:text="Feito" android:gravity="center" android:layout_marginStart="2dp" android:layout_marginTop="2dp" android:layout_marginBottom="2dp" android:minWidth="28dp" android:paddingStart="5dp" android:paddingEnd="5dp" android:contentDescription="Feito" android:background="@drawable/widget_button" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/widget_row4" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:visibility="gone" android:layout_marginTop="4dp" android:background="@drawable/widget_row_background" android:paddingStart="8dp" android:paddingEnd="4dp" android:paddingTop="3dp" android:paddingBottom="3dp">
+      <TextView android:id="@+id/widget_label4"
+          style="@style/MiauWidgetText"
+          android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+          android:textSize="12sp" android:textColor="@color/widget_ink"
+          android:includeFontPadding="false" android:maxLines="2" android:ellipsize="end"
+          android:visibility="visible"  />
+      <TextView android:id="@+id/widget_done4"
+          style="@style/MiauWidgetText"
+          android:layout_width="wrap_content" android:layout_height="34dp"
+          android:textSize="12sp" android:textColor="@color/widget_ink"
+          android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
+          android:visibility="gone" android:textStyle="bold" android:text="Feito" android:gravity="center" android:layout_marginStart="2dp" android:layout_marginTop="2dp" android:layout_marginBottom="2dp" android:minWidth="28dp" android:paddingStart="5dp" android:paddingEnd="5dp" android:contentDescription="Feito" android:background="@drawable/widget_button" />
+    </LinearLayout>
+    <LinearLayout  android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="2dp">
+      <TextView android:id="@+id/widget_previous"
+          style="@style/MiauWidgetText"
+          android:layout_width="0dp" android:layout_height="30dp" android:layout_weight="1"
+          android:textSize="12sp" android:textColor="@color/widget_ink"
+          android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
+          android:visibility="gone" android:textStyle="bold" android:text="‹" android:gravity="center" android:layout_marginStart="2dp" android:layout_marginTop="2dp" android:layout_marginBottom="2dp" android:minWidth="28dp" android:paddingStart="5dp" android:paddingEnd="5dp" android:contentDescription="Página anterior" android:background="@drawable/widget_button" />
+      <TextView android:id="@+id/widget_page"
+          style="@style/MiauWidgetText"
+          android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+          android:textSize="11sp" android:textColor="@color/widget_ink"
+          android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
+          android:visibility="gone" android:gravity="center" />
+      <TextView android:id="@+id/widget_next"
+          style="@style/MiauWidgetText"
+          android:layout_width="0dp" android:layout_height="30dp" android:layout_weight="1"
+          android:textSize="12sp" android:textColor="@color/widget_ink"
+          android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
+          android:visibility="gone" android:textStyle="bold" android:text="›" android:gravity="center" android:layout_marginStart="2dp" android:layout_marginTop="2dp" android:layout_marginBottom="2dp" android:minWidth="28dp" android:paddingStart="5dp" android:paddingEnd="5dp" android:contentDescription="Próxima página" android:background="@drawable/widget_button" />
+      <TextView android:id="@+id/widget_minus"
+          style="@style/MiauWidgetText"
+          android:layout_width="0dp" android:layout_height="30dp" android:layout_weight="1"
+          android:textSize="12sp" android:textColor="@color/widget_ink"
+          android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
+          android:visibility="gone" android:textStyle="bold" android:text="−15 s" android:gravity="center" android:layout_marginStart="2dp" android:layout_marginTop="2dp" android:layout_marginBottom="2dp" android:minWidth="28dp" android:paddingStart="5dp" android:paddingEnd="5dp" android:contentDescription="Diminuir descanso em 15 segundos" android:background="@drawable/widget_button" />
+      <TextView android:id="@+id/widget_plus"
+          style="@style/MiauWidgetText"
+          android:layout_width="0dp" android:layout_height="30dp" android:layout_weight="1"
+          android:textSize="12sp" android:textColor="@color/widget_ink"
+          android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
+          android:visibility="gone" android:textStyle="bold" android:text="+15 s" android:gravity="center" android:layout_marginStart="2dp" android:layout_marginTop="2dp" android:layout_marginBottom="2dp" android:minWidth="28dp" android:paddingStart="5dp" android:paddingEnd="5dp" android:contentDescription="Aumentar descanso em 15 segundos" android:background="@drawable/widget_button" />
+    </LinearLayout>
 </LinearLayout>

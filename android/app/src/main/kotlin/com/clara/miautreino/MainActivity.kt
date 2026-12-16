@@ -71,6 +71,8 @@ class MainActivity : FlutterActivity() {
             pendingWidgetOpen = intent.getStringExtra("workoutId") ?: ""
             homeWidgetChannel?.invokeMethod("widgetOpenAvailable", null)
         }
+        // Do not replay the original widget intent after activity recreation.
+        setIntent(intent)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
@@ -103,6 +105,9 @@ class MainActivity : FlutterActivity() {
                 } else if (call.method == "takeWidgetOpen") {
                     val requested = pendingWidgetOpen
                     pendingWidgetOpen = null
+                    if (requested != null && intent?.action == WorkoutWidgetProvider.OPEN_TODAY) {
+                        setIntent(Intent(this@MainActivity, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
+                    }
                     result.success(requested)
                 } else if (call.method == "takeGymiauInvite") {
                     val code = pendingGymiauInvite
@@ -479,6 +484,9 @@ class MainActivity : FlutterActivity() {
         super.onResume()
         WorkoutWidgetProvider.refresh(this)
         WorkoutReminder.ensureScheduled(this)
+        if (pendingWidgetOpen != null) {
+            homeWidgetChannel?.invokeMethod("widgetOpenAvailable", null)
+        }
     }
 
     override fun onDestroy() {
