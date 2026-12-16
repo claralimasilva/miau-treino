@@ -95,6 +95,50 @@ class _GymiauFeedState extends State<GymiauFeed> {
     }
   }
 
+  Future<void> _moderate(Map<String, dynamic> row) async {
+    if (_busy || !_valid || trainingCloudBusy || !widget.group.owner) return;
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Remover deste grupo?'),
+        content: const Text(
+          'A publicação continuará disponível nos outros grupos do autor.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Remover'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirm != true || !_valid || _busy || trainingCloudBusy) {
+      return;
+    }
+    trainingCloudBusy = true;
+    setState(() => _busy = true);
+    try {
+      await _api.moderate(widget.user, widget.group.id, row['id'] as String);
+      if (mounted && _valid) {
+        setState(() => _rows.removeWhere((item) => item['id'] == row['id']));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Não foi possível remover do grupo.')),
+        );
+      }
+    } finally {
+      trainingCloudBusy = false;
+      if (mounted) setState(() => _busy = false);
+    }
+    if (mounted && _valid) await _load();
+  }
+
   Future<void> _compose() async {
     await showGymiauComposer(context);
     if (mounted) await _load();
@@ -181,6 +225,9 @@ class _GymiauFeedState extends State<GymiauFeed> {
                   user: widget.user,
                   api: _api,
                   onManage: row['mine'] == true ? _manage : null,
+                  onModerate: widget.group.owner && !_busy && _valid
+                      ? () => _moderate(row)
+                      : null,
                 );
               },
             ),
@@ -195,12 +242,14 @@ class _FeedCard extends StatefulWidget {
     required this.user,
     required this.api,
     this.onManage,
+    this.onModerate,
   });
 
   final Map<String, dynamic> row;
   final String user;
   final GymiauPosts api;
   final VoidCallback? onManage;
+  final VoidCallback? onModerate;
 
   @override
   State<_FeedCard> createState() => _FeedCardState();
@@ -242,18 +291,36 @@ class _FeedCardState extends State<_FeedCard> {
             leading: GymiauAvatar(value: row['author_avatar'] as String?),
             title: Text(row['author_name'] as String),
             subtitle: Text(date),
-            trailing: widget.onManage == null
+            trailing: widget.onManage == null && widget.onModerate == null
                 ? null
-                : IconButton(
-                    tooltip: 'Gerenciar minha publicação',
-                    onPressed: widget.onManage,
-                    icon: const Icon(Icons.more_vert),
+                : PopupMenuButton<String>(
+                    onSelected: (action) {
+                      if (action == 'manage') {
+                        widget.onManage?.call();
+                      } else {
+                        widget.onModerate?.call();
+                      }
+                    },
+                    itemBuilder: (_) => [
+                      if (widget.onManage != null)
+                        const PopupMenuItem(
+                          value: 'manage',
+                          child: Text('Gerenciar minha publicação'),
+                        ),
+                      if (widget.onModerate != null)
+                        const PopupMenuItem(
+                          value: 'moderate',
+                          child: Text('Remover deste grupo'),
+                        ),
+                    ],
                   ),
           ),
           if (workout)
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: Text('Treino registrado no Miau Treino'),
+              child: Text(
+                'Card de treino informado pelo autor (não verificado)',
+              ),
             ),
           FutureBuilder<Uint8List>(
             future: _image,

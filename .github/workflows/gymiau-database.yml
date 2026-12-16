@@ -49,4 +49,8 @@ jobs:
             -f supabase/sql/batch_11_01_gymiau_feed.sql \
             -f supabase/sql/tests/gymiau_posts_test.sql \
             -f supabase/sql/batch_10_02_gymiau_maintenance.sql \
-            -f supabase/sql/tests/gymiau_maintenance_test.sql
+            -f supabase/sql/tests/gymiau_maintenance_test.sql \
+            -f supabase/sql/batch_12_01_gymiau_security.sql \
+            -f supabase/sql/tests/gymiau_security_test.sql \
+            -f supabase/sql/batch_12_02_gymiau_privacy.sql \
+            -f supabase/sql/tests/gymiau_privacy_test.sql

@@ -62,7 +62,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Participante'), findsOneWidget);
-      expect(find.text('Treino registrado no Miau Treino'), findsOneWidget);
+      expect(
+        find.text('Card de treino informado pelo autor (não verificado)'),
+        findsOneWidget,
+      );
       expect(find.byTooltip('Atualizar feed'), findsOneWidget);
       expect(find.byTooltip('Minhas publicações'), findsOneWidget);
       expect(tester.takeException(), isNull);

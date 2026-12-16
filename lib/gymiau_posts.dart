@@ -71,6 +71,12 @@ class GymiauPosts {
         .timeout(const Duration(seconds: 25));
     _requireUser(user);
     if (response.statusCode < 200 || response.statusCode >= 300) {
+      if (response.statusCode == 400 &&
+          response.body.contains('Daily upload limit')) {
+        throw const CloudFailure(
+          'Limite de 20 novos envios em 24 horas atingido.',
+        );
+      }
       throw const CloudFailure('Não foi possível concluir a publicação.');
     }
     return jsonDecode(response.body) as Map<String, dynamic>;
@@ -206,6 +212,24 @@ class GymiauPosts {
     }
     final result = jsonDecode(response.body) as Map<String, dynamic>;
     return (result['posts'] as List).cast<Map<String, dynamic>>();
+  }
+
+  Future<void> moderate(String user, String group, String id) async {
+    final response = await cloud.client
+        .post(
+          Uri.parse('$cloudUrl/rest/v1/rpc/gymiau_moderate_post'),
+          headers: await _headers(user),
+          body: jsonEncode({
+            'expected_user': user,
+            'group_id': group,
+            'post_id': id,
+          }),
+        )
+        .timeout(const Duration(seconds: 25));
+    _requireUser(user);
+    if (response.statusCode != 200) {
+      throw const CloudFailure('Não foi possível remover deste grupo.');
+    }
   }
 
   Future<void> finishUploadedDraft(String user, String id) async {
