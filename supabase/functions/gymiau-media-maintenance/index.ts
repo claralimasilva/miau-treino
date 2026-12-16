@@ -63,7 +63,7 @@ Deno.serve(async (request: Request) => {
     const paths: string[] = await response.json();
     for (const path of paths) {
       try {
-        if (!/^[0-9a-f-]{36}\\/[0-9a-f-]{36}\\.jpg$/.test(path)) throw new Error("invalid banner path");
+        if (!/^[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/.test(path)) throw new Error("invalid banner path");
         const removed = await fetch(base + "/storage/v1/object/gymiau-banners/" + path, {
           method: "DELETE", headers: auth,
         });

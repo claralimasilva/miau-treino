@@ -25,3 +25,7 @@ Cabeçalho com capa, contagem real de membros e papel atualizado. Abas Publicaç
 
 ## Etapa 4 — classificação
 Ranking no servidor por dias distintos de publicação no calendário America/Fortaleza. Semana (segunda a domingo), mês e ano correntes, geral. Fotos e cards publicados contam como check-ins declarados; excluídos, moderados, drafts e registros futuros não contam. Somente membros atuais; empate usa rank de competição (1,1,3), zero dias incluso; nenhuma métrica verificada. Filtros e retry na aba Classificação. SQL e testes Flutter acrescentados; deploy e CI pendentes.
+
+
+## Etapa 5 — revisão final
+Correção de análise Dart e do padrão de validação de caminhos da função de manutenção de capas. A implantação será registrada no PR após confirmação no Supabase. Testes físicos e HTTP autenticado com contas reais permanecem separados dos testes SQL.

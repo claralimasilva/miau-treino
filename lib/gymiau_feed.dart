@@ -235,8 +235,9 @@ class _GymiauFeedState extends State<GymiauFeed> {
         _rankingBusy ||
         !_verified ||
         !_valid ||
-        trainingCloudBusy)
+        trainingCloudBusy) {
       return;
+    }
     final generation = _generation;
     setState(() {
       _membersBusy = true;
