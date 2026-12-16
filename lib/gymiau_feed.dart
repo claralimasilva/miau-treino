@@ -1,3 +1,4 @@
+// ignore: deprecated_member_use
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -12,24 +13,25 @@ import 'gymiau_my_posts.dart';
 import 'gymiau_posts.dart';
 
 class GymiauFeed extends StatefulWidget {
-  const GymiauFeed({super.key, required this.user, required this.group});
+  const GymiauFeed({super.key, required this.user, required this.group, this.cloud});
 
   final String user;
   final GymiauGroup group;
+  final MiauCloud? cloud;
 
   @override
   State<GymiauFeed> createState() => _GymiauFeedState();
 }
 
 class _GymiauFeedState extends State<GymiauFeed> {
-  final _api = GymiauPosts(trainingCloudClient);
+  late final _api = GymiauPosts(widget.cloud ?? trainingCloudClient);
   List<Map<String, dynamic>> _rows = [];
   bool _busy = false;
   bool _more = false;
   String? _error;
   int _generation = 0;
 
-  bool get _valid => trainingCloudClient.userId == widget.user;
+  bool get _valid => _api.cloud.userId == widget.user;
 
   @override
   void initState() {
@@ -103,7 +105,7 @@ class _GymiauFeedState extends State<GymiauFeed> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(widget.group.name),
+      title: Text(widget.group.name, maxLines: 1, overflow: TextOverflow.ellipsis),
       actions: [
         IconButton(
           tooltip: 'Minhas publicações',
@@ -213,7 +215,7 @@ class _FeedCardState extends State<_FeedCard> {
 
   @override
   Widget build(BuildContext context) {
-    if (trainingCloudClient.userId != widget.user) {
+    if (widget.api.cloud.userId != widget.user) {
       return const SizedBox.shrink();
     }
     final row = widget.row;
@@ -247,14 +249,13 @@ class _FeedCardState extends State<_FeedCard> {
           FutureBuilder<Uint8List>(
             future: _image,
             builder: (context, snapshot) {
-              if (trainingCloudClient.userId != widget.user) {
+              if (widget.api.cloud.userId != widget.user) {
                 return const SizedBox.shrink();
               }
               if (snapshot.hasError) {
-                return TextButton.icon(
+                return TextButton(
                   onPressed: () => setState(_download),
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Imagem indisponível. Tentar novamente'),
+                  child: const Text('Imagem indisponível. Tentar novamente'),
                 );
               }
               if (!snapshot.hasData) {
@@ -265,6 +266,7 @@ class _FeedCardState extends State<_FeedCard> {
               }
               return Image.memory(
                 snapshot.data!,
+                cacheWidth: workout ? null : 1000,
                 fit: BoxFit.contain,
                 semanticLabel: workout ? 'Card de treino' : 'Foto de treino',
                 errorBuilder: (_, error, stackTrace) =>

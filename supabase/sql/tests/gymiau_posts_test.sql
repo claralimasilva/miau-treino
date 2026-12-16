@@ -89,3 +89,45 @@ begin
  if jsonb_array_length(r->'posts')<>0 then raise exception 'Deleted post visible'; end if;
 end $$;
 rollback;
+
+-- Separate fixture transaction: 25 posts with identical publication timestamps.
+-- Seed directly as the database owner to avoid the daily upload quota.
+begin;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+select public.gymiau_action('00000000-0000-0000-0000-000000000001','profile','{"name":"Pagination"}');
+select public.gymiau_action('00000000-0000-0000-0000-000000000001','create','{"id":"00000000-0000-0000-0000-000000000041","name":"Pagination"}');
+reset role;
+insert into gymiau_private.posts(id,author_id,object_path,kind,mime,published_at)
+select ('00000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid,
+  '00000000-0000-0000-0000-000000000001',
+  '00000000-0000-0000-0000-000000000001/'||('00000000-0000-0000-0000-'||lpad(i::text,12,'0'))||'.jpg',
+  'photo','image/jpeg',now()
+from generate_series(101,125) i;
+insert into gymiau_private.post_groups(post_id,group_id)
+select id,'00000000-0000-0000-0000-000000000041' from gymiau_private.posts
+where author_id='00000000-0000-0000-0000-000000000001';
+set local role authenticated;
+do $$
+declare
+ a uuid:='00000000-0000-0000-0000-000000000001';
+ g uuid:='00000000-0000-0000-0000-000000000041';
+ first_page jsonb;
+ second_page jsonb;
+ last_row jsonb;
+begin
+ first_page:=public.gymiau_group_feed(a,g)->'posts';
+ if jsonb_array_length(first_page)<>20 then raise exception 'First page size'; end if;
+ last_row:=first_page->19;
+ second_page:=public.gymiau_group_feed(a,g,(last_row->>'published_at')::timestamptz,(last_row->>'id')::uuid)->'posts';
+ if jsonb_array_length(second_page)<>5 then raise exception 'Second page size'; end if;
+ if exists(select 1 from jsonb_array_elements(first_page) x
+   join jsonb_array_elements(second_page) y on x->>'id'=y->>'id') then
+   raise exception 'Overlapping cursor pages';
+ end if;
+ if first_page->0->>'id'<>'00000000-0000-0000-0000-000000000125'
+    or second_page->4->>'id'<>'00000000-0000-0000-0000-000000000101' then
+    raise exception 'Incorrect tie-break ordering';
+ end if;
+end $$;
+rollback;
