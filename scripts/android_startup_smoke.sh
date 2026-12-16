@@ -19,8 +19,8 @@ sleep 5
 check_alive
 collect
 # Reject an AndroidRuntime fatal exception from this app, even after a restart.
-if grep -E 'Process: com\.clara\.miautreino(,|:)' android-startup.log; then
+if grep -E 'AndroidRuntime.*Process: com\.clara\.miautreino(,|:)' android-startup.log; then
   echo 'Application crash detected during smoke test.'
   exit 1
 fi
-echo 'Release APK remained alive and resumed on API 35.'
+echo 'Release APK remained alive and resumed on API 34.'
