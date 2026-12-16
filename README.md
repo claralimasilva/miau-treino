@@ -44,7 +44,7 @@ Em Ajustes → Widgets, selecione rosa Miau ou neutro. Ambos seguem o modo claro
 
 ## Dados, Conta Miau e backup
 
-- **Sem conta:** fichas e histórico ficam locais. A web mantém a sessão da Conta Miau somente em memória: recarregar exige novo login. No Android, credenciais de sessão são armazenadas com proteção do sistema.
+- **Sem conta:** fichas e histórico ficam locais. A Conta Miau mantém a sessão entre reaberturas: no Android, armazenamento protegido pelo sistema; na web, armazenamento do navegador via Flutter Secure Storage/WebCrypto (HTTPS ou localhost). Não guarda a senha nem usa SharedPreferences para tokens. A web depende da disponibilidade do armazenamento, não equivale à proteção de um cofre nativo e não protege contra scripts maliciosos da mesma origem. Use Sair da conta em dispositivos compartilhados; limpar dados do site remove a sessão.
 - **Conta Miau:** Ajustes → Conta Miau e backup. Entre com o e-mail dos demais apps Miau ou crie uma conta, confirme pelo código/link e entre.
 - **Sincronização:** faça a primeira sincronização manual. Depois, se desejar, ative a sincronização a cada sete dias quando o app estiver aberto. Conflitos são apresentados para escolha manual; dados locais de outra conta não são enviados automaticamente.
 - **Arquivo JSON:** exporte em Ajustes → Conta Miau e backup → Exportar backup. Importe o arquivo no novo aparelho, revise a confirmação de substituição e guarde o original. O formato é compatível entre Android e web. Na web, o limite é 32 MB.

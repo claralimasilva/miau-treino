@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
@@ -28,7 +27,7 @@ class CloudSnapshot {
 class MiauCloud {
   MiauCloud(this.client, {FlutterSecureStorage? secure, bool? persistSession})
     : secure = secure ?? const FlutterSecureStorage(),
-      persistSession = persistSession ?? !kIsWeb;
+      persistSession = persistSession ?? true;
   final bool persistSession;
   final http.Client client;
   final FlutterSecureStorage secure;
@@ -69,7 +68,13 @@ class MiauCloud {
         DateTime.now().millisecondsSinceEpoch +
         ((data['expires_in'] as num? ?? 3600) * 1000).toInt();
     if (persistSession) {
-      await secure.write(key: sessionKey, value: jsonEncode(data));
+      try {
+        await secure.write(key: sessionKey, value: jsonEncode(data));
+      } catch (_) {
+        throw const CloudFailure(
+          'Não foi possível guardar a sessão. Permita o armazenamento do aplicativo e tente novamente.',
+        );
+      }
     }
     session = data;
   }
