@@ -454,7 +454,10 @@ class _HomeShellState extends State<HomeShell> {
           ),
           NavigationDestination(
             icon: MiauIcon.navigation(Icons.groups_rounded),
-            selectedIcon: MiauIcon.navigation(Icons.groups_rounded, selected: true),
+            selectedIcon: MiauIcon.navigation(
+              Icons.groups_rounded,
+              selected: true,
+            ),
             label: 'Gymiau',
           ),
           NavigationDestination(

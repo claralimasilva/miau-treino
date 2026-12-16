@@ -32,8 +32,10 @@ class _GymiauScreenState extends State<GymiauScreen> {
     _load();
   }
 
-  Future<void> _load([String operation = 'list',
-    Map<String, Object> payload = const {}]) async {
+  Future<void> _load([
+    String operation = 'list',
+    Map<String, Object> payload = const {},
+  ]) async {
     if (!mounted) return;
     setState(() {
       _busy = true;
@@ -185,11 +187,9 @@ class _GymiauScreenState extends State<GymiauScreen> {
     trainingCloudBusy = true;
     List<dynamic>? members;
     try {
-      final data = await GymiauClient(_cloud).request(
-        user,
-        'members',
-        {'id': group.id},
-      );
+      final data = await GymiauClient(
+        _cloud,
+      ).request(user, 'members', {'id': group.id});
       members = data['members'] as List;
     } catch (error) {
       _error = error is CloudFailure
@@ -234,10 +234,12 @@ class _GymiauScreenState extends State<GymiauScreen> {
         ],
       ),
     );
-    if (removed != null && mounted && await _confirm(
-      'Remover participante?',
-      'A pessoa perderá o acesso ao grupo. Você pode renovar o convite.',
-    )) {
+    if (removed != null &&
+        mounted &&
+        await _confirm(
+          'Remover participante?',
+          'A pessoa perderá o acesso ao grupo. Você pode renovar o convite.',
+        )) {
       if (mounted) await _load('remove', {'id': group.id, 'user': removed});
     }
   }
@@ -255,7 +257,10 @@ class _GymiauScreenState extends State<GymiauScreen> {
         );
       }
     } else if (action == 'rotate') {
-      if (await _confirm('Renovar convite?', 'O link anterior será invalidado.')) {
+      if (await _confirm(
+        'Renovar convite?',
+        'O link anterior será invalidado.',
+      )) {
         if (mounted) await _load('rotate', {'id': group.id});
       }
     } else if (action == 'leave') {
@@ -296,7 +301,9 @@ class _GymiauScreenState extends State<GymiauScreen> {
               padding: const EdgeInsets.all(16),
               child: Column(
                 children: [
-                  const Text('Entre com a Conta Miau para participar de grupos.'),
+                  const Text(
+                    'Entre com a Conta Miau para participar de grupos.',
+                  ),
                   const SizedBox(height: 12),
                   FilledButton(
                     onPressed: _accountPage,
@@ -350,7 +357,9 @@ class _GymiauScreenState extends State<GymiauScreen> {
                 child: ListTile(
                   leading: const Icon(Icons.groups_rounded),
                   title: Text(group.name),
-                  subtitle: Text(group.owner ? 'Administrador' : 'Participante'),
+                  subtitle: Text(
+                    group.owner ? 'Administrador' : 'Participante',
+                  ),
                   onTap: _busy ? null : () => _members(group),
                   trailing: PopupMenuButton<String>(
                     enabled: !_busy,

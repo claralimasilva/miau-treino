@@ -93,9 +93,8 @@ class GymiauClient {
     String expectedUser, [
     String operation = 'list',
     Map<String, Object> payload = const {},
-  ]) async => GymiauState.fromJson(
-    await request(expectedUser, operation, payload),
-  );
+  ]) async =>
+      GymiauState.fromJson(await request(expectedUser, operation, payload));
 
   static String newGroupId() {
     final random = Random.secure();
