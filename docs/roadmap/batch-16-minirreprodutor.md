@@ -36,3 +36,9 @@ Criar o Minirreprodutor Miau, opcional, abaixo do card de exercício atual e tam
 
 ## Critério de aceite
 O usuário pode controlar uma música já reproduzida em outro app sem sair do exercício. A interface é compacta, opcional e segura; não afeta treinos, cronômetros ou notificações. Funcionalidades dependentes de uma sessão real devem ser identificadas como tal até validação no APK.
+
+## Regra de layout confirmada
+- [ ] Quando o minirreprodutor estiver oculto (recurso desativado ou sem música), manter exatamente o layout atual da tela de exercício e descanso, inclusive dimensões, espaçamentos e comportamento de rolagem existentes; não reservar altura para o player.
+- [ ] Quando estiver visível, compactar somente o necessário, conforme a altura útil da tela. Preservar o máximo possível do layout original em telas altas. Em telas menores, adaptar ilustração, espaçamentos e card de mídia para manter os controles de treino visíveis sem rolagem.
+- [ ] Ao ocultar novamente, restaurar imediatamente o layout original, sem perder exercício, série, cronômetro ou estado do descanso.
+- [ ] Teste de regressão visual dos estados oculto/desativado em comparação com a interface atual.
