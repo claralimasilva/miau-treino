@@ -6,6 +6,7 @@ import 'cloud_client.dart';
 import 'fitness_connect.dart';
 import 'fitness_consent.dart';
 import 'fitness_session.dart';
+import 'fitness_sync.dart';
 import 'gymiau_client.dart';
 import 'miau_icon.dart';
 
@@ -136,8 +137,9 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
       }
       await _cloud.readSession();
       final user = _cloud.userId;
-      if (user == null)
+      if (user == null) {
         throw const CloudFailure('Entre na Conta Miau pelo Gymiau.');
+      }
       final state = await GymiauClient(_cloud).load(user);
       final consent = await _store.load(user);
       if (_cloud.userId != user) throw const CloudFailure('A conta mudou.');
@@ -159,12 +161,13 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
         _ready = true;
       });
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         setState(
           () => _message = error is CloudFailure
               ? error.message
               : 'Não foi possível carregar os grupos.',
         );
+      }
     } finally {
       trainingCloudBusy = false;
       if (mounted) setState(() => _busy = false);
@@ -187,7 +190,7 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
     try {
       if (!(await widget.connect.status()).exerciseGranted) {
         await _store.clear();
-        if (mounted)
+        if (mounted) {
           setState(() {
             _permissionValid = false;
             _ready = false;
@@ -197,11 +200,12 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
       final state = await GymiauClient(_cloud).load(user);
       final current = state.groups.map((g) => g.id).toSet();
       if (!current.containsAll(_selected)) {
-        if (mounted)
+        if (mounted) {
           setState(() {
             _groups = state.groups;
             _selected.retainAll(current);
           });
+        }
         throw const CloudFailure('Os grupos mudaram. Revise a seleção.');
       }
       await _store.save(
@@ -214,7 +218,9 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
           groups: Set.of(_selected),
         ),
       );
-      if (mounted)
+      }
+      await refreshFitnessWork(cloudLockHeld: true);
+      if (mounted) {
         setState(() {
           _saved = true;
           _message =
@@ -227,6 +233,7 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
               ? error.message
               : 'Não foi possível salvar as preferências.',
         );
+      }
     } finally {
       trainingCloudBusy = false;
       if (mounted) setState(() => _busy = false);
@@ -242,7 +249,7 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
     trainingCloudBusy = true;
     try {
       await _store.clear();
-      if (mounted)
+      if (mounted) {
         setState(() {
           _automatic = false;
           _selected.clear();
@@ -255,6 +262,7 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
           () => _message =
               'Não foi possível remover a autorização. Tente novamente.',
         );
+      }
     } finally {
       trainingCloudBusy = false;
       if (mounted) setState(() => _busy = false);

@@ -5,6 +5,9 @@ import android.app.AlertDialog
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.health.connect.client.PermissionController
+import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.HealthConnectFeatures
+import androidx.health.connect.client.permission.HealthPermission
 
 // Isolated Activity keeps existing FlutterActivity, widget and document flows unchanged.
 class FitnessPermissionActivity : ComponentActivity() {
@@ -19,7 +22,19 @@ class FitnessPermissionActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) {
             try {
-                launcher.launch(setOf(FitnessBridge.exercisePermission))
+                val background = intent.getBooleanExtra("background", false)
+                val permissions = if (background) {
+                    val client = HealthConnectClient.getOrCreate(this)
+                    if (client.features.getFeatureStatus(
+                            HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND,
+                        ) != HealthConnectFeatures.FEATURE_STATUS_AVAILABLE) {
+                        setResult(Activity.RESULT_CANCELED)
+                        finish()
+                        return
+                    }
+                    setOf(HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND)
+                } else setOf(FitnessBridge.exercisePermission)
+                launcher.launch(permissions)
             } catch (_: Exception) {
                 setResult(Activity.RESULT_CANCELED)
                 finish()
@@ -36,8 +51,8 @@ class FitnessRationaleActivity : Activity() {
             .setMessage(
                 "A integração com a Conexão Saúde é opcional. A permissão de leitura é " +
                     "limitada a sessões de exercício. Não solicitamos passos, frequência cardíaca, " +
-                    "sono ou rotas. As sessões consultadas ficam apenas na tela do app, " +
-                    "sem envio à nuvem ou publicação. " +
+                    "sono ou rotas. A leitura em segundo plano exige autorização separada. " +
+                    "A fila local guarda somente identificadores derivados, sem envio à nuvem nesta etapa. " +
                     "Você pode retirar a permissão a qualquer momento na Conexão Saúde.",
             )
             .setPositiveButton("Fechar") { _, _ -> finish() }

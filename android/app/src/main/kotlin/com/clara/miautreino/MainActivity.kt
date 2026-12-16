@@ -284,6 +284,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun clearLocalAppData() {
+        FitnessWork.stop(this)
         WorkoutWidgetProvider.clearSelections(this)
         RestAlarm.clear(this)
         WorkoutReminder.configure(this, null)

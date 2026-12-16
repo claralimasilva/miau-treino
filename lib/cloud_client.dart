@@ -5,6 +5,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
 import 'cloud_payload.dart';
+import 'fitness_work.dart';
 
 const cloudUrl = 'https://gpdlrimrskohvgcanuod.supabase.co';
 const cloudKey = 'sb_publishable_s_rss8MaInl5RhnhbaltRQ_ey0oqBMM';
@@ -70,6 +71,10 @@ class MiauCloud {
         ((data['expires_in'] as num? ?? 3600) * 1000).toInt();
     if (persistSession) {
       try {
+        if (userId != (data['user'] as Map)['id']) {
+          await const FitnessWork().stop();
+          await secure.delete(key: fitnessConsentKey);
+        }
         await secure.write(key: sessionKey, value: jsonEncode(data));
       } catch (_) {
         throw const CloudFailure(
@@ -154,6 +159,7 @@ class MiauCloud {
   Future<void> signOut() async {
     if (persistSession) {
       try {
+        await const FitnessWork().stop();
         await secure.delete(key: fitnessConsentKey);
         await secure.delete(key: sessionKey);
       } on MissingPluginException {

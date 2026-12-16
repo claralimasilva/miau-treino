@@ -49,6 +49,9 @@ class FitnessConnect {
 
   Future<FitnessStatus> revokePermissions() => _call('revokePermissions');
 
+  Future<FitnessStatus> requestBackgroundPermission() =>
+      _call('requestBackgroundPermission');
+
   Future<FitnessStatus> _call(String method) async {
     if (!isAndroidPlatform) {
       return const FitnessStatus(availability: FitnessAvailability.unsupported);

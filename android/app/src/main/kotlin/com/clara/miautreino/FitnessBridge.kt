@@ -28,6 +28,32 @@ internal class FitnessBridge(private val activity: Activity) {
                     "status" -> query(result)
                     "readRecentSessions" -> readRecentSessions(result)
                     "requestExercisePermission" -> request(result)
+                    "requestBackgroundPermission" -> request(result, background = true)
+                    "configureFitnessWork" -> {
+                        val owner = call.argument<String>("owner")
+                        val activated = call.argument<Number>("activated")?.toLong()
+                        val expires = call.argument<Number>("expires")?.toLong()
+                        if (owner == null || activated == null || expires == null) {
+                            result.error("fitness_invalid_consent", null, null)
+                        } else {
+                            try {
+                                FitnessWork.configure(activity, owner, activated, expires)
+                                result.success(null)
+                            } catch (_: Exception) {
+                                result.error("fitness_work_failed", null, null)
+                            }
+                        }
+                    }
+                    "stopFitnessWork" -> {
+                        try {
+                            FitnessWork.stop(activity)
+                            result.success(null)
+                        } catch (_: Exception) {
+                            result.error("fitness_work_failed", null, null)
+                        }
+                    }
+                    "fitnessWorkStatus" -> result.success(FitnessWork.status(activity))
+                    "scanFitnessWork" -> scanWork(result)
                     "revokePermissions" -> {
                         if (pending != null) {
                             result.error("fitness_busy", null, null)
@@ -66,7 +92,10 @@ internal class FitnessBridge(private val activity: Activity) {
                 val response = if (status == "available") {
                     runBlocking {
                         val client = HealthConnectClient.getOrCreate(activity)
-                        if (revoke) client.permissionController.revokeAllPermissions()
+                        if (revoke) {
+                            FitnessWork.stop(activity)
+                            client.permissionController.revokeAllPermissions()
+                        }
                         val granted = client.permissionController.getGrantedPermissions()
                         val backgroundAvailable = client.features.getFeatureStatus(
                             HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND,
@@ -124,8 +153,24 @@ internal class FitnessBridge(private val activity: Activity) {
         }
     }
 
+    private fun scanWork(result: MethodChannel.Result) {
+        val currentGeneration = generation
+        executor.execute {
+            try {
+                runBlocking { FitnessWork.scan(activity, background = false) }
+                handler.post {
+                    if (generation == currentGeneration) result.success(FitnessWork.status(activity))
+                }
+            } catch (_: Exception) {
+                handler.post {
+                    if (generation == currentGeneration) result.error("fitness_work_failed", null, null)
+                }
+            }
+        }
+    }
+
     @Suppress("DEPRECATION")
-    private fun request(result: MethodChannel.Result) {
+    private fun request(result: MethodChannel.Result, background: Boolean = false) {
         if (pending != null) {
             result.error("fitness_busy", null, null)
             return
@@ -137,7 +182,8 @@ internal class FitnessBridge(private val activity: Activity) {
             }
             pending = result
             activity.startActivityForResult(
-                Intent(activity, FitnessPermissionActivity::class.java), REQUEST_EXERCISE,
+                Intent(activity, FitnessPermissionActivity::class.java)
+                    .putExtra("background", background), REQUEST_EXERCISE,
             )
         } catch (_: Exception) {
             pending = null

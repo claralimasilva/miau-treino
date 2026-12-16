@@ -9,6 +9,8 @@ import 'fitness_consent.dart';
 import 'cloud_auto.dart';
 import 'platform_support.dart';
 import 'fitness_session.dart';
+import 'fitness_sync.dart';
+import 'fitness_work.dart';
 import 'miau_icon.dart';
 
 class FitnessScreen extends StatefulWidget {
@@ -32,6 +34,7 @@ class _FitnessScreenState extends State<FitnessScreen>
   bool _reading = false;
   String? _readError;
   int _readGeneration = 0;
+  FitnessWorkStatus _workStatus = const FitnessWorkStatus();
 
   @override
   void initState() {
@@ -84,12 +87,16 @@ class _FitnessScreenState extends State<FitnessScreen>
     });
     try {
       final status = await action();
+      final workStatus = isAndroidPlatform
+          ? await const FitnessWork().status()
+          : const FitnessWorkStatus();
       if (isAndroidPlatform && !status.exerciseGranted) {
         await FitnessConsentStore(trainingCloudClient).clear();
       }
       if (!mounted) return;
       setState(() {
         _status = status;
+        _workStatus = workStatus;
         _message = message?.call(status);
       });
     } catch (_) {
@@ -115,6 +122,13 @@ class _FitnessScreenState extends State<FitnessScreen>
     message: (status) => status.exerciseGranted
         ? 'Permissão de leitura concedida.'
         : 'Permissão não concedida. Você pode tentar novamente.',
+  );
+
+  Future<void> _allowBackground() => _run(
+    widget.connect.requestBackgroundPermission,
+    message: (status) => status.backgroundGranted
+        ? 'Leitura em segundo plano autorizada.'
+        : 'Permissão não concedida. A leitura manual continua disponível.',
   );
 
   Future<void> _disconnect() async {
@@ -169,6 +183,16 @@ class _FitnessScreenState extends State<FitnessScreen>
     });
     try {
       final sessions = await widget.connect.readRecentSessions();
+      if (isAndroidPlatform) {
+        try {
+          final workStatus = await refreshFitnessWork();
+          if (mounted && generation == _readGeneration) {
+            setState(() => _workStatus = workStatus);
+          }
+        } catch (_) {
+          // Manual reading remains available when cloud or background work fails.
+        }
+      }
       final status = await widget.connect.status();
       if (!mounted || generation != _readGeneration) return;
       setState(() {
@@ -221,6 +245,11 @@ class _FitnessScreenState extends State<FitnessScreen>
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const Text('Sessões concluídas dos últimos 7 dias. Somente leitura.'),
+          if (_workStatus.active) ...[
+            Text('Fila local: ${_workStatus.pending} sessão(ões) detectada(s)'),
+            if (_workStatus.lastScan case final lastScan?)
+              Text('Última detecção: ${_dateLabel(context, lastScan)}'),
+          ],
           if (_lastRead case final last?)
             Text('Última consulta: ${_dateLabel(context, last)}'),
           const SizedBox(height: 8),
@@ -316,6 +345,14 @@ class _FitnessScreenState extends State<FitnessScreen>
                       if (available)
                         Text(
                           'Leitura em segundo plano: ${_backgroundLabel(status)}.',
+                        ),
+                      if (available &&
+                          status.exerciseGranted &&
+                          status.backgroundAvailable &&
+                          !status.backgroundGranted)
+                        TextButton(
+                          onPressed: _allowBackground,
+                          child: const Text('Autorizar leitura em segundo plano'),
                         ),
                       if (status.availability ==
                           FitnessAvailability.providerRequired)

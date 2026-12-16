@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'cloud_client.dart';
 import 'fitness_session.dart';
+import 'fitness_work.dart';
 
 enum FitnessCheckinMode { manual, automatic }
 
@@ -95,6 +96,7 @@ class FitnessConsentStore {
     if (cloud.userId != consent.user) {
       throw const CloudFailure('A conta mudou. Tente novamente.');
     }
+    await const FitnessWork().stop();
     await cloud.secure.write(
       key: MiauCloud.fitnessConsentKey,
       value: jsonEncode(consent.toJson()),
@@ -105,5 +107,8 @@ class FitnessConsentStore {
     }
   }
 
-  Future<void> clear() => cloud.secure.delete(key: MiauCloud.fitnessConsentKey);
+  Future<void> clear() async {
+    await const FitnessWork().stop();
+    await cloud.secure.delete(key: MiauCloud.fitnessConsentKey);
+  }
 }

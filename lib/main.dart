@@ -27,6 +27,7 @@ import 'reports_screen.dart';
 import 'share_workout_card.dart';
 import 'app_settings.dart';
 import 'fitness_screen.dart';
+import 'fitness_sync.dart';
 import 'data_backup.dart';
 import 'cloud_panel.dart';
 import 'cloud_auto.dart';
@@ -249,6 +250,9 @@ class _HomeShellState extends State<HomeShell> {
       if (_gymiauInvite != null) _tab = 2;
     }
     _cloudTimer = Timer.periodic(const Duration(minutes: 5), (_) {
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        unawaited(refreshFitnessWorkQuietly());
+      }
       _syncCloud();
       unawaited(_checkUpdatesWhenIdle());
     });
@@ -265,7 +269,10 @@ class _HomeShellState extends State<HomeShell> {
       });
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_runStartup().whenComplete(_syncCloud));
+      if (mounted) {
+        unawaited(_runStartup().whenComplete(_syncCloud));
+        unawaited(refreshFitnessWorkQuietly());
+      }
     });
   }
 

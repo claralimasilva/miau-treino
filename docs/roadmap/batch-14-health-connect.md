@@ -38,3 +38,11 @@ Referências: https://developer.samsung.com/health/health-connect-faq.html e htt
 - Política pura de elegibilidade: conta atual, permissão ativa, sessão iniciada após autorização, sessão concluída e interseção dos grupos autorizados com os atuais. Ao salvar novamente, redefine o limite de ativação de modo conservador.
 - Não usa a RPC existente de postagem em todos os grupos. Nenhum check-in é enviado ainda; envio manual/automático real depende de transporte com destinos imutáveis, deduplicação e validação server-side (14.5/14.6). A interface explica essa limitação.
 - Corrige avisos de depreciação Material da CI anterior, seguindo o padrão do projeto. Testes da política adicionados; CI pendente.
+
+## 14.5 — Detecção periódica local
+
+- WorkManager, trabalho único a cada 15 minutos (intervalo mínimo, não garantia de execução), rede conectada e backoff exponencial. Sem permissão de background, não lê dados em segundo plano; leitura manual/foreground continua disponível.
+- Autorização de background separada; configuração automática vinculada à conta e à ativação, com lease local limitado pela expiração da sessão e revalidado no foreground. O worker não tem token nem acesso remoto; a conta remota não é validada pelo worker. Logout, troca de conta, revogação e reset interrompem futuras detecções locais; geração impede que execução anterior escreva após cancelamento.
+- Fila local de hashes SHA-256 de conta/origem/sessão, snapshot deduplicado das sessões elegíveis; não guarda modalidade, datas individuais, dados brutos ou credenciais. Excluída do backup do Android. Edições/exclusões refletidas na próxima leitura.
+- Detecção ao abrir, durante uso do app e ao sincronizar manualmente; indicador de fila e última detecção. Sem transmissão até implementação do RPC, idempotência no servidor, deduplicação com treinos manuais e verificação de destinos. A fila não é comprovante de publicação.
+- Corrige os oito avisos de blocos condicionais da análise anterior. Testes e build Android pendentes.
