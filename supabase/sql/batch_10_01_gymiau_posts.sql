@@ -145,10 +145,13 @@ begin
    end if;
  elsif operation='mine' then
    return jsonb_build_object('posts',coalesce((
-     select jsonb_agg(to_jsonb(q) order by q.published_at desc,q.id desc) from (
-       select id,object_path,caption,kind,published_at from gymiau_private.posts
-       where author_id=actor and published_at is not null and deleted_at is null
-       order by published_at desc,id desc limit 50
+     select jsonb_agg(to_jsonb(q) order by coalesce(q.published_at,q.created_at) desc,q.id desc) from (
+       select post.id,post.object_path,post.caption,post.kind,post.published_at,post.created_at,
+         exists(select 1 from storage.objects o where o.bucket_id='gymiau-posts' and o.name=post.object_path) as uploaded
+       from gymiau_private.posts post
+       where post.author_id=actor and post.deleted_at is null
+       order by coalesce(post.published_at,post.created_at) desc,post.id desc
+       limit 20 offset greatest(0,least(coalesce((payload->>'offset')::int,0),100000))
      ) q),'[]'::jsonb));
  elsif operation='feed' then
    gid:=(payload->>'group')::uuid;

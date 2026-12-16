@@ -159,6 +159,15 @@ class GymiauPosts {
     return response.bodyBytes;
   }
 
+  Future<List<Map<String, dynamic>>> mine(String user, {int offset = 0}) async {
+    final result = await request(user, 'mine', {'offset': offset});
+    return (result['posts'] as List).cast<Map<String, dynamic>>();
+  }
+
+  Future<void> finishUploadedDraft(String user, String id) async {
+    await request(user, 'publish', {'id': id});
+  }
+
   Future<void> edit(String user, String id, String caption) async {
     await request(user, 'edit', {'id': id, 'caption': caption});
   }

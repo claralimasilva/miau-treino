@@ -7,6 +7,7 @@ import 'cloud_client.dart';
 import 'cloud_panel.dart';
 import 'gymiau_client.dart';
 import 'gymiau_compose.dart';
+import 'gymiau_my_posts.dart';
 import 'gymiau_avatar.dart';
 import 'gymiau_invite.dart';
 import 'training_store.dart';
@@ -435,6 +436,13 @@ class _GymiauScreenState extends State<GymiauScreen> {
                 icon: const Icon(Icons.add_a_photo_outlined),
                 label: const Text('Nova publicação'),
               ),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => GymiauMyPosts(user: _account!)),
+              ),
+              icon: const Icon(Icons.photo_library_outlined),
+              label: const Text('Minhas publicações'),
+            ),
             if (_pendingInvite != null)
               const Padding(
                 padding: EdgeInsets.only(top: 8),
