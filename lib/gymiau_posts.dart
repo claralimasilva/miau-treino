@@ -7,6 +7,7 @@ class GymiauPostReceipt {
   const GymiauPostReceipt({
     required this.id,
     required this.path,
+    required this.archivePath,
     required this.mime,
     required this.published,
     required this.deleted,
@@ -17,6 +18,7 @@ class GymiauPostReceipt {
       GymiauPostReceipt(
         id: data['id'] as String,
         path: data['path'] as String,
+        archivePath: data['archive_path'] as String,
         mime: data['mime'] as String,
         published: data['published'] as bool,
         deleted: data['deleted'] as bool,
@@ -25,6 +27,7 @@ class GymiauPostReceipt {
 
   final String id;
   final String path;
+  final String archivePath;
   final String mime;
   final bool published;
   final bool deleted;
@@ -78,7 +81,7 @@ class GymiauPosts {
     if (parts.length != 2 ||
         parts.any(
           (part) =>
-              !RegExp(r'^[0-9a-fA-F-]+(?:\.(?:jpg|png))?$').hasMatch(part),
+              !RegExp(r'^[0-9a-fA-F-]+(?:-small)?(?:\.(?:jpg|png))?$').hasMatch(part),
         )) {
       throw const FormatException('Caminho de imagem inválido.');
     }
@@ -91,12 +94,14 @@ class GymiauPosts {
     required String user,
     required String draftId,
     required Uint8List image,
+    required Uint8List archive,
     required String mime,
     required String caption,
     String? sessionId,
   }) async {
     if (image.isEmpty ||
         image.length > maxBytes ||
+        archive.isEmpty || archive.length > maxBytes ||
         !const {'image/png', 'image/jpeg'}.contains(mime) ||
         caption.runes.length > 500) {
       throw const CloudFailure('Imagem ou legenda inválida.');
@@ -117,15 +122,23 @@ class GymiauPosts {
     if (draft.mime != mime) {
       throw const CloudFailure('A tentativa anterior usa outro formato.');
     }
+    await _upload(user, draft.path, mime, image);
+    await _upload(user, draft.archivePath, 'image/jpeg', archive);
+    return GymiauPostReceipt.fromJson(
+      await request(user, 'publish', {'id': draft.id}),
+    );
+  }
+
+  Future<void> _upload(String user, String path, String mime, Uint8List bytes) async {
     final response = await cloud.client
         .post(
-          _objectUri(draft.path),
+          _objectUri(path),
           headers: {
             ...await _headers(user),
             'Content-Type': mime,
             'x-upsert': 'false',
           },
-          body: image,
+          body: bytes,
         )
         .timeout(const Duration(seconds: 40));
     _requireUser(user);
@@ -143,9 +156,6 @@ class GymiauPosts {
         );
       }
     }
-    return GymiauPostReceipt.fromJson(
-      await request(user, 'publish', {'id': draft.id}),
-    );
   }
 
   Future<Uint8List> download(String user, String path) async {
@@ -178,15 +188,15 @@ class GymiauPosts {
     final receipt = GymiauPostReceipt.fromJson(
       await request(user, 'delete', {'id': id}),
     );
-    final response = await cloud.client
-        .delete(_objectUri(receipt.path), headers: await _headers(user))
-        .timeout(const Duration(seconds: 25));
-    _requireUser(user);
-    if (response.statusCode != 404 &&
-        (response.statusCode < 200 || response.statusCode >= 300)) {
-      throw const CloudFailure(
-        'Publicação excluída. A limpeza da imagem precisa ser repetida.',
-      );
+    for (final path in [receipt.path, receipt.archivePath]) {
+      final response = await cloud.client
+          .delete(_objectUri(path), headers: await _headers(user))
+          .timeout(const Duration(seconds: 25));
+      _requireUser(user);
+      if (response.statusCode != 404 &&
+          (response.statusCode < 200 || response.statusCode >= 300)) {
+        throw const CloudFailure('Publicação excluída. A limpeza da imagem precisa ser repetida.');
+      }
     }
   }
 }

@@ -23,6 +23,7 @@ Map<String, dynamic> session() => {
 String receipt({bool published = false}) => jsonEncode({
   'id': draft,
   'path': path,
+  'archive_path': '$user/$draft-small.jpg',
   'mime': 'image/png',
   'published': published,
   'deleted': false,
@@ -36,7 +37,7 @@ void main() {
       expect(request.headers['authorization'], 'Bearer access-test');
       if (request.url.path.contains('/storage/')) {
         calls.add('upload');
-        expect(request.url.path, '/storage/v1/object/gymiau-posts/$path');
+        expect(request.url.path, anyOf('/storage/v1/object/gymiau-posts/$path', '/storage/v1/object/gymiau-posts/$user/$draft-small.jpg'));
         expect(request.headers['x-upsert'], 'false');
         expect(request.bodyBytes, [1, 2, 3]);
         return http.Response('{}', 200);
@@ -58,12 +59,13 @@ void main() {
       user: user,
       draftId: draft,
       image: Uint8List.fromList([1, 2, 3]),
+      archive: Uint8List.fromList([1, 2, 3]),
       mime: 'image/png',
       caption: 'Treino',
       sessionId: 'record-1',
     );
     expect(result.groups, 2);
-    expect(calls, ['reserve', 'upload', 'publish']);
+    expect(calls, ['reserve', 'upload', 'upload', 'publish']);
   });
 
   test('already published workout is not uploaded again', () async {
@@ -80,6 +82,7 @@ void main() {
       user: user,
       draftId: draft,
       image: Uint8List.fromList([1]),
+      archive: Uint8List.fromList([1, 2, 3]),
       mime: 'image/png',
       caption: '',
       sessionId: 'record-1',
@@ -100,6 +103,7 @@ void main() {
         user: user,
         draftId: draft,
         image: Uint8List(0),
+      archive: Uint8List.fromList([1, 2, 3]),
         mime: 'image/png',
         caption: '',
       ),

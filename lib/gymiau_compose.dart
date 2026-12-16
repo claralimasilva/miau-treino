@@ -151,6 +151,7 @@ Future<void> showGymiauComposer(
       input = await file.readAsBytes();
     }
     final image = await prepareGymiauImage(input);
+    final archive = await prepareGymiauArchive(image, workout: sessionId != null);
     if (!context.mounted || cloud.userId != user) return;
     final published = await showDialog<bool>(
       context: context,
@@ -158,6 +159,7 @@ Future<void> showGymiauComposer(
       builder: (_) => _GymiauComposer(
         user: user,
         image: image,
+        archive: archive,
         sessionId: sessionId,
         groupCount: state.groups.length,
       ),
@@ -185,12 +187,14 @@ class _GymiauComposer extends StatefulWidget {
   const _GymiauComposer({
     required this.user,
     required this.image,
+    required this.archive,
     required this.groupCount,
     this.sessionId,
   });
 
   final String user;
   final Uint8List image;
+  final Uint8List archive;
   final int groupCount;
   final String? sessionId;
 
@@ -222,6 +226,7 @@ class _GymiauComposerState extends State<_GymiauComposer> {
         user: widget.user,
         draftId: _id,
         image: widget.image,
+        archive: widget.archive,
         mime: 'image/png',
         caption: _caption.text.trim(),
         sessionId: widget.sessionId,

@@ -8,6 +8,8 @@ create table gymiau_private.posts (
   id uuid primary key,
   author_id uuid references auth.users(id) on delete set null,
   object_path text not null unique,
+  archive_path text generated always as (left(object_path,length(object_path)-4)||'-small.jpg') stored unique,
+  archived_at timestamptz,
   caption text not null default '' check(char_length(caption)<=500),
   kind text not null check(kind in ('photo','workout')),
   session_id text check(char_length(session_id) between 1 and 128),
@@ -36,14 +38,14 @@ returns boolean language sql stable security definer set search_path=''
 as $fn$
   select auth.uid() is not null and exists(
     select 1 from gymiau_private.posts p
-    where p.object_path=path and p.author_id is not null
+    where path in (p.object_path,p.archive_path) and p.author_id is not null
       and (
         (mode='upload' and p.author_id=auth.uid() and p.published_at is null
           and p.deleted_at is null and p.created_at>now()-interval '24 hours')
         or (mode='delete' and p.author_id=auth.uid() and p.deleted_at is not null)
         or (mode='read' and (
           (p.author_id=auth.uid() and p.deleted_at is not null)
-          or (p.deleted_at is null and (
+          or (p.deleted_at is null and (p.archived_at is null or path=p.archive_path) and (
             p.author_id=auth.uid() or (p.published_at is not null and exists(
               select 1 from gymiau_private.post_groups pg
               join gymiau_private.members m on m.group_id=pg.group_id
@@ -134,7 +136,8 @@ begin
      if p.created_at<=now()-interval '24 hours' then
        raise exception 'Draft expired' using errcode='22023';
      end if;
-     if not exists(select 1 from storage.objects o where o.bucket_id='gymiau-posts' and o.name=p.object_path) then
+     if not exists(select 1 from storage.objects o where o.bucket_id='gymiau-posts' and o.name=p.object_path)
+        or not exists(select 1 from storage.objects o where o.bucket_id='gymiau-posts' and o.name=p.archive_path) then
        raise exception 'Upload missing' using errcode='22023';
      end if;
      insert into gymiau_private.post_groups(post_id,group_id)
@@ -146,8 +149,9 @@ begin
  elsif operation='mine' then
    return jsonb_build_object('posts',coalesce((
      select jsonb_agg(to_jsonb(q) order by coalesce(q.published_at,q.created_at) desc,q.id desc) from (
-       select post.id,post.object_path,post.caption,post.kind,post.published_at,post.created_at,
-         exists(select 1 from storage.objects o where o.bucket_id='gymiau-posts' and o.name=post.object_path) as uploaded
+       select post.id,case when post.archived_at is null then post.object_path else post.archive_path end as object_path,post.caption,post.kind,post.published_at,post.created_at,
+         exists(select 1 from storage.objects o where o.bucket_id='gymiau-posts' and o.name=case when post.archived_at is null then post.object_path else post.archive_path end)
+         and exists(select 1 from storage.objects o where o.bucket_id='gymiau-posts' and o.name=post.archive_path) as uploaded
        from gymiau_private.posts post
        where post.author_id=actor and post.deleted_at is null
        order by coalesce(post.published_at,post.created_at) desc,post.id desc
@@ -160,7 +164,7 @@ begin
    end if;
    return jsonb_build_object('posts',coalesce((
      select jsonb_agg(to_jsonb(q) order by q.published_at desc,q.id desc) from (
-       select post.id,post.object_path,post.caption,post.kind,post.published_at,
+       select post.id,case when post.archived_at is null then post.object_path else post.archive_path end as object_path,post.caption,post.kind,post.published_at,
          a.display_name as author_name,post.author_id=actor as mine
        from gymiau_private.posts post
        join gymiau_private.post_groups pg on pg.post_id=post.id
@@ -171,7 +175,7 @@ begin
  else
    raise exception 'Invalid operation' using errcode='22023';
  end if;
- select jsonb_build_object('id',p.id,'path',p.object_path,'mime',p.mime,
+ select jsonb_build_object('id',p.id,'path',p.object_path,'archive_path',p.archive_path,'mime',p.mime,
     'published',p.published_at is not null,'deleted',p.deleted_at is not null,
     'groups',(select count(*) from gymiau_private.post_groups pg where pg.post_id=p.id)) into result;
  return result;

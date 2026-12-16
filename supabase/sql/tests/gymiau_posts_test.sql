@@ -11,7 +11,7 @@ declare
  j uuid:='00000000-0000-0000-0000-000000000023';
  p uuid:='00000000-0000-0000-0000-000000000031';
  q uuid:='00000000-0000-0000-0000-000000000032';
- code_g text; code_h text; code_j text; path text; r jsonb;
+ code_g text; code_h text; code_j text; path text; archive text; r jsonb;
 begin
  perform set_config('request.jwt.claim.sub',a::text,true);
  perform public.gymiau_action(a,'profile','{"name":"A"}');
@@ -29,12 +29,13 @@ begin
  perform set_config('request.jwt.claim.sub',a::text,true);
  r:=public.gymiau_post_action(a,'reserve',jsonb_build_object('id',p,'kind','workout','session','local-record-1','mime','image/png','caption','Finished'));
  path:=r->>'path';
+ archive:=r->>'archive_path';
  begin
    perform public.gymiau_post_action(a,'publish',jsonb_build_object('id',p));
    raise exception 'Published without upload';
  exception when invalid_parameter_value then null;
  end;
- insert into storage.objects(bucket_id,name) values('gymiau-posts',path);
+ insert into storage.objects(bucket_id,name) values('gymiau-posts',path),('gymiau-posts',archive);
  perform set_config('request.jwt.claim.sub',b::text,true);
  if exists(select 1 from storage.objects where name=path) then raise exception 'Draft visible'; end if;
  perform set_config('request.jwt.claim.sub',a::text,true);
@@ -65,7 +66,7 @@ begin
  if exists(select 1 from storage.objects where name=path) then raise exception 'Unrelated group can read'; end if;
  perform set_config('request.jwt.claim.sub',a::text,true);
  perform public.gymiau_post_action(a,'delete',jsonb_build_object('id',p));
- delete from storage.objects where name=path;
+ delete from storage.objects where name in (path,archive);
  if exists(select 1 from storage.objects where name=path) then raise exception 'Delete failed'; end if;
  r:=public.gymiau_post_action(a,'feed',jsonb_build_object('group',h));
  if jsonb_array_length(r->'posts')<>0 then raise exception 'Deleted post visible'; end if;
