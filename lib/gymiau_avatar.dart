@@ -155,7 +155,12 @@ class _GymiauAvatarEditorState extends State<GymiauAvatarEditor> {
   );
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) {
+    // AlertDialog measures intrinsic dimensions; an inner LayoutBuilder
+    // cannot participate in that pass. Size the crop from the usable viewport.
+    final previewSide = (MediaQuery.sizeOf(context).width - 128)
+        .clamp(1.0, 240.0).toDouble();
+    return AlertDialog(
     title: const Text('Ajustar foto de perfil'),
     scrollable: true,
     content: Column(
@@ -165,32 +170,27 @@ class _GymiauAvatarEditorState extends State<GymiauAvatarEditor> {
           'Arraste a foto para escolher o foco e use a pinça ou o controle de zoom.',
         ),
         const SizedBox(height: 16),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final side = constraints.maxWidth.clamp(1.0, 240.0).toDouble();
-            return Semantics(
-              label: 'Área de recorte da foto de perfil',
-              child: GestureDetector(
-                key: const Key('gymiau-avatar-crop'),
-                behavior: HitTestBehavior.opaque,
-                onScaleStart: (details) {
-                  _gestureZoom = _zoom;
-                  _previousPoint = details.localFocalPoint;
-                },
-                onScaleUpdate: (details) {
-                  final previous = _previousPoint ?? details.localFocalPoint;
-                  _adjust(
-                    _gestureZoom * details.scale,
-                    details.localFocalPoint - previous,
-                    side,
-                  );
-                  _previousPoint = details.localFocalPoint;
-                },
-                onScaleEnd: (_) => _previousPoint = null,
-                child: _preview(side),
-              ),
-            );
-          },
+        Semantics(
+          label: 'Área de recorte da foto de perfil',
+          child: GestureDetector(
+            key: const Key('gymiau-avatar-crop'),
+            behavior: HitTestBehavior.opaque,
+            onScaleStart: (details) {
+              _gestureZoom = _zoom;
+              _previousPoint = details.localFocalPoint;
+            },
+            onScaleUpdate: (details) {
+              final previous = _previousPoint ?? details.localFocalPoint;
+              _adjust(
+                _gestureZoom * details.scale,
+                details.localFocalPoint - previous,
+                previewSide,
+              );
+              _previousPoint = details.localFocalPoint;
+            },
+            onScaleEnd: (_) => _previousPoint = null,
+            child: _preview(previewSide),
+          ),
         ),
         const SizedBox(height: 12),
         Text('Zoom: ${_zoom.toStringAsFixed(1)}×'),
@@ -227,7 +227,8 @@ class _GymiauAvatarEditorState extends State<GymiauAvatarEditor> {
         child: const Text('Salvar foto'),
       ),
     ],
-  );
+    );
+  }
 }
 
 class _AvatarCropPainter extends CustomPainter {

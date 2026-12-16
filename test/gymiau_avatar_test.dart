@@ -61,10 +61,12 @@ void main() {
     await tester.pumpAndSettle();
     final slider = find.byKey(const Key('gymiau-avatar-zoom'));
     await tester.ensureVisible(slider);
-    await tester.drag(slider, const Offset(90, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(slider);
     await tester.pumpAndSettle();
     expect(tester.widget<Slider>(slider).value, greaterThan(1));
     await tester.ensureVisible(find.text('Redefinir enquadramento'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Redefinir enquadramento'));
     await tester.pumpAndSettle();
     expect(tester.widget<Slider>(slider).value, 1);

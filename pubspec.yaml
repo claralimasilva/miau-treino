@@ -34,6 +34,7 @@ flutter:
   assets:
     - assets/images/gatos/
     - assets/images/patinha-treino.png
+    - assets/images/gymiau-navigation.png
     - assets/images/miau-treino-logo.webp
     - assets/fonts/Quicksand-OFL.txt
     - assets/fonts/Nunito-OFL.txt

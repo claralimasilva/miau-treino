@@ -40,6 +40,19 @@ class MiauIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!_showBadge) {
+      if (symbol == Icons.groups_rounded) {
+        return ExcludeSemantics(
+          child: Image.asset(
+            'assets/images/gymiau-navigation.png',
+            key: const Key('gymiau-navigation-icon'),
+            width: size + 4,
+            height: size,
+            fit: BoxFit.contain,
+            color: IconTheme.of(context).color ?? Theme.of(context).colorScheme.onSurface,
+            colorBlendMode: BlendMode.srcIn,
+          ),
+        );
+      }
       return ExcludeSemantics(child: Icon(_glyph, size: size));
     }
 
