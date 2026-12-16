@@ -6,10 +6,7 @@ import 'fitness_connect.dart';
 import 'miau_icon.dart';
 
 class FitnessScreen extends StatefulWidget {
-  const FitnessScreen({
-    super.key,
-    this.connect = const FitnessConnect(),
-  });
+  const FitnessScreen({super.key, this.connect = const FitnessConnect()});
 
   final FitnessConnect connect;
 
@@ -72,7 +69,8 @@ class _FitnessScreenState extends State<FitnessScreen>
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _error = 'Não foi possível consultar a Conexão Saúde. '
+        _error =
+            'Não foi possível consultar a Conexão Saúde. '
             'Confira o aplicativo e tente novamente.';
       });
     } finally {
@@ -132,10 +130,10 @@ class _FitnessScreenState extends State<FitnessScreen>
   String _connectionLabel(FitnessStatus status) =>
       switch (status.availability) {
         FitnessAvailability.unsupported => 'Dispositivo incompatível',
-        FitnessAvailability.providerRequired => 'Instalação ou atualização necessária',
-        FitnessAvailability.available => status.exerciseGranted
-            ? 'Leitura autorizada'
-            : 'Não conectado',
+        FitnessAvailability.providerRequired =>
+          'Instalação ou atualização necessária',
+        FitnessAvailability.available =>
+          status.exerciseGranted ? 'Leitura autorizada' : 'Não conectado',
       };
 
   String _backgroundLabel(FitnessStatus status) {
@@ -261,7 +259,10 @@ class _FitnessScreenState extends State<FitnessScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Dados e privacidade', style: theme.textTheme.titleMedium),
+                    Text(
+                      'Dados e privacidade',
+                      style: theme.textTheme.titleMedium,
+                    ),
                     const SizedBox(height: 8),
                     const Text(
                       'A conexão é opcional e solicita somente a leitura de '

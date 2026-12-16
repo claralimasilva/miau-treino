@@ -31,9 +31,7 @@ class _FakeConnect extends FitnessConnect {
   @override
   Future<FitnessStatus> revokePermissions() async {
     revocations++;
-    current = const FitnessStatus(
-      availability: FitnessAvailability.available,
-    );
+    current = const FitnessStatus(availability: FitnessAvailability.available);
     return current;
   }
 
@@ -47,28 +45,29 @@ Future<void> _show(WidgetTester tester, _FakeConnect connect) async {
 }
 
 void main() {
-  testWidgets('connect uses actual permission response and disconnect confirms', (
-    tester,
-  ) async {
-    final connect = _FakeConnect();
-    await _show(tester, connect);
-    expect(find.text('Não conectado'), findsOneWidget);
-    await tester.tap(find.text('Conectar'));
-    await tester.pumpAndSettle();
-    expect(connect.requests, 1);
-    expect(find.text('Leitura autorizada'), findsOneWidget);
-    await tester.tap(find.text('Desconectar'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Cancelar'));
-    await tester.pumpAndSettle();
-    expect(connect.revocations, 0);
-    await tester.tap(find.text('Desconectar'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Desconectar'));
-    await tester.pumpAndSettle();
-    expect(connect.revocations, 1);
-    expect(find.text('Não conectado'), findsOneWidget);
-  });
+  testWidgets(
+    'connect uses actual permission response and disconnect confirms',
+    (tester) async {
+      final connect = _FakeConnect();
+      await _show(tester, connect);
+      expect(find.text('Não conectado'), findsOneWidget);
+      await tester.tap(find.text('Conectar'));
+      await tester.pumpAndSettle();
+      expect(connect.requests, 1);
+      expect(find.text('Leitura autorizada'), findsOneWidget);
+      await tester.tap(find.text('Desconectar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(connect.revocations, 0);
+      await tester.tap(find.text('Desconectar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Desconectar'));
+      await tester.pumpAndSettle();
+      expect(connect.revocations, 1);
+      expect(find.text('Não conectado'), findsOneWidget);
+    },
+  );
 
   testWidgets('permission denied never displays a connection', (tester) async {
     final connect = _FakeConnect()..deny = true;
