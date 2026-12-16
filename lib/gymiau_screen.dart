@@ -6,6 +6,7 @@ import 'cloud_auto.dart';
 import 'cloud_client.dart';
 import 'cloud_panel.dart';
 import 'gymiau_client.dart';
+import 'gymiau_compose.dart';
 import 'gymiau_avatar.dart';
 import 'gymiau_invite.dart';
 import 'training_store.dart';
@@ -428,6 +429,12 @@ class _GymiauScreenState extends State<GymiauScreen> {
                 ),
               ],
             ),
+            if (data.groups.isNotEmpty)
+              FilledButton.icon(
+                onPressed: _busy ? null : () => showGymiauComposer(context),
+                icon: const Icon(Icons.add_a_photo_outlined),
+                label: const Text('Nova publicação'),
+              ),
             if (_pendingInvite != null)
               const Padding(
                 padding: EdgeInsets.only(top: 8),

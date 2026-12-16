@@ -1,0 +1,219 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:file_selector/file_selector.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+
+import 'cloud_auto.dart';
+import 'cloud_client.dart';
+import 'gymiau_client.dart';
+import 'gymiau_posts.dart';
+
+/// Re-render only the first image frame; never upload the source file or EXIF.
+/// Keep aspect ratio and reduce dimensions until the private bucket limit is met.
+Future<Uint8List> prepareGymiauImage(Uint8List input) async {
+  if (input.isEmpty || input.length > 12 * 1024 * 1024) {
+    throw const FormatException('Imagem muito grande.');
+  }
+  final buffer = await ui.ImmutableBuffer.fromUint8List(input);
+  ui.ImageDescriptor? descriptor;
+  try {
+    descriptor = await ui.ImageDescriptor.encoded(buffer);
+    if (descriptor.width * descriptor.height > 40000000) {
+      throw const FormatException('Imagem muito grande.');
+    }
+    for (final limit in [1000, 800, 640, 480]) {
+      final width = descriptor.width;
+      final height = descriptor.height;
+      final longest = width > height ? width : height;
+      final size = longest < limit ? longest : limit;
+      final codec = await descriptor.instantiateCodec(
+        targetWidth: width >= height ? size : null,
+        targetHeight: height > width ? size : null,
+      );
+      ui.Image? image;
+      try {
+        image = (await codec.getNextFrame()).image;
+        final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+        if (bytes != null && bytes.lengthInBytes <= GymiauPosts.maxBytes) {
+          return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
+        }
+      } finally {
+        image?.dispose();
+        codec.dispose();
+      }
+    }
+    throw const FormatException('Não foi possível reduzir a imagem.');
+  } finally {
+    descriptor?.dispose();
+    buffer.dispose();
+  }
+}
+
+Future<void> showGymiauComposer(
+  BuildContext context, {
+  Uint8List? source,
+  String? sessionId,
+}) async {
+  final cloud = trainingCloudClient;
+  try {
+    if (trainingCloudBusy) {
+      throw const CloudFailure('Conta ocupada. Tente novamente.');
+    }
+    trainingCloudBusy = true;
+    late final String user;
+    late final GymiauState state;
+    try {
+      await cloud.readSession();
+      final current = cloud.userId;
+      if (current == null) {
+        throw const CloudFailure('Entre na Conta Miau pelo Gymiau antes de publicar.');
+      }
+      user = current;
+      state = await GymiauClient(cloud).load(user);
+    } finally {
+      trainingCloudBusy = false;
+    }
+    if (state.name == null || state.groups.isEmpty) {
+      throw const CloudFailure('Entre em pelo menos um grupo do Gymiau antes de publicar.');
+    }
+    if (!context.mounted || cloud.userId != user) return;
+    Uint8List? input = source;
+    if (input == null) {
+      final file = await openFile(acceptedTypeGroups: const [
+        XTypeGroup(label: 'Fotos', extensions: ['jpg','jpeg','png'], mimeTypes: ['image/jpeg','image/png']),
+      ]);
+      if (file == null) return;
+      if (await file.length() > 12 * 1024 * 1024) {
+        throw const FormatException('Imagem muito grande.');
+      }
+      input = await file.readAsBytes();
+    }
+    final image = await prepareGymiauImage(input);
+    if (!context.mounted || cloud.userId != user) return;
+    final published = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _GymiauComposer(
+        user: user,
+        image: image,
+        sessionId: sessionId,
+        groupCount: state.groups.length,
+      ),
+    );
+    if (published == true && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Publicação enviada ao Gymiau.')),
+      );
+    }
+  } catch (error) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(error is CloudFailure
+          ? error.message
+          : 'Não foi possível preparar a imagem. Use JPG ou PNG de até 12 MB.')),
+    );
+  }
+}
+
+class _GymiauComposer extends StatefulWidget {
+  const _GymiauComposer({
+    required this.user,
+    required this.image,
+    required this.groupCount,
+    this.sessionId,
+  });
+
+  final String user;
+  final Uint8List image;
+  final int groupCount;
+  final String? sessionId;
+
+  @override
+  State<_GymiauComposer> createState() => _GymiauComposerState();
+}
+
+class _GymiauComposerState extends State<_GymiauComposer> {
+  final _caption = TextEditingController();
+  final _id = GymiauClient.newGroupId();
+  bool _busy = false;
+  bool _attempted = false;
+  String? _error;
+
+  Future<void> _publish() async {
+    if (_busy) return;
+    if (trainingCloudBusy || trainingCloudClient.userId != widget.user) {
+      setState(() => _error = 'Conta indisponível. Tente novamente.');
+      return;
+    }
+    trainingCloudBusy = true;
+    setState(() {
+      _busy = true;
+      _attempted = true;
+      _error = null;
+    });
+    try {
+      await GymiauPosts(trainingCloudClient).publish(
+        user: widget.user,
+        draftId: _id,
+        image: widget.image,
+        mime: 'image/png',
+        caption: _caption.text.trim(),
+        sessionId: widget.sessionId,
+      );
+      if (mounted) Navigator.pop(context, true);
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = error is CloudFailure
+            ? error.message
+            : 'Não foi possível confirmar o envio. Tente novamente.');
+      }
+    } finally {
+      trainingCloudBusy = false;
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _caption.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_busy,
+    child: AlertDialog(
+      title: Text(widget.sessionId == null ? 'Nova publicação' : 'Compartilhar treino no Gymiau'),
+      scrollable: true,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 260),
+            child: Image.memory(widget.image, fit: BoxFit.contain),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _caption,
+            enabled: !_busy && !_attempted,
+            maxLength: 500,
+            maxLines: 3,
+            decoration: const InputDecoration(labelText: 'Legenda (opcional)'),
+          ),
+          Text('Será publicado em todos os seus grupos no momento do envio (atualmente ${widget.groupCount}).'),
+          if (_error case final error?) Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          if (_busy) const LinearProgressIndicator(),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: _busy ? null : () => Navigator.pop(context, false), child: const Text('Fechar')),
+        FilledButton(
+          onPressed: _busy ? null : _publish,
+          child: Text(_attempted ? 'Tentar novamente' : 'Publicar'),
+        ),
+      ],
+    ),
+  );
+}
