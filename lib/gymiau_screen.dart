@@ -164,7 +164,11 @@ class _GymiauScreenState extends State<GymiauScreen> {
         }
       }
     } catch (_) {
-      if (mounted) setState(() => _error = 'Não foi possível carregar a foto. Use JPG ou PNG de até 8 MB.');
+      if (mounted)
+        setState(
+          () => _error =
+              'Não foi possível carregar a foto. Use JPG ou PNG de até 8 MB.',
+        );
     }
   }
 

@@ -13,14 +13,20 @@ const _bytes = _side * _side * 4;
 Future<String?> pickGymiauAvatar() async {
   final file = await openFile(
     acceptedTypeGroups: const [
-      XTypeGroup(label: 'Fotos', extensions: ['jpg', 'jpeg', 'png'], mimeTypes: ['image/jpeg', 'image/png']),
+      XTypeGroup(
+        label: 'Fotos',
+        extensions: ['jpg', 'jpeg', 'png'],
+        mimeTypes: ['image/jpeg', 'image/png'],
+      ),
     ],
   );
   if (file == null) return null;
   if (await file.length() > 8 * 1024 * 1024) {
     throw const FormatException('Foto muito grande.');
   }
-  final buffer = await ui.ImmutableBuffer.fromUint8List(await file.readAsBytes());
+  final buffer = await ui.ImmutableBuffer.fromUint8List(
+    await file.readAsBytes(),
+  );
   ui.ImageDescriptor? descriptor;
   ui.Codec? codec;
   ui.Image? original;
@@ -40,7 +46,12 @@ Future<String?> pickGymiauAvatar() async {
     final canvas = ui.Canvas(recorder);
     canvas.drawImageRect(
       original,
-      ui.Rect.fromLTWH(0, 0, original.width.toDouble(), original.height.toDouble()),
+      ui.Rect.fromLTWH(
+        0,
+        0,
+        original.width.toDouble(),
+        original.height.toDouble(),
+      ),
       const ui.Rect.fromLTWH(0, 0, 64, 64),
       ui.Paint()..filterQuality = ui.FilterQuality.medium,
     );
@@ -50,7 +61,9 @@ Future<String?> pickGymiauAvatar() async {
     if (data == null || data.lengthInBytes != _bytes) {
       throw const FormatException('Foto inválida.');
     }
-    return base64Encode(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
+    return base64Encode(
+      data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+    );
   } finally {
     thumbnail?.dispose();
     picture?.dispose();
@@ -94,7 +107,9 @@ class _GymiauAvatarState extends State<GymiauAvatar> {
     try {
       final Uint8List bytes = base64Decode(value);
       if (bytes.length != _bytes) return;
-      ui.decodeImageFromPixels(bytes, _side, _side, ui.PixelFormat.rgba8888, (image) {
+      ui.decodeImageFromPixels(bytes, _side, _side, ui.PixelFormat.rgba8888, (
+        image,
+      ) {
         if (!mounted || generation != _generation) {
           image.dispose();
           return;
@@ -117,6 +132,13 @@ class _GymiauAvatarState extends State<GymiauAvatar> {
   Widget build(BuildContext context) => CircleAvatar(
     child: _image == null
         ? const Icon(Icons.pets_rounded)
-        : ClipOval(child: RawImage(image: _image, width: 40, height: 40, fit: BoxFit.cover)),
+        : ClipOval(
+            child: RawImage(
+              image: _image,
+              width: 40,
+              height: 40,
+              fit: BoxFit.cover,
+            ),
+          ),
   );
 }
