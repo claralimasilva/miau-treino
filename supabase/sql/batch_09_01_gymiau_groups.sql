@@ -76,7 +76,7 @@ begin
       select g.id into gid from gymiau_private.groups g where g.invite=(payload->>'code')::uuid for update;
       if not found then raise exception 'Invalid invitation' using errcode='22023'; end if;
       insert into gymiau_private.members(group_id,user_id) values(gid,actor) on conflict do nothing;
-    elsif operation in ('rotate','leave','remove','members') then
+    elsif operation in ('rotate','leave','remove','members','transfer') then
       gid := (payload->>'id')::uuid;
       select g.owner_id into owner from gymiau_private.groups g
         where g.id=gid and exists(select 1 from gymiau_private.members m
@@ -91,6 +91,14 @@ begin
       elsif operation='rotate' then
         if owner<>actor then raise exception 'Not administrator' using errcode='42501'; end if;
         update gymiau_private.groups set invite=gen_random_uuid() where id=gid;
+      elsif operation='transfer' then
+        target := (payload->>'user')::uuid;
+        if owner<>actor or target is null or target=actor
+          or not exists(select 1 from gymiau_private.members m
+            where m.group_id=gid and m.user_id=target) then
+          raise exception 'Not authorized' using errcode='42501';
+        end if;
+        update gymiau_private.groups set owner_id=target,invite=gen_random_uuid() where id=gid;
       elsif operation='remove' then
         target := (payload->>'user')::uuid;
         if owner<>actor or target is null or target=owner then

@@ -56,6 +56,26 @@ begin
  exception when insufficient_privilege then null;
  end;
  perform set_config('request.jwt.claim.sub',a::text,true);
+ begin
+   perform public.gymiau_action(a,'transfer',jsonb_build_object('id',g,'user',c));
+   raise exception 'Nonmember transfer accepted';
+ exception when insufficient_privilege then null;
+ end;
+ perform public.gymiau_action(a,'transfer',jsonb_build_object('id',h,'user',b));
+ result:=public.gymiau_action(a,'list','{}');
+ if exists(select 1 from jsonb_array_elements(result->'groups') item(value)
+   where item.value->>'id'=h::text and (item.value->>'owner')::boolean) then
+   raise exception 'Old owner retained rights';
+ end if;
+ perform set_config('request.jwt.claim.sub',b::text,true);
+ result:=public.gymiau_action(b,'list','{}');
+ if not exists(select 1 from jsonb_array_elements(result->'groups') item(value)
+   where item.value->>'id'=h::text and (item.value->>'owner')::boolean
+     and item.value->>'invite'<>second_code) then
+   raise exception 'New owner or invite rotation failed';
+ end if;
+ perform public.gymiau_action(b,'transfer',jsonb_build_object('id',h,'user',a));
+ perform set_config('request.jwt.claim.sub',a::text,true);
  perform public.gymiau_action(a,'rotate',jsonb_build_object('id',g));
  perform public.gymiau_action(a,'remove',jsonb_build_object('id',g,'user',b));
  perform set_config('request.jwt.claim.sub',c::text,true);

@@ -201,7 +201,7 @@ class _GymiauScreenState extends State<GymiauScreen> {
       if (mounted) setState(() => _busy = false);
     }
     if (!mounted || members == null || _cloud.userId != user) return;
-    final removed = await showDialog<String>(
+    final action = await showDialog<(String, String)>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(group.name),
@@ -218,10 +218,22 @@ class _GymiauScreenState extends State<GymiauScreen> {
                     ? const Text('Administrador')
                     : null,
                 trailing: group.owner && row['owner'] != true
-                    ? IconButton(
-                        tooltip: 'Remover participante',
-                        onPressed: () => Navigator.pop(context, row['id']),
-                        icon: const Icon(Icons.person_remove_outlined),
+                    ? PopupMenuButton<String>(
+                        tooltip: 'Administrar participante',
+                        onSelected: (operation) => Navigator.pop(
+                          context,
+                          (operation, row['id'] as String),
+                        ),
+                        itemBuilder: (_) => const [
+                          PopupMenuItem(
+                            value: 'transfer',
+                            child: Text('Transferir administração'),
+                          ),
+                          PopupMenuItem(
+                            value: 'remove',
+                            child: Text('Remover participante'),
+                          ),
+                        ],
                       )
                     : null,
               ),
@@ -235,13 +247,17 @@ class _GymiauScreenState extends State<GymiauScreen> {
         ],
       ),
     );
-    if (removed != null &&
-        mounted &&
-        await _confirm(
-          'Remover participante?',
-          'A pessoa perderá o acesso ao grupo. Você pode renovar o convite.',
-        )) {
-      if (mounted) await _load('remove', {'id': group.id, 'user': removed});
+    if (action == null || !mounted || _cloud.userId != user) return;
+    final (operation, target) = action;
+    final transfer = operation == 'transfer';
+    final confirmed = await _confirm(
+      transfer ? 'Transferir administração?' : 'Remover participante?',
+      transfer
+          ? 'A outra pessoa passará a administrar o grupo. O convite será renovado.'
+          : 'A pessoa perderá o acesso ao grupo. Você pode renovar o convite.',
+    );
+    if (confirmed && mounted && _cloud.userId == user) {
+      await _load(operation, {'id': group.id, 'user': target});
     }
   }
 
@@ -268,7 +284,7 @@ class _GymiauScreenState extends State<GymiauScreen> {
       if (await _confirm(
         'Sair do grupo?',
         group.owner
-            ? 'O administrador só pode sair se não houver outros membros. Nesse caso, o grupo será excluído.'
+            ? 'Transfira a administração a outro participante antes de sair. Se o grupo estiver vazio, ele será excluído.'
             : 'Você perderá o acesso ao grupo.',
       )) {
         if (mounted) await _load('leave', {'id': group.id});
