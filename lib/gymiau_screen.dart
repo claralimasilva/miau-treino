@@ -404,8 +404,12 @@ class _GymiauScreenState extends State<GymiauScreen> {
           : await pickGymiauBanner(context, camera: action == 'camera');
       if (!mounted ||
           _cloud.userId != user ||
-          (action != 'remove' && bytes == null)) { return; }
-      if (trainingCloudBusy) { throw const CloudFailure('Conta ocupada. Tente novamente.'); }
+          (action != 'remove' && bytes == null)) {
+        return;
+      }
+      if (trainingCloudBusy) {
+        throw const CloudFailure('Conta ocupada. Tente novamente.');
+      }
       trainingCloudBusy = true;
       setState(() => _busy = true);
       try {
@@ -421,7 +425,13 @@ class _GymiauScreenState extends State<GymiauScreen> {
       }
       if (mounted && _cloud.userId == user) await _load();
     } catch (error) {
-      if (mounted) { setState(() => _error = error is CloudFailure ? error.message : 'Não foi possível preparar a capa. Use JPG ou PNG de até 8 MB.'); }
+      if (mounted) {
+        setState(
+          () => _error = error is CloudFailure
+              ? error.message
+              : 'Não foi possível preparar a capa. Use JPG ou PNG de até 8 MB.',
+        );
+      }
     }
   }
 
