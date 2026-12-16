@@ -15,3 +15,11 @@ Referências: https://developer.samsung.com/health/health-connect-faq.html e htt
 - Tela de justificativa Android e alias para Android 14+. A política pública deverá ser alinhada à implementação final antes de distribuição.
 - Sem leitura de sessões, persistência, envio ao Supabase ou tarefas periódicas nesta etapa.
 - Testes de estado Dart; CI Android e teste físico pendentes. A integração visual virá na etapa 14.2.
+
+## 14.2 — Integrações fitness nos Ajustes
+
+- Entrada exclusiva do Android; tela dedicada com componentes e temas Miau.
+- Status consultado no provedor, atualização ao retornar ao app, nova tentativa em caso de erro e autorização/ revogação explícitas. Distingue permissão de exercício de presença de dados Samsung Health.
+- Instruções de compartilhamento Samsung Health → Conexão Saúde, compatibilidade e aviso de privacidade.
+- Não simula última sincronização ou botão de importação: serão implementados com a leitura real de sessões na etapa 14.3. A publicação permanece desativada e não existe tarefa em segundo plano.
+- Testes de widgets para concessão, recusa, revogação, incompatibilidade e recuperação de erro; validação CI e física pendentes.

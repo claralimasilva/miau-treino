@@ -26,6 +26,7 @@ import 'whats_new.dart';
 import 'reports_screen.dart';
 import 'share_workout_card.dart';
 import 'app_settings.dart';
+import 'fitness_screen.dart';
 import 'data_backup.dart';
 import 'cloud_panel.dart';
 import 'cloud_auto.dart';
@@ -1921,6 +1922,20 @@ class _SettingsScreenState extends State<_SettingsScreen>
                           : _changeWidgetTheme,
                     ),
                   ],
+                ),
+                const Divider(height: 1),
+              ],
+              if (isAndroidPlatform) ...[
+                ListTile(
+                  leading: const MiauIcon(Icons.favorite_border_rounded),
+                  title: const Text('Integrações fitness'),
+                  subtitle: const Text('Samsung Health e Conexão Saúde'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const FitnessScreen(),
+                    ),
+                  ),
                 ),
                 const Divider(height: 1),
               ],
