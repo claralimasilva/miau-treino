@@ -43,4 +43,7 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -h localhost -U postgres -d gymiau_test \
             -f supabase/sql/tests/auth_fixture.sql \
             -f supabase/sql/batch_09_01_gymiau_groups.sql \
-            -f supabase/sql/tests/gymiau_groups_test.sql
+            -f supabase/sql/tests/gymiau_groups_test.sql \
+            -f supabase/sql/tests/storage_fixture.sql \
+            -f supabase/sql/batch_10_01_gymiau_posts.sql \
+            -f supabase/sql/tests/gymiau_posts_test.sql

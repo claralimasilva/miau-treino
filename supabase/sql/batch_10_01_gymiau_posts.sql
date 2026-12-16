@@ -157,13 +157,13 @@ begin
    end if;
    return jsonb_build_object('posts',coalesce((
      select jsonb_agg(to_jsonb(q) order by q.published_at desc,q.id desc) from (
-       select p.id,p.object_path,p.caption,p.kind,p.published_at,
-         a.display_name as author_name,p.author_id=actor as mine
-       from gymiau_private.posts p
-       join gymiau_private.post_groups pg on pg.post_id=p.id
-       join gymiau_private.profiles a on a.user_id=p.author_id
-       where pg.group_id=gid and p.published_at is not null and p.deleted_at is null
-       order by p.published_at desc,p.id desc limit 30
+       select post.id,post.object_path,post.caption,post.kind,post.published_at,
+         a.display_name as author_name,post.author_id=actor as mine
+       from gymiau_private.posts post
+       join gymiau_private.post_groups pg on pg.post_id=post.id
+       join gymiau_private.profiles a on a.user_id=post.author_id
+       where pg.group_id=gid and post.published_at is not null and post.deleted_at is null
+       order by post.published_at desc,post.id desc limit 30
      ) q),'[]'::jsonb));
  else
    raise exception 'Invalid operation' using errcode='22023';
