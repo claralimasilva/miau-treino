@@ -1,8 +1,12 @@
 import 'dart:async';
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'fitness_connect.dart';
+import 'fitness_checkin_screen.dart';
+import 'fitness_consent.dart';
+import 'cloud_auto.dart';
 import 'fitness_session.dart';
 import 'miau_icon.dart';
 
@@ -133,7 +137,10 @@ class _FitnessScreenState extends State<FitnessScreen>
     );
     if (!mounted || confirm != true || _busy) return;
     await _run(
-      widget.connect.revokePermissions,
+      () async {
+        await FitnessConsentStore(trainingCloudClient).clear();
+        return widget.connect.revokePermissions();
+      },
       message: (status) => status.exerciseGranted
           ? 'A permissão continua ativa. Revogue-a na Conexão Saúde.'
           : 'Permissão de leitura removida.',
@@ -181,6 +188,18 @@ class _FitnessScreenState extends State<FitnessScreen>
     }
   }
 
+  Future<void> _checkinSettings([FitnessSession? session]) async {
+    if (_status?.exerciseGranted != true || _busy || _reading) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => FitnessCheckinScreen(
+          connect: widget.connect,
+          session: session,
+        ),
+      ),
+    );
+  }
+
   String _dateLabel(BuildContext context, DateTime value) {
     final local = value.toLocal();
     final date = MaterialLocalizations.of(context).formatShortDate(local);
@@ -217,6 +236,8 @@ class _FitnessScreenState extends State<FitnessScreen>
                   contentPadding: EdgeInsets.zero,
                   leading: const MiauIcon(Icons.fitness_center_rounded),
                   title: Text(session.label),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => _checkinSettings(session),
                   subtitle: Text(
                     '${_dateLabel(context, session.start)} · '
                     '${session.duration.inMinutes} min\n${session.sourceLabel}',
@@ -342,7 +363,18 @@ class _FitnessScreenState extends State<FitnessScreen>
                 ),
               ),
             ),
-            if (status?.exerciseGranted == true) _sessionCard(context),
+            if (status?.exerciseGranted == true) ...[
+              Card(
+                child: ListTile(
+                  leading: const MiauIcon(Icons.groups_rounded),
+                  title: const Text('Check-ins do Gymiau'),
+                  subtitle: const Text('Prévia, modo de publicação e grupos autorizados'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: _reading ? null : () => _checkinSettings(),
+                ),
+              ),
+              _sessionCard(context),
+            ],
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),

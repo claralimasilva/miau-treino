@@ -32,6 +32,7 @@ class MiauCloud {
   final http.Client client;
   final FlutterSecureStorage secure;
   static const sessionKey = 'miau_treino_cloud_session_v1';
+  static const fitnessConsentKey = 'miau_treino_fitness_consent_v1';
   Map<String, dynamic>? session;
   String? get userId => (session?['user'] as Map?)?['id'] as String?;
   String? get email => (session?['user'] as Map?)?['email'] as String?;
@@ -153,6 +154,7 @@ class MiauCloud {
   Future<void> signOut() async {
     if (persistSession) {
       try {
+        await secure.delete(key: fitnessConsentKey);
         await secure.delete(key: sessionKey);
       } on MissingPluginException {
         // On the test host only; no persisted session exists there.

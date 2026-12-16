@@ -30,3 +30,11 @@ Referências: https://developer.samsung.com/health/health-connect-faq.html e htt
 - Apenas ExerciseSessionRecord: exclui sessões futuras, inferiores a 1 minuto, fora do período e respiração guiada; modalidades desconhecidas recebem rótulo genérico. Não solicita passos, rotas ou outros registros. Paginação com limite defensivo (20 páginas, erro explícito se excedido), deduplicação por ID na consulta e nova verificação de permissão antes da entrega.
 - Lista modalidade, início, duração, origem e horário da última consulta bem-sucedida na tela. Dados apenas em memória, limpos ao atualizar status, perder permissão ou retornar ao app. Sem histórico local, backup ou publicação; deduplicação persistente e sincronização automática ficam nas etapas posteriores.
 - Testes Dart e Kotlin de validação, origem, duração e deduplicação. CI e teste físico pendentes.
+
+## 14.4 — Consentimento e prévia do check-in
+
+- Tela de configuração no Android, acessível também ao tocar em sessão consultada, com prévia Miau de modalidade, duração, data e origem. Não alega verificação independente.
+- Carrega grupos atuais via Conta Miau. Nenhum grupo pré-selecionado sem autorização anterior. Escolha manual ou automática (desativada por padrão), seleção explícita, salvar e revogar autorização. Consentimento em armazenamento seguro local vinculado à conta, não incluído no backup; limpar ao sair da conta ou desconectar.
+- Política pura de elegibilidade: conta atual, permissão ativa, sessão iniciada após autorização, sessão concluída e interseção dos grupos autorizados com os atuais. Ao salvar novamente, redefine o limite de ativação de modo conservador.
+- Não usa a RPC existente de postagem em todos os grupos. Nenhum check-in é enviado ainda; envio manual/automático real depende de transporte com destinos imutáveis, deduplicação e validação server-side (14.5/14.6). A interface explica essa limitação.
+- Corrige avisos de depreciação Material da CI anterior, seguindo o padrão do projeto. Testes da política adicionados; CI pendente.
