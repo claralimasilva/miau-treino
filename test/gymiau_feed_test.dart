@@ -23,9 +23,15 @@ http.Response groupHeader() => http.Response(
 
 void main() {
   testWidgets('ranking switches all four periods and displays server ties', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 1000);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
     final periods = <String>[];
     final transport = MockClient((request) async {
-      if (request.url.path.endsWith('gymiau_group_view')) return groupHeader();
+      if (request.url.path.endsWith('gymiau_group_view')) {
+          return groupHeader();
+        }
       if (request.url.path.endsWith('gymiau_group_ranking')) {
         final data = jsonDecode(request.body) as Map<String, dynamic>;
         expect(data['expected_user'], user);
@@ -62,7 +68,9 @@ void main() {
     tester,
   ) async {
     final transport = MockClient((request) async {
-      if (request.url.path.endsWith('gymiau_group_view')) return groupHeader();
+      if (request.url.path.endsWith('gymiau_group_view')) {
+          return groupHeader();
+        }
       if (request.url.path.endsWith('gymiau_action')) {
         return http.Response(
           jsonEncode({
@@ -109,8 +117,9 @@ void main() {
         }
         return groupHeader();
       }
-      if (request.url.path.contains('/storage/'))
+      if (request.url.path.contains('/storage/')) {
         return http.Response('{}', 404);
+      }
       return http.Response(
         jsonEncode({
           'posts': [
@@ -181,7 +190,9 @@ void main() {
   testWidgets('feed failure offers retry and then loads', (tester) async {
     var requests = 0;
     final transport = MockClient((request) async {
-      if (request.url.path.endsWith('gymiau_group_view')) return groupHeader();
+      if (request.url.path.endsWith('gymiau_group_view')) {
+          return groupHeader();
+        }
       requests++;
       return requests == 1
           ? http.Response('{}', 500)
@@ -217,8 +228,9 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final transport = MockClient((request) async {
-        if (request.url.path.endsWith('gymiau_group_view'))
+        if (request.url.path.endsWith('gymiau_group_view')) {
           return groupHeader();
+        }
         if (request.url.path.contains('/storage/')) {
           return http.Response('{}', 404);
         }
