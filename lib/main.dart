@@ -3339,7 +3339,10 @@ class _SessionScreenState extends State<_SessionScreen>
   }
 
   Future<void> _yieldToWidget(int generation) async {
-    if (_finishing || _finished || _sessionOverlay != null || _widgetSuspended) {
+    if (_finishing ||
+        _finished ||
+        _sessionOverlay != null ||
+        _widgetSuspended) {
       return;
     }
     setState(() => _widgetSuspended = true);
