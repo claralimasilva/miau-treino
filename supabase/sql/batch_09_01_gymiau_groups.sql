@@ -45,7 +45,7 @@ begin
     or not exists(select 1 from auth.users u where u.id=actor) then
     raise exception 'Invalid actor' using errcode='42501';
   end if;
-  if jsonb_typeof(payload) is distinct from 'object' or octet_length(payload::text)>case when operation='avatar' then 24000 else 4096 end then
+  if jsonb_typeof(payload) is distinct from 'object' or octet_length(payload::text) > (case when operation='avatar' then 24000 else 4096 end) then
     raise exception 'Invalid payload' using errcode='22023';
   end if;
   if operation='profile' then
@@ -92,7 +92,7 @@ begin
       if operation='members' then
         return jsonb_build_object('members',coalesce((
           select jsonb_agg(jsonb_build_object('id',p.user_id,'name',p.display_name,
-            'owner',p.user_id=owner,'avatar',replace(encode(p.avatar,'base64'), E'\\n','')) order by m.joined_at,p.user_id)
+            'owner',p.user_id=owner,'avatar',replace(encode(p.avatar,'base64'), chr(10),'')) order by m.joined_at,p.user_id)
           from gymiau_private.members m join gymiau_private.profiles p on p.user_id=m.user_id
           where m.group_id=gid),'[]'::jsonb));
       elsif operation='rotate' then
@@ -125,7 +125,7 @@ begin
     end if;
   end if;
   select jsonb_build_object('name',(select p.display_name from gymiau_private.profiles p where p.user_id=actor),
-    'avatar',(select replace(encode(p.avatar,'base64'),E'\\n','') from gymiau_private.profiles p where p.user_id=actor),
+    'avatar',(select replace(encode(p.avatar,'base64'),chr(10),'') from gymiau_private.profiles p where p.user_id=actor),
     'groups',coalesce((
       select jsonb_agg(jsonb_build_object('id',g.id,'name',g.name,'owner',g.owner_id=actor,
         'invite',case when g.owner_id=actor then g.invite else null end) order by g.created_at,g.id)

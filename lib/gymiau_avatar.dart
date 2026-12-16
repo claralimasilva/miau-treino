@@ -38,19 +38,22 @@ Future<String?> pickGymiauAvatar() async {
       throw const FormatException('Foto muito grande.');
     }
     codec = await descriptor.instantiateCodec(
-      targetWidth: 256,
-      targetHeight: 256,
+      targetWidth: descriptor.width >= descriptor.height ? 256 : null,
+      targetHeight: descriptor.height > descriptor.width ? 256 : null,
     );
     original = (await codec.getNextFrame()).image;
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder);
+    final side = original.width < original.height
+        ? original.width.toDouble()
+        : original.height.toDouble();
     canvas.drawImageRect(
       original,
       ui.Rect.fromLTWH(
-        0,
-        0,
-        original.width.toDouble(),
-        original.height.toDouble(),
+        (original.width - side) / 2,
+        (original.height - side) / 2,
+        side,
+        side,
       ),
       const ui.Rect.fromLTWH(0, 0, 64, 64),
       ui.Paint()..filterQuality = ui.FilterQuality.medium,
