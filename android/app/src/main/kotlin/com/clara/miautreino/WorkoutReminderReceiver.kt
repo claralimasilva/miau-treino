@@ -10,7 +10,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.drawable.Icon
 import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
@@ -36,6 +35,7 @@ internal object WorkoutReminder {
     private const val MINUTE_OF_DAY = "minute_of_day"
     private const val DEADLINE = "deadline"
     private const val LAST_PHRASE = "last_workout_phrase"
+    private const val USED_PHRASES = "used_workout_phrases_v2"
 
     fun time(context: Context): Int? =
         preferences(context).getInt(MINUTE_OF_DAY, -1).takeIf { it in 0..1439 }
@@ -123,11 +123,15 @@ internal object WorkoutReminder {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val tap = PendingIntent.getActivity(context, NOTIFICATION_ID, openApp, PendingIntent.FLAG_IMMUTABLE)
         val prefs = preferences(context)
-        val phrase = nextWorkoutPhrase(prefs.getString(LAST_PHRASE, workoutReminderPhrases.first()))
+        val previous = prefs.getString(LAST_PHRASE, null)
+        val used = prefs.getStringSet(USED_PHRASES, null) ?: setOfNotNull(previous)
+        val (phrase, nextUsed) = rotateWorkoutPhrase(previous, used)
+        // Persist before delivery: a process restart cannot reuse the same phrase.
+        prefs.edit().putString(LAST_PHRASE, phrase).putStringSet(USED_PHRASES, nextUsed).commit()
         manager.notify(
             NOTIFICATION_ID,
             builder.setSmallIcon(R.drawable.ic_notification)
-                .setLargeIcon(Icon.createWithResource(context, R.drawable.miau_launcher_art))
+                .setLargeIcon(MiauNotificationIcon.create(context))
                 .setColor(0xFFD84678.toInt())
                 .setContentTitle("Miau Treino")
                 .setContentText(phrase)
@@ -137,7 +141,6 @@ internal object WorkoutReminder {
                 .setCategory(Notification.CATEGORY_REMINDER)
                 .build(),
         )
-        prefs.edit().putString(LAST_PHRASE, phrase).apply()
     }
 
     private fun preferences(context: Context) =
@@ -182,3 +185,17 @@ internal val workoutReminderPhrases = listOf(
 
 internal fun nextWorkoutPhrase(previous: String?, random: Random = Random.Default): String =
     workoutReminderPhrases.filterNot { it == previous }.random(random)
+
+internal data class WorkoutPhraseRotation(val phrase: String, val used: Set<String>)
+
+internal fun rotateWorkoutPhrase(
+    previous: String?,
+    used: Set<String>,
+    random: Random = Random.Default,
+): WorkoutPhraseRotation {
+    val known = used.intersect(workoutReminderPhrases.toSet())
+    val remaining = workoutReminderPhrases.filterNot { it in known || it == previous }
+    val cycle = if (remaining.isEmpty()) emptySet() else known
+    val phrase = (remaining.ifEmpty { workoutReminderPhrases.filterNot { it == previous } }).random(random)
+    return WorkoutPhraseRotation(phrase, cycle + phrase)
+}
