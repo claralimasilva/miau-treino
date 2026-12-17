@@ -105,104 +105,108 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
             children: [
               Expanded(
                 child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                  Center(
-                    child: Image.asset(
-                      'assets/images/miau-treino-logo.webp',
-                      height: 80,
-                      fit: BoxFit.contain,
-                      excludeFromSemantics: true,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Boas-vindas ao Miau Treino!',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.headlineSmall,
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Seu companheiro de treino, do primeiro exercício à próxima conquista.',
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 16),
-                  _feature(
-                    Icons.fitness_center_rounded,
-                    'Seus treinos',
-                    'Monte fichas e acompanhe séries, cargas e descansos.',
-                  ),
-                  _feature(
-                    Icons.insights_rounded,
-                    'Sua evolução',
-                    'Registre o histórico e acompanhe seus resultados.',
-                  ),
-                  _feature(
-                    Icons.groups_rounded,
-                    'Gymiau',
-                    'Participe de grupos, compartilhe treinos e acompanhe seus amigos.',
-                  ),
-                  const SizedBox(height: 16),
-                  FilledButton.tonalIcon(
-                    onPressed: _busy ? null : _account,
-                    icon: const Icon(Icons.cloud_outlined),
-                    label: const Text('Acessar Conta Miau'),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Entre, crie uma conta ou restaure seu backup. A conta é opcional: você também pode treinar offline.',
-                    textAlign: TextAlign.center,
-                  ),
-                  if (widget.store.shouldAskForName) ...[
-                    const SizedBox(height: 24),
-                    const Text('Como podemos chamar você?'),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: _name,
-                      enabled: !_busy,
-                      textCapitalization: TextCapitalization.words,
-                      textInputAction: TextInputAction.done,
-                      onSubmitted: (_) => _finish(skipName: false),
-                      decoration: const InputDecoration(
-                        labelText: 'Nome',
-                        prefixIcon: Icon(Icons.person_rounded),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 560),
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Center(
+                            child: Image.asset(
+                              'assets/images/miau-treino-logo.webp',
+                              height: 80,
+                              fit: BoxFit.contain,
+                              excludeFromSemantics: true,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            'Boas-vindas ao Miau Treino!',
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.headlineSmall,
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'Seu companheiro de treino, do primeiro exercício à próxima conquista.',
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 16),
+                          _feature(
+                            Icons.fitness_center_rounded,
+                            'Seus treinos',
+                            'Monte fichas e acompanhe séries, cargas e descansos.',
+                          ),
+                          _feature(
+                            Icons.insights_rounded,
+                            'Sua evolução',
+                            'Registre o histórico e acompanhe seus resultados.',
+                          ),
+                          _feature(
+                            Icons.groups_rounded,
+                            'Gymiau',
+                            'Participe de grupos, compartilhe treinos e acompanhe seus amigos.',
+                          ),
+                          const SizedBox(height: 16),
+                          FilledButton.tonalIcon(
+                            onPressed: _busy ? null : _account,
+                            icon: const Icon(Icons.cloud_outlined),
+                            label: const Text('Acessar Conta Miau'),
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'Entre, crie uma conta ou restaure seu backup. A conta é opcional: você também pode treinar offline.',
+                            textAlign: TextAlign.center,
+                          ),
+                          if (widget.store.shouldAskForName) ...[
+                            const SizedBox(height: 24),
+                            const Text('Como podemos chamar você?'),
+                            const SizedBox(height: 8),
+                            TextField(
+                              controller: _name,
+                              enabled: !_busy,
+                              textCapitalization: TextCapitalization.words,
+                              textInputAction: TextInputAction.done,
+                              onSubmitted: (_) => _finish(skipName: false),
+                              decoration: const InputDecoration(
+                                labelText: 'Nome',
+                                prefixIcon: Icon(Icons.person_rounded),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
-                  ],
-                  ],
+                  ),
                 ),
               ),
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-          child: Center(
-            heightFactor: 1,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  FilledButton(
-                    onPressed: _busy ? null : () => _finish(skipName: false),
-                    child: const Text('Continuar'),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                child: Center(
+                  heightFactor: 1,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 520),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        FilledButton(
+                          onPressed: _busy
+                              ? null
+                              : () => _finish(skipName: false),
+                          child: const Text('Continuar'),
+                        ),
+                        TextButton(
+                          onPressed: _busy
+                              ? null
+                              : () => _finish(skipName: true),
+                          child: const Text('Agora não'),
+                        ),
+                      ],
+                    ),
                   ),
-                  TextButton(
-                    onPressed: _busy ? null : () => _finish(skipName: true),
-                    child: const Text('Agora não'),
-                  ),
-                ],
+                ),
               ),
-            ),
-          ),
-        ),
             ],
           ),
         ),
