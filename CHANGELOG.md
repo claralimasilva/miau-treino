@@ -1,3 +1,10 @@
+# Novidades — Boas-vindas e aparência (em desenvolvimento)
+
+- Nova tela de boas-vindas com apresentação de treinos, evolução e Gymiau, acesso à Conta Miau e opção de continuar offline.
+- Seis paletas de cores do Miauboxd: Original, Neutro, Lavanda, Matcha, Pêssego e Céu.
+- Escolha entre modo claro, escuro ou automático; a preferência é salva no dispositivo.
+- As cores dos widgets Android continuam independentes. Login Google e migração para Vercel ainda não foram publicados.
+
 # Correção emergencial — inicialização Android
 
 - Isolamento da integração fitness introduzida no Batch 14 e remoção temporária do WorkManager da inicialização.
