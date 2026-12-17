@@ -340,7 +340,9 @@ class _CloudPanelState extends State<CloudPanel> {
                     FilteringTextInputFormatter.digitsOnly,
                     LengthLimitingTextInputFormatter(10),
                   ],
-                  decoration: const InputDecoration(labelText: 'Código do e-mail'),
+                  decoration: const InputDecoration(
+                    labelText: 'Código do e-mail',
+                  ),
                 ),
                 TextField(
                   onChanged: (value) => password = value,
@@ -354,7 +356,9 @@ class _CloudPanelState extends State<CloudPanel> {
                 TextField(
                   onChanged: (value) => confirmation = value,
                   obscureText: true,
-                  decoration: const InputDecoration(labelText: 'Repita a nova senha'),
+                  decoration: const InputDecoration(
+                    labelText: 'Repita a nova senha',
+                  ),
                 ),
               ],
             ],
@@ -385,7 +389,8 @@ class _CloudPanelState extends State<CloudPanel> {
             continue;
           }
           if (lastSent != null &&
-              DateTime.now().difference(lastSent) < const Duration(seconds: 60)) {
+              DateTime.now().difference(lastSent) <
+                  const Duration(seconds: 60)) {
             feedback = 'Aguarde um minuto antes de reenviar.';
             continue;
           }
@@ -393,11 +398,13 @@ class _CloudPanelState extends State<CloudPanel> {
           lastSent = DateTime.now();
           sent = true;
           code = '';
-          feedback = 'Se houver uma conta para este e-mail, você receberá um código. Confira também o spam.';
+          feedback =
+              'Se houver uma conta para este e-mail, você receberá um código. Confira também o spam.';
           continue;
         }
         if (password != confirmation || password.length < 8) {
-          feedback = 'As senhas precisam coincidir e ter pelo menos 8 caracteres.';
+          feedback =
+              'As senhas precisam coincidir e ter pelo menos 8 caracteres.';
           continue;
         }
         await _cloud.resetPasswordWithCode(email, code, password);
