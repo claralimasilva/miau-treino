@@ -1,3 +1,9 @@
+# Novidades — Preparação da publicação Web (em desenvolvimento)
+
+- Preparação do build para Vercel com cache offline e ícones do PWA.
+- Compatibilidade de convites Gymiau com o novo endereço sem interromper links antigos.
+- GitHub Pages preservado durante a transição; migração de dados e login Google dependem de validação.
+
 # Correção emergencial — inicialização Android
 
 - Isolamento da integração fitness introduzida no Batch 14 e remoção temporária do WorkManager da inicialização.
