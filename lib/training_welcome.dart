@@ -37,7 +37,9 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
       if (!mounted) return;
       setState(() => _busy = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Não foi possível salvar. Tente novamente.')),
+        const SnackBar(
+          content: Text('Não foi possível salvar. Tente novamente.'),
+        ),
       );
     }
   }
