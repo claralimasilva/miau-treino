@@ -311,7 +311,8 @@ class _CloudPanelState extends State<CloudPanel> {
     var sent = false;
     String feedback = 'Informe o e-mail da sua Conta Miau.';
     DateTime? lastSent;
-    while (mounted) {
+    while (true) {
+      if (!mounted) return;
       final action = await showDialog<String>(
         context: context,
         builder: (context) => AlertDialog(
