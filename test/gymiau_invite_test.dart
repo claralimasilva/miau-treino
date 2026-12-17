@@ -16,6 +16,16 @@ void main() {
       code,
     );
     expect(GymiauInvite.parse(link.toString()), code);
+    expect(
+      GymiauInvite.parse('https://miau-treino.vercel.app/?gymiau=$code'),
+      code,
+    );
+    expect(
+      GymiauInvite.parse(
+        'https://miau-treino.vercel.app/gymiau-invite.html?gymiau=$code',
+      ),
+      code,
+    );
     expect(GymiauInvite.parse('  ${code.toUpperCase()}  '), code);
   });
 
@@ -24,6 +34,8 @@ void main() {
       '',
       'invalid',
       'https://example.com/miau-treino/?gymiau=$code',
+      'https://miau-treino.vercel.app.evil.example/?gymiau=$code',
+      'https://miau-treino.vercel.app/other/?gymiau=$code',
       'http://claralimasilva.github.io/miau-treino/?gymiau=$code',
       'https://claralimasilva.github.io/other/?gymiau=$code',
       'https://claralimasilva.github.io/miau-treino/?gymiau=$code&gymiau=$code',

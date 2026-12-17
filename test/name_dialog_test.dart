@@ -2,27 +2,47 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:miau_treino/app_settings.dart';
 import 'package:miau_treino/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  const settingsChannel = MethodChannel('com.clara.miautreino/app_settings');
+  setUp(() {
+    FlutterSecureStorage.setMockInitialValues({});
+  });
+
+  Future<void> openApp(WidgetTester tester) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(settingsChannel, (_) async => null);
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(settingsChannel, null),
+    );
+    await tester.pumpWidget(const MiauTreinoApp());
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('salva o nome no primeiro uso e permite atualizar nos Ajustes', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
     await initializeDateFormatting('pt_BR');
-    await tester.pumpWidget(const MiauTreinoApp());
-    await tester.pumpAndSettle();
+    await openApp(tester);
 
+    await tester.tap(find.text('Continuar sem conta'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byType(TextField));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Clara');
+    await tester.ensureVisible(find.text('Mulher'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mulher'));
     await tester.tap(find.text('Continuar'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.text('Como você se identifica?'), findsOneWidget);
-    await tester.tap(find.text('Mulher'));
-    await tester.pumpAndSettle();
+    expect(find.text('Como você se identifica?'), findsNothing);
     expect(find.textContaining('Clara'), findsOneWidget);
 
     await tester.tap(find.text('Ajustes'));
@@ -52,16 +72,23 @@ void main() {
 
     SharedPreferences.setMockInitialValues({});
     await initializeDateFormatting('pt_BR');
-    await tester.pumpWidget(const MiauTreinoApp());
-    await tester.pumpAndSettle();
+    await openApp(tester);
 
+    await tester.tap(find.text('Continuar sem conta'));
+    await tester.pumpAndSettle();
     final question = find.text('Como podemos chamar você?');
     final nameField = find.byType(TextField);
+    await tester.ensureVisible(nameField);
+    await tester.pumpAndSettle();
     expect(
       tester.getRect(question).bottom,
       lessThan(tester.getRect(nameField).top),
     );
 
+    await tester.ensureVisible(find.text('Mulher'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mulher'));
+    await tester.ensureVisible(nameField);
     await tester.enterText(nameField, 'Clara');
     tester.view.viewInsets = const FakeViewPadding(bottom: 260);
     await tester.pumpAndSettle();
@@ -73,13 +100,11 @@ void main() {
     await tester.tap(find.text('Continuar'));
     tester.view.resetViewInsets();
     await tester.pumpAndSettle();
-    expect(find.text('Como você se identifica?'), findsOneWidget);
-    await tester.tap(find.text('Mulher'));
-    await tester.pumpAndSettle();
+    expect(find.text('Como você se identifica?'), findsNothing);
     expect(find.textContaining('Clara'), findsOneWidget);
   });
 
-  testWidgets('oferece notificações após o nome e salva a escolha', (
+  testWidgets('oferece notificações no Welcome e não abre pop-up depois', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
@@ -102,14 +127,19 @@ void main() {
 
     await tester.pumpWidget(const MiauTreinoApp());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Agora não'));
+    await tester.tap(find.text('Continuar sem conta'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Não definido'));
+    final notificationSwitch = find.widgetWithText(
+      SwitchListTile,
+      'Ativar notificações',
+    );
+    await tester.ensureVisible(notificationSwitch);
     await tester.pumpAndSettle();
-    expect(find.text('Ativar notificações?'), findsOneWidget);
-
-    await tester.tap(find.widgetWithText(FilledButton, 'Ativar notificações'));
+    await tester.tap(notificationSwitch);
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Continuar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ativar notificações?'), findsNothing);
     expect(permissionCalls, ['requestNotificationsPermission']);
     expect((await AppSettings().load()).notificationsEnabled, isTrue);
 

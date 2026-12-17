@@ -18,10 +18,12 @@ class CloudPanel extends StatefulWidget {
     required this.onRestored,
     this.compact = false,
     this.authOnly = false,
+    this.onboarding = false,
     this.additionalChildren = const [],
   });
   final bool compact;
   final bool authOnly;
+  final bool onboarding;
   final List<Widget> additionalChildren;
   final TrainingStore store;
   final Future<void> Function() onRestored;
@@ -487,7 +489,7 @@ class _CloudPanelState extends State<CloudPanel> {
   Widget build(BuildContext context) {
     final tile = ExpansionTile(
       maintainState: true,
-      initiallyExpanded: widget.authOnly,
+      initiallyExpanded: widget.authOnly || widget.onboarding,
       title: Text(widget.authOnly ? 'Conta Miau' : 'Conta Miau e backup'),
       leading: const Icon(Icons.cloud_outlined),
       subtitle: Text(
@@ -522,6 +524,11 @@ class _CloudPanelState extends State<CloudPanel> {
           const ListTile(
             title: Text('Conta conectada'),
             subtitle: Text('Sua Conta Miau está disponível neste aplicativo.'),
+          ),
+        ] else if (widget.onboarding) ...[
+          ListTile(
+            title: const Text('Restaurar da nuvem'),
+            onTap: _busy ? null : () => _run(() => _sync(restoreOnly: true)),
           ),
         ] else if (!_loading) ...[
           ListTile(
@@ -568,9 +575,7 @@ class _CloudPanelState extends State<CloudPanel> {
                     if (!await _confirm(
                       'Sair da Conta Miau?',
                       'Seus dados locais e o backup remoto serão mantidos. Sincronize antes de trocar de aparelho.',
-                    )) {
-                      return;
-                    }
+                    )) return;
                     final prefs = await SharedPreferences.getInstance();
                     await prefs.setBool(trainingAutoKey, false);
                     _automatic = false;

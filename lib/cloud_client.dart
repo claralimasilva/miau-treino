@@ -37,16 +37,25 @@ class MiauCloud {
   static const fitnessConsentKey = 'miau_treino_fitness_consent_v1';
   static const fitnessDeliveryKey = 'miau_treino_fitness_delivery_v1';
   Map<String, dynamic>? session;
-  Future<void> _authQueue = Future<void>.value();
+  Future<void>? _authQueue;
 
   // The foreground client is shared by backup and Gymiau. Serialize session
   // mutations so concurrent requests cannot rotate the same refresh token.
   Future<T> _serializeAuth<T>(Future<T> Function() action) {
-    final result = _authQueue.then((_) => action());
-    _authQueue = result.then<void>(
-      (_) {},
-      onError: (Object error, StackTrace stack) {},
+    final previous = _authQueue;
+    final result = previous == null
+        ? Future<T>.sync(action)
+        : previous.then((_) => action());
+    late final Future<void> tail;
+    void release() {
+      if (identical(_authQueue, tail)) _authQueue = null;
+    }
+
+    tail = result.then<void>(
+      (_) => release(),
+      onError: (Object error, StackTrace stack) => release(),
     );
+    _authQueue = tail;
     return result;
   }
 

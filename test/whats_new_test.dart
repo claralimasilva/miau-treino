@@ -1,31 +1,48 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:miau_treino/main.dart';
 import 'package:miau_treino/whats_new.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  const settingsChannel = MethodChannel('com.clara.miautreino/app_settings');
+  setUp(() {
+    FlutterSecureStorage.setMockInitialValues({});
+  });
+
+  Future<void> openApp(WidgetTester tester) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(settingsChannel, (_) async => null);
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(settingsChannel, null),
+    );
+    await tester.pumpWidget(const MiauTreinoApp());
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('abre Novidades nos Ajustes e volta à tela anterior', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
     await initializeDateFormatting('pt_BR');
-    await tester.pumpWidget(const MiauTreinoApp());
-    await tester.pumpAndSettle();
+    await openApp(tester);
 
-    expect(find.text('Acessar Conta Miau'), findsOneWidget);
     expect(find.text('Boas-vindas ao Miau Treino!'), findsOneWidget);
+    await tester.tap(find.text('Continuar sem conta'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Agora não'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Não definido'));
-    await tester.pumpAndSettle();
+    expect(find.text('Boas-vindas ao Miau Treino!'), findsNothing);
     await tester.tap(find.widgetWithText(NavigationDestination, 'Ajustes'));
     await tester.pumpAndSettle();
     final about = find.text('Sobre o Miau Treino');
-    await tester.ensureVisible(about);
-    await tester.tap(about);
+    await Scrollable.ensureVisible(tester.element(about), alignment: .3);
+    await tester.pumpAndSettle();
+    await tester.tap(about.hitTestable());
     await tester.pumpAndSettle();
     final news = find.text('Novidades');
     await tester.ensureVisible(news);
@@ -34,6 +51,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(WhatsNewScreen), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Histórico mais leve'), 120);
     expect(find.text('Histórico mais leve'), findsOneWidget);
 
     final screen = tester.element(find.byType(WhatsNewScreen));

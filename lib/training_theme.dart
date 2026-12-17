@@ -3,30 +3,61 @@ import 'package:flutter/material.dart';
 
 const trainingPink = Color(0xFFD84678);
 
-ThemeData trainingTheme(Brightness brightness) {
-  final dark = brightness == Brightness.dark;
-  final paper = dark ? const Color(0xFF211A22) : const Color(0xFFFFF8FA);
-  final ink = dark ? const Color(0xFFF7E9EF) : const Color(0xFF302630);
-  final card = dark ? const Color(0xFF302630) : Colors.white;
-  final tint = dark ? const Color(0xFF503143) : const Color(0xFFFFE8EF);
-  final scheme = ColorScheme.fromSeed(
-    seedColor: trainingPink,
-    brightness: brightness,
-    primary: dark ? const Color(0xFFFFB1CB) : const Color(0xFFB42D5D),
-    onPrimary: dark ? const Color(0xFF57142F) : Colors.white,
-    onSurface: ink,
-    surface: paper,
-    surfaceContainerHigh: card,
-    primaryContainer: tint,
-    onPrimaryContainer: dark
-        ? const Color(0xFFFFD9E4)
-        : const Color(0xFF71213D),
+enum TrainingPalette {
+  original(
+    'Original',
+    0xFFC0447B,
+    0xFFFFF3F7,
+    0xFF191419,
+    0xFF302630,
+    0xFFC0447B,
+  ),
+  neutral('Neutro', 0xFF527A78, 0xFFF3F6F5, 0xFF151B1C, 0xFF253031, 0xFF405E60),
+  lavender(
+    'Lavanda',
+    0xFF8163B4,
+    0xFFF4EEFF,
+    0xFF1B1623,
+    0xFF30283D,
+    0xFF7656A6,
+  ),
+  matcha('Matcha', 0xFF64834D, 0xFFF1F6E9, 0xFF171C14, 0xFF293323, 0xFF4F6D3C),
+  peach('Pêssego', 0xFFBC795A, 0xFFFFF2E8, 0xFF221813, 0xFF3A2A22, 0xFF995B40),
+  sky('Céu', 0xFF527FAF, 0xFFEEF6FF, 0xFF141D27, 0xFF253445, 0xFF406A96);
+
+  const TrainingPalette(
+    this.label,
+    this.seed,
+    this.light,
+    this.dark,
+    this.darkCard,
+    this.header,
   );
+  final String label;
+  final int seed, light, dark, darkCard, header;
+}
+
+ThemeData trainingTheme(
+  Brightness brightness, {
+  TrainingPalette palette = TrainingPalette.original,
+}) {
+  final dark = brightness == Brightness.dark;
+  final paper = Color(dark ? palette.dark : palette.light);
+  final card = dark ? Color(palette.darkCard) : Colors.white;
+  final base = ColorScheme.fromSeed(
+    seedColor: Color(palette.seed),
+    brightness: brightness,
+  );
+  final ink = base.onSurface;
+  final tint = base.primaryContainer;
+  final scheme = base.copyWith(surface: paper, surfaceContainerHigh: card);
 
   return ThemeData(
     useMaterial3: true,
     fontFamily: 'Nunito',
     colorScheme: scheme,
+    primaryColor: Color(palette.header),
+    cardTheme: CardThemeData(color: card, surfaceTintColor: Colors.transparent),
     scaffoldBackgroundColor: paper,
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: card,
@@ -68,7 +99,7 @@ extension TrainingColors on BuildContext {
   Color get workoutCard => _scheme.surfaceContainerHigh;
   Color get workoutTint => _scheme.primaryContainer;
   Color get workoutPrimary => _scheme.primary;
-  Color get workoutHeader => _dark ? const Color(0xFF78284C) : trainingPink;
+  Color get workoutHeader => Theme.of(this).primaryColor;
   Color get workoutAttention =>
       _dark ? const Color(0xFF4B342A) : const Color(0xFFFFF0E4);
   Color get workoutRest =>

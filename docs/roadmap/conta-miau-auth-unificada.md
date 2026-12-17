@@ -39,3 +39,7 @@ O PR 109 descreve um cliente específico do Miauboxd e validações de acesso ai
 - Client ID compartilhado Android/Web: `093ea7f5-4a7c-493a-9030-93d99788a374` (público, verificado no Supabase).
 - Android: `https://miau-conta.vercel.app/callback/miau-treino`; Web: `https://miau-treino.vercel.app/`.
 - Vercel: projeto miau-treino, produção a partir de main; PR #146 prepara o build. A flag Web segue false até implementação e validação. Usar o mesmo ID, com callbacks específicos, PKCE e armazenamento de sessão independente por plataforma. Não habilitar OAuth antes dos testes de segurança.
+
+## Reconciliação com a main
+
+O Welcome completo do #144 e a publicação do #146 são a base desta entrega. O antigo diálogo de primeiro acesso e seu teste foram descartados em favor do Welcome já aprovado. A confirmação numérica, identificação da conta, logout sem apagar dados e cache Gymiau são reaplicados sobre a main. Google/OAuth segue desativado e requer implementação e validação específicas.

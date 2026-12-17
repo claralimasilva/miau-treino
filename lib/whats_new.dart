@@ -6,6 +6,28 @@ class WhatsNewScreen extends StatelessWidget {
 
   static const _notes = [
     (
+      icon: Icons.mark_email_read_outlined,
+      title: 'Conta Miau: confirmação por código',
+      description: 'Cole o código recebido por e-mail, solicite outro quando necessário e confirme antes de sair da conta. Seus treinos locais são mantidos.',
+    ),
+    (
+      icon: Icons.groups_rounded,
+      title: 'Gymiau mais rápido',
+      description: 'A lista de grupos é mantida ao alternar abas e pode ser atualizada manualmente.',
+    ),
+    (
+      icon: Icons.waving_hand_rounded,
+      title: 'Boas-vindas ao Miau Treino',
+      description:
+          'Conheça os treinos, a evolução e o Gymiau. Entre na Conta Miau para usar seu nome ou continue offline. Escolha sua preferência de linguagem no Welcome.',
+    ),
+    (
+      icon: Icons.palette_outlined,
+      title: 'Seis paletas de cores',
+      description:
+          'Escolha Original, Neutro, Lavanda, Matcha, Pêssego ou Céu nos Ajustes. Use modo claro, escuro ou do sistema.',
+    ),
+    (
       icon: Icons.history_rounded,
       title: 'Histórico mais leve',
       description:
