@@ -58,7 +58,9 @@ void main() {
     trainingCloudClient.session = {
       'access_token': 'test-access',
       'refresh_token': 'test-refresh',
-      'local_expiry': DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch,
+      'local_expiry': DateTime.now()
+          .add(const Duration(hours: 1))
+          .millisecondsSinceEpoch,
       'user': {
         'id': 'test-user',
         'user_metadata': {'full_name': 'Nome da Conta'},
