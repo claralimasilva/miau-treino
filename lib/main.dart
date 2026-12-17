@@ -2314,63 +2314,35 @@ class _UserNameCard extends StatelessWidget {
 
 Future<void> _showUserNameEditor(
   BuildContext context,
-  TrainingStore store, {
-  bool firstUse = false,
-}) async {
+  TrainingStore store,
+) async {
   var editedName = store.userName ?? '';
   final name = await showDialog<String>(
     context: context,
-    barrierDismissible: !firstUse,
     builder: (dialogContext) => AlertDialog(
       scrollable: true,
-      icon: MiauIcon(
-        firstUse ? Icons.pets_rounded : Icons.person_rounded,
-        size: 48,
+      icon: const MiauIcon(Icons.person_rounded, size: 48),
+      title: const Text('Seu nome', textAlign: TextAlign.center),
+      content: TextFormField(
+        initialValue: editedName,
+        onChanged: (value) => editedName = value,
+        textInputAction: TextInputAction.done,
+        textCapitalization: TextCapitalization.words,
+        onFieldSubmitted: (value) => Navigator.pop(dialogContext, value),
+        decoration: const InputDecoration(
+          labelText: 'Nome',
+          floatingLabelBehavior: FloatingLabelBehavior.never,
+          prefixIcon: Icon(Icons.person_rounded),
+        ),
       ),
-      title: Text(
-        firstUse ? 'Boas-vindas ao Miau Treino!' : 'Seu nome',
-        textAlign: TextAlign.center,
-      ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (firstUse) ...[
-            Text(
-              'Como podemos chamar você?',
-              style: Theme.of(dialogContext).textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 8),
-          ],
-          TextFormField(
-            initialValue: editedName,
-            onChanged: (value) => editedName = value,
-            textInputAction: TextInputAction.done,
-            textCapitalization: TextCapitalization.words,
-            onFieldSubmitted: (value) => Navigator.pop(dialogContext, value),
-            decoration: const InputDecoration(
-              labelText: 'Nome',
-              floatingLabelBehavior: FloatingLabelBehavior.never,
-              prefixIcon: Icon(Icons.person_rounded),
-            ),
-          ),
-        ],
-      ),
-      actionsOverflowButtonSpacing: 8,
       actions: [
-        if (firstUse)
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, ''),
-            child: const Text('Agora não'),
-          )
-        else
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancelar'),
-          ),
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext),
+          child: const Text('Cancelar'),
+        ),
         FilledButton(
           onPressed: () => Navigator.pop(dialogContext, editedName),
-          child: Text(firstUse ? 'Continuar' : 'Salvar'),
+          child: const Text('Salvar'),
         ),
       ],
     ),
