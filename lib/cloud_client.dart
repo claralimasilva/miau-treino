@@ -7,6 +7,8 @@ import 'package:http/http.dart' as http;
 import 'cloud_payload.dart';
 import 'fitness_work.dart';
 import 'web_push.dart';
+import 'miau_oauth_client.dart';
+import 'miau_oauth_config.dart';
 
 const cloudUrl = 'https://gpdlrimrskohvgcanuod.supabase.co';
 const cloudKey = 'sb_publishable_s_rss8MaInl5RhnhbaltRQ_ey0oqBMM';
@@ -27,10 +29,55 @@ class CloudSnapshot {
 }
 
 class MiauCloud {
-  MiauCloud(this.client, {FlutterSecureStorage? secure, bool? persistSession})
+  MiauCloud(this.client, {FlutterSecureStorage? secure, bool? persistSession, MiauOAuthClient? oauth})
     : secure = secure ?? const FlutterSecureStorage(),
-      persistSession = persistSession ?? true;
+      persistSession = persistSession ?? true,
+      oauth = oauth ?? trainingOAuthClient(client, cloudUrl, cloudKey);
   final bool persistSession;
+  final MiauOAuthClient? oauth;
+  static const oauthPendingKey = 'miau_treino_oauth_pending_v1';
+
+  Future<Uri> beginOAuth() => _serializeAuth(() async {
+    final configured = oauth;
+    if (configured == null || !persistSession) {
+      throw const CloudFailure('Acesso Google indisponível.');
+    }
+    await _readSession();
+    if (session != null) {
+      throw const CloudFailure('Saia da conta atual antes de entrar.');
+    }
+    final attempt = configured.begin();
+    await secure.write(
+      key: oauthPendingKey,
+      value: jsonEncode(configured.pendingRecord(attempt)),
+    );
+    return attempt.authorizationUri;
+  });
+
+  Future<void> cancelOAuth() =>
+      _serializeAuth(() => secure.delete(key: oauthPendingKey));
+
+  Future<void> completeOAuth(Uri callback) => _serializeAuth(() async {
+    final configured = oauth;
+    if (configured == null || !persistSession) {
+      throw const CloudFailure('Acesso Google indisponível.');
+    }
+    await _readSession();
+    final raw = await secure.read(key: oauthPendingKey);
+    if (session != null || raw == null) {
+      throw const CloudFailure('Solicitação de acesso inválida.');
+    }
+    // Remove the verifier before exchanging to prevent callback replay.
+    await secure.delete(key: oauthPendingKey);
+    try {
+      final attempt = configured.restorePending(jsonDecode(raw));
+      await _save(await configured.complete(attempt, callback));
+    } on MiauOAuthFailure catch (error) {
+      throw CloudFailure(error.message);
+    } on FormatException {
+      throw const CloudFailure('Solicitação de acesso inválida.');
+    }
+  });
   final http.Client client;
   final FlutterSecureStorage secure;
   static const sessionKey = 'miau_treino_cloud_session_v1';
@@ -201,6 +248,7 @@ class MiauCloud {
         await const FitnessWork().stop();
         await secure.delete(key: fitnessConsentKey);
         await secure.delete(key: fitnessDeliveryKey);
+        await secure.delete(key: oauthPendingKey);
         await secure.delete(key: sessionKey);
       } on MissingPluginException {
         // On the test host only; no persisted session exists there.
@@ -214,16 +262,34 @@ class MiauCloud {
   Future<Map<String, String>> _headers() async {
     if (session == null) await _readSession();
     if (session == null) throw const CloudFailure('Entre na sua conta.');
+    final oauthId = session!['oauth_client_id'];
+    final configured = oauth;
+    if (oauthId != null && (configured == null || configured.clientId != oauthId)) {
+      throw const CloudFailure('Acesso central indisponível. Entre novamente.');
+    }
     if ((session!['local_expiry'] as num? ?? 0) <
         DateTime.now().millisecondsSinceEpoch + 60000) {
       final previousUser = userId;
       try {
-        final refreshed = await _auth(
-          'token',
-          {'refresh_token': session!['refresh_token']},
-          query: {'grant_type': 'refresh_token'},
-        );
-        if ((refreshed['user'] as Map?)?['id'] != previousUser) {
+        final Map<String, dynamic> refreshed;
+        if (oauthId != null && configured != null) {
+          try {
+            refreshed = await configured.refresh(
+              session!['refresh_token'] as String,
+              expectedUser: previousUser!,
+            );
+          } on MiauOAuthFailure catch (error) {
+            throw CloudFailure(error.message);
+          }
+        } else {
+          refreshed = await _auth(
+            'token',
+            {'refresh_token': session!['refresh_token']},
+            query: {'grant_type': 'refresh_token'},
+          );
+        }
+        if ((refreshed['user'] as Map?)?['id'] != previousUser ||
+            refreshed['oauth_client_id'] != oauthId) {
           await _signOut();
           throw const CloudFailure('Entre novamente na conta.');
         }
