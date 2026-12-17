@@ -8,12 +8,14 @@ class WhatsNewScreen extends StatelessWidget {
     (
       icon: Icons.mark_email_read_outlined,
       title: 'Conta Miau: confirmação por código',
-      description: 'Cole o código recebido por e-mail, solicite outro quando necessário e confirme antes de sair da conta. Seus treinos locais são mantidos.',
+      description:
+          'Cole o código recebido por e-mail, solicite outro quando necessário e confirme antes de sair da conta. Seus treinos locais são mantidos.',
     ),
     (
       icon: Icons.groups_rounded,
       title: 'Gymiau mais rápido',
-      description: 'A lista de grupos é mantida ao alternar abas e pode ser atualizada manualmente.',
+      description:
+          'A lista de grupos é mantida ao alternar abas e pode ser atualizada manualmente.',
     ),
     (
       icon: Icons.waving_hand_rounded,
