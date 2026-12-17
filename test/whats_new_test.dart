@@ -81,9 +81,16 @@ void main() {
       ),
     );
 
+    expect(find.text('Recuperação de senha'), findsOneWidget);
     final lastNote = find.text('Versão nos Ajustes');
-    await tester.scrollUntilVisible(lastNote, 160);
-    expect(lastNote, findsOneWidget);
+    await tester.scrollUntilVisible(
+      lastNote,
+      280,
+      maxScrolls: 100,
+      scrollable: find.byType(Scrollable),
+    );
+    await tester.pumpAndSettle();
+    expect(lastNote.hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
