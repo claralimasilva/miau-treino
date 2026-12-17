@@ -1,11 +1,12 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'cloud_auto.dart';
 import 'cloud_panel.dart';
 import 'miau_icon.dart';
 import 'training_store.dart';
+import 'workout_rating.dart';
 
-/// Uses the existing first-use profile marker, including restored profiles.
 class TrainingWelcomeScreen extends StatefulWidget {
   const TrainingWelcomeScreen({super.key, required this.store});
 
@@ -17,7 +18,50 @@ class TrainingWelcomeScreen extends StatefulWidget {
 
 class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
   late final _name = TextEditingController(text: widget.store.userName);
+  late GenderPreference _gender = widget.store.gender;
   bool _busy = false;
+  bool _checking = true;
+  bool _profile = false;
+  String? _accountId;
+  String? _accountName;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAccount();
+  }
+
+  Future<void> _loadAccount() async {
+    try {
+      await trainingCloudClient.readSession();
+    } catch (_) {
+      // Local use is still available.
+    }
+    if (mounted) _readAccount();
+  }
+
+  void _readAccount() {
+    final cloud = trainingCloudClient;
+    final user = cloud.session?['user'];
+    final metadata = user is Map ? user['user_metadata'] : null;
+    String? name;
+    if (metadata is Map) {
+      for (final key in ['full_name', 'name', 'display_name']) {
+        final value = metadata[key];
+        if (value is String && value.trim().isNotEmpty) {
+          name = value.trim();
+          break;
+        }
+      }
+    }
+    setState(() {
+      _accountId = cloud.userId;
+      _accountName = _accountId == null ? null : name;
+      _checking = false;
+      _profile = _accountId != null;
+      _gender = widget.store.gender;
+    });
+  }
 
   @override
   void dispose() {
@@ -29,8 +73,25 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      // A restored profile must never be overwritten by onboarding.
-      if (widget.store.shouldAskForName) {
+      if (_accountId != trainingCloudClient.userId) {
+        if (mounted) _readAccount();
+        throw StateError('A conta mudou.');
+      }
+      if (widget.store.shouldAskForGender) {
+        await widget.store.saveGender(_gender);
+      }
+      if (_accountId != trainingCloudClient.userId) {
+        if (mounted) _readAccount();
+        throw StateError('A conta mudou.');
+      }
+      if (_accountId != null) {
+        final name = _accountName;
+        if (name != null && name != widget.store.userName) {
+          await widget.store.saveUserName(name);
+        } else if (widget.store.shouldAskForName) {
+          await widget.store.saveUserName(widget.store.userName ?? '');
+        }
+      } else if (widget.store.shouldAskForName) {
         await widget.store.saveUserName(skipName ? '' : _name.text);
       }
       if (mounted) Navigator.of(context).pop();
@@ -66,6 +127,11 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
                       onboarding: true,
                       onRestored: () async {},
                     ),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: const Text('Voltar ao Welcome'),
+                    ),
                   ],
                 ),
               ),
@@ -74,11 +140,7 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
         ),
       ),
     );
-    if (!mounted) return;
-    if (!widget.store.shouldAskForName) {
-      _name.text = widget.store.userName ?? '';
-    }
-    setState(() {});
+    if (mounted) _readAccount();
   }
 
   Widget _feature(IconData icon, String title, String description) => Card(
@@ -88,6 +150,77 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
       subtitle: Text(description),
     ),
   );
+
+  List<Widget> _intro(ThemeData theme) => [
+    Center(
+      child: Image.asset(
+        'assets/images/miau-treino-logo.webp',
+        height: 80,
+        fit: BoxFit.contain,
+        excludeFromSemantics: true,
+      ),
+    ),
+    const SizedBox(height: 16),
+    Text(
+      'Boas-vindas ao Miau Treino!',
+      textAlign: TextAlign.center,
+      style: theme.textTheme.headlineSmall,
+    ),
+    const SizedBox(height: 8),
+    const Text(
+      'Seu companheiro de treino, do primeiro exercício à próxima conquista.',
+      textAlign: TextAlign.center,
+    ),
+    const SizedBox(height: 16),
+    _feature(Icons.fitness_center_rounded, 'Seus treinos', 'Monte fichas e acompanhe séries, cargas e descansos.'),
+    _feature(Icons.insights_rounded, 'Sua evolução', 'Registre o histórico e acompanhe seus resultados.'),
+    _feature(Icons.groups_rounded, 'Gymiau', 'Participe de grupos, compartilhe treinos e acompanhe seus amigos.'),
+  ];
+
+  List<Widget> _profileFields(ThemeData theme) => [
+    Text('Seu perfil', style: theme.textTheme.headlineSmall),
+    if (_accountId != null) ...[
+      const SizedBox(height: 12),
+      Text(_accountName == null ? 'Conta Miau conectada' : 'Olá, $_accountName!'),
+    ],
+    if (_accountId == null && widget.store.shouldAskForName) ...[
+      const SizedBox(height: 24),
+      const Text('Como podemos chamar você?'),
+      const SizedBox(height: 8),
+      TextField(
+        controller: _name,
+        enabled: !_busy,
+        textCapitalization: TextCapitalization.words,
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) => FocusScope.of(context).unfocus(),
+        decoration: const InputDecoration(
+          labelText: 'Nome',
+          prefixIcon: Icon(Icons.person_rounded),
+        ),
+      ),
+    ],
+    if (widget.store.shouldAskForGender) ...[
+      const SizedBox(height: 24),
+      const Text('Como você se identifica?'),
+      const SizedBox(height: 6),
+      const Text('Usado para personalizar a linguagem do aplicativo.'),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        runSpacing: 6,
+        children: [
+          for (final option in GenderPreference.values)
+            ChoiceChip(
+              label: Text(option.label),
+              selected: _gender == option,
+              onSelected: _busy ? null : (selected) {
+                if (selected) setState(() => _gender = option);
+              },
+            ),
+        ],
+      ),
+    ],
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -108,73 +241,11 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 560),
                     child: SingleChildScrollView(
+                      key: ValueKey(_profile),
                       padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Center(
-                            child: Image.asset(
-                              'assets/images/miau-treino-logo.webp',
-                              height: 80,
-                              fit: BoxFit.contain,
-                              excludeFromSemantics: true,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          Text(
-                            'Boas-vindas ao Miau Treino!',
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.headlineSmall,
-                          ),
-                          const SizedBox(height: 8),
-                          const Text(
-                            'Seu companheiro de treino, do primeiro exercício à próxima conquista.',
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 16),
-                          _feature(
-                            Icons.fitness_center_rounded,
-                            'Seus treinos',
-                            'Monte fichas e acompanhe séries, cargas e descansos.',
-                          ),
-                          _feature(
-                            Icons.insights_rounded,
-                            'Sua evolução',
-                            'Registre o histórico e acompanhe seus resultados.',
-                          ),
-                          _feature(
-                            Icons.groups_rounded,
-                            'Gymiau',
-                            'Participe de grupos, compartilhe treinos e acompanhe seus amigos.',
-                          ),
-                          const SizedBox(height: 16),
-                          FilledButton.tonalIcon(
-                            onPressed: _busy ? null : _account,
-                            icon: const Icon(Icons.cloud_outlined),
-                            label: const Text('Acessar Conta Miau'),
-                          ),
-                          const SizedBox(height: 8),
-                          const Text(
-                            'Entre, crie uma conta ou restaure seu backup. A conta é opcional: você também pode treinar offline.',
-                            textAlign: TextAlign.center,
-                          ),
-                          if (widget.store.shouldAskForName) ...[
-                            const SizedBox(height: 24),
-                            const Text('Como podemos chamar você?'),
-                            const SizedBox(height: 8),
-                            TextField(
-                              controller: _name,
-                              enabled: !_busy,
-                              textCapitalization: TextCapitalization.words,
-                              textInputAction: TextInputAction.done,
-                              onSubmitted: (_) => _finish(skipName: false),
-                              decoration: const InputDecoration(
-                                labelText: 'Nome',
-                                prefixIcon: Icon(Icons.person_rounded),
-                              ),
-                            ),
-                          ],
-                        ],
+                        children: _profile ? _profileFields(theme) : _intro(theme),
                       ),
                     ),
                   ),
@@ -190,18 +261,27 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        FilledButton(
-                          onPressed: _busy
-                              ? null
-                              : () => _finish(skipName: false),
-                          child: const Text('Continuar'),
-                        ),
-                        TextButton(
-                          onPressed: _busy
-                              ? null
-                              : () => _finish(skipName: true),
-                          child: const Text('Agora não'),
-                        ),
+                        if (!_profile) ...[
+                          FilledButton.icon(
+                            onPressed: _busy || _checking ? null : _account,
+                            icon: const Icon(Icons.cloud_outlined),
+                            label: const Text('Acessar Conta Miau'),
+                          ),
+                          TextButton(
+                            onPressed: _busy || _checking ? null : () => setState(() => _profile = true),
+                            child: const Text('Continuar sem conta'),
+                          ),
+                        ] else ...[
+                          FilledButton(
+                            onPressed: _busy ? null : () => _finish(skipName: false),
+                            child: const Text('Continuar'),
+                          ),
+                          if (_accountId == null)
+                            TextButton(
+                              onPressed: _busy ? null : () => _finish(skipName: true),
+                              child: const Text('Agora não'),
+                            ),
+                        ],
                       ],
                     ),
                   ),

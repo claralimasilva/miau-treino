@@ -16,11 +16,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Boas-vindas ao Miau Treino!'), findsOneWidget);
+    await tester.tap(find.text('Continuar sem conta'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Agora não'));
     await tester.pumpAndSettle();
     expect(find.text('Boas-vindas ao Miau Treino!'), findsNothing);
-    await tester.tap(find.text('Não definido'));
-    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(NavigationDestination, 'Ajustes'));
     await tester.pumpAndSettle();
     final about = find.text('Sobre o Miau Treino');

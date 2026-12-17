@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:miau_treino/main.dart';
+import 'package:miau_treino/cloud_auto.dart';
 import 'package:miau_treino/training_welcome.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -35,6 +36,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(TrainingWelcomeScreen), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    await tester.tap(find.text('Continuar sem conta'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsOneWidget);
     await tester.tap(find.text('Agora não'));
     await tester.pumpAndSettle();
 
@@ -43,4 +48,28 @@ void main() {
     expect(find.byType(TrainingWelcomeScreen), findsNothing);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('connected account uses profile name and asks only gender', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    trainingCloudClient.session = {
+      'user': {
+        'id': 'test-user',
+        'user_metadata': {'full_name': 'Nome da Conta'},
+      },
+    };
+    addTearDown(() { trainingCloudClient.session = null; });
+    await initializeDateFormatting('pt_BR');
+    await tester.pumpWidget(const MiauTreinoApp());
+    await tester.pumpAndSettle();
+    expect(find.text('Olá, Nome da Conta!'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    await tester.ensureVisible(find.text('Mulher'));
+    await tester.tap(find.text('Mulher'));
+    await tester.tap(find.text('Continuar'));
+    await tester.pumpAndSettle();
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('miau_treino_user_name_v1'), 'Nome da Conta');
+    expect(prefs.getString('miau_treino_gender'), 'woman');
+    expect(find.byType(TrainingWelcomeScreen), findsNothing);
+  });
+
 }

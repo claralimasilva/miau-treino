@@ -16,15 +16,18 @@ void main() {
     await tester.pumpWidget(const MiauTreinoApp());
     await tester.pumpAndSettle();
 
+    await tester.tap(find.text('Continuar sem conta'));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.byType(TextField));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Clara');
+    await tester.ensureVisible(find.text('Mulher'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mulher'));
     await tester.tap(find.text('Continuar'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.text('Como você se identifica?'), findsOneWidget);
-    await tester.tap(find.text('Mulher'));
-    await tester.pumpAndSettle();
+    expect(find.text('Como você se identifica?'), findsNothing);
     expect(find.textContaining('Clara'), findsOneWidget);
 
     await tester.tap(find.text('Ajustes'));
@@ -57,6 +60,8 @@ void main() {
     await tester.pumpWidget(const MiauTreinoApp());
     await tester.pumpAndSettle();
 
+    await tester.tap(find.text('Continuar sem conta'));
+    await tester.pumpAndSettle();
     final question = find.text('Como podemos chamar você?');
     final nameField = find.byType(TextField);
     await tester.ensureVisible(nameField);
@@ -66,6 +71,10 @@ void main() {
       lessThan(tester.getRect(nameField).top),
     );
 
+    await tester.ensureVisible(find.text('Mulher'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mulher'));
+    await tester.ensureVisible(nameField);
     await tester.enterText(nameField, 'Clara');
     tester.view.viewInsets = const FakeViewPadding(bottom: 260);
     await tester.pumpAndSettle();
@@ -77,9 +86,7 @@ void main() {
     await tester.tap(find.text('Continuar'));
     tester.view.resetViewInsets();
     await tester.pumpAndSettle();
-    expect(find.text('Como você se identifica?'), findsOneWidget);
-    await tester.tap(find.text('Mulher'));
-    await tester.pumpAndSettle();
+    expect(find.text('Como você se identifica?'), findsNothing);
     expect(find.textContaining('Clara'), findsOneWidget);
   });
 
@@ -106,9 +113,9 @@ void main() {
 
     await tester.pumpWidget(const MiauTreinoApp());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Agora não'));
+    await tester.tap(find.text('Continuar sem conta'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Não definido'));
+    await tester.tap(find.text('Agora não'));
     await tester.pumpAndSettle();
     expect(find.text('Ativar notificações?'), findsOneWidget);
 

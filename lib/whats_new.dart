@@ -9,7 +9,7 @@ class WhatsNewScreen extends StatelessWidget {
       icon: Icons.waving_hand_rounded,
       title: 'Boas-vindas ao Miau Treino',
       description:
-          'Conheça os treinos, a evolução e o Gymiau. Entre na Conta Miau ou continue offline.',
+          'Conheça os treinos, a evolução e o Gymiau. Entre na Conta Miau para usar seu nome ou continue offline. Escolha sua preferência de linguagem no Welcome.',
     ),
     (
       icon: Icons.palette_outlined,

@@ -472,9 +472,6 @@ class _HomeShellState extends State<HomeShell> {
           builder: (_) => TrainingWelcomeScreen(store: widget.store),
         ),
       );
-      if (mounted && widget.store.shouldAskForGender) {
-        await _editGender(context, widget.store);
-      }
     }
     if (!mounted || kIsWeb) return;
     if (await settings.shouldOfferNotifications() && mounted) {
