@@ -9,7 +9,7 @@ class GoogleMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox.square(
     dimension: size,
-    child: CustomPaint(painter: const _GoogleMarkPainter()),
+    child: const CustomPaint(painter: _GoogleMarkPainter()),
   );
 }
 
