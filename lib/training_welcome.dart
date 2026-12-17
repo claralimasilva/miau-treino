@@ -91,13 +91,16 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
         if (mounted) _readAccount();
         throw StateError('A conta mudou.');
       }
-      if (_offerNotifications && await AppSettings().shouldOfferNotifications()) {
+      if (_offerNotifications &&
+          await AppSettings().shouldOfferNotifications()) {
         try {
           await AppSettings().setNotificationsEnabled(_notificationsEnabled);
         } catch (_) {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Você pode ativar notificações nos Ajustes.')),
+              const SnackBar(
+                content: Text('Você pode ativar notificações nos Ajustes.'),
+              ),
             );
           }
         }
@@ -269,7 +272,9 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
         title: const Text('Ativar notificações'),
         subtitle: const Text('Receba avisos quando o descanso terminar.'),
         value: _notificationsEnabled,
-        onChanged: _busy ? null : (value) => setState(() => _notificationsEnabled = value),
+        onChanged: _busy
+            ? null
+            : (value) => setState(() => _notificationsEnabled = value),
       ),
     ],
   ];

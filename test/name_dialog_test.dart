@@ -115,7 +115,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Continuar sem conta'));
     await tester.pumpAndSettle();
-    final notificationSwitch = find.widgetWithText(SwitchListTile, 'Ativar notificações');
+    final notificationSwitch = find.widgetWithText(
+      SwitchListTile,
+      'Ativar notificações',
+    );
     await tester.ensureVisible(notificationSwitch);
     await tester.pumpAndSettle();
     await tester.tap(notificationSwitch);
