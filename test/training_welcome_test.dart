@@ -1,5 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -9,7 +10,18 @@ import 'package:miau_treino/training_welcome.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+  const settingsChannel = MethodChannel('com.clara.miautreino/app_settings');
+  setUp(() {
+    FlutterSecureStorage.setMockInitialValues({});
+  });
+
+  Future<void> openApp(WidgetTester tester) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(settingsChannel, (_) async => null);
+    addTearDown(() => messenger.setMockMethodCallHandler(settingsChannel, null));
+    await tester.pumpWidget(const MiauTreinoApp());
+    await tester.pumpAndSettle();
+  }
 
   testWidgets('welcome is skipped for an existing local profile', (
     tester,
@@ -19,8 +31,7 @@ void main() {
       'miau_treino_user_name_v1': 'Clara',
     });
     await initializeDateFormatting('pt_BR');
-    await tester.pumpWidget(const MiauTreinoApp());
-    await tester.pumpAndSettle();
+    await openApp(tester);
 
     expect(find.byType(TrainingWelcomeScreen), findsNothing);
     expect(find.byType(HomeShell), findsOneWidget);
@@ -35,8 +46,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     SharedPreferences.setMockInitialValues({});
     await initializeDateFormatting('pt_BR');
-    await tester.pumpWidget(const MiauTreinoApp());
-    await tester.pumpAndSettle();
+    await openApp(tester);
 
     expect(find.byType(TrainingWelcomeScreen), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
@@ -70,8 +80,7 @@ void main() {
       trainingCloudClient.session = null;
     });
     await initializeDateFormatting('pt_BR');
-    await tester.pumpWidget(const MiauTreinoApp());
-    await tester.pumpAndSettle();
+    await openApp(tester);
     expect(find.text('Olá, Nome da Conta!'), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
     await tester.ensureVisible(find.text('Mulher'));

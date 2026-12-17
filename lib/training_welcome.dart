@@ -36,7 +36,9 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
 
   Future<void> _loadAccount() async {
     try {
-      await trainingCloudClient.readSession();
+      if (trainingCloudClient.userId == null) {
+        await trainingCloudClient.readSession().timeout(const Duration(seconds: 3));
+      }
     } catch (_) {
       // Local use is still available.
     }
@@ -47,7 +49,7 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
   Future<void> _loadNotifications() async {
     var offer = false;
     try {
-      offer = await AppSettings().shouldOfferNotifications();
+      offer = await AppSettings().shouldOfferNotifications().timeout(const Duration(seconds: 2));
     } catch (_) {
       // Optional setup must never block local use.
     }
@@ -320,11 +322,14 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (_checking)
+                        if (_checking) ...[
+                          const LinearProgressIndicator(),
+                          const SizedBox(height: 8),
                           const Text(
                             'Verificando conta…',
                             textAlign: TextAlign.center,
                           ),
+                        ],
                         if (!_profile) ...[
                           FilledButton.icon(
                             onPressed: _busy || _checking ? null : _account,

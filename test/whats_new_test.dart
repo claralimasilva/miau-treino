@@ -1,5 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -8,15 +9,25 @@ import 'package:miau_treino/whats_new.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+  const settingsChannel = MethodChannel('com.clara.miautreino/app_settings');
+  setUp(() {
+    FlutterSecureStorage.setMockInitialValues({});
+  });
+
+  Future<void> openApp(WidgetTester tester) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(settingsChannel, (_) async => null);
+    addTearDown(() => messenger.setMockMethodCallHandler(settingsChannel, null));
+    await tester.pumpWidget(const MiauTreinoApp());
+    await tester.pumpAndSettle();
+  }
 
   testWidgets('abre Novidades nos Ajustes e volta à tela anterior', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
     await initializeDateFormatting('pt_BR');
-    await tester.pumpWidget(const MiauTreinoApp());
-    await tester.pumpAndSettle();
+    await openApp(tester);
 
     expect(find.text('Boas-vindas ao Miau Treino!'), findsOneWidget);
     await tester.tap(find.text('Continuar sem conta'));
