@@ -10,6 +10,8 @@ import 'cloud_client.dart';
 import 'cloud_auto.dart';
 import 'cloud_payload.dart';
 import 'training_store.dart';
+import 'google_mark.dart';
+import 'training_oauth_flow.dart';
 
 class CloudPanel extends StatefulWidget {
   const CloudPanel({
@@ -44,6 +46,21 @@ class _CloudPanelState extends State<CloudPanel> {
   @override
   void initState() {
     super.initState();
+    trainingOAuthMessage.addListener(_oauthChanged);
+    if (trainingOAuthMessage.value case final message?) _message = message;
+    _load();
+  }
+
+  @override
+  void dispose() {
+    trainingOAuthMessage.removeListener(_oauthChanged);
+    super.dispose();
+  }
+
+  void _oauthChanged() {
+    final message = trainingOAuthMessage.value;
+    if (!mounted || message == null) return;
+    setState(() => _message = message);
     _load();
   }
 
@@ -508,6 +525,15 @@ class _CloudPanelState extends State<CloudPanel> {
         if (_loading)
           ...[]
         else if (_cloud.userId == null) ...[
+          if (_cloud.oauth != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: FilledButton.icon(
+                icon: const GoogleMark(),
+                label: const Text('Continuar com Google'),
+                onPressed: _busy ? null : () => _run(openTrainingOAuth),
+              ),
+            ),
           ListTile(
             title: const Text('Entrar'),
             onTap: _busy ? null : () => _run(() => _login(false)),

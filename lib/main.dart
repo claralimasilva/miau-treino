@@ -40,6 +40,7 @@ import 'web_active_workout_card.dart';
 import 'web_push.dart';
 import 'update_dialog.dart';
 import 'training_welcome.dart';
+import 'training_oauth_flow.dart';
 
 const _appInfoChannel = MethodChannel('miau_treino/app_info');
 const _restNotificationChannel = MethodChannel(
@@ -70,6 +71,7 @@ Future<void> fitnessBackgroundMain() async {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await initializeTrainingOAuth();
   await initializeDateFormatting('pt_BR');
   runApp(const MiauTreinoApp());
 }

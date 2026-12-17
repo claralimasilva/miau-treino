@@ -1,3 +1,10 @@
+# Novidades — Login Google (em desenvolvimento)
+
+- Integração inicial da Conta Miau por OAuth com PKCE e o mesmo cliente público no Android e Web.
+- Botão Continuar com Google no painel da Conta Miau, incluindo Welcome e Ajustes.
+- Renovação e armazenamento seguro de sessões OAuth; login por e-mail mantido.
+- Ativação pendente de retorno Android, portal, isolamento de dados e validação real.
+
 # Novidades — Conta Miau e Gymiau (em desenvolvimento)
 
 - Confirmação de e-mail com código numérico, colagem, preenchimento automático, feedback e intervalo de reenvio.
