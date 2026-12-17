@@ -1,0 +1,568 @@
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+
+import 'cloud_client.dart';
+import 'gymiau_avatar.dart';
+import 'gymiau_client.dart';
+import 'gymiau_posts.dart';
+
+const gymiauReactions = <String, (IconData, String)>{
+  'like': (Icons.thumb_up_outlined, 'Curtir'),
+  'love': (Icons.favorite_rounded, 'Amar'),
+  'strength': (Icons.fitness_center_rounded, 'Força'),
+  'celebrate': (Icons.celebration_rounded, 'Comemorar'),
+  'funny': (Icons.sentiment_very_satisfied_rounded, 'Divertido'),
+  'impressed': (Icons.auto_awesome_rounded, 'Impressionado'),
+};
+
+class GymiauInteractionBar extends StatefulWidget {
+  const GymiauInteractionBar({
+    super.key,
+    required this.api,
+    required this.user,
+    required this.group,
+    required this.post,
+    required this.summary,
+    required this.admin,
+    required this.onChanged,
+  });
+
+  final GymiauPosts api;
+  final String user, group, post;
+  final Map<String, dynamic> summary;
+  final bool admin;
+  final ValueChanged<Map<String, dynamic>> onChanged;
+
+  @override
+  State<GymiauInteractionBar> createState() => _GymiauInteractionBarState();
+}
+
+class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
+  late Map<String, dynamic> _summary = widget.summary;
+  bool _busy = false;
+
+  bool get _valid => widget.api.cloud.userId == widget.user;
+
+  @override
+  void didUpdateWidget(covariant GymiauInteractionBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_busy && !identical(widget.summary, oldWidget.summary)) {
+      _summary = widget.summary;
+    }
+  }
+
+  Map<String, int> get _counts => {
+    for (final entry in (_summary['reactions'] as Map? ?? {}).entries)
+      if (entry.key is String && entry.value is num)
+        entry.key as String: (entry.value as num).toInt(),
+  };
+
+  String? get _mine => _summary['my_reaction'] as String?;
+
+  void _apply(Map<String, dynamic> value) {
+    if (!mounted || !_valid) return;
+    final summary = <String, dynamic>{
+      'reactions': value['reactions'],
+      'my_reaction': value['my_reaction'],
+      'comment_count': value['comment_count'],
+    };
+    setState(() => _summary = summary);
+    widget.onChanged(summary);
+  }
+
+  Future<void> _react(String? reaction) async {
+    if (_busy || !_valid) return;
+    final previous = _summary;
+    final counts = _counts;
+    final mine = _mine;
+    if (mine != null) {
+      final count = (counts[mine] ?? 0) - 1;
+      if (count <= 0) {
+        counts.remove(mine);
+      } else {
+        counts[mine] = count;
+      }
+    }
+    if (reaction != null) counts[reaction] = (counts[reaction] ?? 0) + 1;
+    setState(() {
+      _busy = true;
+      _summary = {...previous, 'reactions': counts, 'my_reaction': reaction};
+    });
+    try {
+      final result = await widget.api.interaction(
+        widget.user, widget.group, widget.post, 'react',
+        {'reaction': reaction},
+      );
+      _apply(result);
+    } catch (_) {
+      if (!mounted || !_valid) return;
+      setState(() => _summary = previous);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Não foi possível reagir. Tente novamente.')),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _choose() async {
+    if (_busy || !_valid) return;
+    final reaction = await showDialog<String>(
+      context: context,
+      builder: (context) => Dialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('Reagir', style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 8),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 4,
+                  runSpacing: 4,
+                  children: [
+                    for (final (index, entry) in gymiauReactions.entries.indexed)
+                      TweenAnimationBuilder<double>(
+                        tween: Tween(begin: 0.0, end: 1.0),
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 350),
+                        curve: Interval(index * .09, 1, curve: Curves.easeOutBack),
+                        builder: (context, scale, child) => Transform.scale(
+                          scale: scale.clamp(0.0, 1.15).toDouble(),
+                          child: child,
+                        ),
+                        child: _ReactionChoice(
+                          icon: entry.value.$1,
+                          label: entry.value.$2,
+                          selected: _mine == entry.key,
+                          onTap: () => Navigator.pop(context, entry.key),
+                        ),
+                      ),
+                  ],
+                ),
+                if (_mine != null)
+                  TextButton(
+                    onPressed: () => Navigator.pop(context, 'remove'),
+                    child: const Text('Remover reação'),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (!mounted || reaction == null || !_valid) return;
+    await _react(reaction == 'remove' || reaction == _mine ? null : reaction);
+  }
+
+  Future<void> _comments() async {
+    if (_busy || !_valid) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (context) => GymiauComments(
+        api: widget.api,
+        user: widget.user,
+        group: widget.group,
+        post: widget.post,
+        admin: widget.admin,
+        onChanged: _apply,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_valid) return const SizedBox.shrink();
+    final counts = _counts;
+    final mine = _mine;
+    final total = counts.values.fold<int>(0, (sum, value) => sum + value);
+    final count = (_summary['comment_count'] as num?)?.toInt() ?? 0;
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              for (final entry in gymiauReactions.entries)
+                if ((counts[entry.key] ?? 0) > 0)
+                  Tooltip(
+                    message: entry.value.$2,
+                    child: Icon(entry.value.$1, size: 18, color: scheme.primary),
+                  ),
+              Text(total == 1 ? '1 reação' : '$total reações'),
+              Text(count == 1 ? '1 comentário' : '$count comentários'),
+            ],
+          ),
+          const Divider(),
+          Wrap(
+            spacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              TextButton.icon(
+                onPressed: _busy ? null : () => _react(mine == null ? 'like' : null),
+                onLongPress: _busy ? null : _choose,
+                icon: Icon(gymiauReactions[mine]?.$1 ?? Icons.thumb_up_outlined),
+                label: Text(gymiauReactions[mine]?.$2 ?? 'Reagir'),
+              ),
+              IconButton(
+                tooltip: 'Escolher reação',
+                onPressed: _busy ? null : _choose,
+                icon: const Icon(Icons.expand_more_rounded),
+              ),
+              TextButton.icon(
+                onPressed: _busy ? null : _comments,
+                icon: const Icon(Icons.chat_bubble_outline_rounded),
+                label: const Text('Comentar'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ReactionChoice extends StatefulWidget {
+  const _ReactionChoice({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  State<_ReactionChoice> createState() => _ReactionChoiceState();
+}
+
+class _ReactionChoiceState extends State<_ReactionChoice> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: AnimatedScale(
+        scale: _hovered ? 1.08 : 1,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 120),
+        child: ChoiceChip(
+          avatar: Icon(widget.icon, size: 22, color: scheme.primary),
+          label: Text(widget.label),
+          selected: widget.selected,
+          onSelected: (_) => widget.onTap(),
+        ),
+      ),
+    );
+  }
+}
+
+class GymiauComments extends StatefulWidget {
+  const GymiauComments({
+    super.key,
+    required this.api,
+    required this.user,
+    required this.group,
+    required this.post,
+    required this.admin,
+    required this.onChanged,
+  });
+
+  final GymiauPosts api;
+  final String user, group, post;
+  final bool admin;
+  final ValueChanged<Map<String, dynamic>> onChanged;
+
+  @override
+  State<GymiauComments> createState() => _GymiauCommentsState();
+}
+
+class _GymiauCommentsState extends State<GymiauComments> {
+  final _controller = TextEditingController();
+  List<Map<String, dynamic>> _rows = [];
+  bool _busy = false;
+  bool _more = false;
+  String? _error;
+  String? _editId;
+  String? _draftId;
+  String? _draftText;
+
+  bool get _valid => widget.api.cloud.userId == widget.user;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<Map<String, dynamic>> _request(
+    String operation, [
+    Map<String, Object?> payload = const {},
+  ]) => widget.api.interaction(
+    widget.user, widget.group, widget.post, operation, payload,
+  );
+
+  Future<void> _read({bool append = false}) async {
+    final last = append && _rows.isNotEmpty ? _rows.last : null;
+    final result = await _request('list', {
+      if (last != null) ...{
+        'before_time': last['created_at'],
+        'before_id': last['id'],
+      },
+    });
+    if (!mounted || !_valid) return;
+    final page = (result['comments'] as List).cast<Map<String, dynamic>>();
+    final unique = <String, Map<String, dynamic>>{
+      if (append)
+        for (final row in _rows) row['id'] as String: row,
+      for (final row in page) row['id'] as String: row,
+    };
+    setState(() {
+      _rows = unique.values.toList();
+      _more = page.length == 20;
+    });
+    widget.onChanged(result);
+  }
+
+  Future<void> _load({bool append = false}) async {
+    if (_busy || !_valid) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await _read(append: append);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Não foi possível carregar os comentários.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _send() async {
+    final body = _controller.text.trim();
+    if (_busy || !_valid || body.isEmpty || body.runes.length > 500) return;
+    final editing = _editId;
+    if (editing == null && (_draftId == null || _draftText != body)) {
+      _draftId = GymiauClient.newGroupId();
+      _draftText = body;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final result = await _request(editing == null ? 'comment' : 'edit', {
+        'id': editing ?? _draftId!,
+        'body': body,
+      });
+      if (!mounted || !_valid) return;
+      _controller.clear();
+      setState(() {
+        _editId = null;
+        _draftId = null;
+        _draftText = null;
+      });
+      widget.onChanged(result);
+      await _read();
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Não foi possível atualizar. Tente novamente.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _delete(Map<String, dynamic> row) async {
+    if (_busy || !_valid) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Excluir comentário?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Excluir'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true || _busy || !_valid) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final result = await _request('delete', {'id': row['id']});
+      if (!mounted || !_valid) return;
+      setState(() => _rows.removeWhere((item) => item['id'] == row['id']));
+      if (_editId == row['id']) {
+        _controller.clear();
+        setState(() => _editId = null);
+      }
+      widget.onChanged(result);
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Não foi possível excluir o comentário.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _edit(Map<String, dynamic> row) {
+    setState(() {
+      _editId = row['id'] as String;
+      _controller.text = row['body'] as String;
+    });
+  }
+
+  Widget _comment(Map<String, dynamic> row) {
+    final mine = row['mine'] == true;
+    final created = DateTime.tryParse(row['created_at'] as String? ?? '');
+    return ListTile(
+      leading: GymiauAvatar(value: row['author_avatar'] as String?),
+      title: Text(row['author_name'] as String),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (created != null)
+            Text(
+              DateFormat('dd/MM/yyyy HH:mm').format(created.toLocal()) +
+                  (row['edited_at'] != null ? ' · editado' : ''),
+              style: Theme.of(context).textTheme.labelSmall,
+            ),
+          Text(row['body'] as String),
+        ],
+      ),
+      trailing: mine || widget.admin
+          ? PopupMenuButton<String>(
+              enabled: !_busy,
+              onSelected: (action) {
+                if (action == 'edit') {
+                  _edit(row);
+                } else {
+                  _delete(row);
+                }
+              },
+              itemBuilder: (_) => [
+                if (mine)
+                  const PopupMenuItem(value: 'edit', child: Text('Editar')),
+                const PopupMenuItem(value: 'delete', child: Text('Excluir')),
+              ],
+            )
+          : null,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_valid) return const Center(child: Text('A conta mudou.'));
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: FractionallySizedBox(
+        heightFactor: .85,
+        child: SafeArea(
+          top: false,
+          child: Column(
+            children: [
+              Text('Comentários', style: Theme.of(context).textTheme.titleLarge),
+              if (_busy) const LinearProgressIndicator(),
+              Expanded(
+                child: ListView(
+                  children: [
+                    if (_error != null)
+                      ListTile(
+                        title: Text(_error!),
+                        trailing: TextButton(
+                          onPressed: _busy ? null : () => _load(),
+                          child: const Text('Tentar novamente'),
+                        ),
+                      ),
+                    if (_rows.isEmpty && !_busy && _error == null)
+                      const Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Center(child: Text('Nenhum comentário ainda.')),
+                      ),
+                    for (final row in _rows) _comment(row),
+                    if (_more)
+                      TextButton(
+                        onPressed: _busy ? null : () => _load(append: true),
+                        child: const Text('Carregar mais'),
+                      ),
+                  ],
+                ),
+              ),
+              if (_editId != null)
+                ListTile(
+                  title: const Text('Editando comentário'),
+                  trailing: IconButton(
+                    tooltip: 'Cancelar edição',
+                    onPressed: _busy ? null : () {
+                      _controller.clear();
+                      setState(() => _editId = null);
+                    },
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 8, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _controller,
+                        enabled: !_busy,
+                        maxLength: 500,
+                        minLines: 1,
+                        maxLines: 3,
+                        decoration: const InputDecoration(
+                          labelText: 'Escreva um comentário',
+                          counterText: '',
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: _editId == null ? 'Enviar comentário' : 'Salvar edição',
+                      onPressed: _busy ? null : _send,
+                      icon: Icon(_editId == null ? Icons.send_rounded : Icons.check_rounded),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
