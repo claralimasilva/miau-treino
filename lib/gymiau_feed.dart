@@ -684,6 +684,8 @@ class _FeedCardState extends State<_FeedCard> {
                     ],
                   ),
           ),
+          if (caption.isNotEmpty)
+            Padding(padding: const EdgeInsets.all(16), child: Text(caption)),
           if (workout)
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -722,8 +724,6 @@ class _FeedCardState extends State<_FeedCard> {
                   : image;
             },
           ),
-          if (caption.isNotEmpty)
-            Padding(padding: const EdgeInsets.all(16), child: Text(caption)),
           if (widget.onOpen != null)
             TextButton.icon(
               onPressed: widget.onOpen,

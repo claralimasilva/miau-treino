@@ -173,7 +173,11 @@ class _GymiauMyPostsState extends State<GymiauMyPosts> {
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              children: [Image.memory(bytes), Text(row['caption'] as String)],
+              children: [
+                if ((row['caption'] as String).isNotEmpty)
+                  Text(row['caption'] as String),
+                Image.memory(bytes),
+              ],
             ),
           ),
           actions: [

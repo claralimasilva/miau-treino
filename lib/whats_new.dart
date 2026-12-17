@@ -13,6 +13,12 @@ class WhatsNewScreen extends StatelessWidget {
       description:
           'Use Esqueci minha senha na Conta Miau, informe o código recebido por e-mail e escolha uma nova senha.',
     ),
+    (
+      icon: Icons.photo_library_outlined,
+      title: 'Publicações do Gymiau',
+      description:
+          'A legenda agora aparece acima da foto ou do card de treino.',
+    ),
     if (trainingOAuthEnabled)
       (
         icon: Icons.account_circle_outlined,

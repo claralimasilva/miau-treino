@@ -1,3 +1,7 @@
+# Gymiau — publicações (em desenvolvimento)
+
+- Legendas exibidas antes da imagem nas publicações, inclusive ao abrir os detalhes.
+
 # Novidades — Login Google (em desenvolvimento)
 
 - Integração inicial da Conta Miau por OAuth com PKCE e o mesmo cliente público no Android e Web.

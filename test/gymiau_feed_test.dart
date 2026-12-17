@@ -164,6 +164,17 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    final caption = find.text('Treino');
+    final unavailable = find.text('Imagem indisponível. Tentar novamente');
+    await tester.scrollUntilVisible(
+      unavailable,
+      150,
+      scrollable: find.byWidgetPredicate(
+        (widget) =>
+            widget is Scrollable && widget.axisDirection == AxisDirection.down,
+      ),
+    );
+    expect(tester.getTopLeft(caption).dy, lessThan(tester.getTopLeft(unavailable).dy));
     await tester.scrollUntilVisible(
       find.text('Ver publicação'),
       150,
