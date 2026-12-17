@@ -39,8 +39,8 @@ import 'web_rest.dart';
 import 'web_active_workout_card.dart';
 import 'web_push.dart';
 import 'update_dialog.dart';
+import 'training_welcome.dart';
 
-const _pink = Color(0xFFD84678);
 const _appInfoChannel = MethodChannel('miau_treino/app_info');
 const _restNotificationChannel = MethodChannel(
   'com.clara.miautreino/workout_notifications',
@@ -83,7 +83,45 @@ class MiauTreinoApp extends StatefulWidget {
 
 class _MiauTreinoAppState extends State<MiauTreinoApp> {
   final _store = TrainingStore();
-  late Future<void> _ready = _store.load();
+  late Future<void> _ready = _loadApp();
+  TrainingPalette _palette = TrainingPalette.original;
+  ThemeMode _mode = ThemeMode.system;
+
+  Future<void> _loadApp() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (mounted) {
+      setState(() {
+        _palette = TrainingPalette.values.firstWhere(
+          (value) => value.name == prefs.getString('miau_palette'),
+          orElse: () => TrainingPalette.original,
+        );
+        _mode = ThemeMode.values.firstWhere(
+          (value) => value.name == prefs.getString('theme_mode'),
+          orElse: () => ThemeMode.system,
+        );
+      });
+    }
+    await _store.load();
+  }
+
+  Future<void> _changeAppearance({
+    TrainingPalette? palette,
+    ThemeMode? mode,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (palette != null &&
+        !await prefs.setString('miau_palette', palette.name)) {
+      throw StateError('Não foi possível salvar a paleta.');
+    }
+    if (mode != null && !await prefs.setString('theme_mode', mode.name)) {
+      throw StateError('Não foi possível salvar o modo.');
+    }
+    if (!mounted) return;
+    setState(() {
+      _palette = palette ?? _palette;
+      _mode = mode ?? _mode;
+    });
+  }
 
   @override
   void dispose() {
@@ -95,9 +133,9 @@ class _MiauTreinoAppState extends State<MiauTreinoApp> {
   Widget build(BuildContext context) => MaterialApp(
     title: 'Miau Treino',
     debugShowCheckedModeBanner: false,
-    theme: trainingTheme(Brightness.light),
-    darkTheme: trainingTheme(Brightness.dark),
-    themeMode: ThemeMode.system,
+    theme: trainingTheme(Brightness.light, palette: _palette),
+    darkTheme: trainingTheme(Brightness.dark, palette: _palette),
+    themeMode: _mode,
     // ignore: deprecated_member_use
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     supportedLocales: const [Locale('pt', 'BR')],
@@ -410,7 +448,6 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   Future<void> _runStartup() async {
-    final settings = AppSettings();
     if (await _openWidgetContext()) return;
     if (!mounted) return;
     if (!kIsWeb && widget.store.activeSession != null) {
@@ -429,47 +466,15 @@ class _HomeShellState extends State<HomeShell> {
       );
     }
     if (widget.store.shouldAskForName) {
-      await _showUserNameEditor(context, widget.store, firstUse: true);
-      if (mounted && widget.store.shouldAskForGender) {
-        await _editGender(context, widget.store);
-      }
-    }
-    if (!mounted || kIsWeb) return;
-    if (await settings.shouldOfferNotifications() && mounted) {
-      final enabled = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          icon: const MiauIcon(Icons.notifications_active_rounded, size: 46),
-          title: const Text('Ativar notificações?'),
-          content: const Text(
-            'Receba um aviso quando o descanso terminar, mesmo com outro app aberto.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Agora não'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Ativar notificações'),
-            ),
-          ],
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => TrainingWelcomeScreen(store: widget.store),
         ),
       );
-      if (!mounted) return;
-      try {
-        await settings.setNotificationsEnabled(enabled ?? false);
-      } on PlatformException {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Ative as notificações nos Ajustes do app.'),
-            ),
-          );
-        }
-      }
+      // No additional setup or automatic update dialog after first use.
+      return;
     }
-    if (!mounted) return;
+    if (!mounted || kIsWeb) return;
     await _checkUpdatesWhenIdle();
   }
 
@@ -820,15 +825,21 @@ class _HeroWorkoutCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(18),
     decoration: BoxDecoration(
-      gradient: const LinearGradient(
-        colors: [trainingPink, Color(0xFFB93366)],
+      gradient: LinearGradient(
+        colors: [
+          context.workoutHeader,
+          Color.alphaBlend(
+            Colors.black.withValues(alpha: .18),
+            context.workoutHeader,
+          ),
+        ],
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
       ),
       borderRadius: BorderRadius.circular(26),
       boxShadow: [
         BoxShadow(
-          color: trainingPink.withValues(alpha: 0.2),
+          color: context.workoutHeader.withValues(alpha: 0.2),
           blurRadius: 18,
           offset: const Offset(0, 8),
         ),
@@ -907,7 +918,7 @@ class _HeroWorkoutCard extends StatelessWidget {
                 label: const Text('Começar treino'),
                 style: FilledButton.styleFrom(
                   backgroundColor: Colors.white,
-                  foregroundColor: trainingPink,
+                  foregroundColor: context.workoutHeader,
                   padding: const EdgeInsets.symmetric(vertical: 13),
                 ),
               ),
@@ -1349,7 +1360,10 @@ class _WorkoutRow extends StatelessWidget {
                 IconButton(
                   onPressed: onDelete,
                   tooltip: 'Excluir treino',
-                  icon: const Icon(Icons.delete_outline_rounded, color: _pink),
+                  icon: Icon(
+                    Icons.delete_outline_rounded,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
                 ),
             ],
           ),
@@ -1484,7 +1498,10 @@ class _HistoryScreen extends StatelessWidget {
                   tooltip: 'Excluir registro',
                   onPressed: () =>
                       unawaited(_confirmDeleteRecord(context, store, item)),
-                  icon: const Icon(Icons.delete_outline_rounded, color: _pink),
+                  icon: Icon(
+                    Icons.delete_outline_rounded,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
                 ),
               ],
             ),
@@ -1971,6 +1988,80 @@ class _SettingsScreenState extends State<_SettingsScreen>
     children: children,
   );
 
+  bool _appearanceBusy = false;
+
+  Widget _appearance(BuildContext context) {
+    final app = context.findAncestorStateOfType<_MiauTreinoAppState>();
+    if (app == null) return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
+    Future<void> change({TrainingPalette? palette, ThemeMode? mode}) async {
+      if (_appearanceBusy) return;
+      setState(() => _appearanceBusy = true);
+      try {
+        await app._changeAppearance(palette: palette, mode: mode);
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(this.context).showSnackBar(
+            const SnackBar(
+              content: Text('Não foi possível salvar a aparência.'),
+            ),
+          );
+        }
+      } finally {
+        if (mounted) setState(() => _appearanceBusy = false);
+      }
+    }
+
+    return _category(
+      title: 'Aparência',
+      subtitle: app._palette.label,
+      icon: Icons.palette_outlined,
+      children: [
+        const Text('Paleta de cores'),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            for (final palette in TrainingPalette.values)
+              ChoiceChip(
+                avatar: CircleAvatar(backgroundColor: Color(palette.seed)),
+                label: Text(palette.label),
+                selected: app._palette == palette,
+                selectedColor: scheme.primaryContainer,
+                onSelected: _appearanceBusy
+                    ? null
+                    : (selected) {
+                        if (selected) unawaited(change(palette: palette));
+                      },
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        const Text('Modo de exibição'),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final (mode, label) in [
+              (ThemeMode.system, 'Sistema'),
+              (ThemeMode.light, 'Claro'),
+              (ThemeMode.dark, 'Escuro'),
+            ])
+              ChoiceChip(
+                label: Text(label),
+                selected: app._mode == mode,
+                onSelected: _appearanceBusy
+                    ? null
+                    : (selected) {
+                        if (selected) unawaited(change(mode: mode));
+                      },
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: widget.store,
@@ -1995,6 +2086,8 @@ class _SettingsScreenState extends State<_SettingsScreen>
                   ),
                 ],
               ),
+              const Divider(height: 1),
+              _appearance(context),
               const Divider(height: 1),
               CloudPanel(
                 store: widget.store,
@@ -2085,7 +2178,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
                           : _toggleNotifications,
                       title: const Text('Ativar notificações'),
                       subtitle: const Text('Para avisos de fim do descanso.'),
-                      activeTrackColor: _pink,
+                      activeTrackColor: Theme.of(context).colorScheme.primary,
                     ),
                     if ((_notificationsEnabled || _reminderTime != null) &&
                         _needsRestAlarmPermission)
@@ -2116,7 +2209,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
                             ? 'Planeje seus dias de treino. Os lembretes web são opcionais.'
                             : 'Receba um aviso 1 hora antes do horário habitual.',
                       ),
-                      activeTrackColor: _pink,
+                      activeTrackColor: Theme.of(context).colorScheme.primary,
                     ),
                     if (_reminderTime case final minute?)
                       ListTile(
@@ -2235,7 +2328,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
                       subtitle: const Text(
                         'Verifica ao abrir o app e mostra as novidades quando há uma atualização.',
                       ),
-                      activeTrackColor: _pink,
+                      activeTrackColor: Theme.of(context).colorScheme.primary,
                     ),
                     if (_loading || _busy) ...[
                       const SizedBox(height: 8),
@@ -2309,63 +2402,35 @@ class _UserNameCard extends StatelessWidget {
 
 Future<void> _showUserNameEditor(
   BuildContext context,
-  TrainingStore store, {
-  bool firstUse = false,
-}) async {
+  TrainingStore store,
+) async {
   var editedName = store.userName ?? '';
   final name = await showDialog<String>(
     context: context,
-    barrierDismissible: !firstUse,
     builder: (dialogContext) => AlertDialog(
       scrollable: true,
-      icon: MiauIcon(
-        firstUse ? Icons.pets_rounded : Icons.person_rounded,
-        size: 48,
+      icon: const MiauIcon(Icons.person_rounded, size: 48),
+      title: const Text('Seu nome', textAlign: TextAlign.center),
+      content: TextFormField(
+        initialValue: editedName,
+        onChanged: (value) => editedName = value,
+        textInputAction: TextInputAction.done,
+        textCapitalization: TextCapitalization.words,
+        onFieldSubmitted: (value) => Navigator.pop(dialogContext, value),
+        decoration: const InputDecoration(
+          labelText: 'Nome',
+          floatingLabelBehavior: FloatingLabelBehavior.never,
+          prefixIcon: Icon(Icons.person_rounded),
+        ),
       ),
-      title: Text(
-        firstUse ? 'Boas-vindas ao Miau Treino!' : 'Seu nome',
-        textAlign: TextAlign.center,
-      ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (firstUse) ...[
-            Text(
-              'Como podemos chamar você?',
-              style: Theme.of(dialogContext).textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 8),
-          ],
-          TextFormField(
-            initialValue: editedName,
-            onChanged: (value) => editedName = value,
-            textInputAction: TextInputAction.done,
-            textCapitalization: TextCapitalization.words,
-            onFieldSubmitted: (value) => Navigator.pop(dialogContext, value),
-            decoration: const InputDecoration(
-              labelText: 'Nome',
-              floatingLabelBehavior: FloatingLabelBehavior.never,
-              prefixIcon: Icon(Icons.person_rounded),
-            ),
-          ),
-        ],
-      ),
-      actionsOverflowButtonSpacing: 8,
       actions: [
-        if (firstUse)
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, ''),
-            child: const Text('Agora não'),
-          )
-        else
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancelar'),
-          ),
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext),
+          child: const Text('Cancelar'),
+        ),
         FilledButton(
           onPressed: () => Navigator.pop(dialogContext, editedName),
-          child: Text(firstUse ? 'Continuar' : 'Salvar'),
+          child: const Text('Salvar'),
         ),
       ],
     ),
