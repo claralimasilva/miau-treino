@@ -15,7 +15,8 @@ python -m pip install 'Pillow==12.1.1'
 flutter pub get
 python scripts/prepare_web.py icons
 flutter build web --release --base-href / --no-web-resources-cdn \
-  --dart-define="MIAU_WEB_BUILD=$(git rev-parse --short HEAD)"
+  --dart-define="MIAU_WEB_BUILD=$(git rev-parse --short HEAD)" \
+  --dart-define="MIAU_OAUTH_ENABLED=${MIAU_OAUTH_ENABLED:-false}"
 # Metadata is optional: never fabricate an APK version when GitHub is unavailable.
 releases="$(mktemp)"
 if curl --fail --silent --show-error --connect-timeout 10 --max-time 25 \

@@ -50,6 +50,21 @@ class MainActivity : FlutterActivity() {
 
     private var homeWidgetChannel: MethodChannel? = null
     private var pendingGymiauInvite: String? = null
+    private var oauthChannel: MethodChannel? = null
+    private var pendingOAuthCallback: String? = null
+
+    private fun acceptOAuthCallback(intent: Intent?) {
+        val uri = intent?.data ?: return
+        if (intent.action != Intent.ACTION_VIEW || uri.scheme != "https" ||
+            uri.host != "miau-conta.vercel.app" || uri.path != "/callback/miau-treino" ||
+            uri.userInfo != null || uri.port != -1 || uri.fragment != null ||
+            uri.getQueryParameters("state").size != 1) return
+        val codes = uri.getQueryParameters("code")
+        val errors = uri.getQueryParameters("error")
+        if (!((codes.size == 1 && errors.isEmpty()) || (errors.size == 1 && codes.isEmpty()))) return
+        pendingOAuthCallback = uri.toString()
+        oauthChannel?.invokeMethod("available", null)
+    }
     private var pendingWidgetOpen: String? = null
 
     private fun acceptGymiauInvite(intent: Intent?) {
@@ -67,6 +82,7 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         acceptGymiauInvite(intent)
+        acceptOAuthCallback(intent)
         if (intent.action == WorkoutWidgetProvider.OPEN_TODAY) {
             pendingWidgetOpen = intent.getStringExtra("workoutId") ?: ""
             homeWidgetChannel?.invokeMethod("widgetOpenAvailable", null)
@@ -79,6 +95,8 @@ class MainActivity : FlutterActivity() {
         fitnessBridge?.unbind()
         homeWidgetChannel?.setMethodCallHandler(null)
         homeWidgetChannel = null
+        oauthChannel?.setMethodCallHandler(null)
+        oauthChannel = null
         WidgetSessionCommands.detach()
         WorkoutWidgetProvider.refresh(this)
         super.cleanUpFlutterEngine(flutterEngine)
@@ -88,6 +106,40 @@ class MainActivity : FlutterActivity() {
         WidgetSessionCommands.attach()
         super.configureFlutterEngine(flutterEngine)
         acceptGymiauInvite(intent)
+        acceptOAuthCallback(intent)
+        oauthChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.clara.miautreino/oauth").apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "take" -> {
+                        val callback = pendingOAuthCallback
+                        pendingOAuthCallback = null
+                        if (callback != null && intent?.data?.toString() == callback) {
+                            setIntent(Intent(this@MainActivity, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
+                        }
+                        result.success(callback)
+                    }
+                    "open" -> {
+                        val url = call.argument<String>("url")
+                        val uri = url?.let { Uri.parse(it) }
+                        if (uri == null || uri.scheme != "https" ||
+                            uri.host != "gpdlrimrskohvgcanuod.supabase.co" ||
+                            uri.path != "/auth/v1/oauth/authorize" || uri.port != -1 ||
+                            uri.userInfo != null || uri.fragment != null ||
+                            uri.getQueryParameter("client_id") != "093ea7f5-4a7c-493a-9030-93d99788a374") {
+                            result.error("invalid_oauth", null, null)
+                        } else {
+                            try {
+                                startActivity(Intent(Intent.ACTION_VIEW, uri))
+                                result.success(null)
+                            } catch (_: ActivityNotFoundException) {
+                                result.error("browser_unavailable", null, null)
+                            }
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
         pendingWidgetOpen = if (intent?.action == WorkoutWidgetProvider.OPEN_TODAY) {
             intent.getStringExtra("workoutId") ?: ""
         } else null
