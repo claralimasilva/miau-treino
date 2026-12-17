@@ -303,6 +303,117 @@ class _CloudPanelState extends State<CloudPanel> {
     }
   }
 
+  Future<void> _recoverPassword() async {
+    var email = '';
+    var code = '';
+    var password = '';
+    var confirmation = '';
+    var sent = false;
+    String feedback = 'Informe o e-mail da sua Conta Miau.';
+    DateTime? lastSent;
+    while (mounted) {
+      final action = await showDialog<String>(
+        context: context,
+        builder: (context) => AlertDialog(
+          scrollable: true,
+          title: const Text('Recuperar senha'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(feedback),
+              const SizedBox(height: 12),
+              TextFormField(
+                initialValue: email,
+                enabled: !sent,
+                onChanged: (value) => email = value,
+                keyboardType: TextInputType.emailAddress,
+                autofillHints: const [AutofillHints.email],
+                decoration: const InputDecoration(labelText: 'E-mail'),
+              ),
+              if (sent) ...[
+                TextFormField(
+                  initialValue: code,
+                  onChanged: (value) => code = value,
+                  keyboardType: TextInputType.number,
+                  autofillHints: const [AutofillHints.oneTimeCode],
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(10),
+                  ],
+                  decoration: const InputDecoration(labelText: 'Código do e-mail'),
+                ),
+                TextField(
+                  onChanged: (value) => password = value,
+                  obscureText: true,
+                  autofillHints: const [AutofillHints.newPassword],
+                  decoration: const InputDecoration(
+                    labelText: 'Nova senha',
+                    helperText: 'Mínimo de 8 caracteres',
+                  ),
+                ),
+                TextField(
+                  onChanged: (value) => confirmation = value,
+                  obscureText: true,
+                  decoration: const InputDecoration(labelText: 'Repita a nova senha'),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancelar'),
+            ),
+            if (sent)
+              TextButton(
+                onPressed: () => Navigator.pop(context, 'send'),
+                child: const Text('Reenviar código'),
+              ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, sent ? 'reset' : 'send'),
+              child: Text(sent ? 'Alterar senha' : 'Enviar código'),
+            ),
+          ],
+        ),
+      );
+      if (action == null || !mounted) return;
+      email = email.trim();
+      try {
+        if (action == 'send') {
+          if (!email.contains('@')) {
+            feedback = 'Informe um e-mail válido.';
+            continue;
+          }
+          if (lastSent != null &&
+              DateTime.now().difference(lastSent) < const Duration(seconds: 60)) {
+            feedback = 'Aguarde um minuto antes de reenviar.';
+            continue;
+          }
+          await _cloud.requestPasswordRecovery(email);
+          lastSent = DateTime.now();
+          sent = true;
+          code = '';
+          feedback = 'Se houver uma conta para este e-mail, você receberá um código. Confira também o spam.';
+          continue;
+        }
+        if (password != confirmation || password.length < 8) {
+          feedback = 'As senhas precisam coincidir e ter pelo menos 8 caracteres.';
+          continue;
+        }
+        await _cloud.resetPasswordWithCode(email, code, password);
+        _message = 'Senha alterada. Entre novamente com a nova senha.';
+        return;
+      } on CloudFailure catch (error) {
+        feedback = error.message;
+      } catch (_) {
+        feedback = 'Não foi possível concluir. Confira sua conexão.';
+      } finally {
+        password = '';
+        confirmation = '';
+      }
+    }
+  }
+
   String get _baseKey => 'miau_treino_cloud_base_${_cloud.userId}';
 
   Future<void> _sync({bool restoreOnly = false}) async {
@@ -541,6 +652,10 @@ class _CloudPanelState extends State<CloudPanel> {
           ListTile(
             title: const Text('Criar conta'),
             onTap: _busy ? null : () => _run(() => _login(true)),
+          ),
+          ListTile(
+            title: const Text('Esqueci minha senha'),
+            onTap: _busy ? null : () => _run(_recoverPassword),
           ),
           ListTile(
             title: const Text('Confirmar e-mail'),

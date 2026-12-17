@@ -7,6 +7,12 @@ class WhatsNewScreen extends StatelessWidget {
   const WhatsNewScreen({super.key});
 
   static const _notes = [
+    (
+      icon: Icons.lock_reset_rounded,
+      title: 'Recuperação de senha',
+      description:
+          'Use Esqueci minha senha na Conta Miau, informe o código recebido por e-mail e escolha uma nova senha.',
+    ),
     if (trainingOAuthEnabled)
       (
         icon: Icons.account_circle_outlined,
