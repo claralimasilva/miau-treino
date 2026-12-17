@@ -31,6 +31,12 @@ begin
  r:=public.gymiau_post_interaction(b,g,p,'comment',jsonb_build_object('id',c,'body','Great'));
  r:=public.gymiau_post_interaction(b,g,p,'comment',jsonb_build_object('id',c,'body','Retry'));
  if (r->>'comment_count')::int<>1 then raise exception 'Duplicate comment'; end if;
+ r:=public.gymiau_group_feed(b,g);
+ if (r->'posts'->0->'interactions'->>'comment_count')::int is distinct from 1
+   or r->'posts'->0->'interactions'->>'my_reaction' is distinct from 'like' then
+   raise exception 'Feed summary missing'; end if;
+ r:=public.gymiau_group_view(b,g,p);
+ if (r->'interactions'->>'comment_count')::int is distinct from 1 then raise exception 'Detail summary missing'; end if;
  r:=public.gymiau_post_interaction(b,g,p,'list');
  if r->'comments'->0->>'body'<>'Great' then raise exception 'Retry modified comment'; end if;
  begin

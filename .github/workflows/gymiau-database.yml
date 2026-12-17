@@ -70,4 +70,5 @@ jobs:
             -f docs/roadmap/treino-oauth-candidate.sql \
             -f supabase/sql/tests/treino_oauth_test.sql \
             -f supabase/sql/batch_18_01_gymiau_interactions.sql \
+            -f supabase/sql/batch_18_02_gymiau_interaction_feed.sql \
             -f supabase/sql/tests/gymiau_interactions_test.sql

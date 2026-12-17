@@ -85,6 +85,36 @@ class GymiauPosts {
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
+  Future<Map<String, dynamic>> interaction(
+    String user,
+    String group,
+    String post,
+    String operation, [
+    Map<String, Object?> payload = const {},
+  ]) async {
+    final response = await cloud.client
+        .post(
+          Uri.parse('$cloudUrl/rest/v1/rpc/gymiau_post_interaction'),
+          headers: await _headers(user),
+          body: jsonEncode({
+            'expected_user': user,
+            'group_id': group,
+            'post_id': post,
+            'operation': operation,
+            'payload': payload,
+          }),
+        )
+        .timeout(const Duration(seconds: 25));
+    _requireUser(user);
+    if (response.statusCode == 403 || response.statusCode == 401) {
+      throw const CloudFailure('Publicação indisponível. Atualize o feed.');
+    }
+    if (response.statusCode != 200) {
+      throw const CloudFailure('Não foi possível concluir a interação.');
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
   Uri _objectUri(String path, {bool download = false}) {
     final parts = path.split('/');
     if (parts.length != 2 ||
