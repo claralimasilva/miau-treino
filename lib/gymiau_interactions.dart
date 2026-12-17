@@ -457,8 +457,8 @@ class _GymiauCommentsState extends State<GymiauComments> {
         children: [
           if (created != null)
             Text(
-              DateFormat('dd/MM/yyyy HH:mm').format(created.toLocal()) +
-                  (row['edited_at'] != null ? ' · editado' : ''),
+              '${DateFormat('dd/MM/yyyy HH:mm').format(created.toLocal())}'
+              '${row['edited_at'] != null ? ' · editado' : ''}',
               style: Theme.of(context).textTheme.labelSmall,
             ),
           Text(row['body'] as String),

@@ -17,7 +17,7 @@ class WhatsNewScreen extends StatelessWidget {
       icon: Icons.photo_library_outlined,
       title: 'Publicações do Gymiau',
       description:
-          'A legenda agora aparece acima da foto ou do card de treino.',
+          'A legenda aparece acima da foto ou do card de treino. Reações e comentários ficam no grupo da publicação, quando disponíveis.'
     ),
     if (trainingOAuthEnabled)
       (

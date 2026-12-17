@@ -12,3 +12,5 @@ Refs #143. Desenvolver em PR independente, sobre main com Conta Miau.
 Etapa 18.1: legenda movida para cima. Demais etapas em andamento, sem mudança em produção.
 
 Etapa 18.2: SQL candidato com tabelas privadas, RPC autenticada, resumo e paginação, deduplicação e tombstones, limites por usuário, moderação e cascatas. Testes no PostgreSQL descartável. Não aplicado ao Supabase: antes da ativação, incluir somente a rota /rpc/gymiau_post_interaction na lista OAuth do Treino, conferir a definição viva e executar os testes de acesso. O feed ainda não inclui resumos em lote.
+
+Etapa 18.3: resumos incorporados ao feed/detalhe, controles visíveis somente quando a resposta do servidor oferece interações. Reação otimista e rollback; comentários em painel com paginação, reenvio idempotente, edição e moderação. Sem recarga do feed ao interagir. Seleção por toque longo e botão explícito, com animações respeitando movimento reduzido. Ícones de reação provisórios do Material; arte própria dos gatinhos e refinamento da barra flutuante ainda pendentes. Banco de produção não alterado.

@@ -1,6 +1,7 @@
 # Gymiau — publicações (em desenvolvimento)
 
 - Legendas exibidas antes da imagem nas publicações, inclusive ao abrir os detalhes.
+- Reações e comentários privados por grupo, com contagens, seleção animada, edição própria e moderação. Disponíveis após a implantação validada do banco.
 
 # Novidades — Login Google (em desenvolvimento)
 

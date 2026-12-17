@@ -12,6 +12,7 @@ import 'gymiau_banners.dart';
 import 'gymiau_client.dart';
 import 'gymiau_compose.dart';
 import 'gymiau_my_posts.dart';
+import 'gymiau_interactions.dart';
 import 'gymiau_posts.dart';
 
 class GymiauFeed extends StatefulWidget {
@@ -295,6 +296,19 @@ class _GymiauFeedState extends State<GymiauFeed> {
     if (_tab == 2 && _verified) await _loadMembers();
   }
 
+  void _updateInteractions(String post, Map<String, dynamic> summary) {
+    if (!mounted || !_valid || !_verified) return;
+    setState(() {
+      _rows = [
+        for (final row in _rows)
+          if (row['id'] == post)
+            {...row, 'interactions': summary}
+          else
+            row,
+      ];
+    });
+  }
+
   Future<void> _openPost(Map<String, dynamic> row) async {
     if (!_verified || !_valid) return;
     await Navigator.of(context).push(
@@ -304,10 +318,11 @@ class _GymiauFeedState extends State<GymiauFeed> {
           user: widget.user,
           group: _group.id,
           post: row['id'] as String,
+          admin: _group.owner,
+          onChanged: (summary) => _updateInteractions(row['id'] as String, summary),
         ),
       ),
     );
-    if (mounted && _valid) await _load();
   }
 
   Widget _header(BuildContext context) => Column(
@@ -587,6 +602,9 @@ class _GymiauFeedState extends State<GymiauFeed> {
                     row: row,
                     user: widget.user,
                     api: _api,
+                    group: _group.id,
+                    admin: _group.owner,
+                    onChanged: (summary) => _updateInteractions(row['id'] as String, summary),
                     onOpen: () => _openPost(row),
                     onManage: row['mine'] == true ? _manage : null,
                     onModerate: _group.owner && !_busy && _valid
@@ -606,6 +624,9 @@ class _FeedCard extends StatefulWidget {
     required this.row,
     required this.user,
     required this.api,
+    required this.group,
+    required this.admin,
+    required this.onChanged,
     this.onManage,
     this.onModerate,
     this.onOpen,
@@ -615,6 +636,9 @@ class _FeedCard extends StatefulWidget {
   final Map<String, dynamic> row;
   final String user;
   final GymiauPosts api;
+  final String group;
+  final bool admin;
+  final ValueChanged<Map<String, dynamic>> onChanged;
   final VoidCallback? onManage;
   final VoidCallback? onModerate;
   final VoidCallback? onOpen;
@@ -724,6 +748,18 @@ class _FeedCardState extends State<_FeedCard> {
                   : image;
             },
           ),
+          // Older deployments omit this field; keep the existing feed usable.
+          if (row['interactions'] case final Map<String, dynamic> summary)
+            GymiauInteractionBar(
+              key: ValueKey('${widget.group}:${row['id']}'),
+              api: widget.api,
+              user: widget.user,
+              group: widget.group,
+              post: row['id'] as String,
+              summary: summary,
+              admin: widget.admin,
+              onChanged: widget.onChanged,
+            ),
           if (widget.onOpen != null)
             TextButton.icon(
               onPressed: widget.onOpen,
@@ -744,9 +780,13 @@ class _PostDetail extends StatefulWidget {
     required this.user,
     required this.group,
     required this.post,
+    required this.admin,
+    required this.onChanged,
   });
   final GymiauPosts api;
   final String user, group, post;
+  final bool admin;
+  final ValueChanged<Map<String, dynamic>> onChanged;
   @override
   State<_PostDetail> createState() => _PostDetailState();
 }
@@ -798,6 +838,9 @@ class _PostDetailState extends State<_PostDetail> {
               row: snapshot.data!,
               user: widget.user,
               api: widget.api,
+              group: widget.group,
+              admin: widget.admin,
+              onChanged: widget.onChanged,
               detail: true,
             ),
           ],
