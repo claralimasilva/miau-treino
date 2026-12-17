@@ -448,7 +448,6 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   Future<void> _runStartup() async {
-    final settings = AppSettings();
     if (await _openWidgetContext()) return;
     if (!mounted) return;
     if (!kIsWeb && widget.store.activeSession != null) {
@@ -472,43 +471,10 @@ class _HomeShellState extends State<HomeShell> {
           builder: (_) => TrainingWelcomeScreen(store: widget.store),
         ),
       );
+      // No additional setup or automatic update dialog after first use.
+      return;
     }
     if (!mounted || kIsWeb) return;
-    if (await settings.shouldOfferNotifications() && mounted) {
-      final enabled = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          icon: const MiauIcon(Icons.notifications_active_rounded, size: 46),
-          title: const Text('Ativar notificações?'),
-          content: const Text(
-            'Receba um aviso quando o descanso terminar, mesmo com outro app aberto.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Agora não'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Ativar notificações'),
-            ),
-          ],
-        ),
-      );
-      if (!mounted) return;
-      try {
-        await settings.setNotificationsEnabled(enabled ?? false);
-      } on PlatformException {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Ative as notificações nos Ajustes do app.'),
-            ),
-          );
-        }
-      }
-    }
-    if (!mounted) return;
     await _checkUpdatesWhenIdle();
   }
 

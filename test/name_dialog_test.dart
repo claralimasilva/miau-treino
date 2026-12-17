@@ -90,7 +90,7 @@ void main() {
     expect(find.textContaining('Clara'), findsOneWidget);
   });
 
-  testWidgets('oferece notificações após o nome e salva a escolha', (
+  testWidgets('oferece notificações no Welcome e não abre pop-up depois', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
@@ -115,12 +115,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Continuar sem conta'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Agora não'));
+    final notificationSwitch = find.widgetWithText(SwitchListTile, 'Ativar notificações');
+    await tester.ensureVisible(notificationSwitch);
     await tester.pumpAndSettle();
-    expect(find.text('Ativar notificações?'), findsOneWidget);
-
-    await tester.tap(find.widgetWithText(FilledButton, 'Ativar notificações'));
+    await tester.tap(notificationSwitch);
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Continuar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ativar notificações?'), findsNothing);
     expect(permissionCalls, ['requestNotificationsPermission']);
     expect((await AppSettings().load()).notificationsEnabled, isTrue);
 

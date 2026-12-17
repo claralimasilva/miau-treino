@@ -1,6 +1,7 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'app_settings.dart';
 import 'cloud_auto.dart';
 import 'cloud_panel.dart';
 import 'miau_icon.dart';
@@ -22,6 +23,8 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
   bool _busy = false;
   bool _checking = true;
   bool _profile = false;
+  bool _offerNotifications = false;
+  bool _notificationsEnabled = false;
   String? _accountId;
   String? _accountName;
 
@@ -37,7 +40,18 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
     } catch (_) {
       // Local use is still available.
     }
+    await _loadNotifications();
     if (mounted) _readAccount();
+  }
+
+  Future<void> _loadNotifications() async {
+    var offer = false;
+    try {
+      offer = await AppSettings().shouldOfferNotifications();
+    } catch (_) {
+      // Optional setup must never block local use.
+    }
+    if (mounted) setState(() => _offerNotifications = offer);
   }
 
   void _readAccount() {
@@ -76,6 +90,17 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
       if (_accountId != trainingCloudClient.userId) {
         if (mounted) _readAccount();
         throw StateError('A conta mudou.');
+      }
+      if (_offerNotifications && await AppSettings().shouldOfferNotifications()) {
+        try {
+          await AppSettings().setNotificationsEnabled(_notificationsEnabled);
+        } catch (_) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Você pode ativar notificações nos Ajustes.')),
+            );
+          }
+        }
       }
       if (widget.store.shouldAskForGender) {
         await widget.store.saveGender(_gender);
@@ -140,6 +165,7 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
         ),
       ),
     );
+    await _loadNotifications();
     if (mounted) _readAccount();
   }
 
@@ -234,6 +260,16 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
                     },
             ),
         ],
+      ),
+    ],
+    if (_offerNotifications) ...[
+      const SizedBox(height: 24),
+      SwitchListTile.adaptive(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Ativar notificações'),
+        subtitle: const Text('Receba avisos quando o descanso terminar.'),
+        value: _notificationsEnabled,
+        onChanged: _busy ? null : (value) => setState(() => _notificationsEnabled = value),
       ),
     ],
   ];
