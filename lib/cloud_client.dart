@@ -29,10 +29,14 @@ class CloudSnapshot {
 }
 
 class MiauCloud {
-  MiauCloud(this.client, {FlutterSecureStorage? secure, bool? persistSession, MiauOAuthClient? oauth})
-    : secure = secure ?? const FlutterSecureStorage(),
-      persistSession = persistSession ?? true,
-      oauth = oauth ?? trainingOAuthClient(client, cloudUrl, cloudKey);
+  MiauCloud(
+    this.client, {
+    FlutterSecureStorage? secure,
+    bool? persistSession,
+    MiauOAuthClient? oauth,
+  }) : secure = secure ?? const FlutterSecureStorage(),
+       persistSession = persistSession ?? true,
+       oauth = oauth ?? trainingOAuthClient(client, cloudUrl, cloudKey);
   final bool persistSession;
   final MiauOAuthClient? oauth;
   static const oauthPendingKey = 'miau_treino_oauth_pending_v1';
@@ -264,7 +268,8 @@ class MiauCloud {
     if (session == null) throw const CloudFailure('Entre na sua conta.');
     final oauthId = session!['oauth_client_id'];
     final configured = oauth;
-    if (oauthId != null && (configured == null || configured.clientId != oauthId)) {
+    if (oauthId != null &&
+        (configured == null || configured.clientId != oauthId)) {
       throw const CloudFailure('Acesso central indisponível. Entre novamente.');
     }
     if ((session!['local_expiry'] as num? ?? 0) <

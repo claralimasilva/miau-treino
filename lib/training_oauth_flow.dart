@@ -55,7 +55,8 @@ Future<void> initializeTrainingOAuth() async {
     } on MissingPluginException {
       // Unsupported platform.
     } on PlatformException {
-      trainingOAuthMessage.value = 'Não foi possível recuperar o acesso Google.';
+      trainingOAuthMessage.value =
+          'Não foi possível recuperar o acesso Google.';
     }
   }
 
