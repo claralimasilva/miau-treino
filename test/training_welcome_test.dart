@@ -1,6 +1,7 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:miau_treino/main.dart';
 import 'package:miau_treino/cloud_auto.dart';
@@ -8,6 +9,8 @@ import 'package:miau_treino/training_welcome.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+
   testWidgets('welcome is skipped for an existing local profile', (
     tester,
   ) async {
@@ -53,6 +56,9 @@ void main() {
   ) async {
     SharedPreferences.setMockInitialValues({});
     trainingCloudClient.session = {
+      'access_token': 'test-access',
+      'refresh_token': 'test-refresh',
+      'local_expiry': DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch,
       'user': {
         'id': 'test-user',
         'user_metadata': {'full_name': 'Nome da Conta'},

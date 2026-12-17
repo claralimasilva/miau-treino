@@ -320,6 +320,8 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (_checking)
+                          const Text('Verificando conta…', textAlign: TextAlign.center),
                         if (!_profile) ...[
                           FilledButton.icon(
                             onPressed: _busy || _checking ? null : _account,
