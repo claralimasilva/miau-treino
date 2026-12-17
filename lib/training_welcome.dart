@@ -37,7 +37,9 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
   Future<void> _loadAccount() async {
     try {
       if (trainingCloudClient.userId == null) {
-        await trainingCloudClient.readSession().timeout(const Duration(seconds: 3));
+        await trainingCloudClient.readSession().timeout(
+          const Duration(seconds: 3),
+        );
       }
     } catch (_) {
       // Local use is still available.
@@ -49,7 +51,9 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
   Future<void> _loadNotifications() async {
     var offer = false;
     try {
-      offer = await AppSettings().shouldOfferNotifications().timeout(const Duration(seconds: 2));
+      offer = await AppSettings().shouldOfferNotifications().timeout(
+        const Duration(seconds: 2),
+      );
     } catch (_) {
       // Optional setup must never block local use.
     }

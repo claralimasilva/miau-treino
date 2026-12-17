@@ -17,7 +17,9 @@ void main() {
   Future<void> openApp(WidgetTester tester) async {
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(settingsChannel, (_) async => null);
-    addTearDown(() => messenger.setMockMethodCallHandler(settingsChannel, null));
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(settingsChannel, null),
+    );
     await tester.pumpWidget(const MiauTreinoApp());
     await tester.pumpAndSettle();
   }
