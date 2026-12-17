@@ -174,7 +174,10 @@ void main() {
             widget is Scrollable && widget.axisDirection == AxisDirection.down,
       ),
     );
-    expect(tester.getTopLeft(caption).dy, lessThan(tester.getTopLeft(unavailable).dy));
+    expect(
+      tester.getTopLeft(caption).dy,
+      lessThan(tester.getTopLeft(unavailable).dy),
+    );
     await tester.scrollUntilVisible(
       find.text('Ver publicação'),
       150,
