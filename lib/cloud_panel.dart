@@ -190,7 +190,8 @@ class _CloudPanelState extends State<CloudPanel> {
     var code = '';
     var feedback =
         'Digite o código recebido por e-mail. Você também pode usar o link de confirmação.';
-    while (mounted) {
+    while (true) {
+      if (!mounted) return;
       final action = await showDialog<String>(
         context: context,
         builder: (context) => AlertDialog(
