@@ -1,15 +1,15 @@
+# Correção emergencial — inicialização Android
+
+- Isolamento da integração fitness introduzida no Batch 14 e remoção temporária do WorkManager da inicialização.
+- Leitura fitness pelo usuário preservada; processamento automático em segundo plano e na abertura pausado até validação em aparelho.
+- Proteções contra falhas opcionais no início. Nenhuma migração ou exclusão de fichas, histórico ou conta.
+
 # Novidades — Boas-vindas e aparência (em desenvolvimento)
 
 - Nova tela de boas-vindas com apresentação de treinos, evolução e Gymiau, acesso à Conta Miau e opção de continuar offline.
 - Seis paletas de cores do Miauboxd: Original, Neutro, Lavanda, Matcha, Pêssego e Céu.
 - Escolha entre modo claro, escuro ou automático; a preferência é salva no dispositivo.
 - As cores dos widgets Android continuam independentes. Login Google e migração para Vercel ainda não foram publicados.
-
-# Correção emergencial — inicialização Android
-
-- Isolamento da integração fitness introduzida no Batch 14 e remoção temporária do WorkManager da inicialização.
-- Leitura fitness pelo usuário preservada; processamento automático em segundo plano e na abertura pausado até validação em aparelho.
-- Proteções contra falhas opcionais no início. Nenhuma migração ou exclusão de fichas, histórico ou conta.
 
 # Novidades — Widgets Android (em desenvolvimento)
 
