@@ -1,10 +1,19 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'miau_oauth_config.dart';
+
 class WhatsNewScreen extends StatelessWidget {
   const WhatsNewScreen({super.key});
 
   static const _notes = [
+    if (trainingOAuthEnabled)
+      (
+        icon: Icons.account_circle_outlined,
+        title: 'Conta Miau: login Google',
+        description:
+            'Entre com a sua Conta Miau pelo Google, no Welcome ou nos Ajustes. O acesso por e-mail continua disponível.',
+      ),
     (
       icon: Icons.mark_email_read_outlined,
       title: 'Conta Miau: confirmação por código',

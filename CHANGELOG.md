@@ -3,7 +3,8 @@
 - Integração inicial da Conta Miau por OAuth com PKCE e o mesmo cliente público no Android e Web.
 - Botão Continuar com Google no painel da Conta Miau, incluindo Welcome e Ajustes.
 - Renovação e armazenamento seguro de sessões OAuth; login por e-mail mantido.
-- Ativação pendente de retorno Android, portal, isolamento de dados e validação real.
+- Regras de acesso específicas implantadas no Supabase com cliente desativado; testes isolados de banco aprovados. Certificado público do APK v1.0.53 identificado e cadastrado no portal Vercel.
+- Ativação pública pendente de publicação do portal, validação de App Links e testes reais de Google, sessão e restauração.
 
 # Novidades — Conta Miau e Gymiau (em desenvolvimento)
 
@@ -11,7 +12,7 @@
 - Identificação da conta conectada e confirmação antes de sair, preservando dados locais e backup remoto.
 - Gymiau mantém os grupos em memória ao alternar abas, atualiza sob demanda e revalida dados por conta.
 - Welcome e seis paletas preservados; a configuração inicial de nome, gênero e notificações continua dentro do Welcome.
-- Cliente OAuth público compartilhado entre Android e Web registrado; login Google ainda não implementado por completo nem ativado.
+- Cliente OAuth público compartilhado entre Android e Web registrado.
 
 # Novidades — Publicação Web na Vercel
 

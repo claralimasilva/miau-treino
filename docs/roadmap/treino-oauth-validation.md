@@ -1,6 +1,6 @@
 # OAuth — revisão de autorização Miau Treino
 
-Auditoria de 17/12/2026: cliente público registrado com dois callbacks, mas ainda ausente da tabela privada clients. A função pre_request aceita somente rotas Miauboxd no momento da consulta. Não foram alteradas políticas de produção.
+Auditoria de 17/12/2026: cliente público registrado com dois callbacks, mas ainda ausente da tabela privada clients. A função pre_request aceita somente rotas Miauboxd no momento da consulta. Atualização: as regras específicas foram implantadas com a migração stage_miau_treino_oauth_disabled; consulta posterior confirmou que o cliente Treino continua desabilitado. As regras dos demais clientes permanecem como estavam. Não executar novamente o candidato já aplicado.
 
 ## Candidato de rollout
 - `treino-oauth-candidate.sql` preserva a lista de rotas existente e acrescenta somente backup e oito RPCs Gymiau.
