@@ -24,8 +24,9 @@ void main() {
     await tester.tap(find.widgetWithText(NavigationDestination, 'Ajustes'));
     await tester.pumpAndSettle();
     final about = find.text('Sobre o Miau Treino');
-    await tester.ensureVisible(about);
-    await tester.tap(about);
+    await Scrollable.ensureVisible(tester.element(about), alignment: .3);
+    await tester.pumpAndSettle();
+    await tester.tap(about.hitTestable());
     await tester.pumpAndSettle();
     final news = find.text('Novidades');
     await tester.ensureVisible(news);
@@ -34,6 +35,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(WhatsNewScreen), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Histórico mais leve'), 120);
     expect(find.text('Histórico mais leve'), findsOneWidget);
 
     final screen = tester.element(find.byType(WhatsNewScreen));

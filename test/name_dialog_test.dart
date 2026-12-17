@@ -16,6 +16,8 @@ void main() {
     await tester.pumpWidget(const MiauTreinoApp());
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.byType(TextField));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Clara');
     await tester.tap(find.text('Continuar'));
     await tester.pumpAndSettle();
@@ -57,6 +59,8 @@ void main() {
 
     final question = find.text('Como podemos chamar você?');
     final nameField = find.byType(TextField);
+    await tester.ensureVisible(nameField);
+    await tester.pumpAndSettle();
     expect(
       tester.getRect(question).bottom,
       lessThan(tester.getRect(nameField).top),

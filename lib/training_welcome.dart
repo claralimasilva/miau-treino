@@ -101,12 +101,17 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
           centerTitle: true,
         ),
         body: SafeArea(
-          child: Center(
+          child: Column(
+            children: [
+              Expanded(
+                child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 560),
-              child: ListView(
+              child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-                children: [
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
                   Center(
                     child: Image.asset(
                       'assets/images/miau-treino-logo.webp',
@@ -155,6 +160,8 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
                   ),
                   if (widget.store.shouldAskForName) ...[
                     const SizedBox(height: 24),
+                    const Text('Como podemos chamar você?'),
+                    const SizedBox(height: 8),
                     TextField(
                       controller: _name,
                       enabled: !_busy,
@@ -162,18 +169,19 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
                       textInputAction: TextInputAction.done,
                       onSubmitted: (_) => _finish(skipName: false),
                       decoration: const InputDecoration(
-                        labelText: 'Como podemos chamar você?',
+                        labelText: 'Nome',
                         prefixIcon: Icon(Icons.person_rounded),
                       ),
                     ),
                   ],
-                ],
+                  ],
+                ),
               ),
             ),
           ),
         ),
-        bottomNavigationBar: SafeArea(
-          minimum: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
           child: Center(
             heightFactor: 1,
             child: ConstrainedBox(
@@ -193,6 +201,9 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
                 ],
               ),
             ),
+          ),
+        ),
+            ],
           ),
         ),
       ),
