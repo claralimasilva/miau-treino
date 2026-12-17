@@ -67,6 +67,14 @@ begin
 end
 $function$;
 
+-- Preserve previous mappings and permit only the registered Treino public ID.
+alter table miau_oauth_private.clients drop constraint clients_app_id_check;
+alter table miau_oauth_private.clients add constraint clients_app_id_check check (
+  app_id = 'miauboxd'
+  or (app_id = 'miau-remedios' and client_id = 'f590cad9-3865-4b04-bd93-b539bae0d34f'::uuid)
+  or (app_id = 'miau-treino' and client_id = '093ea7f5-4a7c-493a-9030-93d99788a374'::uuid)
+);
+
 -- Keep the client disabled during the rollout. Do not overwrite an existing mapping.
 insert into miau_oauth_private.clients(client_id, app_id, enabled)
 values ('093ea7f5-4a7c-493a-9030-93d99788a374', 'miau-treino', false)

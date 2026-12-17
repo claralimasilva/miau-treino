@@ -4,7 +4,7 @@ as $$ select coalesce(nullif(current_setting('request.jwt.claims', true),''),'{}
 create table auth.sessions(id uuid primary key,user_id uuid not null,oauth_client_id uuid,not_after timestamptz);
 create table auth.oauth_consents(user_id uuid not null,client_id uuid not null,revoked_at timestamptz,primary key(user_id,client_id));
 create schema miau_oauth_private;
-create table miau_oauth_private.clients(client_id uuid primary key,app_id text not null,enabled boolean not null default false);
+create table miau_oauth_private.clients(client_id uuid primary key,app_id text not null,enabled boolean not null default false, constraint clients_app_id_check check (app_id = 'miauboxd' or (app_id = 'miau-remedios' and client_id = 'f590cad9-3865-4b04-bd93-b539bae0d34f'::uuid)));
 create function miau_oauth_private.app_allowed(required_app text) returns boolean
 language sql stable security definer set search_path to '' as $$
   select case when (select auth.jwt()->>'client_id') is null then true
