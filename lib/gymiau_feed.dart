@@ -301,10 +301,7 @@ class _GymiauFeedState extends State<GymiauFeed> {
     setState(() {
       _rows = [
         for (final row in _rows)
-          if (row['id'] == post)
-            {...row, 'interactions': summary}
-          else
-            row,
+          if (row['id'] == post) {...row, 'interactions': summary} else row,
       ];
     });
   }
@@ -319,7 +316,8 @@ class _GymiauFeedState extends State<GymiauFeed> {
           group: _group.id,
           post: row['id'] as String,
           admin: _group.owner,
-          onChanged: (summary) => _updateInteractions(row['id'] as String, summary),
+          onChanged: (summary) =>
+              _updateInteractions(row['id'] as String, summary),
         ),
       ),
     );
@@ -604,7 +602,8 @@ class _GymiauFeedState extends State<GymiauFeed> {
                     api: _api,
                     group: _group.id,
                     admin: _group.owner,
-                    onChanged: (summary) => _updateInteractions(row['id'] as String, summary),
+                    onChanged: (summary) =>
+                        _updateInteractions(row['id'] as String, summary),
                     onOpen: () => _openPost(row),
                     onManage: row['mine'] == true ? _manage : null,
                     onModerate: _group.owner && !_busy && _valid

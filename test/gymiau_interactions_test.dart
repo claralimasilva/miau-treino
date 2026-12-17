@@ -17,7 +17,9 @@ Map<String, dynamic> summary({String? reaction, int comments = 0}) => {
 };
 
 void main() {
-  testWidgets('reaction switches and rolls back on denied request', (tester) async {
+  testWidgets('reaction switches and rolls back on denied request', (
+    tester,
+  ) async {
     var calls = 0;
     final transport = MockClient((request) async {
       expect(request.url.path, '/rest/v1/rpc/gymiau_post_interaction');
@@ -31,21 +33,24 @@ void main() {
       return http.Response(jsonEncode(summary(reaction: 'like')), 200);
     });
     addTearDown(transport.close);
-    final cloud = MiauCloud(transport, persistSession: false)..session = session();
+    final cloud = MiauCloud(transport, persistSession: false)
+      ..session = session();
     Map<String, dynamic>? last;
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: GymiauInteractionBar(
-          api: GymiauPosts(cloud),
-          user: user,
-          group: draft,
-          post: draft,
-          summary: summary(),
-          admin: false,
-          onChanged: (value) => last = value,
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: GymiauInteractionBar(
+            api: GymiauPosts(cloud),
+            user: user,
+            group: draft,
+            post: draft,
+            summary: summary(),
+            admin: false,
+            onChanged: (value) => last = value,
+          ),
         ),
       ),
-    ));
+    );
     await tester.tap(find.text('Reagir'));
     await tester.pumpAndSettle();
     expect(last?['my_reaction'], 'like');
@@ -57,7 +62,9 @@ void main() {
     expect(calls, 2);
   });
 
-  testWidgets('comments load and send without requesting the feed', (tester) async {
+  testWidgets('comments load and send without requesting the feed', (
+    tester,
+  ) async {
     final operations = <String>[];
     String? commentId;
     final transport = MockClient((request) async {
@@ -71,36 +78,42 @@ void main() {
         commentId = payload['id'] as String;
         return http.Response(jsonEncode(summary(comments: 1)), 200);
       }
-      return http.Response(jsonEncode({
-        ...summary(comments: commentId == null ? 0 : 1),
-        'comments': [
-          if (commentId != null)
-            {
-              'id': commentId,
-              'body': 'Bom treino!',
-              'author_name': 'Membro',
-              'created_at': '2026-12-17T12:00:00Z',
-              'mine': true,
-            },
-        ],
-      }), 200);
+      return http.Response(
+        jsonEncode({
+          ...summary(comments: commentId == null ? 0 : 1),
+          'comments': [
+            if (commentId != null)
+              {
+                'id': commentId,
+                'body': 'Bom treino!',
+                'author_name': 'Membro',
+                'created_at': '2026-12-17T12:00:00Z',
+                'mine': true,
+              },
+          ],
+        }),
+        200,
+      );
     });
     addTearDown(transport.close);
-    final cloud = MiauCloud(transport, persistSession: false)..session = session();
+    final cloud = MiauCloud(transport, persistSession: false)
+      ..session = session();
     Map<String, dynamic>? last;
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: GymiauInteractionBar(
-          api: GymiauPosts(cloud),
-          user: user,
-          group: draft,
-          post: draft,
-          summary: summary(),
-          admin: false,
-          onChanged: (value) => last = value,
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: GymiauInteractionBar(
+            api: GymiauPosts(cloud),
+            user: user,
+            group: draft,
+            post: draft,
+            summary: summary(),
+            admin: false,
+            onChanged: (value) => last = value,
+          ),
         ),
       ),
-    ));
+    );
     await tester.tap(find.text('Comentar'));
     await tester.pumpAndSettle();
     expect(find.text('Nenhum comentário ainda.'), findsOneWidget);

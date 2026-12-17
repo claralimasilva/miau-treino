@@ -89,7 +89,10 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
     });
     try {
       final result = await widget.api.interaction(
-        widget.user, widget.group, widget.post, 'react',
+        widget.user,
+        widget.group,
+        widget.post,
+        'react',
         {'reaction': reaction},
       );
       _apply(result);
@@ -97,7 +100,9 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
       if (!mounted || !_valid) return;
       setState(() => _summary = previous);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Não foi possível reagir. Tente novamente.')),
+        const SnackBar(
+          content: Text('Não foi possível reagir. Tente novamente.'),
+        ),
       );
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -124,13 +129,18 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
                   spacing: 4,
                   runSpacing: 4,
                   children: [
-                    for (final (index, entry) in gymiauReactions.entries.indexed)
+                    for (final (index, entry)
+                        in gymiauReactions.entries.indexed)
                       TweenAnimationBuilder<double>(
                         tween: Tween(begin: 0.0, end: 1.0),
                         duration: MediaQuery.disableAnimationsOf(context)
                             ? Duration.zero
                             : const Duration(milliseconds: 350),
-                        curve: Interval(index * .09, 1, curve: Curves.easeOutBack),
+                        curve: Interval(
+                          index * .09,
+                          1,
+                          curve: Curves.easeOutBack,
+                        ),
                         builder: (context, scale, child) => Transform.scale(
                           scale: scale.clamp(0.0, 1.15).toDouble(),
                           child: child,
@@ -199,7 +209,11 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
                 if ((counts[entry.key] ?? 0) > 0)
                   Tooltip(
                     message: entry.value.$2,
-                    child: Icon(entry.value.$1, size: 18, color: scheme.primary),
+                    child: Icon(
+                      entry.value.$1,
+                      size: 18,
+                      color: scheme.primary,
+                    ),
                   ),
               Text(total == 1 ? '1 reação' : '$total reações'),
               Text(count == 1 ? '1 comentário' : '$count comentários'),
@@ -211,9 +225,13 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               TextButton.icon(
-                onPressed: _busy ? null : () => _react(mine == null ? 'like' : null),
+                onPressed: _busy
+                    ? null
+                    : () => _react(mine == null ? 'like' : null),
                 onLongPress: _busy ? null : _choose,
-                icon: Icon(gymiauReactions[mine]?.$1 ?? Icons.thumb_up_outlined),
+                icon: Icon(
+                  gymiauReactions[mine]?.$1 ?? Icons.thumb_up_outlined,
+                ),
                 label: Text(gymiauReactions[mine]?.$2 ?? 'Reagir'),
               ),
               IconButton(
@@ -324,7 +342,11 @@ class _GymiauCommentsState extends State<GymiauComments> {
     String operation, [
     Map<String, Object?> payload = const {},
   ]) => widget.api.interaction(
-    widget.user, widget.group, widget.post, operation, payload,
+    widget.user,
+    widget.group,
+    widget.post,
+    operation,
+    payload,
   );
 
   Future<void> _read({bool append = false}) async {
@@ -393,7 +415,8 @@ class _GymiauCommentsState extends State<GymiauComments> {
       widget.onChanged(result);
       await _read();
     } catch (_) {
-      if (mounted) setState(() => _error = 'Não foi possível atualizar. Tente novamente.');
+      if (mounted)
+        setState(() => _error = 'Não foi possível atualizar. Tente novamente.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -432,7 +455,8 @@ class _GymiauCommentsState extends State<GymiauComments> {
       }
       widget.onChanged(result);
     } catch (_) {
-      if (mounted) setState(() => _error = 'Não foi possível excluir o comentário.');
+      if (mounted)
+        setState(() => _error = 'Não foi possível excluir o comentário.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -494,7 +518,10 @@ class _GymiauCommentsState extends State<GymiauComments> {
           top: false,
           child: Column(
             children: [
-              Text('Comentários', style: Theme.of(context).textTheme.titleLarge),
+              Text(
+                'Comentários',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
               if (_busy) const LinearProgressIndicator(),
               Expanded(
                 child: ListView(
@@ -526,10 +553,12 @@ class _GymiauCommentsState extends State<GymiauComments> {
                   title: const Text('Editando comentário'),
                   trailing: IconButton(
                     tooltip: 'Cancelar edição',
-                    onPressed: _busy ? null : () {
-                      _controller.clear();
-                      setState(() => _editId = null);
-                    },
+                    onPressed: _busy
+                        ? null
+                        : () {
+                            _controller.clear();
+                            setState(() => _editId = null);
+                          },
                     icon: const Icon(Icons.close_rounded),
                   ),
                 ),
@@ -551,9 +580,15 @@ class _GymiauCommentsState extends State<GymiauComments> {
                       ),
                     ),
                     IconButton(
-                      tooltip: _editId == null ? 'Enviar comentário' : 'Salvar edição',
+                      tooltip: _editId == null
+                          ? 'Enviar comentário'
+                          : 'Salvar edição',
                       onPressed: _busy ? null : _send,
-                      icon: Icon(_editId == null ? Icons.send_rounded : Icons.check_rounded),
+                      icon: Icon(
+                        _editId == null
+                            ? Icons.send_rounded
+                            : Icons.check_rounded,
+                      ),
                     ),
                   ],
                 ),
