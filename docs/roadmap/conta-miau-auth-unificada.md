@@ -33,3 +33,9 @@ O PR 109 descreve um cliente específico do Miauboxd e validações de acesso ai
 - Ao retornar, revalida a lista se passaram cinco minutos, houve troca de conta/sessão ou falta cache. Atualização manual pelo botão ou gesto de puxar para baixo; sem polling contínuo.
 - Exibe os dados da mesma conta enquanto atualiza; não mostra dados de outra conta. Chaves estáveis por conta/grupo preservam as capas enquanto o caminho não muda. Mutações atualizam o estado e o retorno de um grupo continua consultando o servidor.
 - Teste de widget com HTTP simulado verifica retorno sem requisição duplicada, atualização manual, troca de conta e logout. Aguardando CI; teste físico ainda pendente.
+
+## Cliente público registrado em 17/12/2026
+
+- Client ID compartilhado Android/Web: `093ea7f5-4a7c-493a-9030-93d99788a374` (público, verificado no Supabase).
+- Android: `https://miau-conta.vercel.app/callback/miau-treino`; Web: `https://miau-treino.vercel.app/`.
+- Vercel: projeto miau-treino, produção a partir de main; PR #146 prepara o build. A flag Web segue false até implementação e validação. Usar o mesmo ID, com callbacks específicos, PKCE e armazenamento de sessão independente por plataforma. Não habilitar OAuth antes dos testes de segurança.
