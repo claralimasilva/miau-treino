@@ -1397,7 +1397,10 @@ class _WorkoutRow extends StatelessWidget {
                 IconButton(
                   onPressed: onDelete,
                   tooltip: 'Excluir treino',
-                  icon: Icon(Icons.delete_outline_rounded, color: Theme.of(context).colorScheme.error),
+                  icon: Icon(
+                    Icons.delete_outline_rounded,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
                 ),
             ],
           ),
@@ -1532,7 +1535,10 @@ class _HistoryScreen extends StatelessWidget {
                   tooltip: 'Excluir registro',
                   onPressed: () =>
                       unawaited(_confirmDeleteRecord(context, store, item)),
-                  icon: Icon(Icons.delete_outline_rounded, color: Theme.of(context).colorScheme.error),
+                  icon: Icon(
+                    Icons.delete_outline_rounded,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
                 ),
               ],
             ),
@@ -2033,7 +2039,9 @@ class _SettingsScreenState extends State<_SettingsScreen>
       } catch (_) {
         if (mounted) {
           ScaffoldMessenger.of(this.context).showSnackBar(
-            const SnackBar(content: Text('Não foi possível salvar a aparência.')),
+            const SnackBar(
+              content: Text('Não foi possível salvar a aparência.'),
+            ),
           );
         }
       } finally {

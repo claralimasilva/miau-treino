@@ -4,14 +4,35 @@ import 'package:flutter/material.dart';
 const trainingPink = Color(0xFFD84678);
 
 enum TrainingPalette {
-  original('Original', 0xFFC0447B, 0xFFFFF3F7, 0xFF191419, 0xFF302630, 0xFFC0447B),
+  original(
+    'Original',
+    0xFFC0447B,
+    0xFFFFF3F7,
+    0xFF191419,
+    0xFF302630,
+    0xFFC0447B,
+  ),
   neutral('Neutro', 0xFF527A78, 0xFFF3F6F5, 0xFF151B1C, 0xFF253031, 0xFF405E60),
-  lavender('Lavanda', 0xFF8163B4, 0xFFF4EEFF, 0xFF1B1623, 0xFF30283D, 0xFF7656A6),
+  lavender(
+    'Lavanda',
+    0xFF8163B4,
+    0xFFF4EEFF,
+    0xFF1B1623,
+    0xFF30283D,
+    0xFF7656A6,
+  ),
   matcha('Matcha', 0xFF64834D, 0xFFF1F6E9, 0xFF171C14, 0xFF293323, 0xFF4F6D3C),
   peach('Pêssego', 0xFFBC795A, 0xFFFFF2E8, 0xFF221813, 0xFF3A2A22, 0xFF995B40),
   sky('Céu', 0xFF527FAF, 0xFFEEF6FF, 0xFF141D27, 0xFF253445, 0xFF406A96);
 
-  const TrainingPalette(this.label, this.seed, this.light, this.dark, this.darkCard, this.header);
+  const TrainingPalette(
+    this.label,
+    this.seed,
+    this.light,
+    this.dark,
+    this.darkCard,
+    this.header,
+  );
   final String label;
   final int seed, light, dark, darkCard, header;
 }
@@ -29,10 +50,7 @@ ThemeData trainingTheme(
   );
   final ink = base.onSurface;
   final tint = base.primaryContainer;
-  final scheme = base.copyWith(
-    surface: paper,
-    surfaceContainerHigh: card,
-  );
+  final scheme = base.copyWith(surface: paper, surfaceContainerHigh: card);
 
   return ThemeData(
     useMaterial3: true,
