@@ -48,7 +48,9 @@ void main() {
     expect(find.byType(TrainingWelcomeScreen), findsNothing);
     expect(tester.takeException(), isNull);
   });
-  testWidgets('connected account uses profile name and asks only gender', (tester) async {
+  testWidgets('connected account uses profile name and asks only gender', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues({});
     trainingCloudClient.session = {
       'user': {
@@ -56,7 +58,9 @@ void main() {
         'user_metadata': {'full_name': 'Nome da Conta'},
       },
     };
-    addTearDown(() { trainingCloudClient.session = null; });
+    addTearDown(() {
+      trainingCloudClient.session = null;
+    });
     await initializeDateFormatting('pt_BR');
     await tester.pumpWidget(const MiauTreinoApp());
     await tester.pumpAndSettle();
@@ -71,5 +75,4 @@ void main() {
     expect(prefs.getString('miau_treino_gender'), 'woman');
     expect(find.byType(TrainingWelcomeScreen), findsNothing);
   });
-
 }

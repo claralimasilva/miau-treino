@@ -172,16 +172,30 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
       textAlign: TextAlign.center,
     ),
     const SizedBox(height: 16),
-    _feature(Icons.fitness_center_rounded, 'Seus treinos', 'Monte fichas e acompanhe séries, cargas e descansos.'),
-    _feature(Icons.insights_rounded, 'Sua evolução', 'Registre o histórico e acompanhe seus resultados.'),
-    _feature(Icons.groups_rounded, 'Gymiau', 'Participe de grupos, compartilhe treinos e acompanhe seus amigos.'),
+    _feature(
+      Icons.fitness_center_rounded,
+      'Seus treinos',
+      'Monte fichas e acompanhe séries, cargas e descansos.',
+    ),
+    _feature(
+      Icons.insights_rounded,
+      'Sua evolução',
+      'Registre o histórico e acompanhe seus resultados.',
+    ),
+    _feature(
+      Icons.groups_rounded,
+      'Gymiau',
+      'Participe de grupos, compartilhe treinos e acompanhe seus amigos.',
+    ),
   ];
 
   List<Widget> _profileFields(ThemeData theme) => [
     Text('Seu perfil', style: theme.textTheme.headlineSmall),
     if (_accountId != null) ...[
       const SizedBox(height: 12),
-      Text(_accountName == null ? 'Conta Miau conectada' : 'Olá, $_accountName!'),
+      Text(
+        _accountName == null ? 'Conta Miau conectada' : 'Olá, $_accountName!',
+      ),
     ],
     if (_accountId == null && widget.store.shouldAskForName) ...[
       const SizedBox(height: 24),
@@ -213,9 +227,11 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
             ChoiceChip(
               label: Text(option.label),
               selected: _gender == option,
-              onSelected: _busy ? null : (selected) {
-                if (selected) setState(() => _gender = option);
-              },
+              onSelected: _busy
+                  ? null
+                  : (selected) {
+                      if (selected) setState(() => _gender = option);
+                    },
             ),
         ],
       ),
@@ -245,7 +261,9 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
                       padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: _profile ? _profileFields(theme) : _intro(theme),
+                        children: _profile
+                            ? _profileFields(theme)
+                            : _intro(theme),
                       ),
                     ),
                   ),
@@ -268,17 +286,23 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
                             label: const Text('Acessar Conta Miau'),
                           ),
                           TextButton(
-                            onPressed: _busy || _checking ? null : () => setState(() => _profile = true),
+                            onPressed: _busy || _checking
+                                ? null
+                                : () => setState(() => _profile = true),
                             child: const Text('Continuar sem conta'),
                           ),
                         ] else ...[
                           FilledButton(
-                            onPressed: _busy ? null : () => _finish(skipName: false),
+                            onPressed: _busy
+                                ? null
+                                : () => _finish(skipName: false),
                             child: const Text('Continuar'),
                           ),
                           if (_accountId == null)
                             TextButton(
-                              onPressed: _busy ? null : () => _finish(skipName: true),
+                              onPressed: _busy
+                                  ? null
+                                  : () => _finish(skipName: true),
                               child: const Text('Agora não'),
                             ),
                         ],
