@@ -5,7 +5,7 @@
 - Renovação e armazenamento seguro de sessões OAuth; login por e-mail mantido.
 - Recuperação de senha com código do e-mail, reenvio e confirmação da nova senha, sem instalar a sessão temporária de recuperação.
 - Regras de acesso específicas implantadas no Supabase com cliente desativado; testes isolados de banco aprovados. Certificado público do APK v1.0.53 identificado e cadastrado no portal Vercel.
-- Ativação pública pendente de publicação do portal, validação de App Links e testes reais de Google, sessão e restauração.
+- Cliente OAuth habilitado no Supabase e variáveis de produção configuradas na Vercel; releases Android usam login Google por padrão, com opção de desativar pelo repositório. Validação real de Google, App Links, sessão e recuperação permanece pendente.
 
 # Novidades — Conta Miau e Gymiau (em desenvolvimento)
 
