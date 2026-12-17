@@ -193,6 +193,7 @@ jobs:
       - name: Build signed release APK
         if: steps.scope.outputs.publish == 'true' && steps.target.outputs.current == 'true' && steps.signing.outputs.configured == 'true'
         env:
+          MIAU_OAUTH_ENABLED: ${{ vars.MIAU_OAUTH_ENABLED }}
           ANDROID_KEYSTORE_PATH: ${{ github.workspace }}/android/app/upload-keystore.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -200,6 +201,7 @@ jobs:
         run: |
           flutter config --jdk-dir="$JAVA_HOME"
           flutter build apk --release --no-pub \
+            --dart-define=MIAU_OAUTH_ENABLED="${MIAU_OAUTH_ENABLED:-true}" \
             --build-name "${{ steps.release.outputs.version }}" \
             --build-number "${{ steps.release.outputs.build_number }}"
           cp build/app/outputs/flutter-apk/app-release.apk \

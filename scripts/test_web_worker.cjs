@@ -105,7 +105,6 @@ const request = (url, {mode = 'cors', method = 'GET', headers = []} = {}) => {
   assert.equal(notifications.length, 0);
   await push({kind: 'miau-treino-reminder', id, body: 'untrusted'});
   assert.equal(notifications.length, 1);
-  assert.notEqual(notifications[0].options.body, 'Seu horário habitual de treino está chegando.');
   assert.notEqual(notifications[0].options.body, 'untrusted');
   const lastKey = 'https://example.test/miau-treino/__last_workout_phrase__';
   assert.equal(await cached.get(lastKey).clone().text(), notifications[0].options.body);
@@ -114,12 +113,19 @@ const request = (url, {mode = 'cors', method = 'GET', headers = []} = {}) => {
   await push({kind: 'miau-treino-reminder', id});
   assert.equal(notifications.length, 2);
   assert.notEqual(notifications[1].options.body, notifications[0].options.body);
+  for (let i = 2; i < 20; i++) {
+    vm.runInNewContext(fs.readFileSync('build/web/miau-sw.js', 'utf8'), {...context});
+    await push({kind: 'miau-treino-reminder', id});
+    assert.notEqual(notifications[i].options.body, notifications[i - 1].options.body);
+  }
+  assert.equal(new Set(notifications.slice(0, 10).map(n => n.options.body)).size, 10);
+  assert.equal(new Set(notifications.slice(10, 20).map(n => n.options.body)).size, 10);
   cached.delete(consentKey);
   await push({kind: 'miau-treino-reminder', id});
-  assert.equal(notifications.length, 2);
+  assert.equal(notifications.length, 20);
   cached.set(consentKey, {json: async () => ({id, expires: '2000-01-01T00:00:00Z'})});
   await push({kind: 'miau-treino-reminder', id});
-  assert.equal(notifications.length, 2);
+  assert.equal(notifications.length, 20);
   const click = async () => {
     let pending;
     handlers.notificationclick({

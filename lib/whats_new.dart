@@ -1,10 +1,31 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'miau_oauth_config.dart';
+
 class WhatsNewScreen extends StatelessWidget {
   const WhatsNewScreen({super.key});
 
   static const _notes = [
+    (
+      icon: Icons.lock_reset_rounded,
+      title: 'Recuperação de senha',
+      description:
+          'Use Esqueci minha senha na Conta Miau, informe o código recebido por e-mail e escolha uma nova senha.',
+    ),
+    (
+      icon: Icons.notifications_active_outlined,
+      title: 'Ícones e lembretes',
+      description:
+          'Ícones sem bordas brancas e frases de incentivo variadas, sem repetir até percorrer todas as opções.',
+    ),
+    if (trainingOAuthEnabled)
+      (
+        icon: Icons.account_circle_outlined,
+        title: 'Conta Miau: login Google',
+        description:
+            'Entre com a sua Conta Miau pelo Google, no Welcome ou nos Ajustes. O acesso por e-mail continua disponível.',
+      ),
     (
       icon: Icons.mark_email_read_outlined,
       title: 'Conta Miau: confirmação por código',

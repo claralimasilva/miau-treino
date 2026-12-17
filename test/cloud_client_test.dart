@@ -24,6 +24,66 @@ Map<String, dynamic> sessionFor(String id) => {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('password recovery never replaces the local session', () async {
+    final calls = <String>[];
+    final client = MockClient((request) async {
+      calls.add(request.url.path);
+      if (request.url.path.endsWith('/recover')) {
+        expect(jsonDecode(request.body), {'email': 'a@example.test'});
+        return http.Response('{}', 200);
+      }
+      if (request.url.path.endsWith('/verify')) {
+        expect(jsonDecode(request.body), {
+          'email': 'a@example.test',
+          'token': '123456',
+          'type': 'recovery',
+        });
+        return http.Response(jsonEncode(sessionFor('a')), 200);
+      }
+      expect(request.headers['authorization'], 'Bearer access-a');
+      if (request.url.path.endsWith('/user')) {
+        expect(request.method, 'PUT');
+        expect(jsonDecode(request.body), {'password': 'new-password'});
+        return http.Response('{"id":"a"}', 200);
+      }
+      expect(request.url.queryParameters['scope'], 'local');
+      return http.Response('', 204);
+    });
+    addTearDown(client.close);
+    final cloud = MiauCloud(client, persistSession: false)
+      ..session = sessionFor('b');
+    await cloud.requestPasswordRecovery('a@example.test');
+    await cloud.resetPasswordWithCode(
+      'a@example.test',
+      '123456',
+      'new-password',
+    );
+    expect(cloud.userId, 'b');
+    expect(calls, [
+      '/auth/v1/recover',
+      '/auth/v1/verify',
+      '/auth/v1/user',
+      '/auth/v1/logout',
+    ]);
+  });
+
+  test(
+    'invalid recovery code never changes password or local session',
+    () async {
+      final client = MockClient((request) async {
+        expect(request.url.path, '/auth/v1/verify');
+        return http.Response('{"error_code":"otp_expired"}', 400);
+      });
+      addTearDown(client.close);
+      final cloud = MiauCloud(client, persistSession: false);
+      await expectLater(
+        cloud.resetPasswordWithCode('a@example.test', '123456', 'new-password'),
+        throwsA(isA<CloudFailure>()),
+      );
+      expect(cloud.userId, isNull);
+    },
+  );
+
   test(
     'signup confirmation, OTP and login use the expected auth routes',
     () async {

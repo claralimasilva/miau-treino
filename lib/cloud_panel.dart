@@ -10,6 +10,8 @@ import 'cloud_client.dart';
 import 'cloud_auto.dart';
 import 'cloud_payload.dart';
 import 'training_store.dart';
+import 'google_mark.dart';
+import 'training_oauth_flow.dart';
 
 class CloudPanel extends StatefulWidget {
   const CloudPanel({
@@ -44,6 +46,21 @@ class _CloudPanelState extends State<CloudPanel> {
   @override
   void initState() {
     super.initState();
+    trainingOAuthMessage.addListener(_oauthChanged);
+    if (trainingOAuthMessage.value case final message?) _message = message;
+    _load();
+  }
+
+  @override
+  void dispose() {
+    trainingOAuthMessage.removeListener(_oauthChanged);
+    super.dispose();
+  }
+
+  void _oauthChanged() {
+    final message = trainingOAuthMessage.value;
+    if (!mounted || message == null) return;
+    setState(() => _message = message);
     _load();
   }
 
@@ -286,6 +303,125 @@ class _CloudPanelState extends State<CloudPanel> {
     }
   }
 
+  Future<void> _recoverPassword() async {
+    var email = '';
+    var code = '';
+    var password = '';
+    var confirmation = '';
+    var sent = false;
+    String feedback = 'Informe o e-mail da sua Conta Miau.';
+    DateTime? lastSent;
+    while (true) {
+      if (!mounted) return;
+      final action = await showDialog<String>(
+        context: context,
+        builder: (context) => AlertDialog(
+          scrollable: true,
+          title: const Text('Recuperar senha'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(feedback),
+              const SizedBox(height: 12),
+              TextFormField(
+                initialValue: email,
+                enabled: !sent,
+                onChanged: (value) => email = value,
+                keyboardType: TextInputType.emailAddress,
+                autofillHints: const [AutofillHints.email],
+                decoration: const InputDecoration(labelText: 'E-mail'),
+              ),
+              if (sent) ...[
+                TextFormField(
+                  initialValue: code,
+                  onChanged: (value) => code = value,
+                  keyboardType: TextInputType.number,
+                  autofillHints: const [AutofillHints.oneTimeCode],
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(10),
+                  ],
+                  decoration: const InputDecoration(
+                    labelText: 'Código do e-mail',
+                  ),
+                ),
+                TextField(
+                  onChanged: (value) => password = value,
+                  obscureText: true,
+                  autofillHints: const [AutofillHints.newPassword],
+                  decoration: const InputDecoration(
+                    labelText: 'Nova senha',
+                    helperText: 'Mínimo de 8 caracteres',
+                  ),
+                ),
+                TextField(
+                  onChanged: (value) => confirmation = value,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Repita a nova senha',
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancelar'),
+            ),
+            if (sent)
+              TextButton(
+                onPressed: () => Navigator.pop(context, 'send'),
+                child: const Text('Reenviar código'),
+              ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, sent ? 'reset' : 'send'),
+              child: Text(sent ? 'Alterar senha' : 'Enviar código'),
+            ),
+          ],
+        ),
+      );
+      if (action == null || !mounted) return;
+      email = email.trim();
+      try {
+        if (action == 'send') {
+          if (!email.contains('@')) {
+            feedback = 'Informe um e-mail válido.';
+            continue;
+          }
+          if (lastSent != null &&
+              DateTime.now().difference(lastSent) <
+                  const Duration(seconds: 60)) {
+            feedback = 'Aguarde um minuto antes de reenviar.';
+            continue;
+          }
+          await _cloud.requestPasswordRecovery(email);
+          lastSent = DateTime.now();
+          sent = true;
+          code = '';
+          feedback =
+              'Se houver uma conta para este e-mail, você receberá um código. Confira também o spam.';
+          continue;
+        }
+        if (password != confirmation || password.length < 8) {
+          feedback =
+              'As senhas precisam coincidir e ter pelo menos 8 caracteres.';
+          continue;
+        }
+        await _cloud.resetPasswordWithCode(email, code, password);
+        _message = 'Senha alterada. Entre novamente com a nova senha.';
+        return;
+      } on CloudFailure catch (error) {
+        feedback = error.message;
+      } catch (_) {
+        feedback = 'Não foi possível concluir. Confira sua conexão.';
+      } finally {
+        password = '';
+        confirmation = '';
+      }
+    }
+  }
+
   String get _baseKey => 'miau_treino_cloud_base_${_cloud.userId}';
 
   Future<void> _sync({bool restoreOnly = false}) async {
@@ -508,6 +644,15 @@ class _CloudPanelState extends State<CloudPanel> {
         if (_loading)
           ...[]
         else if (_cloud.userId == null) ...[
+          if (_cloud.oauth != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: FilledButton.icon(
+                icon: const GoogleMark(),
+                label: const Text('Continuar com Google'),
+                onPressed: _busy ? null : () => _run(openTrainingOAuth),
+              ),
+            ),
           ListTile(
             title: const Text('Entrar'),
             onTap: _busy ? null : () => _run(() => _login(false)),
@@ -515,6 +660,10 @@ class _CloudPanelState extends State<CloudPanel> {
           ListTile(
             title: const Text('Criar conta'),
             onTap: _busy ? null : () => _run(() => _login(true)),
+          ),
+          ListTile(
+            title: const Text('Esqueci minha senha'),
+            onTap: _busy ? null : () => _run(_recoverPassword),
           ),
           ListTile(
             title: const Text('Confirmar e-mail'),
