@@ -10,3 +10,5 @@ Refs #143. Desenvolver em PR independente, sobre main com Conta Miau.
 6. Validação Android/PWA, temas, fonte ampliada, changelog e publicação.
 
 Etapa 18.1: legenda movida para cima. Demais etapas em andamento, sem mudança em produção.
+
+Etapa 18.2: SQL candidato com tabelas privadas, RPC autenticada, resumo e paginação, deduplicação e tombstones, limites por usuário, moderação e cascatas. Testes no PostgreSQL descartável. Não aplicado ao Supabase: antes da ativação, incluir somente a rota /rpc/gymiau_post_interaction na lista OAuth do Treino, conferir a definição viva e executar os testes de acesso. O feed ainda não inclui resumos em lote.
