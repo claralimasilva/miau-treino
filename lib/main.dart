@@ -39,6 +39,7 @@ import 'web_rest.dart';
 import 'web_active_workout_card.dart';
 import 'web_push.dart';
 import 'update_dialog.dart';
+import 'training_welcome.dart';
 
 const _pink = Color(0xFFD84678);
 const _appInfoChannel = MethodChannel('miau_treino/app_info');
@@ -429,7 +430,11 @@ class _HomeShellState extends State<HomeShell> {
       );
     }
     if (widget.store.shouldAskForName) {
-      await _showUserNameEditor(context, widget.store, firstUse: true);
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => TrainingWelcomeScreen(store: widget.store),
+        ),
+      );
       if (mounted && widget.store.shouldAskForGender) {
         await _editGender(context, widget.store);
       }
