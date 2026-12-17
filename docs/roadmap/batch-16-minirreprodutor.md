@@ -16,15 +16,15 @@ Criar o Minirreprodutor Miau, opcional, abaixo do card de exercício atual e tam
 - [ ] Card compacto abaixo do card de exercício atual; disponível durante descanso sem deslocar controles essenciais. A tela de exercício deve caber integralmente na área útil, sem rolagem vertical com o minirreprodutor visível (incluindo o descanso).
 - [ ] Capa (fallback com gatinho/patinha), título, artista e nome do aplicativo; truncamento acessível e layout responsivo.
 - [ ] Controles anterior, play/pause e próxima; barra de progresso e tempo atual/duração quando disponíveis.
-- [ ] Exibir somente quando a preferência estiver ativada e houver uma sessão de música em reprodução. Se pausada pelo minirreprodutor, manter temporariamente um controle compacto para retomar; ocultar ao encerrar a sessão ou após pausa prolongada. Não reservar espaço vazio quando oculto. Preservar preferência ao mudar de exercício.
+- [ ] Exibir automaticamente apenas com a preferência habilitada e uma sessão de mídia em reprodução. Ocultar quando pausar/parar ou perder a sessão; reaparecer automaticamente ao retomar/iniciar música no aplicativo de origem, inclusive durante descanso, sem precisar sair do treino. Não reservar espaço vazio quando oculto. Evitar oscilações por buffering transitório. Como o card fica oculto na pausa, a retomada pode ser feita no player de origem ou nos controles do Android. Preservar a preferência ao mudar de exercício.
 - [ ] Usar layout adaptativo pela altura útil: reduzir ilustração e espaçamentos, manter controles de treino visíveis e utilizáveis; mover edição de carga e ficha para modal quando necessário. Não reduzir alvos de toque abaixo dos mínimos acessíveis. Em alturas extremas, priorizar controles de treino e usar modo compacto do player.
 - [ ] Seguir temas rosa/neutro, claro/escuro, tipografia e cantos da família Miau.
 
 ## Etapa 16.3 — Ajustes, privacidade e desempenho
-- [ ] Toggle opcional nos Ajustes, desligado por padrão. Explicar que o acesso às notificações é abrangente e necessário para detectar sessões, com botão para configurações do Android e opção de revogar.
+- [ ] Toggle persistente exclusivamente em Ajustes > Minirreprodutor, desligado por padrão. Não mostrar botão de ativar/desativar, solicitação de permissão ou atalho de configuração dentro do treino ou descanso. Explicar nos Ajustes que o acesso às notificações é abrangente e necessário para detectar sessões, com botão para configurações do Android e opção de revogar. Ao desligar, ocultar imediatamente e parar a observação de mídia; ao ativar, observar a sessão atual e mudanças de reprodução.
 - [ ] Processar apenas informações de mídia indispensáveis no dispositivo. Não ler conteúdo de notificações alheias nem coletar histórico musical; não gravar metadados no backup, Gymiau, logs ou Supabase.
 - [ ] Não usar APIs externas, credenciais Spotify/Google ou servidor; não reproduzir áudio próprio nem tomar audio focus. Preservar som de alerta de descanso.
-- [ ] Sem polling agressivo: usar callbacks, atualizar progresso apenas quando visível, reduzir tamanho da capa e descartar recursos ao sair.
+- [ ] Sem polling agressivo: usar callbacks de reprodução e mudanças de sessão enquanto treino/descanso estiver aberto e recurso ativo, mesmo com card oculto; atualizar progresso apenas quando visível, reduzir tamanho da capa e descartar recursos ao sair.
 - [ ] Web/PWA: ocultar integração nativa indisponível; não prometer controle de outros apps no iPhone, navegador ou desktop.
 
 ## Etapa 16.4 — Validação e publicação
