@@ -6,10 +6,28 @@ class WhatsNewScreen extends StatelessWidget {
 
   static const _notes = [
     (
+      icon: Icons.mark_email_read_outlined,
+      title: 'Conta Miau: confirmação por código',
+      description:
+          'Cole o código recebido por e-mail, solicite outro quando necessário e confirme antes de sair da conta. Seus treinos locais são mantidos.',
+    ),
+    (
+      icon: Icons.groups_rounded,
+      title: 'Gymiau mais rápido',
+      description:
+          'A lista de grupos é mantida ao alternar abas e pode ser atualizada manualmente.',
+    ),
+    (
       icon: Icons.waving_hand_rounded,
       title: 'Boas-vindas ao Miau Treino',
       description:
-          'Conheça os treinos, a evolução e o Gymiau. Entre na Conta Miau para usar seu nome ou continue offline. Escolha sua preferência de linguagem no Welcome.',
+          'Entre na Conta Miau para usar seu nome ou continue offline. Escolha sua preferência de linguagem e, quando disponível, ative notificações no Welcome, sem novas perguntas de configuração ao entrar.',
+    ),
+    (
+      icon: Icons.language_rounded,
+      title: 'Novo endereço Web',
+      description:
+          'Acesse miau-treino.vercel.app no navegador. O novo endereço recebe as atualizações publicadas na versão Web.',
     ),
     (
       icon: Icons.palette_outlined,

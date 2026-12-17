@@ -205,6 +205,7 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
+  bool _gymiauVisited = false;
   String? _gymiauInvite;
   Timer? _cloudTimer;
   AppLifecycleListener? _fitnessLifecycle;
@@ -534,7 +535,10 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   void _restartAfterReset() {
-    setState(() => _tab = 0);
+    setState(() {
+      _tab = 0;
+      _gymiauVisited = false;
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_runStartup());
     });
@@ -542,6 +546,7 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
+    if (_tab == 2) _gymiauVisited = true;
     final pages = [
       _TodayScreen(
         store: widget.store,
@@ -553,15 +558,7 @@ class _HomeShellState extends State<HomeShell> {
           if (mounted) setState(() => _tab = 0);
         },
       ),
-      GymiauScreen(
-        store: widget.store,
-        invite: _gymiauInvite,
-        onInviteUsed: (code) {
-          if (mounted && _gymiauInvite == code) {
-            setState(() => _gymiauInvite = null);
-          }
-        },
-      ),
+      const SizedBox.shrink(),
       _HistoryScreen(store: widget.store),
       _SettingsScreen(store: widget.store, onReset: _restartAfterReset),
     ];
@@ -588,26 +585,51 @@ class _HomeShellState extends State<HomeShell> {
                 listenable: widget.store,
                 builder: (context, _) => AbsorbPointer(
                   absorbing: widget.store.cloudApplying,
-                  child: AnimatedSwitcher(
-                    duration: reduceMotion
-                        ? Duration.zero
-                        : const Duration(milliseconds: 220),
-                    switchInCurve: Curves.easeOutCubic,
-                    switchOutCurve: Curves.easeInCubic,
-                    transitionBuilder: (child, animation) => FadeTransition(
-                      opacity: animation,
-                      child: SlideTransition(
-                        position: Tween<Offset>(
-                          begin: const Offset(0, 0.025),
-                          end: Offset.zero,
-                        ).animate(animation),
-                        child: child,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      AnimatedSwitcher(
+                        duration: reduceMotion
+                            ? Duration.zero
+                            : const Duration(milliseconds: 220),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        transitionBuilder: (child, animation) => FadeTransition(
+                          opacity: animation,
+                          child: SlideTransition(
+                            position: Tween<Offset>(
+                              begin: const Offset(0, 0.025),
+                              end: Offset.zero,
+                            ).animate(animation),
+                            child: child,
+                          ),
+                        ),
+                        child: KeyedSubtree(
+                          key: ValueKey(_tab),
+                          child: pages[_tab],
+                        ),
                       ),
-                    ),
-                    child: KeyedSubtree(
-                      key: ValueKey(_tab),
-                      child: pages[_tab],
-                    ),
+                      if (_gymiauVisited)
+                        Offstage(
+                          offstage: _tab != 2,
+                          child: ExcludeFocus(
+                            excluding: _tab != 2,
+                            child: TickerMode(
+                              enabled: _tab == 2,
+                              child: GymiauScreen(
+                                store: widget.store,
+                                active: _tab == 2,
+                                invite: _gymiauInvite,
+                                onInviteUsed: (code) {
+                                  if (mounted && _gymiauInvite == code) {
+                                    setState(() => _gymiauInvite = null);
+                                  }
+                                },
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),

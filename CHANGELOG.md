@@ -1,6 +1,14 @@
-# Novidades — Preparação da publicação Web (em desenvolvimento)
+# Novidades — Conta Miau e Gymiau (em desenvolvimento)
 
-- Preparação do build para Vercel com cache offline e ícones do PWA.
+- Confirmação de e-mail com código numérico, colagem, preenchimento automático, feedback e intervalo de reenvio.
+- Identificação da conta conectada e confirmação antes de sair, preservando dados locais e backup remoto.
+- Gymiau mantém os grupos em memória ao alternar abas, atualiza sob demanda e revalida dados por conta.
+- Welcome e seis paletas preservados; a configuração inicial de nome, gênero e notificações continua dentro do Welcome.
+- Cliente OAuth público compartilhado entre Android e Web registrado; login Google ainda não implementado por completo nem ativado.
+
+# Novidades — Publicação Web na Vercel
+
+- Publicação Web em https://miau-treino.vercel.app/ a partir da branch main, com cache offline e ícones do PWA.
 - Compatibilidade de convites Gymiau com o novo endereço sem interromper links antigos.
 - GitHub Pages preservado durante a transição; migração de dados e login Google dependem de validação.
 
@@ -17,7 +25,7 @@
 - Ativação opcional de notificações no próprio Welcome; sem pop-ups adicionais de configuração inicial.
 - Seis paletas de cores do Miauboxd: Original, Neutro, Lavanda, Matcha, Pêssego e Céu.
 - Escolha entre modo claro, escuro ou automático; a preferência é salva no dispositivo.
-- As cores dos widgets Android continuam independentes. Login Google e migração para Vercel ainda não foram publicados.
+- As cores dos widgets Android continuam independentes. Login Google ainda não ativado.
 
 # Novidades — Widgets Android (em desenvolvimento)
 
