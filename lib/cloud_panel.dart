@@ -575,8 +575,9 @@ class _CloudPanelState extends State<CloudPanel> {
                     if (!await _confirm(
                       'Sair da Conta Miau?',
                       'Seus dados locais e o backup remoto serão mantidos. Sincronize antes de trocar de aparelho.',
-                    ))
+                    )) {
                       return;
+                    }
                     final prefs = await SharedPreferences.getInstance();
                     await prefs.setBool(trainingAutoKey, false);
                     _automatic = false;
