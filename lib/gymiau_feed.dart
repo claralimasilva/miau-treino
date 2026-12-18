@@ -205,8 +205,9 @@ class _GymiauFeedState extends State<GymiauFeed> {
       }
       trainingCloudBusy = true;
       acquired = true;
-      final result = await GymiauClient(_api.cloud)
-          .ranking(widget.user, _group.id, selected);
+      final result = await GymiauClient(
+        _api.cloud,
+      ).ranking(widget.user, _group.id, selected);
       if (!mounted || !_valid || generation != _generation) return;
       setState(() => _ranking = result);
     } catch (error) {
@@ -246,8 +247,9 @@ class _GymiauFeedState extends State<GymiauFeed> {
     });
     trainingCloudBusy = true;
     try {
-      final result = await GymiauClient(_api.cloud)
-          .request(widget.user, 'members', {'id': _group.id});
+      final result = await GymiauClient(
+        _api.cloud,
+      ).request(widget.user, 'members', {'id': _group.id});
       if (!mounted || !_valid || generation != _generation) return;
       final members = (result['members'] as List).cast<Map<String, dynamic>>();
       setState(() => _members = members);
@@ -688,8 +690,9 @@ class _FeedCardState extends State<_FeedCard> {
     final row = widget.row;
     final workout = row['kind'] == 'workout';
     final caption = row['caption'] as String;
-    final date = DateFormat('dd/MM/yyyy HH:mm')
-        .format(DateTime.parse(row['published_at'] as String).toLocal());
+    final date = DateFormat(
+      'dd/MM/yyyy HH:mm',
+    ).format(DateTime.parse(row['published_at'] as String).toLocal());
     return Card(
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -815,8 +818,9 @@ class _PostDetailState extends State<_PostDetail> {
   }
 
   void _load() {
-    _row = GymiauClient(widget.api.cloud)
-        .groupView(widget.user, widget.group, post: widget.post);
+    _row = GymiauClient(
+      widget.api.cloud,
+    ).groupView(widget.user, widget.group, post: widget.post);
   }
 
   @override
