@@ -50,6 +50,7 @@ class MainActivity : FlutterActivity() {
     @Volatile private var verifiedDownloadId: Long = -1L
 
     private var gymiauInviteChannel: MethodChannel? = null
+    private var gymiauNoticeChannel: MethodChannel? = null
     private var pendingGymiauInvite: String? = null
     private var oauthChannel: MethodChannel? = null
     private var pendingOAuthCallback: String? = null
@@ -92,6 +93,8 @@ class MainActivity : FlutterActivity() {
         fitnessBridge?.unbind()
         gymiauInviteChannel?.setMethodCallHandler(null)
         gymiauInviteChannel = null
+        gymiauNoticeChannel?.setMethodCallHandler(null)
+        gymiauNoticeChannel = null
         oauthChannel?.setMethodCallHandler(null)
         oauthChannel = null
         super.cleanUpFlutterEngine(flutterEngine)
@@ -145,6 +148,26 @@ class MainActivity : FlutterActivity() {
                     result.success(code)
                 } else {
                     result.notImplemented()
+                }
+            }
+        }
+        gymiauNoticeChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.clara.miautreino/gymiau_notifications",
+        ).apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "status" -> result.success(GymiauNoticeDelivery.enabledBySystem(this@MainActivity))
+                    // Only the explicit Gymiau enable button calls this method.
+                    "requestPermission" -> requestNotificationsPermission(result)
+                    "publish" -> result.success(
+                        GymiauNoticeDelivery.publish(this@MainActivity, call.argument<List<*>>("items").orEmpty()),
+                    )
+                    "clear" -> {
+                        GymiauNoticeDelivery.clear(this@MainActivity)
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
                 }
             }
         }
@@ -331,6 +354,7 @@ class MainActivity : FlutterActivity() {
     private fun clearLocalAppData() {
         FitnessWork.stop(this)
         RestAlarm.clear(this)
+        GymiauNoticeDelivery.clear(this, reset = true)
         WorkoutReminder.configure(this, null)
         val downloads = getSharedPreferences("miau_updates", Context.MODE_PRIVATE)
         val downloadId = downloads.getLong("download_id", -1L)

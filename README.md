@@ -55,6 +55,12 @@ A leitura consulta sessões concluídas dos últimos sete dias. Em Check-ins do 
 
 Apenas modalidade, duração, data e origem declarada aparecem no card. Não são consultados passos, sono, frequência cardíaca ou rotas; dados brutos não integram o backup. A prevenção de duplicação com treinos manuais usa o histórico local, sem garantia de equivalência entre aparelhos. Check-ins importados não constituem verificação independente.
 
+## Avisos do Gymiau
+
+O sino do Gymiau reúne comentários e reações nas suas publicações e novas postagens dos grupos de que você participa. Para postagens novas, mostra o autor e a legenda. Tocar num aviso verifica o acesso à publicação; sair do grupo remove os avisos vinculados a ele.
+
+No Android, os alertas do celular são opcionais e podem ser habilitados na central do Gymiau. O app verifica novidades enquanto está aberto; não envia avisos instantâneos com o app fechado. Os avisos ficam na central para consultar depois. Os alarmes de descanso são separados.
+
 ## Dados, Conta Miau e backup
 
 - **Sem conta:** fichas e histórico ficam locais. A Conta Miau mantém a sessão entre reaberturas: no Android, armazenamento protegido pelo sistema; na web, armazenamento do navegador via Flutter Secure Storage/WebCrypto (HTTPS ou localhost). Não guarda a senha nem usa SharedPreferences para tokens. A web depende da disponibilidade do armazenamento, não equivale à proteção de um cofre nativo e não protege contra scripts maliciosos da mesma origem. Use Sair da conta em dispositivos compartilhados; limpar dados do site remove a sessão.

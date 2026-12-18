@@ -238,9 +238,8 @@ class _GymiauFeedState extends State<GymiauFeed> {
       }
       trainingCloudBusy = true;
       acquired = true;
-      final result = await GymiauClient(
-        _api.cloud,
-      ).ranking(widget.user, _group.id, selected);
+      final result = await GymiauClient(_api.cloud)
+          .ranking(widget.user, _group.id, selected);
       if (!mounted || !_valid || generation != _generation) return;
       setState(() {
         _ranking = result;
@@ -283,9 +282,8 @@ class _GymiauFeedState extends State<GymiauFeed> {
     });
     trainingCloudBusy = true;
     try {
-      final result = await GymiauClient(
-        _api.cloud,
-      ).request(widget.user, 'members', {'id': _group.id});
+      final result = await GymiauClient(_api.cloud)
+          .request(widget.user, 'members', {'id': _group.id});
       if (!mounted || !_valid || generation != _generation) return;
       final members = (result['members'] as List).cast<Map<String, dynamic>>();
       setState(() => _members = members);
@@ -354,7 +352,7 @@ class _GymiauFeedState extends State<GymiauFeed> {
     if (!_verified || !_valid) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => _PostDetail(
+        builder: (_) => GymiauPostDetail(
           api: _api,
           user: widget.user,
           group: _group.id,
@@ -740,9 +738,8 @@ class _FeedCardState extends State<_FeedCard> {
     final row = widget.row;
     final workout = row['kind'] == 'workout';
     final caption = row['caption'] as String;
-    final date = DateFormat(
-      'dd/MM/yyyy HH:mm',
-    ).format(DateTime.parse(row['published_at'] as String).toLocal());
+    final date = DateFormat('dd/MM/yyyy HH:mm')
+        .format(DateTime.parse(row['published_at'] as String).toLocal());
     return Card(
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -842,24 +839,27 @@ class _FeedCardState extends State<_FeedCard> {
 
 /// Never render the cached feed row as a new detail view: authorize the
 /// individual post against the current group first, even for its author.
-class _PostDetail extends StatefulWidget {
-  const _PostDetail({
+class GymiauPostDetail extends StatefulWidget {
+  const GymiauPostDetail({
+    super.key,
     required this.api,
     required this.user,
     required this.group,
     required this.post,
     required this.admin,
     required this.onChanged,
+    this.onOpenGroup,
   });
   final GymiauPosts api;
   final String user, group, post;
   final bool admin;
   final ValueChanged<Map<String, dynamic>> onChanged;
+  final VoidCallback? onOpenGroup;
   @override
-  State<_PostDetail> createState() => _PostDetailState();
+  State<GymiauPostDetail> createState() => _PostDetailState();
 }
 
-class _PostDetailState extends State<_PostDetail> {
+class _PostDetailState extends State<GymiauPostDetail> {
   late Future<Map<String, dynamic>> _row;
   @override
   void initState() {
@@ -868,9 +868,8 @@ class _PostDetailState extends State<_PostDetail> {
   }
 
   void _load() {
-    _row = GymiauClient(
-      widget.api.cloud,
-    ).groupView(widget.user, widget.group, post: widget.post);
+    _row = GymiauClient(widget.api.cloud)
+        .groupView(widget.user, widget.group, post: widget.post);
   }
 
   @override
@@ -892,6 +891,11 @@ class _PostDetailState extends State<_PostDetail> {
                   onPressed: () => setState(_load),
                   child: const Text('Tentar novamente'),
                 ),
+                if (widget.onOpenGroup != null)
+                  TextButton(
+                    onPressed: widget.onOpenGroup,
+                    child: const Text('Abrir grupo'),
+                  ),
               ],
             ),
           );

@@ -33,6 +33,8 @@ import 'data_backup.dart';
 import 'cloud_panel.dart';
 import 'cloud_auto.dart';
 import 'gymiau_screen.dart';
+import 'gymiau_notices.dart';
+import 'gymiau_system_notices.dart';
 import 'gymiau_invite.dart';
 import 'exercise_picker.dart';
 import 'workout_rating.dart';
@@ -225,6 +227,8 @@ class _HomeShellState extends State<HomeShell> {
   bool _gymiauVisited = false;
   String? _gymiauInvite;
   Timer? _cloudTimer;
+  Timer? _gymiauNoticeTimer;
+  bool _checkingGymiauNotices = false;
   AppLifecycleListener? _gymiauInviteLifecycle;
   bool _checkingUpdates = false;
   Map<String, dynamic>? _pendingUpdate;
@@ -280,6 +284,57 @@ class _HomeShellState extends State<HomeShell> {
     );
   }
 
+  bool get _canCheckGymiauNotices =>
+      mounted &&
+      gymiauSystemNotices.supported &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+
+  void _onGymiauAppState(AppLifecycleState state) {
+    _gymiauNoticeTimer?.cancel();
+    _gymiauNoticeTimer = null;
+    if (state != AppLifecycleState.resumed || !gymiauSystemNotices.supported) {
+      return;
+    }
+    unawaited(_checkGymiauNotices());
+    // Android delivery uses the authenticated foreground session only.
+    // Never leave an app timer running when the app goes to the background.
+    _gymiauNoticeTimer = Timer.periodic(const Duration(minutes: 2), (_) {
+      unawaited(_checkGymiauNotices());
+    });
+  }
+
+  Future<void> _checkGymiauNotices() async {
+    if (_checkingGymiauNotices ||
+        !_canCheckGymiauNotices ||
+        trainingCloudBusy ||
+        widget.store.cloudApplying) {
+      return;
+    }
+    _checkingGymiauNotices = true;
+    try {
+      final cloud = trainingCloudClient;
+      await cloud.readSession();
+      final user = cloud.userId;
+      if (user == null || !_canCheckGymiauNotices) return;
+      bool current() => _canCheckGymiauNotices && cloud.userId == user;
+      final enabled = await gymiauSystemNotices.isEnabled(user);
+      if (!enabled || !current()) return;
+      final permission = await gymiauSystemNotices.permissionAvailable();
+      if (!permission || !current()) return;
+      final notices = await GymiauNoticeClient(cloud).list(user);
+      if (!current()) return;
+      await gymiauSystemNotices.observe(
+        user: user,
+        isCurrent: current,
+        notices: notices.map((notice) => notice.toJson()),
+      );
+    } catch (_) {
+      // An unavailable inbox must not affect the timer, navigation, or rest.
+    } finally {
+      _checkingGymiauNotices = false;
+    }
+  }
+
   Future<void> _readNativeGymiauInvite() async {
     try {
       final raw = await _gymiauInviteChannel.invokeMethod<String>(
@@ -304,6 +359,7 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void dispose() {
     _cloudTimer?.cancel();
+    _gymiauNoticeTimer?.cancel();
     _gymiauInviteLifecycle?.dispose();
     if (isAndroidPlatform) _gymiauInviteChannel.setMethodCallHandler(null);
     super.dispose();
@@ -323,6 +379,7 @@ class _HomeShellState extends State<HomeShell> {
     if (isAndroidPlatform) {
       _gymiauInviteLifecycle = AppLifecycleListener(
         onResume: () => unawaited(_readNativeGymiauInvite()),
+        onStateChange: _onGymiauAppState,
       );
       _gymiauInviteChannel.setMethodCallHandler((call) async {
         if (mounted && call.method == 'gymiauInviteAvailable') {
@@ -330,7 +387,11 @@ class _HomeShellState extends State<HomeShell> {
         }
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_readNativeGymiauInvite());
+        if (!mounted) return;
+        unawaited(_readNativeGymiauInvite());
+        if (WidgetsBinding.instance.lifecycleState case final state?) {
+          _onGymiauAppState(state);
+        }
       });
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
