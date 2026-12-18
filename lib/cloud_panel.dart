@@ -12,6 +12,7 @@ import 'cloud_payload.dart';
 import 'training_store.dart';
 import 'google_mark.dart';
 import 'training_oauth_flow.dart';
+import 'settings_chevron.dart';
 
 class CloudPanel extends StatefulWidget {
   const CloudPanel({
@@ -624,15 +625,20 @@ class _CloudPanelState extends State<CloudPanel> {
   @override
   Widget build(BuildContext context) {
     final tile = ExpansionTile(
+      key: widget.compact
+          ? const PageStorageKey<String>('settings-cloud-and-backup')
+          : null,
       maintainState: true,
       initiallyExpanded: widget.authOnly || widget.onboarding,
       title: Text(widget.authOnly ? 'Conta Miau' : 'Conta Miau e backup'),
       leading: const Icon(Icons.cloud_outlined),
       subtitle: Text(
         _loading ? 'Verificando conta…' : _cloud.email ?? 'Conta opcional',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+        maxLines: widget.compact ? null : 1,
+        overflow: widget.compact ? null : TextOverflow.ellipsis,
       ),
+      tilePadding: widget.compact ? settingsHeaderPadding : null,
+      trailing: widget.compact ? const SettingsChevron.expand() : null,
       children: [
         Padding(padding: const EdgeInsets.all(12), child: Text(_message)),
         if (!widget.authOnly && _lastSync != null)

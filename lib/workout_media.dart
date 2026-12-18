@@ -87,10 +87,12 @@ class WorkoutMediaSession {
   String get source => appLabel.isNotEmpty ? appLabel : app;
 }
 
+enum WorkoutMediaPlayback { playing, paused, transition, stopped }
+
 class WorkoutMediaState {
   WorkoutMediaState._({
     required this.id,
-    required this.playing,
+    required this.playback,
     required this.title,
     required this.artist,
     required this.source,
@@ -131,7 +133,16 @@ class WorkoutMediaState {
     final actions = event['actions'];
     return WorkoutMediaState._(
       id: event['id'] as String,
-      playing: event['playing'] == true,
+      playback: switch (event['playback']) {
+        'playing' => WorkoutMediaPlayback.playing,
+        'paused' => WorkoutMediaPlayback.paused,
+        'transition' => WorkoutMediaPlayback.transition,
+        'stopped' => WorkoutMediaPlayback.stopped,
+        _ =>
+          event['playing'] == true
+              ? WorkoutMediaPlayback.playing
+              : WorkoutMediaPlayback.paused,
+      },
       title: title.isNotEmpty ? title : 'Música em reprodução',
       artist: _text(event['artist']),
       source: appLabel.isNotEmpty ? appLabel : app,
@@ -153,7 +164,8 @@ class WorkoutMediaState {
   }
 
   final String id, title, artist, source;
-  final bool playing;
+  final WorkoutMediaPlayback playback;
+  bool get playing => playback == WorkoutMediaPlayback.playing;
   final Uint8List? artwork;
   final int? positionMs, durationMs;
   final Set<String> actions;
@@ -173,6 +185,14 @@ class WorkoutMediaState {
 /// setRouteActive(false) when covered/exited; application pause is observed
 /// independently. The subscription remains active when a session is paused
 /// (and therefore not visible) so a callback can automatically show it again.
+class _LocalPause {
+  _LocalPause(this.id);
+
+  final String id;
+  bool accepted = false;
+  WorkoutMediaState? callback;
+}
+
 class WorkoutMediaController extends ChangeNotifier
     with WidgetsBindingObserver {
   WorkoutMediaController({
@@ -194,12 +214,24 @@ class WorkoutMediaController extends ChangeNotifier
   int _accessGeneration = 0;
   int _subscriptionGeneration = 0;
   WorkoutMediaState? _state;
+  WorkoutMediaState? _latest;
+  _LocalPause? _pendingPause;
+  String? _locallyPausedId;
+  Timer? _pauseWindow;
+  Timer? _gapTimer;
+  Timer? _skipWindow;
+
+  // Some players briefly report PAUSED as well as BUFFERING during a skip.
+  // A fixed window is never extended by duplicate callbacks.
+  static const _gap = Duration(milliseconds: 350);
+  static const _trackGap = Duration(milliseconds: 950);
+  static const _pauseDeadline = Duration(milliseconds: 900);
 
   bool get supported => _bridge.supported;
   bool get enabled => _enabled;
   bool get hasAccess => _hasAccess;
   WorkoutMediaState? get state => _state;
-  bool get visible => _canObserve && (_state?.playing ?? false);
+  bool get visible => _canObserve && _state != null;
   bool get _canObserve =>
       supported && _enabled && _hasAccess && _foreground && _routeActive;
 
@@ -301,21 +333,20 @@ class WorkoutMediaController extends ChangeNotifier
             _hasAccess = false;
             _stop();
           } else {
-            final state = WorkoutMediaState.fromEvent(event);
-            _state = state?.playing == true ? state : null;
+            _receive(WorkoutMediaState.fromEvent(event));
           }
           notifyListeners();
         },
         onError: (Object _) {
           if (_disposed || generation != _subscriptionGeneration) return;
-          _state = null;
+          _clearPlayback();
           notifyListeners();
           unawaited(refreshAccess());
         },
         onDone: () {
           if (_disposed || generation != _subscriptionGeneration) return;
           _subscription = null;
-          _state = null;
+          _clearPlayback();
           notifyListeners();
         },
       );
@@ -329,7 +360,92 @@ class WorkoutMediaController extends ChangeNotifier
     final subscription = _subscription;
     _subscription = null;
     if (subscription != null) unawaited(subscription.cancel());
+    _clearPlayback();
+  }
+
+  void _clearPauseIntent() {
+    _pauseWindow?.cancel();
+    _pauseWindow = null;
+    _pendingPause = null;
+  }
+
+  void _clearPlayback() {
+    _clearPauseIntent();
+    _gapTimer?.cancel();
+    _gapTimer = null;
+    _skipWindow?.cancel();
+    _skipWindow = null;
+    _latest = null;
     _state = null;
+    _locallyPausedId = null;
+  }
+
+  void _receive(WorkoutMediaState? incoming) {
+    if (incoming == null ||
+        incoming.playback == WorkoutMediaPlayback.stopped ||
+        (_state != null && _state?.id != incoming.id)) {
+      _clearPlayback();
+    }
+    _latest = incoming;
+    if (incoming == null || incoming.playback == WorkoutMediaPlayback.stopped) {
+      return;
+    }
+    switch (incoming.playback) {
+      case WorkoutMediaPlayback.playing:
+        // A PLAYING after the pause callback is a resume, even if the
+        // asynchronous command result has not yet arrived.
+        if (_pendingPause?.callback != null) _clearPauseIntent();
+        _locallyPausedId = null;
+        _gapTimer?.cancel();
+        _gapTimer = null;
+        _state = incoming;
+      case WorkoutMediaPlayback.paused:
+        if (_locallyPausedId == incoming.id) {
+          _gapTimer?.cancel();
+          _gapTimer = null;
+          _state = incoming;
+          return;
+        }
+        final pending = _pendingPause;
+        if (pending != null && pending.id == incoming.id) {
+          pending.callback = incoming;
+          _keepLocalPauseIfConfirmed(pending);
+          return;
+        }
+        _holdBriefly(_skipWindow != null ? _trackGap : _gap);
+      case WorkoutMediaPlayback.transition:
+        _holdBriefly(_trackGap);
+      case WorkoutMediaPlayback.stopped:
+        break;
+    }
+  }
+
+  void _holdBriefly([Duration window = _gap]) {
+    if (_gapTimer != null || _state == null) return;
+    _gapTimer = Timer(window, () {
+      _gapTimer = null;
+      if (_disposed || !_canObserve || _latest?.playing == true) return;
+      // A pause callback waiting for its command result gets only the
+      // remaining bounded acknowledgement window.
+      if (_pendingPause != null) return;
+      _clearPlayback();
+      notifyListeners();
+    });
+  }
+
+  void _keepLocalPauseIfConfirmed(_LocalPause pending) {
+    final callback = pending.callback;
+    if (!identical(_pendingPause, pending) ||
+        !pending.accepted ||
+        callback == null ||
+        _latest?.playback != WorkoutMediaPlayback.paused) {
+      return;
+    }
+    _clearPauseIntent();
+    _gapTimer?.cancel();
+    _gapTimer = null;
+    _locallyPausedId = callback.id;
+    _state = callback;
   }
 
   Future<bool> command(String action, {int? positionMs}) async {
@@ -343,15 +459,61 @@ class WorkoutMediaController extends ChangeNotifier
             positionMs > (current.durationMs ?? 0))) {
       return false;
     }
+    _LocalPause? pause;
+    if (action == 'pause') {
+      if (_latest?.playback != WorkoutMediaPlayback.playing ||
+          _pendingPause != null) {
+        return false;
+      }
+      _skipWindow?.cancel();
+      _skipWindow = null;
+      final intent = _LocalPause(current.id);
+      pause = intent;
+      _pendingPause = intent;
+      _pauseWindow = Timer(_pauseDeadline, () {
+        _clearPauseIntent();
+        if (_latest?.playing != true) {
+          _clearPlayback();
+          notifyListeners();
+        }
+      });
+    }
+    Timer? skip;
+    if (action == 'previous' || action == 'next') {
+      _skipWindow?.cancel();
+      _skipWindow = skip = Timer(_trackGap, () => _skipWindow = null);
+    }
+    var accepted = false;
     try {
-      return await _bridge.command(
+      accepted = await _bridge.command(
         current.id,
         action,
         positionMs: action == 'seek' ? positionMs : null,
       );
     } on Exception {
-      return false;
+      // Android did not accept the command.
     }
+    if (!accepted && skip != null && identical(_skipWindow, skip)) {
+      skip.cancel();
+      _skipWindow = null;
+      if (_latest?.playback == WorkoutMediaPlayback.paused &&
+          _locallyPausedId == null) {
+        _gapTimer?.cancel();
+        _gapTimer = null;
+        _holdBriefly();
+      }
+    }
+    if (pause != null && identical(_pendingPause, pause)) {
+      if (accepted) {
+        pause.accepted = true;
+        _keepLocalPauseIfConfirmed(pause);
+      } else {
+        _clearPauseIntent();
+        if (_latest?.playing != true) _holdBriefly();
+      }
+      notifyListeners();
+    }
+    return accepted;
   }
 
   Future<bool> selectSession(String id) async {
@@ -359,7 +521,11 @@ class WorkoutMediaController extends ChangeNotifier
       return false;
     }
     try {
-      return await _bridge.selectSession(id);
+      final selected = await _bridge.selectSession(id);
+      if (selected && !_disposed && id != _state?.id) {
+        _clearPauseIntent();
+      }
+      return selected;
     } on Exception {
       return false;
     }
@@ -375,7 +541,7 @@ class WorkoutMediaController extends ChangeNotifier
   }
 }
 
-/// A self-collapsing widget: no music or access means exactly zero height.
+/// A self-collapsing widget with no height when playback is unavailable.
 /// Compact mode keeps the same controls but reduces decorative spacing.
 class WorkoutMediaPlayer extends StatelessWidget {
   const WorkoutMediaPlayer({
@@ -467,8 +633,10 @@ class WorkoutMediaPlayer extends StatelessWidget {
                         Icons.skip_previous_rounded,
                         'previous',
                       ),
-                    if (state.actions.contains('pause'))
+                    if (state.playing && state.actions.contains('pause'))
                       _button('Pausar música', Icons.pause_rounded, 'pause'),
+                    if (!state.playing && state.actions.contains('play'))
+                      _button('Tocar música', Icons.play_arrow_rounded, 'play'),
                     if (state.actions.contains('next'))
                       _button('Próxima faixa', Icons.skip_next_rounded, 'next'),
                     if (state.sessions.length > 1)
@@ -542,6 +710,20 @@ class _MediaTimelineState extends State<_MediaTimeline> {
   @override
   void initState() {
     super.initState();
+    _updateClock();
+  }
+
+  @override
+  void didUpdateWidget(covariant _MediaTimeline oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.state.id != widget.state.id) _dragged = null;
+    if (oldWidget.state.playing != widget.state.playing) _updateClock();
+  }
+
+  void _updateClock() {
+    _time?.cancel();
+    _time = null;
+    if (!widget.state.playing) return;
     // Extrapolate the displayed position locally; never poll Android.
     _time = Timer.periodic(const Duration(seconds: 1), (_) {
       if (_dragged == null && mounted) setState(() {});
@@ -575,8 +757,6 @@ class _MediaTimelineState extends State<_MediaTimeline> {
                   child: LinearProgressIndicator(
                     value: percent,
                     semanticsLabel: 'Progresso da música',
-                    semanticsValue:
-                        '${_minutes(clamped)} de ${_minutes(duration)}',
                   ),
                 )
               : Slider(

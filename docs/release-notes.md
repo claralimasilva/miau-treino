@@ -1,5 +1,5 @@
 <!-- MIAU:START -->
 ## O que mudou
-- O minirreprodutor não troca mais o layout do treino: mantém as séries, o cronômetro, os ajustes e a ficha.
-- Em Ajustes, um guia ilustrado explica o aviso de configuração restrita e abre as telas certas do Android para quem quiser ativar o minirreprodutor.
+- O minirreprodutor não pisca na troca de faixa e continua visível quando você pausa por ele. Ao pausar pelo Android ou pelo outro app, ele se recolhe.
+- O tema dos widgets agora fica em Ajustes → Aparência. As setas dos itens ficam alinhadas e o Minirreprodutor ganhou um separador.
 <!-- MIAU:END -->

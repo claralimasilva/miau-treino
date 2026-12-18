@@ -1,3 +1,8 @@
+# Correções — Reprodução e Ajustes
+
+- Mantém o minirreprodutor visível quando a pausa é feita dentro dele e durante transições curtas de faixa. A pausa feita fora do Miau Treino recolhe o player.
+- Move as opções de Widgets para Aparência, alinha as setas dos Ajustes e separa visualmente o Minirreprodutor.
+
 # Correções — Minirreprodutor
 
 - O minirreprodutor aparece abaixo do mesmo card de treino, sem substituir o cronômetro, as séries, os ajustes e a ficha.

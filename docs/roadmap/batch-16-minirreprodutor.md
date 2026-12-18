@@ -22,7 +22,7 @@ Criar o Minirreprodutor Miau, opcional, abaixo do card de exercício atual e tam
 - [ ] Card compacto abaixo do card de exercício atual; disponível durante descanso sem deslocar controles essenciais. A tela de exercício deve caber integralmente na área útil, sem rolagem vertical com o minirreprodutor visível (incluindo o descanso).
 - [ ] Capa (fallback com gatinho/patinha), título, artista e nome do aplicativo; truncamento acessível e layout responsivo.
 - [ ] Controles anterior, play/pause e próxima; barra de progresso e tempo atual/duração quando disponíveis.
-- [ ] Exibir automaticamente apenas com a preferência habilitada e uma sessão de mídia em reprodução. Ocultar quando pausar/parar ou perder a sessão; reaparecer automaticamente ao retomar/iniciar música no aplicativo de origem, inclusive durante descanso, sem precisar sair do treino. Não reservar espaço vazio quando oculto. Evitar oscilações por buffering transitório. Como o card fica oculto na pausa, a retomada pode ser feita no player de origem ou nos controles do Android. Preservar a preferência ao mudar de exercício.
+- [ ] Exibir automaticamente apenas com a preferência habilitada e uma sessão de mídia em reprodução. Manter o card e mostrar Tocar ao pausar pelo próprio minirreprodutor. Recolher em pausa externa, parada ou perda da sessão, e mostrar novamente ao retomar a música. Não reservar espaço quando oculto e sustentar o card durante transições breves de faixa. Preservar a preferência ao mudar de exercício.
 - [ ] Usar layout adaptativo pela altura útil: reduzir ilustração e espaçamentos, manter controles de treino visíveis e utilizáveis; mover edição de carga e ficha para modal quando necessário. Não reduzir alvos de toque abaixo dos mínimos acessíveis. Em alturas extremas, priorizar controles de treino e usar modo compacto do player.
 - [ ] Seguir temas rosa/neutro, claro/escuro, tipografia e cantos da família Miau.
 
@@ -58,7 +58,7 @@ O usuário pode controlar uma música já reproduzida em outro app sem sair do e
 
 ## Roteiro de validação em aparelho
 1. Em Ajustes → Minirreprodutor, ativar e conceder acesso às notificações no Android. Com Spotify ou YouTube Music já tocando, abrir um exercício.
-2. Conferir pausa (card some), retomada pelo player original (card volta), mudança de faixa, progresso e seleção de outra sessão compatível.
+2. Trocar faixas pelo Miau e pelo player original e conferir que o card não pisca. Pausar pelo Miau e retomar por Tocar no próprio card. Pausar pelo Android ou app de origem e conferir que o card se recolhe; retomar externamente para ver o card voltar. Conferir progresso e seleção de outra sessão compatível.
 3. Concluir uma série com música, verificar o descanso e Pular descanso, testar as setas e abrir a ficha. Repetir em tela pequena, modo escuro e fonte ampliada.
 4. Revogar a permissão nas configurações ou desligar o recurso. Confirmar que o card some, o treino segue e o alarme de descanso funciona.
 5. Depois da migração, validar no Gymiau com duas contas de teste do mesmo grupo: comentários do card, datas, Ver mais, ordem do painel, contadores e Enviar sem sobreposição.

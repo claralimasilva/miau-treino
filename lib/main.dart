@@ -4,7 +4,8 @@ import 'dart:ui' as ui;
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kIsWeb, visibleForTesting;
 import 'package:clock/clock.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -42,6 +43,7 @@ import 'update_dialog.dart';
 import 'training_welcome.dart';
 import 'training_oauth_flow.dart';
 import 'workout_media.dart';
+import 'settings_chevron.dart';
 import 'workout_media_guide.dart';
 
 // Test the real route and Settings entry point with a synthetic media session.
@@ -1982,18 +1984,25 @@ class _SettingsScreenState extends State<_SettingsScreen>
     required String subtitle,
     required IconData icon,
     required List<Widget> children,
+    bool nested = false,
   }) => ExpansionTile(
     key: PageStorageKey<String>('settings-$title'),
     leading: MiauIcon(icon),
     title: Text(title),
-    subtitle: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
-    tilePadding: const EdgeInsets.symmetric(horizontal: 14),
+    subtitle: Text(subtitle),
+    trailing: const SettingsChevron.expand(),
+    tilePadding: nested
+        ? const EdgeInsetsDirectional.fromSTEB(14, 0, 2, 0)
+        : settingsHeaderPadding,
     childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
     maintainState: true,
     children: children,
   );
 
   bool _appearanceBusy = false;
+
+  bool get _showsAndroidSettings =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   Widget _appearance(BuildContext context) {
     final app = context.findAncestorStateOfType<_MiauTreinoAppState>();
@@ -2063,6 +2072,50 @@ class _SettingsScreenState extends State<_SettingsScreen>
               ),
           ],
         ),
+        if (_showsAndroidSettings) ...[
+          const Divider(height: 1),
+          _category(
+            title: 'Widgets',
+            subtitle: _neutralWidgets ? 'Tema neutro' : 'Tema rosa Miau',
+            icon: Icons.widgets_rounded,
+            nested: true,
+            children: [
+              SwitchListTile(
+                title: const Text('Tema neutro'),
+                subtitle: const Text(
+                  'Altera somente os widgets da tela inicial. '
+                  'Claro e escuro seguem o sistema.',
+                ),
+                value: _neutralWidgets,
+                onChanged: _loading || _widgetThemeBusy
+                    ? null
+                    : _changeWidgetTheme,
+              ),
+              ListTile(
+                title: const Text('Como adicionar um widget'),
+                trailing: const SettingsChevron.navigate(),
+                onTap: () => showDialog<void>(
+                  context: context,
+                  builder: (context) => AlertDialog(
+                    scrollable: true,
+                    title: const Text('Widgets na tela inicial'),
+                    content: const Text(
+                      'Mantenha pressionado um espaço vazio na tela inicial do Android. '
+                      'Abra Widgets, procure Miau Treino e arraste o formato escolhido '
+                      'para a tela inicial. Os formatos e os tamanhos dependem do seu launcher.',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: const Text('Fechar'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }
@@ -2114,33 +2167,13 @@ class _SettingsScreenState extends State<_SettingsScreen>
                 ),
                 const Divider(height: 1),
               ],
-              if (isAndroidPlatform) ...[
-                _category(
-                  title: 'Widgets',
-                  subtitle: _neutralWidgets ? 'Tema neutro' : 'Tema rosa Miau',
-                  icon: Icons.widgets_rounded,
-                  children: [
-                    SwitchListTile(
-                      title: const Text('Tema neutro'),
-                      subtitle: const Text(
-                        'Altera somente os widgets da tela inicial. '
-                        'Claro e escuro seguem o sistema.',
-                      ),
-                      value: _neutralWidgets,
-                      onChanged: _loading || _widgetThemeBusy
-                          ? null
-                          : _changeWidgetTheme,
-                    ),
-                  ],
-                ),
-                const Divider(height: 1),
-              ],
-              if (isAndroidPlatform) ...[
+              if (_showsAndroidSettings) ...[
                 ListTile(
+                  contentPadding: settingsHeaderPadding,
                   leading: const MiauIcon(Icons.favorite_border_rounded),
                   title: const Text('Integrações fitness'),
                   subtitle: const Text('Samsung Health e Conexão Saúde'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
+                  trailing: const SettingsChevron.navigate(),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       builder: (_) =>
@@ -2150,7 +2183,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
                 ),
                 const Divider(height: 1),
               ],
-              if (_media case final media?)
+              if (_media case final media?) ...[
                 _category(
                   title: 'Minirreprodutor',
                   subtitle: 'Controles de mídia durante o treino',
@@ -2164,7 +2197,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
                             contentPadding: EdgeInsets.zero,
                             title: const Text('Mostrar minirreprodutor'),
                             subtitle: const Text(
-                              'Só aparece com música tocando.',
+                              'Fica visível se você pausar pelo próprio minirreprodutor.',
                             ),
                             value: media.enabled,
                             onChanged: media.supported
@@ -2223,6 +2256,8 @@ class _SettingsScreenState extends State<_SettingsScreen>
                     ),
                   ],
                 ),
+                const Divider(height: 1),
+              ],
               _category(
                 title: 'Treino e notificações',
                 subtitle: kIsWeb
