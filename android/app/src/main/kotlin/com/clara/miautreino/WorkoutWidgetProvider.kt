@@ -7,6 +7,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -373,39 +374,70 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
         }
 
         private fun applyPalette(context: Context, views: RemoteViews, neutral: Boolean) {
-            val ink = context.getColor(if (neutral) R.color.widget_neutral_ink else R.color.widget_ink)
-            views.setInt(R.id.workout_widget, "setBackgroundResource",
-                if (neutral) R.drawable.widget_neutral_background else R.drawable.workout_widget_background)
-            val texts = intArrayOf(R.id.widget_workout_name, R.id.widget_title, R.id.widget_progress,
-                R.id.widget_detail, R.id.widget_current_name, R.id.widget_page, R.id.widget_rest, R.id.widget_hint, R.id.widget_label2,
-                R.id.widget_label3, R.id.widget_label4)
-            val buttons = intArrayOf(R.id.widget_switch, R.id.widget_undo, R.id.widget_action,
-                R.id.widget_done2, R.id.widget_done3, R.id.widget_done4, R.id.widget_previous,
-                R.id.widget_next, R.id.widget_minus, R.id.widget_plus, R.id.widget_choice1,
-                R.id.widget_choice2, R.id.widget_choice3, R.id.widget_choice4)
-            texts.forEach { views.setTextColor(it, ink) }
-            buttons.forEach {
-                views.setTextColor(it, ink)
-                views.setInt(it, "setBackgroundResource",
-                    if (neutral) R.drawable.widget_neutral_button else R.drawable.widget_button)
+            // On Android 12+, colors and drawables resolve together in the launcher.
+            // Older RemoteViews require literal text colors: choose non-qualified
+            // drawables from the same palette so launcher re-inflation can't mix modes.
+            val legacyNight = Build.VERSION.SDK_INT < Build.VERSION_CODES.S &&
+                (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
+            fun palette(dayPink: Int, dayNeutral: Int, nightPink: Int, nightNeutral: Int): Int =
+                if (legacyNight) {
+                    if (neutral) nightNeutral else nightPink
+                } else {
+                    if (neutral) dayNeutral else dayPink
+                }
+
+            fun foreground(id: Int, method: String, color: Int) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    views.setColor(id, method, color)
+                } else if (method == "setTextColor") {
+                    views.setTextColor(id, context.getColor(color))
+                } else {
+                    views.setInt(id, method, context.getColor(color))
+                }
             }
-            val muted = context.getColor(if (neutral) R.color.widget_neutral_muted else R.color.widget_muted)
-            val accent = context.getColor(if (neutral) R.color.widget_neutral_accent else R.color.widget_accent)
-            val onAccent = context.getColor(if (neutral) R.color.widget_neutral_on_accent else R.color.widget_on_accent)
-            intArrayOf(R.id.widget_title, R.id.widget_detail, R.id.widget_hint, R.id.widget_page).forEach {
-                views.setTextColor(it, muted)
-            }
-            views.setTextColor(R.id.widget_rest, accent)
-            views.setInt(R.id.widget_paw, "setColorFilter", accent)
-            views.setInt(R.id.widget_primary, "setBackgroundResource",
-                if (neutral) R.drawable.widget_neutral_primary_card else R.drawable.widget_primary_card)
-            views.setTextColor(R.id.widget_action, onAccent)
-            views.setInt(R.id.widget_action, "setBackgroundResource",
-                if (neutral) R.drawable.widget_neutral_primary_button else R.drawable.widget_primary_button)
+
+            val ink = palette(R.color.widget_ink, R.color.widget_neutral_ink,
+                R.color.widget_night_ink, R.color.widget_night_neutral_ink)
+            val muted = palette(R.color.widget_muted, R.color.widget_neutral_muted,
+                R.color.widget_night_muted, R.color.widget_night_neutral_muted)
+            val accent = palette(R.color.widget_accent, R.color.widget_neutral_accent,
+                R.color.widget_night_accent, R.color.widget_night_neutral_accent)
+            val onAccent = palette(R.color.widget_on_accent, R.color.widget_neutral_on_accent,
+                R.color.widget_night_on_accent, R.color.widget_night_neutral_on_accent)
+            val panel = palette(R.drawable.workout_widget_background, R.drawable.widget_neutral_background,
+                R.drawable.widget_night_background, R.drawable.widget_night_neutral_background)
+            val card = palette(R.drawable.widget_primary_card, R.drawable.widget_neutral_primary_card,
+                R.drawable.widget_night_primary_card, R.drawable.widget_night_neutral_primary_card)
+            val control = palette(R.drawable.widget_button, R.drawable.widget_neutral_button,
+                R.drawable.widget_night_button, R.drawable.widget_night_neutral_button)
+            val action = palette(R.drawable.widget_primary_button, R.drawable.widget_neutral_primary_button,
+                R.drawable.widget_night_primary_button, R.drawable.widget_night_neutral_primary_button)
+            val row = palette(R.drawable.widget_row_background, R.drawable.widget_neutral_row,
+                R.drawable.widget_night_row_background, R.drawable.widget_night_neutral_row)
+
+            views.setInt(R.id.workout_widget, "setBackgroundResource", panel)
+            views.setInt(R.id.widget_primary, "setBackgroundResource", card)
             intArrayOf(R.id.widget_row2, R.id.widget_row3, R.id.widget_row4).forEach {
-                views.setInt(it, "setBackgroundResource",
-                    if (neutral) R.drawable.widget_neutral_row else R.drawable.widget_row_background)
+                views.setInt(it, "setBackgroundResource", row)
             }
+            intArrayOf(R.id.widget_workout_name, R.id.widget_progress, R.id.widget_current_name,
+                R.id.widget_label2, R.id.widget_label3, R.id.widget_label4).forEach {
+                foreground(it, "setTextColor", ink)
+            }
+            intArrayOf(R.id.widget_title, R.id.widget_detail, R.id.widget_hint, R.id.widget_page).forEach {
+                foreground(it, "setTextColor", muted)
+            }
+            intArrayOf(R.id.widget_switch, R.id.widget_undo, R.id.widget_done2, R.id.widget_done3,
+                R.id.widget_done4, R.id.widget_previous, R.id.widget_next, R.id.widget_minus, R.id.widget_plus,
+                R.id.widget_choice1, R.id.widget_choice2, R.id.widget_choice3, R.id.widget_choice4).forEach {
+                foreground(it, "setTextColor", ink)
+                views.setInt(it, "setBackgroundResource", control)
+            }
+            foreground(R.id.widget_rest, "setTextColor", accent)
+            foreground(R.id.widget_paw, "setColorFilter", accent)
+            foreground(R.id.widget_action, "setTextColor", onAccent)
+            views.setInt(R.id.widget_action, "setBackgroundResource", action)
         }
 
         private fun progressSegments(rows: JSONArray?): CharSequence {

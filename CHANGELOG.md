@@ -2,6 +2,25 @@
 
 - As setas e o botão de concluir série ficam fixos no rodapé, mesmo com a Ficha expandida em uma tela pequena. Durante o descanso, a mesma barra mostra Pular descanso.
 
+- Minirreprodutor opcional no Android: controle a música ativa durante exercícios e descansos.
+- Gymiau: botão de publicar não cobre Enviar durante a digitação; o card mostra até três comentários recentes e abre as listas pelos contadores.
+
+# Gymiau — publicações (em desenvolvimento)
+
+- Legendas exibidas antes da imagem nas publicações, inclusive ao abrir os detalhes.
+- Reações e comentários privados por grupo, com contagens, seleção animada, edição própria e moderação. Disponíveis após a implantação validada do banco.
+- Toque no card Treino de hoje para abrir a ficha sem iniciar a sessão.
+
+# Correções — widgets no modo escuro
+
+- O texto, o cronômetro, os ícones e os fundos dos widgets Android usam a mesma paleta.
+- Botões e cartões ganharam contornos mais visíveis no escuro, nos temas Original e Neutro.
+
+# Correções — ícones e lembretes
+
+- Removidos cantos e bordas brancas embutidos na arte do ícone; preservada a gatinha original, com fundo rosa contínuo e ícone grande das notificações arredondado.
+- Lembretes no Android e no PWA percorrem todas as frases em ordem aleatória antes de repetir, guardando o ciclo entre execuções.
+
 # Novidades — Login Google (em desenvolvimento)
 
 - Integração inicial da Conta Miau por OAuth com PKCE e o mesmo cliente público no Android e Web.

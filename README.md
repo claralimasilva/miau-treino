@@ -4,7 +4,9 @@
 
 Aplicativo pessoal para organizar treinos, registrar a evolução e colecionar conquistas, com a identidade visual dos apps Miau. Desenvolvido por Clara Cavalcante.
 
-**[Abrir Miau Treino Web](https://claralimasilva.github.io/miau-treino/)** · **[Baixar APK Android](https://github.com/claralimasilva/miau-treino/releases/latest/download/miau-treino.apk)** · [Releases](https://github.com/claralimasilva/miau-treino/releases)
+**[Abrir Miau Treino Web](https://miau-treino.vercel.app/)** · **[Baixar APK Android](https://github.com/claralimasilva/miau-treino/releases/latest/download/miau-treino.apk)** · [Releases](https://github.com/claralimasilva/miau-treino/releases)
+
+Já usava o [endereço anterior (GitHub Pages)](https://claralimasilva.github.io/miau-treino/)? Ele continua disponível. Exporte um backup nele antes de trocar de endereço e importe na Vercel: o navegador guarda os dados separadamente em cada site.
 
 ## O que você pode fazer
 
@@ -73,7 +75,7 @@ Apenas modalidade, duração, data e origem declarada aparecem no card. Não sã
 - **Sem conta:** fichas e histórico ficam locais. A Conta Miau mantém a sessão entre reaberturas: no Android, armazenamento protegido pelo sistema; na web, armazenamento do navegador via Flutter Secure Storage/WebCrypto (HTTPS ou localhost). Não guarda a senha nem usa SharedPreferences para tokens. A web depende da disponibilidade do armazenamento, não equivale à proteção de um cofre nativo e não protege contra scripts maliciosos da mesma origem. Use Sair da conta em dispositivos compartilhados; limpar dados do site remove a sessão.
 - **Conta Miau:** Ajustes → Conta Miau e backup. Entre com o e-mail dos demais apps Miau ou crie uma conta, confirme pelo código/link e entre.
 - **Sincronização:** faça a primeira sincronização manual. Depois, se desejar, ative a sincronização a cada sete dias quando o app estiver aberto. Conflitos são apresentados para escolha manual; dados locais de outra conta não são enviados automaticamente.
-- **Arquivo JSON:** exporte em Ajustes → Conta Miau e backup → Exportar backup. Importe o arquivo no novo aparelho, revise a confirmação de substituição e guarde o original. O formato é compatível entre Android e web. Na web, o limite é 32 MB.
+- **Arquivo JSON:** exporte em Ajustes → Backup em arquivo → Exportar backup, sem precisar entrar na Conta Miau. Ao trocar de navegador, endereço, perfil do navegador ou aparelho, exporte pelo app antigo antes de limpar os dados: visitantes não sincronizam automaticamente. No novo endereço ou aparelho, importe o arquivo, revise a confirmação de substituição e guarde o original. O formato é compatível entre Android e web. Na web, o limite é 32 MB.
 - **Troca de conta:** exporte primeiro, saia, apague dados locais e entre na outra conta. Não envie acidentalmente um histórico de outra pessoa. Evite editar os mesmos dados em duas abas do mesmo navegador.
 - **Sessão interrompida:** no Android, ao reabrir, escolha continuar ou descartar a sessão. Na web, a aba Hoje mostra o treino salvo e permite retomá-lo diretamente no exercício. Se não for possível salvar, mantenha o app aberto e tente novamente. Se uma restauração falhar, reabra para recuperar o estado anterior.
 - **Exclusões:** apagar dados locais (Ajustes → Dados e privacidade) não exclui a nuvem. Excluir backup do Miau Treino não exclui os backups dos demais apps. Excluir Conta Miau é global e irreversível para os dados na nuvem.

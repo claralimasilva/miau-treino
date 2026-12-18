@@ -1,8 +1,6 @@
 <!-- MIAU:START -->
 ## O que mudou
-- Histórico mais leve, mesmo com muitas sessões registradas.
-- Relatórios e conquistas carregam os itens em etapas; a exportação continua completa.
-- Melhor leitura em telas pequenas e com texto ampliado.
-- A seção Sobre identifica a versão do Android e da web.
-- Ajustes de estabilidade e mensagens de erro mais claras.
+- Use o minirreprodutor opcional nos exercícios e descansos do Android. Ative em Ajustes.
+- As setas e o botão de concluir série ficam fixos no rodapé durante o exercício.
+- No Gymiau, o botão de nova publicação não cobre mais o envio. Veja até três comentários no card e abra as listas tocando nas contagens.
 <!-- MIAU:END -->

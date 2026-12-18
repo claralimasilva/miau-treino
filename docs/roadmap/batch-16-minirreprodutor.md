@@ -6,7 +6,7 @@ Issue https://github.com/claralimasilva/miau-treino/issues/141
 
 - [x] Setas e concluir série fixos; Ficha expande no conteúdo sem cobrir a barra. Durante descanso, mostra Pular descanso.
 - [x] Teste de widget em tela 320×480.
-- [ ] Validação visual real. Player Android não implementado nesta etapa.
+- [ ] Validar em aparelho físico com Spotify e YouTube Music.
 
 ## Objetivo
 Criar o Minirreprodutor Miau, opcional, abaixo do card de exercício atual e também durante os descansos, para controlar músicas que já estão tocando em outros apps no Android, sem sair do treino.
@@ -48,3 +48,17 @@ O usuário pode controlar uma música já reproduzida em outro app sem sair do e
 - [ ] Quando estiver visível, compactar somente o necessário, conforme a altura útil da tela. Preservar o máximo possível do layout original em telas altas. Em telas menores, adaptar ilustração, espaçamentos e card de mídia para manter os controles de treino visíveis sem rolagem.
 - [ ] Ao ocultar novamente, restaurar imediatamente o layout original, sem perder exercício, série, cronômetro ou estado do descanso.
 - [ ] Teste de regressão visual dos estados oculto/desativado em comparação com a interface atual.
+
+
+## Ajustes do Gymiau incluídos na mesma entrega
+- O botão Nova publicação sai da frente do campo enquanto o teclado virtual está aberto. O gesto de Home na borda inferior do Android não começa uma rolagem no feed.
+- O card mostra até três comentários recentes, com data e hora local abaixo do nome e expansão individual para textos longos.
+- Comentar e a contagem de comentários abrem a mesma lista paginada do mais antigo para o mais novo. A contagem de reações abre a lista de quem reagiu, dentro do grupo.
+- A migração `supabase/sql/batch_16_gymiau_comment_preview.sql` deve ser validada e aplicada antes da publicação. Consultas antigas continuam aceitando a ordem padrão do APK anterior; os clientes novos negociam a ordem crescente. Nada é gravado em backup ou Supabase pelo minirreprodutor.
+
+## Roteiro de validação em aparelho
+1. Em Ajustes → Minirreprodutor, ativar e conceder acesso às notificações no Android. Com Spotify ou YouTube Music já tocando, abrir um exercício.
+2. Conferir pausa (card some), retomada pelo player original (card volta), mudança de faixa, progresso e seleção de outra sessão compatível.
+3. Concluir uma série com música, verificar o descanso e Pular descanso, testar as setas e abrir a ficha. Repetir em tela pequena, modo escuro e fonte ampliada.
+4. Revogar a permissão nas configurações ou desligar o recurso. Confirmar que o card some, o treino segue e o alarme de descanso funciona.
+5. Depois da migração, validar no Gymiau com duas contas de teste do mesmo grupo: comentários do card, datas, Ver mais, ordem do painel, contadores e Enviar sem sobreposição.

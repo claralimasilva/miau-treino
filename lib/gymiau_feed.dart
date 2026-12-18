@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -12,6 +13,7 @@ import 'gymiau_banners.dart';
 import 'gymiau_client.dart';
 import 'gymiau_compose.dart';
 import 'gymiau_my_posts.dart';
+import 'gymiau_interactions.dart';
 import 'gymiau_posts.dart';
 
 class GymiauFeed extends StatefulWidget {
@@ -203,9 +205,8 @@ class _GymiauFeedState extends State<GymiauFeed> {
       }
       trainingCloudBusy = true;
       acquired = true;
-      final result = await GymiauClient(
-        _api.cloud,
-      ).ranking(widget.user, _group.id, selected);
+      final result = await GymiauClient(_api.cloud)
+          .ranking(widget.user, _group.id, selected);
       if (!mounted || !_valid || generation != _generation) return;
       setState(() => _ranking = result);
     } catch (error) {
@@ -245,9 +246,8 @@ class _GymiauFeedState extends State<GymiauFeed> {
     });
     trainingCloudBusy = true;
     try {
-      final result = await GymiauClient(
-        _api.cloud,
-      ).request(widget.user, 'members', {'id': _group.id});
+      final result = await GymiauClient(_api.cloud)
+          .request(widget.user, 'members', {'id': _group.id});
       if (!mounted || !_valid || generation != _generation) return;
       final members = (result['members'] as List).cast<Map<String, dynamic>>();
       setState(() => _members = members);
@@ -295,6 +295,16 @@ class _GymiauFeedState extends State<GymiauFeed> {
     if (_tab == 2 && _verified) await _loadMembers();
   }
 
+  void _updateInteractions(String post, Map<String, dynamic> summary) {
+    if (!mounted || !_valid || !_verified) return;
+    setState(() {
+      _rows = [
+        for (final row in _rows)
+          if (row['id'] == post) {...row, 'interactions': summary} else row,
+      ];
+    });
+  }
+
   Future<void> _openPost(Map<String, dynamic> row) async {
     if (!_verified || !_valid) return;
     await Navigator.of(context).push(
@@ -304,10 +314,12 @@ class _GymiauFeedState extends State<GymiauFeed> {
           user: widget.user,
           group: _group.id,
           post: row['id'] as String,
+          admin: _group.owner,
+          onChanged: (summary) =>
+              _updateInteractions(row['id'] as String, summary),
         ),
       ),
     );
-    if (mounted && _valid) await _load();
   }
 
   Widget _header(BuildContext context) => Column(
@@ -557,7 +569,12 @@ class _GymiauFeedState extends State<GymiauFeed> {
           ),
         ],
       ),
-      floatingActionButton: _valid && _verified && _tab == 0
+      // Keep the inline comment send button clear of the composer FAB.
+      floatingActionButton:
+          _valid &&
+              _verified &&
+              _tab == 0 &&
+              MediaQuery.viewInsetsOf(context).bottom == 0
           ? FloatingActionButton(
               onPressed: _busy || _rankingBusy || _membersBusy
                   ? null
@@ -568,32 +585,49 @@ class _GymiauFeedState extends State<GymiauFeed> {
           : null,
       body: !_valid
           ? const Center(child: Text('A conta mudou. Volte ao Gymiau.'))
-          : RefreshIndicator(
-              onRefresh: _reloadGroup,
-              child: ListView.builder(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
-                itemCount: _tab == 0 && _verified ? _rows.length + 2 : 2,
-                itemBuilder: (context, position) {
-                  if (position == 0) return _header(context);
-                  if (!_verified || _error != null) return _status();
-                  if (_tab == 1) return _rankingView();
-                  if (_tab == 2) return _details();
-                  final index = position - 1;
-                  if (index == _rows.length) return _status();
-                  final row = _rows[index];
-                  return _FeedCard(
-                    key: ValueKey('$_generation:${row['id']}'),
-                    row: row,
-                    user: widget.user,
-                    api: _api,
-                    onOpen: () => _openPost(row),
-                    onManage: row['mine'] == true ? _manage : null,
-                    onModerate: _group.owner && !_busy && _valid
-                        ? () => _moderate(row)
-                        : null,
-                  );
-                },
+          : Padding(
+              // Outside the Scrollable: a gesture beginning at the system
+              // navigation edge must not start scrolling the feed.
+              padding: EdgeInsets.only(
+                bottom:
+                    !kIsWeb &&
+                        defaultTargetPlatform == TargetPlatform.android &&
+                        _tab == 0 &&
+                        MediaQuery.viewInsetsOf(context).bottom == 0
+                    ? MediaQuery.systemGestureInsetsOf(context).bottom
+                    : 0,
+              ),
+              child: RefreshIndicator(
+                onRefresh: _reloadGroup,
+                child: ListView.builder(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
+                  itemCount: _tab == 0 && _verified ? _rows.length + 2 : 2,
+                  itemBuilder: (context, position) {
+                    if (position == 0) return _header(context);
+                    if (!_verified || _error != null) return _status();
+                    if (_tab == 1) return _rankingView();
+                    if (_tab == 2) return _details();
+                    final index = position - 1;
+                    if (index == _rows.length) return _status();
+                    final row = _rows[index];
+                    return _FeedCard(
+                      key: ValueKey('$_generation:${row['id']}'),
+                      row: row,
+                      user: widget.user,
+                      api: _api,
+                      group: _group.id,
+                      admin: _group.owner,
+                      onChanged: (summary) =>
+                          _updateInteractions(row['id'] as String, summary),
+                      onOpen: () => _openPost(row),
+                      onManage: row['mine'] == true ? _manage : null,
+                      onModerate: _group.owner && !_busy && _valid
+                          ? () => _moderate(row)
+                          : null,
+                    );
+                  },
+                ),
               ),
             ),
     ),
@@ -606,6 +640,9 @@ class _FeedCard extends StatefulWidget {
     required this.row,
     required this.user,
     required this.api,
+    required this.group,
+    required this.admin,
+    required this.onChanged,
     this.onManage,
     this.onModerate,
     this.onOpen,
@@ -615,6 +652,9 @@ class _FeedCard extends StatefulWidget {
   final Map<String, dynamic> row;
   final String user;
   final GymiauPosts api;
+  final String group;
+  final bool admin;
+  final ValueChanged<Map<String, dynamic>> onChanged;
   final VoidCallback? onManage;
   final VoidCallback? onModerate;
   final VoidCallback? onOpen;
@@ -648,9 +688,8 @@ class _FeedCardState extends State<_FeedCard> {
     final row = widget.row;
     final workout = row['kind'] == 'workout';
     final caption = row['caption'] as String;
-    final date = DateFormat(
-      'dd/MM/yyyy HH:mm',
-    ).format(DateTime.parse(row['published_at'] as String).toLocal());
+    final date = DateFormat('dd/MM/yyyy HH:mm')
+        .format(DateTime.parse(row['published_at'] as String).toLocal());
     return Card(
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -684,6 +723,8 @@ class _FeedCardState extends State<_FeedCard> {
                     ],
                   ),
           ),
+          if (caption.isNotEmpty)
+            Padding(padding: const EdgeInsets.all(16), child: Text(caption)),
           if (workout)
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -722,8 +763,18 @@ class _FeedCardState extends State<_FeedCard> {
                   : image;
             },
           ),
-          if (caption.isNotEmpty)
-            Padding(padding: const EdgeInsets.all(16), child: Text(caption)),
+          // Older deployments omit this field; keep the existing feed usable.
+          if (row['interactions'] case final Map<String, dynamic> summary)
+            GymiauInteractionBar(
+              key: ValueKey('${widget.group}:${row['id']}'),
+              api: widget.api,
+              user: widget.user,
+              group: widget.group,
+              post: row['id'] as String,
+              summary: summary,
+              admin: widget.admin,
+              onChanged: widget.onChanged,
+            ),
           if (widget.onOpen != null)
             TextButton.icon(
               onPressed: widget.onOpen,
@@ -744,9 +795,13 @@ class _PostDetail extends StatefulWidget {
     required this.user,
     required this.group,
     required this.post,
+    required this.admin,
+    required this.onChanged,
   });
   final GymiauPosts api;
   final String user, group, post;
+  final bool admin;
+  final ValueChanged<Map<String, dynamic>> onChanged;
   @override
   State<_PostDetail> createState() => _PostDetailState();
 }
@@ -760,9 +815,8 @@ class _PostDetailState extends State<_PostDetail> {
   }
 
   void _load() {
-    _row = GymiauClient(
-      widget.api.cloud,
-    ).groupView(widget.user, widget.group, post: widget.post);
+    _row = GymiauClient(widget.api.cloud)
+        .groupView(widget.user, widget.group, post: widget.post);
   }
 
   @override
@@ -798,6 +852,9 @@ class _PostDetailState extends State<_PostDetail> {
               row: snapshot.data!,
               user: widget.user,
               api: widget.api,
+              group: widget.group,
+              admin: widget.admin,
+              onChanged: widget.onChanged,
               detail: true,
             ),
           ],
