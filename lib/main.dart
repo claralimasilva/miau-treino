@@ -2117,14 +2117,22 @@ class _SettingsScreenState extends State<_SettingsScreen>
                 store: widget.store,
                 onRestored: _loadSettings,
                 compact: true,
-                additionalChildren: [
-                  DataBackupCard(
-                    store: widget.store,
-                    onRestored: _loadSettings,
-                  ),
-                ],
               ),
               const Divider(height: 1),
+              if (isAndroidPlatform || kIsWeb) ...[
+                _category(
+                  title: 'Backup em arquivo',
+                  subtitle: 'Exportar ou importar JSON sem conta',
+                  icon: Icons.folder_zip_outlined,
+                  children: [
+                    DataBackupCard(
+                      store: widget.store,
+                      onRestored: _loadSettings,
+                    ),
+                  ],
+                ),
+                const Divider(height: 1),
+              ],
               if (isAndroidPlatform) ...[
                 _category(
                   title: 'Widgets',

@@ -36,16 +36,8 @@ jobs:
           python3 - <<'PY'
           import os, re
           from pathlib import Path
-          digests = re.findall(r'^(?:Signer #\d+|V\d+ Signer:) certificate SHA-256 digest: ([0-9a-fA-F]{64}), Path('cert.txt').read_text(), re.M)
+          digests = re.findall(r'^(?:Signer #\d+|V\d+ Signer:) certificate SHA-256 digest: ([0-9a-fA-F]{64})$', Path('cert.txt').read_text(), re.M)
           if len(set(digests)) != 1:
-              raise SystemExit('Expected exactly one verified signer')
-          fingerprint = ':'.join(re.findall('..',digests[0].upper()))
-          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as out:
-              out.write('### Published APK v1.0.53\n\nVerified public certificate SHA-256: `'+fingerprint+'`\n')
-          print('MIAU_TREINO_CERT_SHA256='+fingerprint)
-          PY
-, Path('cert.txt').read_text(), re.M)
-          if len(digests) != 1:
               raise SystemExit('Expected exactly one verified signer')
           fingerprint = ':'.join(re.findall('..',digests[0].upper()))
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as out:
