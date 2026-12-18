@@ -392,52 +392,7 @@ class _HomeShellState extends State<HomeShell> {
           .where((item) => item.id == requested)
           .firstOrNull;
       if (workout != null && !widget.store.cloudApplying) {
-        final start = await showModalBottomSheet<bool>(
-          context: context,
-          isScrollControlled: true,
-          builder: (sheetContext) => SafeArea(
-            child: FractionallySizedBox(
-              heightFactor: .75,
-              child: Column(
-                children: [
-                  ListTile(title: Text(workout.name)),
-                  Expanded(
-                    child: ListView(
-                      children: [
-                        for (final exercise in workout.exercises)
-                          ListTile(
-                            title: Text(exercise.name),
-                            subtitle: Text(
-                              exercise.isTimed
-                                  ? exercise.timedSummary
-                                  : '${exercise.sets} × ${exercise.reps} · ${exercise.weight} kg',
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  FilledButton(
-                    onPressed: workout.exercises.isEmpty
-                        ? null
-                        : () => Navigator.pop(sheetContext, true),
-                    child: const Text('Iniciar treino'),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-              ),
-            ),
-          ),
-        );
-        if (start == true && mounted) {
-          final current = widget.store.data.workouts
-              .where((item) => item.id == workout.id)
-              .firstOrNull;
-          if (current != null && current.exercises.isNotEmpty) {
-            unawaited(
-              _startWorkout(context, widget.store, current, openExercise: true),
-            );
-          }
-        }
+        await _showWorkoutSheet(context, widget.store, workout);
         return true;
       }
     } on PlatformException {
@@ -757,6 +712,7 @@ class _TodayScreen extends StatelessWidget {
             _HeroWorkoutCard(
               workout: workout,
               onStart: () => _startWorkout(context, store, workout),
+              onPreview: () => _showWorkoutSheet(context, store, workout),
               onAll: onTrainings,
             ),
           const SizedBox(height: 17),
@@ -839,14 +795,22 @@ class _HeroWorkoutCard extends StatelessWidget {
   const _HeroWorkoutCard({
     required this.workout,
     required this.onStart,
+    required this.onPreview,
     required this.onAll,
   });
   final Workout workout;
   final VoidCallback onStart;
+  final VoidCallback onPreview;
   final VoidCallback onAll;
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTap: onPreview,
+    child: _buildCard(context),
+  );
+
+  Widget _buildCard(BuildContext context) => Container(
     padding: const EdgeInsets.all(18),
     decoration: BoxDecoration(
       gradient: LinearGradient(
@@ -2468,6 +2432,57 @@ Future<void> _showUserNameEditor(
     ),
   );
   if (name != null) await store.saveUserName(name);
+}
+
+Future<void> _showWorkoutSheet(
+  BuildContext context,
+  TrainingStore store,
+  Workout workout,
+) async {
+  final start = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    builder: (sheetContext) => SafeArea(
+      child: FractionallySizedBox(
+        heightFactor: .75,
+        child: Column(
+          children: [
+            ListTile(title: Text(workout.name)),
+            Expanded(
+              child: ListView(
+                children: [
+                  for (final exercise in workout.exercises)
+                    ListTile(
+                      title: Text(exercise.name),
+                      subtitle: Text(
+                        exercise.isTimed
+                            ? exercise.timedSummary
+                            : '${exercise.sets} × ${exercise.reps} · ${exercise.weight} kg',
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            FilledButton(
+              onPressed: workout.exercises.isEmpty
+                  ? null
+                  : () => Navigator.pop(sheetContext, true),
+              child: const Text('Iniciar treino'),
+            ),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    ),
+  );
+  if (start == true && context.mounted) {
+    final current = store.data.workouts
+        .where((item) => item.id == workout.id)
+        .firstOrNull;
+    if (current != null && current.exercises.isNotEmpty) {
+      unawaited(_startWorkout(context, store, current, openExercise: true));
+    }
+  }
 }
 
 Future<void> _startWorkout(
