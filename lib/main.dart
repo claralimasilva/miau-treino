@@ -4071,9 +4071,9 @@ class _SessionScreenState extends State<_SessionScreen>
             (i) => _completed[i] >= _workout.exercises[i].completionCount,
           ).every((done) => done),
     );
-    final previousAwards = buildAchievements(
-      widget.store.data,
-    ).where((a) => a.unlocked).map((a) => a.id).toSet();
+    final alreadySaved = widget.store.data.history.any(
+      (item) => item.id == record.id,
+    );
     try {
       await widget.store.addRecord(record);
     } catch (_) {
@@ -4094,15 +4094,15 @@ class _SessionScreenState extends State<_SessionScreen>
       );
       return;
     }
+    final newAwards = alreadySaved
+        ? const <Achievement>[]
+        : achievementsUnlockedByWorkout(widget.store.data, record);
     try {
       await widget.store.clearActiveSession();
     } catch (_) {
       // The record is durable and has a stable ID; do not create it twice.
       widget.store.forgetSavedSession(record.id);
     }
-    final newAwards = buildAchievements(
-      widget.store.data,
-    ).where((a) => a.unlocked && !previousAwards.contains(a.id)).toList();
     await _sessionOverlay;
     if (!mounted) return;
     final rating = await _askForRating();

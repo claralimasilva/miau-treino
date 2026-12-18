@@ -4,4 +4,5 @@
 - O tema dos widgets agora fica em Ajustes → Aparência. As setas dos itens ficam alinhadas e o Minirreprodutor ganhou um separador.
 - Os widgets mostram o próximo passo do treino e seguem as cores de Ajustes → Aparência.
 - Use +15 s no app ou no widget para alongar só o descanso atual, sem editar a ficha.
+- Conquistas mostram apenas o próximo nível e a maior medalha já obtida por sequência. As medalhas ficam agrupadas por mês.
 <!-- MIAU:END -->
