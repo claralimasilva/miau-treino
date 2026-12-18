@@ -120,7 +120,9 @@ jobs:
 
       - name: Check widget layout resource contracts
         if: steps.scope.outputs.native == 'true'
-        run: python3 scripts/test_widget_layouts.py
+        run: |
+          python3 scripts/test_widget_layouts.py
+          python3 scripts/test_widget_content_layout.py
 
       - name: Run Android unit tests
         if: steps.scope.outputs.native == 'true'

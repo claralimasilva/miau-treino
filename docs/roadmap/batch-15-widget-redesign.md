@@ -63,3 +63,12 @@ As quatro referências originais do Batch 12.5 não puderam ser recuperadas; usa
 | Reset, backup/restore e offline | Nenhum check-in automático, sem alteração paralela do Gymiau |
 
 Referências originais do Claude indisponíveis; confirmar a aparência com a mantenedora pelo APK real. Não confundir teste de recursos XML com renderização em launcher.
+
+### Hierarquia dos widgets — teste no launcher Android
+
+- Adicione um widget novo de cada formato no launcher: **2×2, 4×2, 4×4 e 4×6**. As dimensões disponíveis variam por launcher. Confira também uma instalação que manteve o widget de uma versão anterior.
+- Antes do treino, confirme o nome da ficha e **Começar treino**. Esse botão abre o mesmo fluxo do app; apenas instalar o widget não deve iniciar uma sessão.
+- Inicie um treino com, por exemplo, três séries de 20 s e um próximo exercício. Na primeira série, confira **Série 1 de 3**. Com uma série já registrada, confira **Série 2 de 3**. Nos tamanhos maiores, confira a prévia dos exercícios seguintes e **Abrir treino** onde couber.
+- Com a sessão concedida ao widget, toque em **Concluir exercício**. Essa ação conclui as séries restantes daquele exercício usando o comando existente, não registra uma só série. No app, abra o treino e confirme que o exercício certo foi concluído. Com o app ainda dono da sessão, o widget deve abrir o app em vez de editar a sessão.
+- No descanso, observe o cronômetro real e **A seguir**. Nas larguras compatíveis, toque **+15 s** e confira o novo prazo, depois use **Pular descanso**; nenhum tamanho mostra um botão de diminuir tempo. Se não houver espaço para **+15 s**, **Pular descanso** tem prioridade.
+- Em cada formato, teste a fonte padrão e ampliada e os temas claro/escuro. Nos formatos baixos, os controles essenciais ficam fixos e os detalhes de navegação podem ficar ocultos. O teste XML não substitui esta conferência física.

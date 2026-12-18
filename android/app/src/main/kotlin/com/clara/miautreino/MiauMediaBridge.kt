@@ -279,6 +279,7 @@ internal class MiauMediaBridge(private val activity: Activity, messenger: Binary
             val entry = entries.values.firstOrNull { it.id == selected && it.playing }
                 ?: entries.values.firstOrNull { it.playing }
                 ?: entries.values.firstOrNull { it.id == selected }
+                ?: entries.values.firstOrNull { it.id == displayed }
                 ?: entries.values.firstOrNull()
             if (entry == null) {
                 emitEmpty(sessions)
@@ -296,11 +297,17 @@ internal class MiauMediaBridge(private val activity: Activity, messenger: Binary
             }
             target.success(mapOf(
                 "hasAccess" to true, "playing" to entry.playing, "id" to entry.id,
+                "playback" to when (state?.state) {
+                    PlaybackState.STATE_PLAYING -> "playing"
+                    PlaybackState.STATE_PAUSED -> "paused"
+                    PlaybackState.STATE_STOPPED, PlaybackState.STATE_ERROR -> "stopped"
+                    else -> "transition"
+                },
                 "title" to title(metadata),
                 "artist" to (metadata?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
                     ?: metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)),
                 "app" to entry.app, "appLabel" to entry.label,
-                "artwork" to if (entry.playing) entry.art(metadata) else null,
+                "artwork" to if (entry.playing || state?.state == PlaybackState.STATE_PAUSED) entry.art(metadata) else null,
                 "positionMs" to position, "durationMs" to duration,
                 "actions" to MiauMediaPolicy.actions(state?.actions ?: 0L), "sessions" to sessions
             ))

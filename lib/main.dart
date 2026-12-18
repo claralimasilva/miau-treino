@@ -4,7 +4,8 @@ import 'dart:ui' as ui;
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kIsWeb, visibleForTesting;
 import 'package:clock/clock.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -42,6 +43,7 @@ import 'update_dialog.dart';
 import 'training_welcome.dart';
 import 'training_oauth_flow.dart';
 import 'workout_media.dart';
+import 'settings_chevron.dart';
 import 'workout_media_guide.dart';
 
 // Test the real route and Settings entry point with a synthetic media session.
@@ -93,11 +95,18 @@ class MiauTreinoApp extends StatefulWidget {
   State<MiauTreinoApp> createState() => _MiauTreinoAppState();
 }
 
-class _MiauTreinoAppState extends State<MiauTreinoApp> {
+class _MiauTreinoAppState extends State<MiauTreinoApp>
+    with WidgetsBindingObserver {
   final _store = TrainingStore();
   late Future<void> _ready = _loadApp();
   TrainingPalette _palette = TrainingPalette.original;
   ThemeMode _mode = ThemeMode.system;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
 
   Future<void> _loadApp() async {
     final prefs = await SharedPreferences.getInstance();
@@ -133,10 +142,30 @@ class _MiauTreinoAppState extends State<MiauTreinoApp> {
       _palette = palette ?? _palette;
       _mode = mode ?? _mode;
     });
+    await _refreshWidgetAppearance();
+  }
+
+  Future<void> _refreshWidgetAppearance() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await homeWidgetChannel.invokeMethod<void>('refresh');
+    } on PlatformException {
+      // Main app appearance still succeeds if a launcher is unavailable.
+    } on MissingPluginException {
+      // No native widget host (for example, a test environment).
+    }
+  }
+
+  @override
+  void didChangePlatformBrightness() {
+    // Android 12+ launchers resolve system resources by themselves; this
+    // additionally updates older launchers when the app is running.
+    if (_mode == ThemeMode.system) unawaited(_refreshWidgetAppearance());
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _store.dispose();
     super.dispose();
   }
@@ -1264,6 +1293,7 @@ class _TrainingsScreen extends StatelessWidget {
         ...store.data.workouts.map(
           (workout) => _WorkoutRow(
             workout: workout,
+            onPreview: () => _showWorkoutSheet(context, store, workout),
             onStart: () => _startWorkout(
               context,
               store,
@@ -1294,11 +1324,13 @@ class _TrainingsScreen extends StatelessWidget {
 class _WorkoutRow extends StatelessWidget {
   const _WorkoutRow({
     required this.workout,
+    required this.onPreview,
     required this.onStart,
     required this.onEdit,
     this.onDelete,
   });
   final Workout workout;
+  final VoidCallback onPreview;
   final VoidCallback onStart;
   final VoidCallback onEdit;
   final VoidCallback? onDelete;
@@ -1311,83 +1343,101 @@ class _WorkoutRow extends StatelessWidget {
       borderRadius: BorderRadius.circular(20),
       border: Border.all(color: context.workoutTint),
     ),
-    child: Padding(
-      padding: const EdgeInsets.all(15),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    child: Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onPreview,
+        child: Padding(
+          padding: const EdgeInsets.all(15),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 43,
-                height: 43,
-                decoration: BoxDecoration(
-                  color: context.workoutTint,
-                  shape: BoxShape.circle,
-                ),
-                child: MiauIcon(
-                  Icons.fitness_center_rounded,
-                  color: context.workoutPrimary,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      workout.name,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                      ),
+              Row(
+                children: [
+                  Container(
+                    width: 43,
+                    height: 43,
+                    decoration: BoxDecoration(
+                      color: context.workoutTint,
+                      shape: BoxShape.circle,
                     ),
-                    Text(
-                      '${workout.exercises.length} exercícios',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: context.workoutInk.withValues(alpha: 0.62),
-                      ),
+                    child: MiauIcon(
+                      Icons.fitness_center_rounded,
+                      color: context.workoutPrimary,
                     ),
-                  ],
-                ),
-              ),
-              IconButton(
-                onPressed: onEdit,
-                tooltip: 'Editar exercícios',
-                icon: Icon(Icons.edit_outlined, color: context.workoutPrimary),
-              ),
-              if (onDelete != null)
-                IconButton(
-                  onPressed: onDelete,
-                  tooltip: 'Excluir treino',
-                  icon: Icon(
-                    Icons.delete_outline_rounded,
-                    color: Theme.of(context).colorScheme.error,
                   ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          workout.name,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          '${workout.exercises.length} exercícios',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: context.workoutInk.withValues(alpha: 0.62),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: onEdit,
+                    tooltip: 'Editar exercícios',
+                    icon: Icon(
+                      Icons.edit_outlined,
+                      color: context.workoutPrimary,
+                    ),
+                  ),
+                  if (onDelete != null)
+                    IconButton(
+                      onPressed: onDelete,
+                      tooltip: 'Excluir treino',
+                      icon: Icon(
+                        Icons.delete_outline_rounded,
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 11),
+              Text(
+                workout.exercises
+                    .map((exercise) => exercise.name)
+                    .join('  ·  '),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: context.workoutInk.withValues(alpha: 0.72),
                 ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: workout.exercises.isEmpty
+                    ? OutlinedButton.icon(
+                        onPressed: onEdit,
+                        icon: const Icon(Icons.add_rounded),
+                        label: const Text('Adicionar exercício'),
+                      )
+                    : FilledButton.icon(
+                        onPressed: onStart,
+                        icon: const Icon(Icons.play_arrow_rounded),
+                        label: const Text('Iniciar treino'),
+                      ),
+              ),
             ],
           ),
-          const SizedBox(height: 11),
-          Text(
-            workout.exercises.map((exercise) => exercise.name).join('  ·  '),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 12,
-              color: context.workoutInk.withValues(alpha: 0.72),
-            ),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: workout.exercises.isEmpty ? null : onStart,
-              icon: const Icon(Icons.play_arrow_rounded),
-              label: const Text('Iniciar treino'),
-            ),
-          ),
-        ],
+        ),
       ),
     ),
   );
@@ -1608,8 +1658,6 @@ class _SettingsScreenState extends State<_SettingsScreen>
   bool _notificationsEnabled = false;
   bool _needsRestAlarmPermission = false;
   bool _automaticUpdatesEnabled = false;
-  bool _neutralWidgets = false;
-  bool _widgetThemeBusy = false;
   int? _reminderTime;
   Set<int> _reminderDays = {1, 2, 3, 4, 5, 6, 7};
   bool _reminderBusy = false;
@@ -1664,9 +1712,6 @@ class _SettingsScreenState extends State<_SettingsScreen>
 
   Future<void> _loadSettings() async {
     final values = await _settings.load();
-    final preferences = await SharedPreferences.getInstance();
-    final neutralWidgets =
-        preferences.getBool('miau_widget_neutral_v1') ?? false;
     TrainingReminder? reminder;
     try {
       reminder = await _settings.backupReminder();
@@ -1681,33 +1726,9 @@ class _SettingsScreenState extends State<_SettingsScreen>
       _notificationsEnabled = values.notificationsEnabled;
       _reminderTime = reminderTime;
       _automaticUpdatesEnabled = values.automaticUpdatesEnabled;
-      _neutralWidgets = neutralWidgets;
       _loading = false;
     });
     unawaited(_refreshRestAlarmPermission());
-  }
-
-  Future<void> _changeWidgetTheme(bool neutral) async {
-    if (_widgetThemeBusy) return;
-    setState(() => _widgetThemeBusy = true);
-    try {
-      final preferences = await SharedPreferences.getInstance();
-      if (!await preferences.setBool('miau_widget_neutral_v1', neutral)) {
-        throw StateError('Não foi possível salvar o tema.');
-      }
-      if (mounted) setState(() => _neutralWidgets = neutral);
-      await homeWidgetChannel.invokeMethod<void>('refresh');
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Não foi possível atualizar os widgets.'),
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _widgetThemeBusy = false);
-    }
   }
 
   TimeOfDay _asTime(int minute) =>
@@ -1982,18 +2003,25 @@ class _SettingsScreenState extends State<_SettingsScreen>
     required String subtitle,
     required IconData icon,
     required List<Widget> children,
+    bool nested = false,
   }) => ExpansionTile(
     key: PageStorageKey<String>('settings-$title'),
     leading: MiauIcon(icon),
     title: Text(title),
-    subtitle: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
-    tilePadding: const EdgeInsets.symmetric(horizontal: 14),
+    subtitle: Text(subtitle),
+    trailing: const SettingsChevron.expand(),
+    tilePadding: nested
+        ? const EdgeInsetsDirectional.fromSTEB(14, 0, 2, 0)
+        : settingsHeaderPadding,
     childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
     maintainState: true,
     children: children,
   );
 
   bool _appearanceBusy = false;
+
+  bool get _showsAndroidSettings =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   Widget _appearance(BuildContext context) {
     final app = context.findAncestorStateOfType<_MiauTreinoAppState>();
@@ -2063,6 +2091,39 @@ class _SettingsScreenState extends State<_SettingsScreen>
               ),
           ],
         ),
+        if (_showsAndroidSettings) ...[
+          const Divider(height: 1),
+          _category(
+            title: 'Widgets',
+            subtitle: 'Segue a aparência do app',
+            icon: Icons.widgets_rounded,
+            nested: true,
+            children: [
+              ListTile(
+                title: const Text('Como adicionar um widget'),
+                trailing: const SettingsChevron.navigate(),
+                onTap: () => showDialog<void>(
+                  context: context,
+                  builder: (context) => AlertDialog(
+                    scrollable: true,
+                    title: const Text('Widgets na tela inicial'),
+                    content: const Text(
+                      'Mantenha pressionado um espaço vazio na tela inicial do Android. '
+                      'Abra Widgets, procure Miau Treino e arraste o formato escolhido '
+                      'para a tela inicial. Os formatos e os tamanhos dependem do seu launcher.',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: const Text('Fechar'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }
@@ -2114,33 +2175,13 @@ class _SettingsScreenState extends State<_SettingsScreen>
                 ),
                 const Divider(height: 1),
               ],
-              if (isAndroidPlatform) ...[
-                _category(
-                  title: 'Widgets',
-                  subtitle: _neutralWidgets ? 'Tema neutro' : 'Tema rosa Miau',
-                  icon: Icons.widgets_rounded,
-                  children: [
-                    SwitchListTile(
-                      title: const Text('Tema neutro'),
-                      subtitle: const Text(
-                        'Altera somente os widgets da tela inicial. '
-                        'Claro e escuro seguem o sistema.',
-                      ),
-                      value: _neutralWidgets,
-                      onChanged: _loading || _widgetThemeBusy
-                          ? null
-                          : _changeWidgetTheme,
-                    ),
-                  ],
-                ),
-                const Divider(height: 1),
-              ],
-              if (isAndroidPlatform) ...[
+              if (_showsAndroidSettings) ...[
                 ListTile(
+                  contentPadding: settingsHeaderPadding,
                   leading: const MiauIcon(Icons.favorite_border_rounded),
                   title: const Text('Integrações fitness'),
                   subtitle: const Text('Samsung Health e Conexão Saúde'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
+                  trailing: const SettingsChevron.navigate(),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       builder: (_) =>
@@ -2150,7 +2191,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
                 ),
                 const Divider(height: 1),
               ],
-              if (_media case final media?)
+              if (_media case final media?) ...[
                 _category(
                   title: 'Minirreprodutor',
                   subtitle: 'Controles de mídia durante o treino',
@@ -2164,7 +2205,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
                             contentPadding: EdgeInsets.zero,
                             title: const Text('Mostrar minirreprodutor'),
                             subtitle: const Text(
-                              'Só aparece com música tocando.',
+                              'Fica visível se você pausar pelo próprio minirreprodutor.',
                             ),
                             value: media.enabled,
                             onChanged: media.supported
@@ -2223,6 +2264,8 @@ class _SettingsScreenState extends State<_SettingsScreen>
                     ),
                   ],
                 ),
+                const Divider(height: 1),
+              ],
               _category(
                 title: 'Treino e notificações',
                 subtitle: kIsWeb
@@ -3299,6 +3342,7 @@ class _SessionScreenState extends State<_SessionScreen>
   DateTime? _restEndsAt;
   String? _restNotificationId;
   bool _restNotificationScheduled = false;
+  Future<void>? _restExtension;
   int _restRemaining = 0;
   int _exerciseIndex = 0;
   bool _finished = false;
@@ -3391,7 +3435,10 @@ class _SessionScreenState extends State<_SessionScreen>
 
   /// Saves the session after every change so it survives the app being
   /// closed by the system in the background.
-  ActiveSession _sessionSnapshot() => ActiveSession(
+  ActiveSession _sessionSnapshot({
+    DateTime? restOverride,
+    bool? alarmOverride,
+  }) => ActiveSession(
     workout: _workout,
     started: _started,
     id: _sessionId,
@@ -3400,14 +3447,18 @@ class _SessionScreenState extends State<_SessionScreen>
     weeklyPlan: widget.weeklyPlan,
     exerciseIndex: _exerciseIndex,
     lastActivity: _lastActivity,
-    restEndsAt: _restEndsAt,
-    restNotificationId: _restNotificationScheduled ? _restNotificationId : null,
+    restEndsAt: restOverride ?? _restEndsAt,
+    restNotificationId: (alarmOverride ?? _restNotificationScheduled)
+        ? _restNotificationId
+        : null,
     timedDeadlines: Map.of(_timedDeadlines),
     beforeCheck: Map.of(_beforeCheck),
   );
 
   void _persist() {
-    if (_finishing || _finished || _widgetSuspended) return;
+    if (_finishing || _finished || _widgetSuspended || _restExtension != null) {
+      return;
+    }
     unawaited(
       widget.store
           .saveActiveSession(_sessionSnapshot())
@@ -3420,7 +3471,8 @@ class _SessionScreenState extends State<_SessionScreen>
         _finished ||
         _sessionOverlay != null ||
         _widgetSuspended ||
-        _returningToToday) {
+        _returningToToday ||
+        _restExtension != null) {
       return;
     }
     setState(() => _returningToToday = true);
@@ -3449,6 +3501,7 @@ class _SessionScreenState extends State<_SessionScreen>
         _finished ||
         _widgetSuspended ||
         _returningToToday ||
+        _restExtension != null ||
         (kIsWeb && !webRestVisible)) {
       return;
     }
@@ -3530,6 +3583,8 @@ class _SessionScreenState extends State<_SessionScreen>
     setState(() => _widgetSuspended = true);
     _widgetHandoffRequested = false;
     try {
+      await _restExtension;
+      if (!mounted || generation != _widgetLifecycle) return;
       // Waiting for the queue alone cannot detect an earlier write failure.
       // Persist the exact in-memory snapshot before allowing native changes.
       await widget.store.saveActiveSession(_sessionSnapshot());
@@ -3547,6 +3602,7 @@ class _SessionScreenState extends State<_SessionScreen>
 
   Future<void> _resumeFromWidget(int generation) async {
     try {
+      await _restExtension;
       await widget.store.waitForWrites();
       if (!mounted || generation != _widgetLifecycle) return;
       // If the save failed or resume won the race before the handoff,
@@ -3647,6 +3703,7 @@ class _SessionScreenState extends State<_SessionScreen>
   }
 
   void _updateCurrentExercise({double? weight, int? reps}) {
+    if (_restExtension != null) return;
     final exercises = [..._workout.exercises];
     exercises[_exerciseIndex] = _exercise.copyWith(weight: weight, reps: reps);
     setState(() => _workout = _workout.copyWith(exercises: exercises));
@@ -3657,6 +3714,7 @@ class _SessionScreenState extends State<_SessionScreen>
   }
 
   Future<void> _editCurrentWorkout() async {
+    if (_restExtension != null) return;
     final editor = _showWorkoutEditor(context, widget.store, _workout);
     _sessionOverlay = editor;
     await editor;
@@ -3824,8 +3882,78 @@ class _SessionScreenState extends State<_SessionScreen>
     }
   }
 
+  void _extendRest() {
+    if (_finished ||
+        _finishing ||
+        _restExtension != null ||
+        _widgetSuspended ||
+        _returningToToday ||
+        _sessionOverlay != null) {
+      return;
+    }
+    final previous = _restEndsAt;
+    final now = _now();
+    if (previous == null || !previous.isAfter(now)) {
+      _refreshClock();
+      return;
+    }
+    final extended = previous.add(const Duration(seconds: 15));
+    final cap = now.add(const Duration(hours: 1));
+    final deadline = extended.isAfter(cap) ? cap : extended;
+    if (!deadline.isAfter(previous)) return;
+
+    final pending = _saveRestExtension(deadline);
+    setState(() {
+      _restExtension = pending;
+    });
+    unawaited(
+      pending.whenComplete(() {
+        if (!mounted) return;
+        setState(() => _restExtension = null);
+        _refreshClock();
+      }),
+    );
+  }
+
+  Future<void> _saveRestExtension(DateTime deadline) async {
+    final id = _restNotificationId;
+    final wasScheduled = _restNotificationScheduled;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final schedule =
+          !kIsWeb &&
+          id != null &&
+          (prefs.getBool(AppSettings.notificationsKey) ?? false);
+      // The widget reads the very same atomically saved session snapshot.
+      await widget.store.saveActiveSession(
+        _sessionSnapshot(restOverride: deadline, alarmOverride: schedule),
+      );
+      if (!mounted) return;
+      setState(() {
+        _restEndsAt = deadline;
+        final remaining = deadline.difference(_now()).inMicroseconds;
+        _restRemaining = (remaining / Duration.microsecondsPerSecond)
+            .ceil()
+            .clamp(1, 3600)
+            .toInt();
+        _restNotificationScheduled = schedule;
+      });
+      if (schedule) {
+        // Scheduling with the same ID replaces the previous pending alarm.
+        await _sendRestCommand('scheduleRestFinished', {
+          'id': id,
+          'deadline': deadline.millisecondsSinceEpoch,
+        });
+      } else if (wasScheduled && id != null) {
+        await _cancelRestAlarm(id);
+      }
+    } catch (error) {
+      _sessionSaveWarning(error);
+    }
+  }
+
   void _skipRest() {
-    if (_finished || _restRemaining == 0) return;
+    if (_finished || _restRemaining == 0 || _restExtension != null) return;
     _endRestNotification('cancelRestFinished');
     setState(() {
       _restEndsAt = null;
@@ -3843,6 +3971,8 @@ class _SessionScreenState extends State<_SessionScreen>
     if (kIsWeb) return;
     final preferences = await SharedPreferences.getInstance();
     if (_widgetSuspended ||
+        _restExtension != null ||
+        _restEndsAt != deadline ||
         _restNotificationId != id ||
         !(preferences.getBool('miau_notifications_enabled') ?? false)) {
       return;
@@ -3962,9 +4092,9 @@ class _SessionScreenState extends State<_SessionScreen>
             (i) => _completed[i] >= _workout.exercises[i].completionCount,
           ).every((done) => done),
     );
-    final previousAwards = buildAchievements(
-      widget.store.data,
-    ).where((a) => a.unlocked).map((a) => a.id).toSet();
+    final alreadySaved = widget.store.data.history.any(
+      (item) => item.id == record.id,
+    );
     try {
       await widget.store.addRecord(record);
     } catch (_) {
@@ -3985,15 +4115,15 @@ class _SessionScreenState extends State<_SessionScreen>
       );
       return;
     }
+    final newAwards = alreadySaved
+        ? const <Achievement>[]
+        : achievementsUnlockedByWorkout(widget.store.data, record);
     try {
       await widget.store.clearActiveSession();
     } catch (_) {
       // The record is durable and has a stable ID; do not create it twice.
       widget.store.forgetSavedSession(record.id);
     }
-    final newAwards = buildAchievements(
-      widget.store.data,
-    ).where((a) => a.unlocked && !previousAwards.contains(a.id)).toList();
     await _sessionOverlay;
     if (!mounted) return;
     final rating = await _askForRating();
@@ -4112,7 +4242,7 @@ class _SessionScreenState extends State<_SessionScreen>
   }
 
   void _sessionBack() {
-    if (_finishing) return;
+    if (_finishing || _restExtension != null) return;
     if (_showList) {
       _confirmFinish(context);
     } else if (_expandedExerciseId == _exercise.id) {
@@ -4163,7 +4293,7 @@ class _SessionScreenState extends State<_SessionScreen>
   double _swipeDistance = 0;
 
   void _selectExercise(int index) {
-    if (_finished || _finishing) return;
+    if (_finished || _finishing || _restExtension != null) return;
     if (index != _exerciseIndex) _endRestNotification('cancelRestFinished');
     setState(() {
       if (index != _exerciseIndex) {
@@ -4371,6 +4501,7 @@ class _SessionScreenState extends State<_SessionScreen>
                     onPressed:
                         _finished ||
                             _finishing ||
+                            _restExtension != null ||
                             (!resting && _done >= exercise.completionCount)
                         ? null
                         : (resting ? _skipRest : _markSet),
@@ -4562,24 +4693,39 @@ class _SessionScreenState extends State<_SessionScreen>
                                                 style:
                                                     theme.textTheme.titleMedium,
                                               ),
-                                              Text(
-                                                _formatTime(_restRemaining),
-                                                style: theme
-                                                    .textTheme
-                                                    .headlineLarge
-                                                    ?.copyWith(
-                                                      color: accent,
-                                                      fontSize: tight
-                                                          ? 32
-                                                          : condensed
-                                                          ? 38
-                                                          : 46,
-                                                      fontWeight:
-                                                          FontWeight.w900,
-                                                      fontFeatures: [
-                                                        const ui.FontFeature.tabularFigures(),
-                                                      ],
-                                                    ),
+                                              Wrap(
+                                                alignment: WrapAlignment.center,
+                                                crossAxisAlignment:
+                                                    WrapCrossAlignment.center,
+                                                spacing: 8,
+                                                children: [
+                                                  Text(
+                                                    _formatTime(_restRemaining),
+                                                    style: theme
+                                                        .textTheme
+                                                        .headlineLarge
+                                                        ?.copyWith(
+                                                          color: accent,
+                                                          fontSize: tight
+                                                              ? 32
+                                                              : condensed
+                                                              ? 38
+                                                              : 46,
+                                                          fontWeight:
+                                                              FontWeight.w900,
+                                                          fontFeatures: [
+                                                            const ui.FontFeature.tabularFigures(),
+                                                          ],
+                                                        ),
+                                                  ),
+                                                  OutlinedButton(
+                                                    onPressed:
+                                                        _restExtension == null
+                                                        ? _extendRest
+                                                        : null,
+                                                    child: const Text('+15 s'),
+                                                  ),
+                                                ],
                                               ),
                                               Text(
                                                 _restMessage,
@@ -4869,7 +5015,7 @@ class _SessionScreenState extends State<_SessionScreen>
   }
 
   Future<void> _confirmFinish(BuildContext context) async {
-    if (_finishing || _sessionOverlay != null) return;
+    if (_finishing || _sessionOverlay != null || _restExtension != null) return;
     if (_now().difference(_started) < const Duration(minutes: 10)) {
       await _finish();
       return;

@@ -347,19 +347,7 @@ class TrainingStore extends ChangeNotifier {
 
   Future<void> addWorkout(String name) async {
     final id = DateTime.now().microsecondsSinceEpoch.toString();
-    await saveWorkout(
-      Workout(
-        id: id,
-        name: name,
-        exercises: [
-          Exercise(
-            id: '${id}a',
-            name: 'Novo exercício',
-            focus: 'Grupo muscular',
-          ),
-        ],
-      ),
-    );
+    await saveWorkout(Workout(id: id, name: name, exercises: const []));
   }
 
   Future<void> deleteWorkout(String id) => _serial(() async {

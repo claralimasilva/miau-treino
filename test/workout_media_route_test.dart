@@ -231,6 +231,8 @@ void main() {
         expect(illustration, findsOneWidget);
 
         bridge.song(playing: false);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
         await settleFrame();
         expect(player, findsNothing);
         expect(tester.element(card), same(exerciseCardElement));

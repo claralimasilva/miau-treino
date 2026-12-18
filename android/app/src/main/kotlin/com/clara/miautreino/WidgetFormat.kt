@@ -22,7 +22,7 @@ internal fun widgetRowCapacity(format: WidgetFormat, height: Int, fontScale: Flo
     val space = (height / fontScale.coerceAtLeast(1f)).toInt()
     return when (format) {
         WidgetFormat.LEGACY, WidgetFormat.SMALL -> 1
-        WidgetFormat.WIDE -> if (space >= 180) 2 else 1
+        WidgetFormat.WIDE -> 1
         WidgetFormat.SQUARE -> if (space >= 275) 3 else if (space >= 215) 2 else 1
         WidgetFormat.TALL -> if (space >= 350) 4 else if (space >= 275) 3 else if (space >= 215) 2 else 1
     }
