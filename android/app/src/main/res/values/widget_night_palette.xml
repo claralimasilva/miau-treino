@@ -1,0 +1,23 @@
+<resources>
+    <!-- Fixed colors keep older RemoteViews coherent across processes. -->
+    <color name="widget_night_background">#432235</color>
+    <color name="widget_night_ink">#FFD8E8</color>
+    <color name="widget_night_control">#644057</color>
+    <color name="widget_night_row">#503044</color>
+    <color name="widget_night_primary_surface">#543248</color>
+    <color name="widget_night_primary_outline">#CE8AAD</color>
+    <color name="widget_night_accent">#F5B2D0</color>
+    <color name="widget_night_on_accent">#432035</color>
+    <color name="widget_night_muted">#F2BDD5</color>
+    <color name="widget_night_control_outline">#CE8AAD</color>
+    <color name="widget_night_neutral_background">#242725</color>
+    <color name="widget_night_neutral_ink">#E5E8E3</color>
+    <color name="widget_night_neutral_control">#3D443E</color>
+    <color name="widget_night_neutral_row">#303531</color>
+    <color name="widget_night_neutral_primary_surface">#333C35</color>
+    <color name="widget_night_neutral_primary_outline">#889C8F</color>
+    <color name="widget_night_neutral_accent">#C2D5C6</color>
+    <color name="widget_night_neutral_on_accent">#203127</color>
+    <color name="widget_night_neutral_muted">#CBD5CB</color>
+    <color name="widget_night_neutral_control_outline">#889C8F</color>
+</resources>

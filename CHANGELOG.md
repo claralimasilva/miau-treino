@@ -1,3 +1,8 @@
+# Correções — widgets no modo escuro
+
+- O texto, o cronômetro, os ícones e os fundos dos widgets Android usam a mesma paleta.
+- Botões e cartões ganharam contornos mais visíveis no escuro, nos temas Original e Neutro.
+
 # Correções — ícones e lembretes
 
 - Removidos cantos e bordas brancas embutidos na arte do ícone; preservada a gatinha original, com fundo rosa contínuo e ícone grande das notificações arredondado.
