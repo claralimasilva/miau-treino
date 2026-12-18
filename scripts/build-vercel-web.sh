@@ -17,22 +17,9 @@ python scripts/prepare_web.py icons
 flutter build web --release --base-href / --no-web-resources-cdn \
   --dart-define="MIAU_WEB_BUILD=$(git rev-parse --short HEAD)" \
   --dart-define="MIAU_OAUTH_ENABLED=${MIAU_OAUTH_ENABLED:-false}"
-# Metadata is optional: never fabricate an APK version when GitHub is unavailable.
-releases="$(mktemp)"
-if curl --fail --silent --show-error --connect-timeout 10 --max-time 25 \
-  'https://api.github.com/repos/claralimasilva/miau-treino/releases?per_page=100' > "$releases"; then
-  python - "$releases" <<'PY'
-import json, sys
-from pathlib import Path
-p = Path(sys.argv[1])
-data = json.loads(p.read_text())
-p.write_text(json.dumps([data] if isinstance(data, list) else []))
-PY
-else
-  printf '[]' > "$releases"
-fi
-python scripts/android_version_manifest.py published --releases "$releases" --output build/web/version.json
-rm -f "$releases"
+# Vercel serves the canonical Android manifest by an exact external rewrite.
+# Do not leave a static snapshot that could shadow the rewrite.
+rm -f build/web/version.json
 python scripts/prepare_web.py manifest
 node --check build/web/miau-sw.js
 node --check build/web/pwa-register.js
