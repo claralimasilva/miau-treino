@@ -22,6 +22,8 @@ jobs:
           persist-credentials: false
       - name: Verify scope rules
         run: python3 -m unittest discover -s scripts -p "test_*ci_scope.py"
+      - name: Verify read-only Flutter preflight
+        run: python3 -m unittest discover -s scripts -p 'test_ci_flutter_preflight.py'
       - name: Record recommended checks without changing required checks
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}

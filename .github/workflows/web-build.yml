@@ -79,6 +79,9 @@ jobs:
           cache: true
       - run: flutter pub get
         if: steps.scope.outputs.chrome == 'true'
+      - name: Validate Dart formatting and lockfile before Web checks
+        if: github.event_name == 'pull_request' && steps.scope.outputs.chrome == 'true'
+        run: bash scripts/ci_flutter_preflight.sh
       - name: Verify account, sync and backup on the browser platform
         if: steps.scope.outputs.chrome == 'true'
         timeout-minutes: 5
