@@ -36,13 +36,14 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
           REFRESH: ${{ inputs.refresh_release_metadata }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           build=true
-          if [[ "$EVENT" == pull_request ]] && git diff --quiet "$BASE" "$HEAD" -- lib web assets scripts android/app/src/main/res pubspec.yaml pubspec.lock .github/workflows/web-build.yml; then
+          # Compare with the merge commit being tested. A missing/bad ref or a
+          # diff error is not proof of no changes and keeps full validation.
+          if [[ "$EVENT" == pull_request ]] && git diff --quiet "$BASE" HEAD -- lib web assets scripts android/app/src/main/res pubspec.yaml pubspec.lock .github/workflows/web-build.yml; then
             build=false
           fi
           if [[ "$EVENT" == workflow_run ]] && [[ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]]; then
@@ -54,16 +55,35 @@ jobs:
               build=false
             fi
           fi
+          chrome="$build"
+          if [[ "$EVENT" == pull_request && "$build" == false ]] &&
+            ! git diff --quiet "$BASE" HEAD -- \
+              test/cloud_session_persistence_test.dart test/cloud_client_test.dart \
+              test/browser_backup_test.dart test/cloud_merge_test.dart \
+              test/gymiau_media_test.dart test/gymiau_posts_test.dart \
+              test/support/ test/flutter_test_config.dart dart_test.yaml; then
+            chrome=true
+          fi
+          if [[ "$build" == false ]]; then
+            echo "Skipping web build and artifact upload (outside build scope)."
+          fi
+          if [[ "$chrome" == false ]]; then
+            echo "Skipping Chrome tests (outside browser test scope)."
+          fi
           echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "chrome=$chrome" >> "$GITHUB_OUTPUT"
       - uses: subosito/flutter-action@v2
-        if: steps.scope.outputs.build == 'true'
+        if: steps.scope.outputs.chrome == 'true'
         with:
           flutter-version: '3.50.3'
           cache: true
       - run: flutter pub get
-        if: steps.scope.outputs.build == 'true'
+        if: steps.scope.outputs.chrome == 'true'
+      - name: Validate Dart formatting and lockfile before Web checks
+        if: github.event_name == 'pull_request' && steps.scope.outputs.chrome == 'true'
+        run: bash scripts/ci_flutter_preflight.sh
       - name: Verify account, sync and backup on the browser platform
-        if: steps.scope.outputs.build == 'true'
+        if: steps.scope.outputs.chrome == 'true'
         timeout-minutes: 5
         run: flutter test --no-pub --platform chrome test/cloud_session_persistence_test.dart test/cloud_client_test.dart test/browser_backup_test.dart test/cloud_merge_test.dart test/gymiau_media_test.dart test/gymiau_posts_test.dart
       - name: Prepare web icons
