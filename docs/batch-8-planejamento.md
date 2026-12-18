@@ -1,16 +1,31 @@
-# Batch 8 — Ilustrações estáticas dos exercícios
+# Batch 8 — Gatinhos estáticos por família
 
-Issue #116
+Issue #116. Esta etapa só registra a lista de produção; não adiciona imagens nem bloqueia o hotfix do aplicativo.
 
-Reservado para o Batch 8 por decisão da mantenedora; não bloquear os batches anteriores. Apenas planejamento, sem implementação nesta etapa.
+## Criar uma arte por família
 
-- [ ] Recuperar ou produzir as artes individuais aprovadas, transparentes, em WebP/PNG.
-- [ ] Priorizar agachamento, sumô, isométrico, adutora, abdutora (corrigir posição das pernas), leg press, flexora sentada, esteira, bicicleta interna/externa, remada e peck deck/crucifixo voador.
-- [ ] Conferir distinção de máquinas/movimentos e obter aprovação visual antes de integrar.
-- [ ] Utilizar as chaves de `lib/exercise_illustration.dart` e os arquivos `assets/images/gatos/exercicio-<chave>.webp` (ou PNG) se a infraestrutura do #114 estiver na main; manter a patinha na ausência de arte.
-- [ ] Otimizar tamanho, testar Android/web e temas claro/escuro.
+- [ ] Abdominal
+- [ ] Agachamento
+- [ ] Leg press
+- [ ] Supino
+- [ ] Puxada
+- [ ] Remada
+- [ ] Rosca
+- [ ] Prancha
+- [ ] Esteira
+- [ ] Extensora
+- [ ] Adutora
+- [ ] Abdutora
+- [ ] Flexora
+- [ ] Panturrilha
+- [ ] Crucifixo
+- [ ] Crossover
+- [ ] Elevação lateral/frontal de braços
+- [ ] Elevação pélvica
+- [ ] Tríceps
 
-Nenhuma arte nova solicitada nesta etapa.
+O gatinho representa a família, não a execução de uma variação específica. Por exemplo, Supra, Infra e Oblíquo usam a arte de Abdominal; não criar uma arte para cada variação de pegada, carga, direção ou equipamento. Famílias fora da lista mantêm a patinha padrão. Antes de gerar, conferir se já existe uma arte aprovada e reaproveitável.
 
 ## Estado
-Planejado. Não implementar nem mesclar até autorização da mantenedora. Atualizar esta branch com a main antes de iniciar o desenvolvimento.
+
+19 famílias na fila de produção. Nenhuma imagem foi gerada ou adicionada nesta etapa. Confirmar a prévia antes de integrar imagens, manter o formato transparente em WebP/PNG e verificar claro/escuro. O PR continua em rascunho.
