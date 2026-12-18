@@ -1,3 +1,8 @@
+# Correções — ícones e lembretes
+
+- Removidos cantos e bordas brancas embutidos na arte do ícone; preservada a gatinha original, com fundo rosa contínuo e ícone grande das notificações arredondado.
+- Lembretes no Android e no PWA percorrem todas as frases em ordem aleatória antes de repetir, guardando o ciclo entre execuções.
+
 # Novidades — Login Google (em desenvolvimento)
 
 - Integração inicial da Conta Miau por OAuth com PKCE e o mesmo cliente público no Android e Web.

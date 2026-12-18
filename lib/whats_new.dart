@@ -13,6 +13,12 @@ class WhatsNewScreen extends StatelessWidget {
       description:
           'Use Esqueci minha senha na Conta Miau, informe o código recebido por e-mail e escolha uma nova senha.',
     ),
+    (
+      icon: Icons.notifications_active_outlined,
+      title: 'Ícones e lembretes',
+      description:
+          'Ícones sem bordas brancas e frases de incentivo variadas, sem repetir até percorrer todas as opções.',
+    ),
     if (trainingOAuthEnabled)
       (
         icon: Icons.account_circle_outlined,
