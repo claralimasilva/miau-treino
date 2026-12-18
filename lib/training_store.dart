@@ -1,18 +1,12 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'active_session.dart';
 import 'app_settings.dart';
 import 'models.dart';
-import 'platform_support.dart';
 import 'workout_rating.dart';
-import 'widget_snapshot.dart';
-
-const homeWidgetChannel = MethodChannel('com.clara.miautreino/home_widget');
 
 class TrainingStore extends ChangeNotifier {
   TrainingStore({
@@ -81,7 +75,6 @@ class TrainingStore extends ChangeNotifier {
   static const _namePromptedKey = 'miau_treino_name_prompted_v1';
 
   static const _genderKey = 'miau_treino_gender';
-  static const _widgetNextWorkoutKey = 'miau_treino_widget_next_workout_v1';
 
   /// Copy of a saved text that could not be read completely. Kept until the
   /// user erases all data, so nothing is lost if a later version (or manual
@@ -109,7 +102,6 @@ class TrainingStore extends ChangeNotifier {
     final preferences = await SharedPreferences.getInstance();
     await _checkedString(preferences, activeSessionKey, session.encode());
     _activeSession = session;
-    if (isAndroidPlatform) await _refreshHomeWidget();
     _changed();
   });
 
@@ -120,22 +112,8 @@ class TrainingStore extends ChangeNotifier {
       throw StateError('Não foi possível encerrar a sessão local.');
     }
     _activeSession = null;
-    if (isAndroidPlatform) await _refreshHomeWidget();
     _changed();
   });
-
-  /// Reload only the session after the native widget has yielded ownership.
-  Future<ActiveSession?> reloadWidgetSession() async {
-    await waitForWrites();
-    final preferences = await SharedPreferences.getInstance();
-    await preferences.reload();
-    final session = ActiveSession.tryDecode(
-      preferences.getString(activeSessionKey),
-    );
-    _activeSession = session;
-    _changed();
-    return session;
-  }
 
   void forgetSavedSession(String? id) {
     if (id != null && _data.history.any((record) => record.id == id)) {
@@ -170,7 +148,6 @@ class TrainingStore extends ChangeNotifier {
   );
   TrainingData get data => _data;
   bool workoutRouteActive = false;
-  VoidCallback? openActiveWidgetExercise;
   bool get workoutActive => workoutRouteActive || _activeSession != null;
   bool _cloudApplying = false;
   bool _disposed = false;
@@ -186,34 +163,6 @@ class TrainingStore extends ChangeNotifier {
     if (_cloudApplying == value) return;
     _cloudApplying = value;
     if (!_disposed) notifyListeners();
-  }
-
-  Future<void> _refreshHomeWidget() async {
-    try {
-      final preferences = await SharedPreferences.getInstance();
-      final saved = await preferences.setString(
-        _widgetNextWorkoutKey,
-        _data.nextWorkout?.name ?? '',
-      );
-      final next = _data.nextWorkout;
-      final snapshotSaved = await preferences.setString(
-        'miau_treino_widget_suggestion_v1',
-        next == null ? '' : jsonEncode(workoutWidgetSnapshot(next)),
-      );
-      final catalogSaved = await preferences.setString(
-        'miau_treino_widget_catalog_v1',
-        jsonEncode([
-          for (final workout in _data.workouts) workoutWidgetSnapshot(workout),
-        ]),
-      );
-      if (saved && snapshotSaved && catalogSaved) {
-        await homeWidgetChannel.invokeMethod<void>('refresh');
-      }
-    } on PlatformException {
-      // Widget updates are independent of saving training data.
-    } on MissingPluginException {
-      // The home screen widget is Android-only.
-    }
   }
 
   Future<void> load() async {
@@ -259,7 +208,6 @@ class TrainingStore extends ChangeNotifier {
       }
     }
     _changed();
-    if (isAndroidPlatform) unawaited(_refreshHomeWidget());
   }
 
   Future<void> _keepRecoveryCopy(
@@ -291,7 +239,6 @@ class TrainingStore extends ChangeNotifier {
     _activeSession = null;
     _data = TrainingData(workouts: starterWorkouts(), history: const []);
     _changed();
-    if (isAndroidPlatform) unawaited(_refreshHomeWidget());
   });
 
   Future<void> _commitData(TrainingData next) async {
@@ -299,7 +246,6 @@ class TrainingStore extends ChangeNotifier {
     await _checkedString(preferences, _storageKey, next.encode());
     _data = next;
     _changed();
-    if (isAndroidPlatform) unawaited(_refreshHomeWidget());
   }
 
   Future<void> saveUserName(String value) => _serial(() async {
@@ -323,7 +269,6 @@ class TrainingStore extends ChangeNotifier {
     _userName = name;
     _namePrompted = true;
     _changed();
-    if (isAndroidPlatform) unawaited(_refreshHomeWidget());
   });
 
   Future<void> saveWorkout(Workout updated) => _serial(() async {
@@ -491,7 +436,6 @@ class TrainingStore extends ChangeNotifier {
     _namePrompted = namePrompted;
     _gender = gender;
     _changed();
-    if (isAndroidPlatform) unawaited(_refreshHomeWidget());
   });
 
   Future<void> _recoverRestore(SharedPreferences preferences) async {

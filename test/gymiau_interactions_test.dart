@@ -214,7 +214,13 @@ void main() {
     await tester.enterText(_panelField(), 'Bom treino!');
     await tester.tap(find.byTooltip('Enviar comentário'));
     await tester.pumpAndSettle();
-    expect(find.text('Bom treino!'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(GymiauComments),
+        matching: find.text('Bom treino!'),
+      ),
+      findsOneWidget,
+    );
     expect(last?['comment_count'], 1);
     expect(operations, ['list', 'comment', 'list']);
     await tester.enterText(_panelField(), 'Meu próximo comentário');
@@ -305,7 +311,13 @@ void main() {
     expect(tester.widget<TextField>(_panelField()).controller!.text, isEmpty);
     await tester.tap(find.text('Tentar novamente'));
     await tester.pumpAndSettle();
-    expect(find.text('Bom treino!'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(GymiauComments),
+        matching: find.text('Bom treino!'),
+      ),
+      findsOneWidget,
+    );
     expect(last?['comment_count'], 1);
     expect(operations, ['list', 'comment', 'list', 'list']);
     expect(tester.takeException(), isNull);
@@ -352,7 +364,7 @@ void main() {
             user: user,
             group: draft,
             post: draft,
-            summary: summary(comments: 41),
+            summary: {...summary(comments: 41), 'recent_comments': const []},
             admin: false,
             onChanged: (_) {},
           ),

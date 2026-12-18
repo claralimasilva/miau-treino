@@ -8,15 +8,14 @@
 - Mostra só a próxima meta de cada sequência e a medalha do maior nível já atingido.
 - Agrupa as medalhas desbloqueadas por mês, com as mais recentes primeiro.
 
-# Correções — Widgets e descanso
+# Correções — Descanso
 
-- Os quatro formatos Android priorizam o exercício atual e seguem a paleta e o modo de exibição do app.
-- O app e o widget permitem acrescentar 15 segundos ao descanso atual; Pular descanso continua disponível. A duração da ficha não muda.
+- O app permite acrescentar 15 segundos ao descanso atual; Pular descanso continua disponível. A duração da ficha não muda.
 
 # Correções — Reprodução e Ajustes
 
 - Mantém o minirreprodutor visível quando a pausa é feita dentro dele e durante transições curtas de faixa. A pausa feita fora do Miau Treino recolhe o player.
-- Move as opções de Widgets para Aparência, alinha as setas dos Ajustes e separa visualmente o Minirreprodutor.
+- Alinha as setas dos Ajustes e separa visualmente o Minirreprodutor.
 
 # Correções — Minirreprodutor
 
@@ -35,11 +34,6 @@
 - Legendas exibidas antes da imagem nas publicações, inclusive ao abrir os detalhes.
 - Reações e comentários privados por grupo, com contagens, seleção animada, edição própria e moderação. Disponíveis após a implantação validada do banco.
 - Toque no card Treino de hoje para abrir a ficha sem iniciar a sessão.
-
-# Correções — widgets no modo escuro
-
-- O texto, o cronômetro, os ícones e os fundos dos widgets Android usam a mesma paleta.
-- Botões e cartões ganharam contornos mais visíveis no escuro, nos temas Original e Neutro.
 
 # Correções — ícones e lembretes
 
@@ -82,15 +76,7 @@
 - Ativação opcional de notificações no próprio Welcome; sem pop-ups adicionais de configuração inicial.
 - Seis paletas de cores do Miauboxd: Original, Neutro, Lavanda, Matcha, Pêssego e Céu.
 - Escolha entre modo claro, escuro ou automático; a preferência é salva no dispositivo.
-- As cores dos widgets Android continuam independentes. Login Google ainda não ativado.
-
-# Novidades — Widgets Android (em desenvolvimento)
-
-- Quatro formatos redesenhados com patinha, tema rosa/neutro e destaque independente para o exercício atual.
-- Iniciar treino abre confirmação; Feito conclui o exercício inteiro e Desfazer preserva séries anteriores.
-- Descanso sincronizado com a sessão, com ajuste de ±15 s nos formatos que comportam os controles.
-- Abra a sessão atual pelo widget ou pela notificação de descanso; progresso persistido e proteção contra ações concorrentes.
-- Validação física dos layouts em launchers Android pendente.
+- Login Google ainda não ativado.
 
 # Novidades — Miau Treino Web / iPhone (em desenvolvimento)
 

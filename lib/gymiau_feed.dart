@@ -15,6 +15,7 @@ import 'gymiau_compose.dart';
 import 'gymiau_my_posts.dart';
 import 'gymiau_interactions.dart';
 import 'gymiau_posts.dart';
+import 'gymiau_view_cache.dart';
 
 class GymiauFeed extends StatefulWidget {
   const GymiauFeed({
@@ -45,6 +46,7 @@ class _GymiauFeedState extends State<GymiauFeed> {
   bool _rankingBusy = false;
   String _period = 'week';
   Map<String, dynamic>? _ranking;
+  DateTime? _rankingLoaded;
   String? _rankingError;
   int _tab = 0;
   bool _busy = false;
@@ -57,7 +59,14 @@ class _GymiauFeedState extends State<GymiauFeed> {
   @override
   void initState() {
     super.initState();
-    _load();
+    final cached = gymiauFeedViews.peek(_api.cloud, widget.user, _group.id);
+    if (cached != null) {
+      _group = cached.value.group;
+      _rows = List.of(cached.value.rows);
+      _more = _rows.length == 20;
+      _verified = true;
+    }
+    if (cached == null || !cached.fresh) _load();
   }
 
   Future<void> _load({bool append = false}) async {
@@ -65,7 +74,7 @@ class _GymiauFeedState extends State<GymiauFeed> {
     setState(() {
       _busy = true;
       _error = null;
-      if (!append || !_valid) {
+      if (!_verified || !_valid) {
         _rows = [];
         _more = false;
         _generation++;
@@ -80,28 +89,38 @@ class _GymiauFeedState extends State<GymiauFeed> {
       if (!_valid) {
         throw const CloudFailure('A conta mudou. Entre novamente.');
       }
-      if (trainingCloudBusy) {
-        throw const CloudFailure(
-          'A Conta Miau está sincronizando. Tente novamente.',
-        );
-      }
-      trainingCloudBusy = true;
-      late final List<Map<String, dynamic>> page;
-      GymiauGroup? updated;
-      try {
-        if (!append) {
-          updated = GymiauGroup.fromJson(
-            await GymiauClient(_api.cloud).groupView(widget.user, _group.id),
+      final cloud = _api.cloud;
+      final user = widget.user;
+      final group = _group.id;
+      Future<({GymiauGroup group, List<Map<String, dynamic>> rows})>
+      fetch() async {
+        if (trainingCloudBusy) {
+          throw const CloudFailure(
+            'A Conta Miau está sincronizando. Tente novamente.',
           );
         }
-        page = await _api.feed(
-          widget.user,
-          _group.id,
-          before: append && _rows.isNotEmpty ? _rows.last : null,
-        );
-      } finally {
-        trainingCloudBusy = false;
+        trainingCloudBusy = true;
+        try {
+          final current = append
+              ? _group
+              : GymiauGroup.fromJson(
+                  await GymiauClient(cloud).groupView(user, group),
+                );
+          final rows = await _api.feed(
+            user,
+            group,
+            before: append && _rows.isNotEmpty ? _rows.last : null,
+          );
+          return (group: current, rows: rows);
+        } finally {
+          trainingCloudBusy = false;
+        }
       }
+
+      final result = append
+          ? await fetch()
+          : await gymiauFeedViews.read(cloud, user, group, fetch);
+      final page = result.rows;
       if (!mounted || !_valid) return;
       final unique = <String, Map<String, dynamic>>{
         if (append)
@@ -109,12 +128,16 @@ class _GymiauFeedState extends State<GymiauFeed> {
         for (final row in page) row['id'] as String: row,
       };
       setState(() {
-        if (updated != null) _group = updated;
+        _group = result.group;
         _verified = true;
         _rows = unique.values.toList();
         _more = page.length == 20;
       });
     } catch (error) {
+      if (!append) {
+        gymiauFeedViews.invalidate(_api.cloud, widget.user, _group.id);
+        gymiauCommentViews.invalidate(_api.cloud, widget.user);
+      }
       if (mounted) {
         setState(() {
           _rows = [];
@@ -160,6 +183,11 @@ class _GymiauFeedState extends State<GymiauFeed> {
     setState(() => _busy = true);
     try {
       await _api.moderate(widget.user, _group.id, row['id'] as String);
+      gymiauFeedViews.invalidate(_api.cloud, widget.user, _group.id);
+      gymiauCommentViews.invalidate(_api.cloud, widget.user, (
+        _group.id,
+        row['id'] as String,
+      ));
       if (mounted && _valid) {
         setState(() => _rows.removeWhere((item) => item['id'] == row['id']));
       }
@@ -178,14 +206,19 @@ class _GymiauFeedState extends State<GymiauFeed> {
 
   Future<void> _compose() async {
     await showGymiauComposer(context);
-    if (mounted) await _load();
+    if (mounted) await _refreshAfterMutation();
   }
 
   Future<void> _manage() async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => GymiauMyPosts(user: widget.user)),
     );
-    if (mounted) await _load();
+    if (mounted) await _refreshAfterMutation();
+  }
+
+  Future<void> _refreshAfterMutation() async {
+    final cached = gymiauFeedViews.peek(_api.cloud, widget.user, _group.id);
+    if (cached?.fresh != true) await _load();
   }
 
   Future<void> _loadRanking([String? period]) async {
@@ -209,7 +242,10 @@ class _GymiauFeedState extends State<GymiauFeed> {
         _api.cloud,
       ).ranking(widget.user, _group.id, selected);
       if (!mounted || !_valid || generation != _generation) return;
-      setState(() => _ranking = result);
+      setState(() {
+        _ranking = result;
+        _rankingLoaded = DateTime.now();
+      });
     } catch (error) {
       if (mounted && generation == _generation) {
         setState(
@@ -293,18 +329,25 @@ class _GymiauFeedState extends State<GymiauFeed> {
       }
     }
     if (!mounted || !_valid) return;
+    gymiauFeedViews.invalidate(_api.cloud, widget.user, _group.id);
+    gymiauCommentViews.invalidate(_api.cloud, widget.user);
     await _load();
     if (_tab == 2 && _verified) await _loadMembers();
   }
 
   void _updateInteractions(String post, Map<String, dynamic> summary) {
     if (!mounted || !_valid || !_verified) return;
-    setState(() {
-      _rows = [
-        for (final row in _rows)
-          if (row['id'] == post) {...row, 'interactions': summary} else row,
-      ];
-    });
+    List<Map<String, dynamic>> update(List<Map<String, dynamic>> rows) => [
+      for (final row in rows)
+        if (row['id'] == post) {...row, 'interactions': summary} else row,
+    ];
+    gymiauFeedViews.update(
+      _api.cloud,
+      widget.user,
+      _group.id,
+      (value) => (group: value.group, rows: update(value.rows)),
+    );
+    setState(() => _rows = update(_rows));
   }
 
   Future<void> _openPost(Map<String, dynamic> row) async {
@@ -356,7 +399,13 @@ class _GymiauFeedState extends State<GymiauFeed> {
         tabAlignment: TabAlignment.start,
         onTap: (index) {
           setState(() => _tab = index);
-          if (index == 1) _loadRanking();
+          if (index == 1 &&
+              (_ranking == null ||
+                  _rankingLoaded == null ||
+                  DateTime.now().difference(_rankingLoaded!) >=
+                      GymiauViewCache.freshFor)) {
+            _loadRanking();
+          }
           if (index == 2 && _members == null) _loadMembers();
         },
         tabs: const [
@@ -504,7 +553,7 @@ class _GymiauFeedState extends State<GymiauFeed> {
   );
 
   Widget _status() {
-    if (_busy) {
+    if (_busy && !_verified) {
       return const Padding(
         padding: EdgeInsets.all(24),
         child: Center(child: CircularProgressIndicator()),
@@ -521,6 +570,7 @@ class _GymiauFeedState extends State<GymiauFeed> {
         ],
       );
     }
+    if (_busy) return const SizedBox.shrink();
     if (_rows.isEmpty) {
       return Padding(
         padding: const EdgeInsets.all(24),

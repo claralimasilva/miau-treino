@@ -9,7 +9,7 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.permission.HealthPermission
 
-// Isolated Activity keeps existing FlutterActivity, widget and document flows unchanged.
+// Isolated Activity keeps existing FlutterActivity and document flows unchanged.
 class FitnessPermissionActivity : ComponentActivity() {
     private val launcher = registerForActivityResult(
         PermissionController.createRequestPermissionResultContract(),

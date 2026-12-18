@@ -9,6 +9,7 @@ import 'gymiau_client.dart';
 import 'gymiau_compose.dart';
 import 'gymiau_my_posts.dart';
 import 'gymiau_feed.dart';
+import 'gymiau_view_cache.dart';
 import 'gymiau_avatar.dart';
 import 'gymiau_invite.dart';
 import 'gymiau_actions.dart';
@@ -106,6 +107,10 @@ class _GymiauScreenState extends State<GymiauScreen> {
       }
       if (user == null) return;
       final data = await GymiauClient(_cloud).load(user, operation, payload);
+      if (operation != 'list') {
+        gymiauFeedViews.invalidate(_cloud, user);
+        gymiauCommentViews.invalidate(_cloud, user);
+      }
       if (mounted && _cloud.userId == user) {
         _data = data;
         _lastLoaded = DateTime.now();

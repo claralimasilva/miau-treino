@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:miau_treino/main.dart';
+import 'package:miau_treino/miau_icon.dart';
 import 'package:miau_treino/models.dart';
 import 'package:miau_treino/training_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -23,6 +24,36 @@ const _data = TrainingData(
 );
 
 void main() {
+  testWidgets('Treinos usa só o fundo circular no tema escuro', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'miau_treino_data_v1': _data.encode(),
+      'miau_treino_name_prompted_v1': true,
+    });
+    final platform = tester.binding.platformDispatcher;
+    platform.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(platform.clearPlatformBrightnessTestValue);
+    await initializeDateFormatting('pt_BR');
+    await tester.pumpWidget(const MiauTreinoApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Treinos'));
+    await tester.pumpAndSettle();
+
+    final glyph = find.byKey(const ValueKey('saved-workout-icon')).first;
+    final badge = find
+        .ancestor(of: glyph, matching: find.byType(Container))
+        .first;
+    expect(tester.widget<MiauIcon>(glyph).color, isNotNull);
+    expect(Theme.of(tester.element(glyph)).brightness, Brightness.dark);
+    expect(
+      (tester.widget<Container>(badge).decoration as BoxDecoration).shape,
+      BoxShape.circle,
+    );
+    expect(
+      find.descendant(of: glyph, matching: find.byType(Container)),
+      findsNothing,
+    );
+  });
+
   testWidgets('Treinos card opens the same ficha as Hoje without starting', (
     tester,
   ) async {

@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'models.dart';
-import 'widget_snapshot.dart';
 
 /// Snapshot of a workout in progress, saved after every change so the
 /// session survives Android killing the app in the background.
@@ -49,18 +48,14 @@ class ActiveSession {
     'started': started.toIso8601String(),
     'completed': completed,
     'exerciseIndex': exerciseIndex,
-    'widget': workoutWidgetSnapshot(
-      workout,
-      completed: completed,
-      exerciseIndex: exerciseIndex,
-      restEndsAt: restEndsAt,
-    ),
     if (id != null) 'id': id,
     if (performedSets != null)
       'performedSets': performedSets!.map((set) => set.toJson()).toList(),
     if (weeklyPlan != null) 'weeklyPlan': weeklyPlan!.toJson(),
     if (lastActivity != null) 'lastActivity': lastActivity!.toIso8601String(),
     if (restEndsAt != null) 'restEndsAt': restEndsAt!.toIso8601String(),
+    if (restEndsAt != null)
+      'restDeadlineMs': restEndsAt!.millisecondsSinceEpoch,
     if (restNotificationId != null) 'restNotificationId': restNotificationId,
     if (beforeCheck.isNotEmpty) 'beforeCheck': beforeCheck,
     if (timedDeadlines.isNotEmpty)

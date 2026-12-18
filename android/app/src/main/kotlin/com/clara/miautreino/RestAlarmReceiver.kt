@@ -19,7 +19,6 @@ class RestAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.data?.schemeSpecificPart ?: return
         RestAlarm.deliverFromReceiver(context, id)
-        WorkoutWidgetProvider.refresh(context)
     }
 }
 
@@ -66,7 +65,7 @@ internal object RestAlarm {
     }
 
     // Restore only the existing pending token, never recreate a consumed
-    // alarm from an old session (the widget and Flutter may already have delivered it).
+    // alarm from an old session (the receiver or Flutter may already have delivered it).
     fun restoreAfterBootOrClockChange(context: Context) {
         val preferences = preferences(context)
         val id = preferences.getString(PENDING_REST, null) ?: return
@@ -78,7 +77,7 @@ internal object RestAlarm {
         if (flutter.contains("flutter.miau_treino_restore_journal_v1") ||
             !flutter.getBoolean("flutter.miau_notifications_enabled", false) ||
             session?.optString("restNotificationId") != id ||
-            session?.optJSONObject("widget")?.optLong("deadline") != deadline) {
+            restDeadlineFromSession(session) != deadline) {
             cancel(context, id)
             return
         }
@@ -110,7 +109,7 @@ internal object RestAlarm {
         // replacement schedule, or arrive after the app dies in that gap.
         if (session != null && session.optString("restNotificationId") == id &&
             !flutter.contains("flutter.miau_treino_restore_journal_v1")) {
-            val saved = session.optJSONObject("widget")?.optLong("deadline") ?: 0L
+            val saved = restDeadlineFromSession(session) ?: 0L
             if (saved > scheduled && saved > System.currentTimeMillis()) {
                 schedule(context, id, saved)
                 return
@@ -171,8 +170,7 @@ internal object RestAlarm {
             Notification.Builder(context).setSound(sound).setDefaults(Notification.DEFAULT_VIBRATE)
         }
         val openApp = Intent(context, MainActivity::class.java)
-            .setAction(WorkoutWidgetProvider.OPEN_TODAY)
-            .setData(Uri.parse("miau-widget://rest-finished"))
+            .setAction(Intent.ACTION_MAIN)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val openAppOnTap = PendingIntent.getActivity(
             context,

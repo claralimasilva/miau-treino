@@ -1,7 +1,11 @@
--- Rollback: restore the two original function definitions from batch_18_01 only; never rerun its CREATE TABLE statements.
+-- Rollback: restore the two original function definitions from batch_18_01 only;
+-- then drop reactions.page_cursor (which drops its index). Never rerun CREATE TABLE.
 begin;
-create index gymiau_reactions_page_idx
-  on gymiau_private.reactions(post_id,group_id,updated_at desc,user_id desc);
+-- The client calls its cursor field before_user; keep the shape but never return an auth UUID.
+alter table gymiau_private.reactions
+  add column page_cursor uuid not null default pg_catalog.gen_random_uuid();
+create unique index gymiau_reactions_page_idx
+  on gymiau_private.reactions(post_id,group_id,updated_at desc,page_cursor desc);
 create or replace function gymiau_private.interaction_summary(actor uuid,gid uuid,pid uuid)
 returns jsonb language sql stable set search_path=''
 as $fn$
@@ -64,14 +68,14 @@ begin
       raise exception 'Invalid cursor' using errcode='22023';
     end if;
     with limited as (
-      select r.updated_at,r.user_id,r.reaction,p.display_name as author_name
+      select r.updated_at,r.page_cursor,r.reaction,p.display_name as author_name
       from gymiau_private.reactions r
       join gymiau_private.profiles p on p.user_id=r.user_id
       where r.post_id=pid and r.group_id=gid
-        and (cursor_time is null or (r.updated_at,r.user_id)<(cursor_time,cursor_id))
-      order by r.updated_at desc,r.user_id desc limit 21
+        and (cursor_time is null or (r.updated_at,r.page_cursor)<(cursor_time,cursor_id))
+      order by r.updated_at desc,r.page_cursor desc limit 21
     ), numbered as (
-      select *,row_number() over (order by updated_at desc,user_id desc) as n
+      select *,row_number() over (order by updated_at desc,page_cursor desc) as n
       from limited
     )
     select jsonb_build_object(
@@ -79,7 +83,7 @@ begin
         jsonb_build_object('author_name',author_name,'reaction',reaction,'updated_at',updated_at)
         order by n) filter (where n<=20),'[]'::jsonb),
       'next_cursor',case when count(*)>20 then
-        (jsonb_agg(jsonb_build_object('before_time',updated_at,'before_user',user_id))
+        (jsonb_agg(jsonb_build_object('before_time',updated_at,'before_user',page_cursor))
           filter (where n=20))->0
       else null end)
     into result from numbered;

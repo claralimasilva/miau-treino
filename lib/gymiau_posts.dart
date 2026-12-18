@@ -112,11 +112,56 @@ class GymiauPosts {
         code: 'gymiau_interaction_denied',
       );
     }
+    if (operation == 'reaction_list' && response.statusCode == 400) {
+      // Only the installed Batch 18 rejection means names are unsupported.
+      // Transport and permission errors still follow their usual UI states.
+      try {
+        if (jsonDecode(response.body) case {
+          'code': '22023',
+          'message': 'Invalid interaction',
+        }) {
+          throw const CloudFailure(
+            'Lista de reações ainda indisponível.',
+            code: 'gymiau_reaction_list_unavailable',
+          );
+        }
+      } on FormatException {
+        // A non-PostgREST response is not a capability signal.
+      }
+    }
     if (response.statusCode != 200) {
       throw const CloudFailure('Não foi possível concluir a interação.');
     }
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
+
+  Future<List<Map<String, dynamic>>> recentComments(
+    String user,
+    String group,
+    String post,
+  ) async {
+    // The installed endpoint returns its newest page by default. Ask for no
+    // cursor and keep only preview fields (not avatars or permissions).
+    final result = await interaction(user, group, post, 'list');
+    final rows = result['recent_comments'] ?? result['comments'];
+    if (rows is! List) throw const FormatException('Comentários inválidos.');
+    return commentPreviewRows(rows);
+  }
+
+  static List<Map<String, dynamic>> commentPreviewRows(List<dynamic> rows) => [
+    for (final row in rows.take(3))
+      if (row case {
+        'id': final String id,
+        'body': final String body,
+        'author_name': final String author,
+      })
+        <String, dynamic>{
+          'id': id,
+          'body': body,
+          'author_name': author,
+          'created_at': row['created_at'],
+        },
+  ];
 
   Uri _objectUri(String path, {bool download = false}) {
     final parts = path.split('/');

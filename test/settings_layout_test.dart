@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:miau_treino/main.dart';
 import 'package:miau_treino/settings_chevron.dart';
-import 'package:miau_treino/training_store.dart';
 import 'package:miau_treino/workout_media.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -29,7 +28,6 @@ Future<void> _openSettings(WidgetTester tester, TargetPlatform platform) async {
   debugDefaultTargetPlatformOverride = platform;
   SharedPreferences.setMockInitialValues({
     'miau_treino_name_prompted_v1': true,
-    'miau_widget_neutral_v1': true,
   });
   await tester.binding.setSurfaceSize(const Size(320, 660));
   tester.platformDispatcher.textScaleFactorTestValue = 1.6;
@@ -65,49 +63,14 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
 }
 
 void main() {
-  testWidgets('Android widgets follow Appearance and keep the nested guide', (
+  testWidgets('Android appearance has no home-screen widget settings', (
     tester,
   ) async {
-    final messenger = tester.binding.defaultBinaryMessenger;
-    var refreshes = 0;
-    messenger.setMockMethodCallHandler(homeWidgetChannel, (call) async {
-      if (call.method == 'refresh') refreshes++;
-      return null;
-    });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(homeWidgetChannel, null),
-    );
-    workoutMediaControllerOverride = () =>
-        WorkoutMediaController(bridge: _SettingsBridge());
     await _openSettings(tester, TargetPlatform.android);
-    final appearance = _header('Aparência');
-    final widgets = _header('Widgets');
-    expect(widgets, findsNothing);
     await _tap(tester, find.text('Aparência'));
-    expect(
-      find.descendant(of: appearance, matching: find.text('Widgets')),
-      findsOneWidget,
-    );
-    expect(find.byType(SwitchListTile), findsNothing);
-    expect(
-      tester.getCenter(_arrow(widgets)).dx,
-      closeTo(tester.getCenter(_arrow(appearance)).dx, .01),
-    );
-    await _tap(tester, find.text('Widgets'));
-    expect(find.text('Segue a aparência do app'), findsOneWidget);
-    expect(find.widgetWithText(SwitchListTile, 'Tema neutro'), findsNothing);
-    await _tap(tester, find.widgetWithText(ChoiceChip, 'Lavanda'));
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString('miau_palette'), 'lavender');
-    expect(prefs.getBool('miau_widget_neutral_v1'), isTrue);
-    expect(refreshes, 1);
-    await _tap(tester, find.text('Como adicionar um widget'));
-    expect(find.text('Widgets na tela inicial'), findsOneWidget);
-    await _tap(tester, find.text('Fechar'));
-    await _tap(tester, find.text('Aparência'));
+    expect(find.text('Widgets'), findsNothing);
     expect(find.text('Como adicionar um widget'), findsNothing);
-    await _tap(tester, find.text('Aparência'));
-    expect(find.text('Como adicionar um widget'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'Lavanda'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

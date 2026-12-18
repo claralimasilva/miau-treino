@@ -1,7 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:miau_treino/main.dart';
@@ -40,14 +39,9 @@ void main() {
     );
   });
 
-  testWidgets('Aparência saves palette and mode before refreshing Android', (
-    tester,
-  ) async {
+  testWidgets('Aparência saves palette and mode on Android', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    const channel = MethodChannel('com.clara.miautreino/home_widget');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     SharedPreferences.setMockInitialValues({
       'miau_treino_data_v1': const TrainingData(
         workouts: [],
@@ -56,20 +50,8 @@ void main() {
       'miau_treino_name_prompted_v1': true,
       'miau_palette': 'original',
       'theme_mode': 'system',
-      'miau_widget_neutral_v1': true,
     });
     final preferences = await SharedPreferences.getInstance();
-    final appearances = <(String?, String?)>[];
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'refresh') {
-        appearances.add((
-          preferences.getString('miau_palette'),
-          preferences.getString('theme_mode'),
-        ));
-      }
-      return null;
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await initializeDateFormatting('pt_BR');
     await tester.pumpWidget(const MiauTreinoApp());
     await tester.pumpAndSettle();
@@ -89,8 +71,8 @@ void main() {
       await tester.tap(chip);
       await tester.pumpAndSettle();
     }
-    expect(appearances, [('lavender', 'system'), ('lavender', 'dark')]);
-    expect(preferences.getBool('miau_widget_neutral_v1'), isTrue);
+    expect(preferences.getString('miau_palette'), 'lavender');
+    expect(preferences.getString('theme_mode'), 'dark');
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

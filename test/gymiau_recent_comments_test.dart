@@ -181,6 +181,98 @@ void main() {
     expect(panelNewest, findsOneWidget);
   });
 
+  testWidgets('legacy feed shows comments and honest reaction fallback', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(480, 1500);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final operations = <String>[];
+    const summary = {
+      'comment_count': 2,
+      'reactions': {'like': 1},
+      'my_reaction': null,
+    };
+    final transport = MockClient((request) async {
+      final endpoint = request.url.path;
+      if (endpoint.contains('/storage/')) return http.Response('{}', 404);
+      if (endpoint.endsWith('gymiau_group_view')) return groupHeader();
+      if (endpoint.endsWith('gymiau_group_feed')) {
+        return http.Response(
+          jsonEncode({
+            'posts': [
+              {
+                'id': draft,
+                'published_at': '2026-12-16T00:00:00Z',
+                'object_path': path,
+                'caption': 'Foto do treino',
+                'kind': 'photo',
+                'author_name': 'Postador',
+                'mine': false,
+                'interactions': summary,
+              },
+            ],
+          }),
+          200,
+        );
+      }
+      expect(endpoint, endsWith('gymiau_post_interaction'));
+      final data = jsonDecode(request.body) as Map<String, dynamic>;
+      expect(data['expected_user'], user);
+      expect(data['group_id'], draft);
+      expect(data['post_id'], draft);
+      expect(data['payload'], isEmpty);
+      final operation = data['operation'] as String;
+      operations.add(operation);
+      if (operation == 'list') {
+        return http.Response(
+          jsonEncode({
+            ...summary,
+            'comments': [row('2', 'Mais novo'), row('1', 'Mais antigo')],
+          }),
+          200,
+        );
+      }
+      expect(operation, 'reaction_list');
+      return http.Response(
+        '{"code":"22023","message":"Invalid interaction","details":null}',
+        400,
+      );
+    });
+    addTearDown(transport.close);
+    final cloud = MiauCloud(transport, persistSession: false)
+      ..session = session();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GymiauFeed(
+          user: user,
+          group: const GymiauGroup(id: draft, name: 'Grupo', owner: true),
+          cloud: cloud,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Mais novo'), findsOneWidget);
+    expect(find.text('Mais antigo'), findsOneWidget);
+    expect(find.text('2 comentários'), findsOneWidget);
+    expect(operations, ['list']);
+    await tester.tap(find.text('1 reação'));
+    await tester.pumpAndSettle();
+    final sheet = find.byType(BottomSheet);
+    expect(
+      find.descendant(of: sheet, matching: find.text('Curtir')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sheet, matching: find.text('1')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('só a contagem'), findsOneWidget);
+    expect(find.text('Não foi possível carregar as reações.'), findsNothing);
+    expect(operations, ['list', 'reaction_list']);
+  });
+
   testWidgets('feed and post detail use only returned recent comments', (
     tester,
   ) async {

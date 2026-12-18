@@ -106,6 +106,14 @@ select '00000000-0000-0000-0000-000000000093',
   md5('reactor-fixture-'||n)::uuid,'like',now()
 from generate_series(1,21) n;
 
+do $cursor_default$
+begin
+ if (select count(distinct page_cursor) from gymiau_private.reactions) <> 21
+   or exists (select from gymiau_private.reactions
+      where page_cursor = user_id or substring(page_cursor::text from 15 for 1) <> '4')
+ then raise exception 'Reaction cursor must be a distinct random UUID per reaction'; end if;
+end $cursor_default$;
+
 set local role authenticated;
 do $page$
 declare
@@ -117,6 +125,7 @@ begin
  if has_table_privilege('authenticated','gymiau_private.comments','SELECT,INSERT,UPDATE,DELETE')
      or has_table_privilege('authenticated','gymiau_private.reactions','SELECT,INSERT,UPDATE,DELETE')
      or has_table_privilege('authenticated','gymiau_private.interaction_rate','SELECT,INSERT,UPDATE,DELETE')
+     or has_column_privilege('authenticated','gymiau_private.reactions','page_cursor','SELECT')
      or has_function_privilege('anon','public.gymiau_post_interaction(uuid,uuid,uuid,text,jsonb)','EXECUTE')
  then raise exception 'Unexpected direct interaction grants'; end if;
  perform set_config('request.jwt.claims','{}',true);
@@ -158,11 +167,15 @@ begin
  page:=public.gymiau_post_interaction(a,g,p,'reaction_list');
  if jsonb_array_length(page->'reactors') is distinct from 20
    or page->'next_cursor' = 'null'::jsonb
-   or (page->'reactors'->0)-array['author_name','reaction','updated_at'] <> '{}'::jsonb
-   or exists (select 1 from generate_series(0,18) n
-     where md5('reactor-fixture-'||split_part(page->'reactors'->n->>'author_name',' ',2))::uuid
-       <= md5('reactor-fixture-'||split_part(page->'reactors'->(n+1)->>'author_name',' ',2))::uuid)
- then raise exception 'Invalid reaction first page'; end if;
+   or exists (select 1 from jsonb_array_elements(page->'reactors') item
+     where item-array['author_name','reaction','updated_at'] <> '{}'::jsonb)
+   or (page->'next_cursor')-array['before_time','before_user'] <> '{}'::jsonb
+   or page->'next_cursor'->>'before_time' is distinct from page->'reactors'->19->>'updated_at'
+   or page->'next_cursor'->>'before_user' is null
+   or exists (select 1 from generate_series(1,21) n
+     where (page->'next_cursor'->>'before_user')::uuid=md5('reactor-fixture-'||n)::uuid)
+   or page is distinct from public.gymiau_post_interaction(a,g,p,'reaction_list')
+ then raise exception 'Invalid reaction page or auth UUID exposed in cursor'; end if;
  next_page:=public.gymiau_post_interaction(a,g,p,'reaction_list',page->'next_cursor');
  if jsonb_array_length(next_page->'reactors') is distinct from 1
    or next_page->'next_cursor' is distinct from 'null'::jsonb

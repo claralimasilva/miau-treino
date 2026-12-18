@@ -25,7 +25,6 @@ Usar contas de teste A e B, backups fictícios e cópia local antes de testar. N
 | APK | Kill/reboot, descanso, sessão curta e retomada | Retomar progresso e timer, oferecer salvar/descartar | Pendente |
 | Android 13+ e 14+ | Som, vibração, toque e alarme exato; permissões negadas | Avisos conforme permissões; sem alarme duplicado | Pendente |
 | APK | Horário habitual, dias, fuso e reboot | Lembrete 1h antes, somente nos dias escolhidos | Pendente |
-| APK | Widgets (4 tamanhos, temas, claro/escuro) | Atualiza próximo treino após edição/restore | Pendente |
 | APK | Atualizar release anterior para atual, checksum inválido, cancelar | Só instalar APK íntegro, manter dados | Pendente |
 | Chrome/Safari | PWA, offline, atualização com treino ativo, instalação | Sem reload forçado; comportamento conforme navegador | Pendente |
 

@@ -7,6 +7,10 @@ class MiauIcon extends StatelessWidget {
     : _showBadge = true,
       _selected = false;
 
+  const MiauIcon.bare(this.symbol, {super.key, this.color, this.size = 22})
+    : _showBadge = false,
+      _selected = false;
+
   const MiauIcon.navigation(this.symbol, {super.key, bool selected = false})
     : color = null,
       size = 24,
@@ -55,7 +59,9 @@ class MiauIcon extends StatelessWidget {
           ),
         );
       }
-      return ExcludeSemantics(child: Icon(_glyph, size: size));
+      return ExcludeSemantics(
+        child: Icon(_glyph, size: size, color: color),
+      );
     }
 
     final ink = color ?? Theme.of(context).colorScheme.primary;

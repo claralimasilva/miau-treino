@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:clock/clock.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -92,10 +93,7 @@ void main() {
       expect(updated['id'], original['id']);
       expect(updated['workout'], original['workout']);
       expect(updated['completed'], original['completed']);
-      expect(
-        (updated['widget'] as Map)['deadline'],
-        deadline.millisecondsSinceEpoch,
-      );
+      expect(updated['restDeadlineMs'], deadline.millisecondsSinceEpoch);
       expect(calls.map((call) => call.method), [
         'scheduleRestFinished',
         'scheduleRestFinished',
@@ -110,6 +108,28 @@ void main() {
       await tester.pumpAndSettle();
       final next = DateTime.parse(_snapshot(prefs)['restEndsAt'] as String);
       expect(next.difference(clock.now()).inSeconds, inInclusiveRange(19, 20));
+    });
+  });
+
+  testWidgets('Android session clock catches up after backgrounding', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    await withClock(tester.binding.clock, () async {
+      final prefs = await _startRest(tester, notifications: false);
+      final before = _snapshot(prefs);
+      expect(before.containsKey('restDeadlineMs'), isTrue);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump(const Duration(seconds: 25));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('Descanso'), findsNothing);
+      expect(find.text('Concluir série'), findsOneWidget);
+      final after = _snapshot(prefs);
+      expect(after['id'], before['id']);
+      expect(after['completed'], before['completed']);
+      expect(after.containsKey('restDeadlineMs'), isFalse);
     });
   });
 

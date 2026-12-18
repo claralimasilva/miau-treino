@@ -10,6 +10,7 @@ import 'cloud_auto.dart';
 import 'cloud_client.dart';
 import 'gymiau_client.dart';
 import 'gymiau_posts.dart';
+import 'gymiau_view_cache.dart';
 import 'gymiau_media.dart';
 
 /// Re-render only the first image frame; never upload the source file or EXIF.
@@ -238,6 +239,8 @@ class _GymiauComposerState extends State<_GymiauComposer> {
         caption: _caption.text.trim(),
         sessionId: widget.sessionId,
       );
+      gymiauFeedViews.invalidate(trainingCloudClient, widget.user);
+      gymiauMyPostViews.invalidate(trainingCloudClient, widget.user, 'mine');
       if (mounted) Navigator.pop(context, true);
     } catch (error) {
       if (mounted) {

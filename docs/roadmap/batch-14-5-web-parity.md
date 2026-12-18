@@ -13,7 +13,6 @@ Issue #134 (antes Batch 16). Executar antes do Batch 15 (#133). A branch parte d
 | Câmera/galeria e compartilhamento | gymiau_avatar.dart, gymiau_compose.dart, share_workout_card.dart | HEIC, permissões e fallback de download |
 | Instalação/atualização/offline | pwa_install_web.dart, pwa_update_web.dart, web/miau-sw.js | Safari instalado, cache e atualização segura |
 | Alarmes e lembretes | main.dart, app_settings.dart: canais nativos e condições kIsWeb | Alternativa web em primeiro plano e avaliação de Web Push |
-| Widgets | Android RemoteViews, widget_snapshot.dart | Controle rápido dentro do app, sem alegar widget iOS |
 | Health Connect | Batch 14 ainda não mesclado | Ver feed/ranking de check-ins; integração nativa não disponível no PWA |
 
 O inventário identifica caminhos no código, não confirma execução física. O teste existente de persistência de sessão no Chrome é uma base, não substitui Safari.
@@ -26,7 +25,7 @@ O inventário identifica caminhos no código, não confirma execução física. 
 5. Avaliar Web Push com consentimento, segurança e limitações de entrega; não alterar backend compartilhado sem revisão.
 6. CI e documentação; validação física registrada separadamente.
 
-Preservar modo offline, dados pessoais e todas as funções Android. Não iniciar redesign dos widgets Android neste batch.
+Preservar modo offline, dados pessoais e todas as funções Android.
 
 ## Etapa 2 — Descanso e suspensão no navegador
 
@@ -53,7 +52,7 @@ Preservar modo offline, dados pessoais e todas as funções Android. Não inicia
 ## Etapa 5 — Instalação e acesso rápido
 
 - iPhone/iPad: aviso dispensável com orientação real de Compartilhar → Adicionar à Tela de Início; Ajustes preserva acesso, instalação nativa quando navegador oferece prompt. Identificação inclui iPad em modo desktop. Sem simular instalação automática.
-- Aba Hoje no web: sessão salva tem prioridade sobre ficha sugerida, com exercício, progresso, descanso pelo prazo e botão Continuar treino. Voltar para Hoje sem encerrar grava a sessão antes de sair. Ações de série e descanso permanecem no controlador original após abrir o exercício, sem editar métricas por uma segunda rota. Não é widget nativo nem conclusão direta na aba Hoje.
+- Aba Hoje no web: sessão salva tem prioridade sobre ficha sugerida, com exercício, progresso, descanso pelo prazo e botão Continuar treino. Voltar para Hoje sem encerrar grava a sessão antes de sair. Ações de série e descanso permanecem no controlador original após abrir o exercício, sem editar métricas por uma segunda rota. A aba Hoje não conclui séries diretamente.
 - Cronômetros de exercícios por duração agora persistem prazo junto à sessão, filtrando exercícios removidos/concluídos na leitura. Navegação compacta em telas menores de 360 px. Teste de serialização e testes JS de detecção iOS/iPadOS acrescentados; Safari real e layout pendentes.
 
 ## Etapa 6 — Web Push (implementação preparada, implantação pendente)
@@ -75,7 +74,7 @@ Preservar modo offline, dados pessoais e todas as funções Android. Não inicia
 - Produção: migration batch_14_5_01_web_push aplicada; Edge Function miau-treino-web-push v1 implantada. Consulta confirmou RLS ativo, anon/authenticated sem acesso à tabela nem ao RPC de claim, service_role com acesso e zero inscrições; cron dedicado inexistente. O código exige flag de ativação e todos os segredos; não foi ativado nem testado envio real.
 - Security advisor: INFO de RLS sem políticas é intencional para a tabela exclusiva do serviço, e para as sete tabelas privadas Gymiau preexistentes. WARN preexistente sobre proteção de senhas vazadas no Auth compartilhado não alterado.
 - O conector não possui operação para gravar secrets de Edge Functions. Gerar VAPID em máquina confiável (por exemplo npx web-push@3.6.7 generate-vapid-keys), cadastrar as chaves e o segredo do cron conforme etapa 6, sem colá-los em issues, commits ou chats. A flag deve permanecer falsa até configurar o Vault e validar a função; só então ativar e agendar. A migração já está aplicada e não deve ser reaplicada.
-- Pendente: confirmar todos os checks da revisão final, testar autorização/entrega em navegador real, recuperação de senha, sincronização entre aparelhos, câmera HEIC e Safari instalado. O painel Hoje não conclui séries diretamente; abre o mesmo controlador de treino. O redesign dos widgets Android permanece no Batch 15.
+- Pendente: confirmar todos os checks da revisão final, testar autorização/entrega em navegador real, recuperação de senha, sincronização entre aparelhos, câmera HEIC e Safari instalado. O painel Hoje não conclui séries diretamente; abre o mesmo controlador de treino.
 
 ### Checklist físico (iPhone/iPad)
 1. Instalar e abrir pelo ícone; alternar temas, orientar tela e aumentar a fonte.
