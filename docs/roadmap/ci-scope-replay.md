@@ -13,11 +13,13 @@ Amostra em 18/12/2026. Rodei `scripts/ci_scope.py` contra pares de commits reais
 
 O tempo é do job histórico, não a soma dos testes nem a economia efetiva de uma pipeline. Os workflows correm em paralelo. No #151, se os mesmos tempos se repetissem para um **PR formado só pelo teste Chrome**, o smoke dispensado pouparia 6m26s de runner e a última verificação poderia terminar cerca de 3m42s mais cedo. O #151 inteiro não se qualifica, pois também mudou código usado no Android. Nenhum dos quatro PRs inteiros dispensaria o smoke com a regra analisada.
 
-## Primeiro corte recomendado
+## Primeiro corte implementado
 
-Dispensar **somente o smoke de abertura Android** para PRs cujo diff completo entre a base e a árvore de merge testada contenha exclusivamente `test/browser_backup_test.dart` e os dois helpers `test/support/backup_pwa_host_{stub,web}.dart`. Manter Flutter e Chrome nesses casos; o arquivo principal também testa JSON na VM. Documentação sozinha pode ser avaliada separadamente. Qualquer mistura com runtime, assets, workflow, dependências ou caminhos desconhecidos mantém o smoke. Falha na comparação mantém o smoke. O caminho executado manualmente, `main` e a publicação não mudam.
+O filtro de caminhos que já existia no workflow Android **já deixava fora** um PR formado só pelos testes de backup. O problema real era o workflow Web: ele usava a mesma decisão para a bateria Chrome e para a compilação, então podia pular ambos.
 
-Não tomar decisões a partir do último commit isolado enquanto ele fizer parte de um PR maior. Antes de ligar a regra, verificar também que um PR de teste de backup chama a bateria Chrome explicitamente: hoje a filtragem do workflow Web não inclui `test/**` de forma geral. Registrar explicitamente quando o smoke for dispensado; formato do resultado não deve parecer que o APK foi aberto.
+No PR, a CI agora compara a base com o checkout de merge. Se a mudança afeta código ou build Web, mantém Chrome e compilação. Se só afeta os testes da suíte Chrome ou seus helpers, roda Chrome sem compilar ou publicar um site. Diff inconclusivo mantém a validação completa. Eventos na main e publicação manual mantêm as condições anteriores.
+
+O smoke Android continua com os gatilhos existentes. Depois de uma execução bem-sucedida, o resumo registra commit e árvore para análise futura, sem autorizar reaproveitamento. Esse resumo não é, sozinho, uma prova confiável para pular checks. A cobertura do smoke para alterações isoladas de assets ou do próprio script de inicialização pode ser revisada separadamente. Nada muda no APK assinado ou na release.
 
 ## Reproduzir
 
@@ -29,4 +31,4 @@ python3 scripts/ci_scope.py \
   --head "$(git rev-parse b091989)" --mode pr
 ```
 
-Nenhum workflow de qualidade ou de release foi desativado.
+Nenhum workflow obrigatório ou de release foi desativado.

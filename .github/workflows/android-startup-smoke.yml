@@ -90,6 +90,18 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: bash scripts/android_startup_smoke.sh
+      - name: Record Android startup checkout (observation only)
+        if: success() && github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          tested="$(git rev-parse HEAD)"
+          test "$tested" = "$GITHUB_SHA"
+          tree="$(git rev-parse 'HEAD^{tree}')"
+          printf '### Android startup checkout (observation only)\n\n- Run: %s (attempt %s)\n- PR base: `%s`\n- Tested commit: `%s`\n- Tested tree: `%s`\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$PR_BASE" "$tested" "$tree" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload startup log
         if: always()
         uses: actions/upload-artifact@v4
