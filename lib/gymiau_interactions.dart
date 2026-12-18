@@ -1,3 +1,4 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -413,10 +414,21 @@ class _GymiauCommentsState extends State<GymiauComments> {
         _draftText = null;
       });
       widget.onChanged(result);
-      await _read();
+      try {
+        await _read();
+      } catch (_) {
+        if (mounted && _valid) {
+          setState(() {
+            _error = editing == null
+                ? 'Comentário enviado, mas não foi possível atualizar a lista.'
+                : 'Edição salva, mas não foi possível atualizar a lista.';
+          });
+        }
+      }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() => _error = 'Não foi possível atualizar. Tente novamente.');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -455,8 +467,9 @@ class _GymiauCommentsState extends State<GymiauComments> {
       }
       widget.onChanged(result);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() => _error = 'Não foi possível excluir o comentário.');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
