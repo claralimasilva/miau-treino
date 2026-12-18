@@ -286,7 +286,7 @@ void main() {
     expect(find.text('Publicação'), findsOneWidget);
     expect((feedReads, detailReads, imageReads, reactions), (1, 1, 2, 0));
 
-    await tester.tap(find.text('Reagir').hitTestable());
+    await tester.tap(find.widgetWithText(TextButton, 'Curtir').hitTestable());
     await tester.pumpAndSettle();
     expect(find.text('1 reação'), findsOneWidget);
     expect((feedReads, detailReads, imageReads, reactions), (1, 1, 2, 1));

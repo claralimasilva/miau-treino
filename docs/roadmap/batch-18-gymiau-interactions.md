@@ -17,9 +17,12 @@ Etapa 18.3: resumos incorporados ao feed/detalhe, controles visíveis somente qu
 
 Etapa 18.4: a barra agora abre junto de Reagir e é acessível por toque e teclado. A paginação preserva o cursor ao repetir uma página; cancelar uma edição preserva o rascunho anterior. Negação de acesso apaga os comentários da tela aberta. A validação do PostgreSQL descartável cobre também limite de frequência, grants e desempate no cursor. O PR inclui a ficha da tela Hoje (#154) para uma só atualização.
 
+Etapa 18.5: seis carinhas aprovadas no seletor; um toque em Curtir reage e um toque longo abre as opções sem reagir automaticamente. A caixa de comentário rápido de uma linha fica abaixo das ações, com rascunho preservado ao falhar e envio idempotente. O painel Comentar continua disponível.
+
+
 ## Checklist antes de disponibilizar
 
-- [ ] Aprovar e incorporar os ícones das reações.
+- [x] Aprovar e incorporar as seis carinhas expressivas das reações.
 - [ ] Conferir os checks Flutter, Chrome, inicialização Android e banco no commit combinado.
 - [ ] Conferir a definição vigente do guard de OAuth do Treino, migrar primeiro em ambiente de teste e validar um membro, um ex-membro e o mesmo post compartilhado em dois grupos. Validar as rotas existentes de login e feed junto da nova RPC.
 - [ ] Com a implantação autorizada, avaliar o estado do banco compartilhado e executar `18_01 → 18_02 → 18_03` antes do merge que publica Android e PWA. Não aplicar SQL de testes ou dados fictícios em produção.

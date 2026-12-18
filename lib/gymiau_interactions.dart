@@ -7,14 +7,31 @@ import 'gymiau_avatar.dart';
 import 'gymiau_client.dart';
 import 'gymiau_posts.dart';
 
-const gymiauReactions = <String, (IconData, String)>{
-  'like': (Icons.thumb_up_outlined, 'Curtir'),
-  'love': (Icons.favorite_rounded, 'Amar'),
-  'strength': (Icons.fitness_center_rounded, 'Força'),
-  'celebrate': (Icons.celebration_rounded, 'Comemorar'),
-  'funny': (Icons.sentiment_very_satisfied_rounded, 'Divertido'),
-  'impressed': (Icons.auto_awesome_rounded, 'Impressionado'),
+const gymiauReactions = <String, String>{
+  'like': 'Curtir',
+  'love': 'Amar',
+  'strength': 'Força',
+  'celebrate': 'Comemorar',
+  'funny': 'Divertido',
+  'impressed': 'Impressionado',
 };
+
+class _ReactionArt extends StatelessWidget {
+  const _ReactionArt(this.reaction, {required this.size});
+
+  final String reaction;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Image.asset(
+    'assets/images/gymiau-reactions/$reaction.png',
+    width: size,
+    height: size,
+    fit: BoxFit.contain,
+    // The choice label or summary tooltip already names the reaction.
+    excludeFromSemantics: true,
+  );
+}
 
 class GymiauInteractionBar extends StatefulWidget {
   const GymiauInteractionBar({
@@ -40,6 +57,10 @@ class GymiauInteractionBar extends StatefulWidget {
 
 class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
   final _reactionAnchor = GlobalKey();
+  final _quickComment = TextEditingController();
+  String? _quickDraftId;
+  String? _quickDraftText;
+  int _interactionScope = 0;
   late Map<String, dynamic> _summary = widget.summary;
   bool _busy = false;
 
@@ -48,8 +69,85 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
   @override
   void didUpdateWidget(covariant GymiauInteractionBar oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.user != oldWidget.user ||
+        widget.group != oldWidget.group ||
+        widget.post != oldWidget.post ||
+        !identical(widget.api, oldWidget.api)) {
+      _interactionScope++;
+      _quickComment.clear();
+      _quickDraftId = null;
+      _quickDraftText = null;
+      _busy = false;
+      _summary = widget.summary;
+      return;
+    }
     if (!_busy && !identical(widget.summary, oldWidget.summary)) {
       _summary = widget.summary;
+    }
+  }
+
+  @override
+  void dispose() {
+    _quickComment.dispose();
+    super.dispose();
+  }
+
+  bool get _canSendQuickComment {
+    final body = _quickComment.text.trim();
+    return !_busy && _valid && body.isNotEmpty && body.runes.length <= 500;
+  }
+
+  Future<void> _sendQuickComment() async {
+    if (!_canSendQuickComment) return;
+    final body = _quickComment.text.trim();
+    final scope = _interactionScope;
+    if (_quickDraftId == null || _quickDraftText != body) {
+      _quickDraftId = GymiauClient.newGroupId();
+      _quickDraftText = body;
+    }
+    setState(() => _busy = true);
+    try {
+      final result = await widget.api.interaction(
+        widget.user,
+        widget.group,
+        widget.post,
+        'comment',
+        {'id': _quickDraftId!, 'body': body},
+      );
+      if (!mounted || scope != _interactionScope || !_valid) return;
+      _quickComment.clear();
+      _quickDraftId = null;
+      _quickDraftText = null;
+      _apply(result);
+    } catch (error) {
+      if (!mounted || scope != _interactionScope || !_valid) return;
+      final denied =
+          error is CloudFailure && error.code == 'gymiau_interaction_denied';
+      if (denied) {
+        _quickComment.clear();
+        _quickDraftId = null;
+        _quickDraftText = null;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            denied
+                ? 'Publicação indisponível. Atualize o feed.'
+                : 'Não foi possível enviar o comentário. Tente novamente.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted && scope == _interactionScope) {
+        setState(() {
+          _busy = false;
+          if (!_valid) {
+            _quickComment.clear();
+            _quickDraftId = null;
+            _quickDraftText = null;
+          }
+        });
+      }
     }
   }
 
@@ -74,6 +172,7 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
 
   Future<void> _react(String? reaction) async {
     if (_busy || !_valid) return;
+    final scope = _interactionScope;
     final previous = _summary;
     final counts = _counts;
     final mine = _mine;
@@ -98,9 +197,9 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
         'react',
         {'reaction': reaction},
       );
-      _apply(result);
+      if (scope == _interactionScope) _apply(result);
     } catch (_) {
-      if (!mounted || !_valid) return;
+      if (!mounted || scope != _interactionScope || !_valid) return;
       setState(() => _summary = previous);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -108,12 +207,15 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
         ),
       );
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && scope == _interactionScope) {
+        setState(() => _busy = false);
+      }
     }
   }
 
   Future<void> _choose() async {
     if (_busy || !_valid) return;
+    final scope = _interactionScope;
     final button = _reactionAnchor.currentContext?.findRenderObject();
     final overlay = Navigator.of(
       context,
@@ -171,8 +273,8 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
                             child: child,
                           ),
                           child: _ReactionChoice(
-                            icon: entry.value.$1,
-                            label: entry.value.$2,
+                            reaction: entry.key,
+                            label: entry.value,
                             selected: _mine == entry.key,
                             onTap: () => Navigator.pop(context, entry.key),
                           ),
@@ -191,24 +293,30 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
         ),
       ),
     );
-    if (!mounted || reaction == null || !_valid) return;
+    if (!mounted || scope != _interactionScope || reaction == null || !_valid) {
+      return;
+    }
     await _react(reaction == 'remove' || reaction == _mine ? null : reaction);
   }
 
   Future<void> _comments() async {
     if (_busy || !_valid) return;
+    final scope = _interactionScope;
+    final opened = widget;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
       builder: (context) => GymiauComments(
-        api: widget.api,
-        user: widget.user,
-        group: widget.group,
-        post: widget.post,
-        admin: widget.admin,
-        onChanged: _apply,
+        api: opened.api,
+        user: opened.user,
+        group: opened.group,
+        post: opened.post,
+        admin: opened.admin,
+        onChanged: (result) {
+          if (scope == _interactionScope) _apply(result);
+        },
       ),
     );
   }
@@ -220,7 +328,6 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
     final mine = _mine;
     final total = counts.values.fold<int>(0, (sum, value) => sum + value);
     final count = (_summary['comment_count'] as num?)?.toInt() ?? 0;
-    final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       child: Column(
@@ -234,12 +341,8 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
               for (final entry in gymiauReactions.entries)
                 if ((counts[entry.key] ?? 0) > 0)
                   Tooltip(
-                    message: entry.value.$2,
-                    child: Icon(
-                      entry.value.$1,
-                      size: 18,
-                      color: scheme.primary,
-                    ),
+                    message: entry.value,
+                    child: _ReactionArt(entry.key, size: 22),
                   ),
               Text(total == 1 ? '1 reação' : '$total reações'),
               Text(count == 1 ? '1 comentário' : '$count comentários'),
@@ -250,16 +353,31 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
             spacing: 4,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              TextButton.icon(
-                key: _reactionAnchor,
-                onPressed: _busy
-                    ? null
-                    : () => _react(mine == null ? 'like' : null),
-                onLongPress: _busy ? null : _choose,
-                icon: Icon(
-                  gymiauReactions[mine]?.$1 ?? Icons.thumb_up_outlined,
+              Semantics(
+                selected: mine != null,
+                child: TextButton.icon(
+                  key: _reactionAnchor,
+                  style: mine == null
+                      ? null
+                      : TextButton.styleFrom(
+                          backgroundColor: Theme.of(
+                            context,
+                          ).colorScheme.secondaryContainer,
+                          foregroundColor: Theme.of(
+                            context,
+                          ).colorScheme.onSecondaryContainer,
+                        ),
+                  onPressed: _busy
+                      ? null
+                      : () => _react(mine == null ? 'like' : null),
+                  onLongPress: _busy ? null : _choose,
+                  icon: mine != null && gymiauReactions.containsKey(mine)
+                      ? _ReactionArt(mine, size: 24)
+                      : const Icon(Icons.thumb_up_outlined),
+                  label: Text(
+                    gymiauReactions[mine] ?? gymiauReactions['like']!,
+                  ),
                 ),
-                label: Text(gymiauReactions[mine]?.$2 ?? 'Reagir'),
               ),
               IconButton(
                 tooltip: 'Escolher reação',
@@ -270,6 +388,49 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
                 onPressed: _busy ? null : _comments,
                 icon: const Icon(Icons.chat_bubble_outline_rounded),
                 label: const Text('Comentar'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  key: const ValueKey('gymiau-quick-comment'),
+                  controller: _quickComment,
+                  enabled: !_busy,
+                  maxLines: 1,
+                  maxLength: 500,
+                  textInputAction: TextInputAction.send,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                  onChanged: (_) => setState(() {}),
+                  onSubmitted: (_) => _sendQuickComment(),
+                  decoration: InputDecoration(
+                    hintText: 'Digite seu comentário...',
+                    hintStyle: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontStyle: FontStyle.italic,
+                    ),
+                    isDense: true,
+                    counterText: '',
+                    filled: true,
+                    fillColor: Theme.of(
+                      context,
+                    ).colorScheme.surfaceContainerLow,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Enviar comentário rápido',
+                icon: const Icon(Icons.send_rounded, size: 19),
+                onPressed: _canSendQuickComment ? _sendQuickComment : null,
               ),
             ],
           ),
@@ -320,13 +481,13 @@ class _ReactionOverlayLayout extends SingleChildLayoutDelegate {
 
 class _ReactionChoice extends StatefulWidget {
   const _ReactionChoice({
-    required this.icon,
+    required this.reaction,
     required this.label,
     required this.selected,
     required this.onTap,
   });
 
-  final IconData icon;
+  final String reaction;
   final String label;
   final bool selected;
   final VoidCallback onTap;
@@ -349,7 +510,6 @@ class _ReactionChoiceState extends State<_ReactionChoice> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
@@ -359,7 +519,7 @@ class _ReactionChoiceState extends State<_ReactionChoice> {
             ? Duration.zero
             : const Duration(milliseconds: 120),
         child: ChoiceChip(
-          avatar: Icon(widget.icon, size: 22, color: scheme.primary),
+          avatar: _ReactionArt(widget.reaction, size: 24),
           label: Text(widget.label),
           selected: widget.selected,
           focusNode: _focus,

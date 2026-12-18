@@ -6,7 +6,12 @@ import 'package:miau_treino/main.dart';
 import 'package:miau_treino/training_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/backup_pwa_host_stub.dart'
+    if (dart.library.js_interop) 'support/backup_pwa_host_web.dart';
+
 void main() {
+  setUp(() => addTearDown(installBackupPwaHost()));
+
   testWidgets('Hoje abre a ficha sem iniciar uma sessão', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await initializeDateFormatting('pt_BR');
