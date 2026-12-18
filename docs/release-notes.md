@@ -1,10 +1,6 @@
 <!-- MIAU:START -->
 ## O que mudou
-- Ícones sem bordas brancas e lembretes com frases variadas.
-- Login Google e recuperação por código na Conta Miau.
-- Histórico mais leve, mesmo com muitas sessões registradas.
-- Relatórios e conquistas carregam os itens em etapas; a exportação continua completa.
-- Melhor leitura em telas pequenas e com texto ampliado.
-- A seção Sobre identifica a versão do Android e da web.
-- Ajustes de estabilidade e mensagens de erro mais claras.
+- No Gymiau, a legenda aparece acima da foto ou do card de treino.
+- Toque em Curtir para dar uma reação rápida ou segure o botão para escolher uma das seis carinhas. Envie comentários direto pelo card e abra a conversa para editar ou excluir os seus.
+- Na tela Hoje, toque no card do treino para consultar a ficha sem iniciar uma sessão.
 <!-- MIAU:END -->

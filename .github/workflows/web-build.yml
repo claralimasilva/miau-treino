@@ -61,6 +61,7 @@ jobs:
               test/cloud_session_persistence_test.dart test/cloud_client_test.dart \
               test/browser_backup_test.dart test/cloud_merge_test.dart \
               test/gymiau_media_test.dart test/gymiau_posts_test.dart \
+              test/gymiau_feed_test.dart test/gymiau_interactions_test.dart test/today_workout_preview_test.dart \
               test/support/ test/flutter_test_config.dart dart_test.yaml; then
             chrome=true
           fi
@@ -85,7 +86,7 @@ jobs:
       - name: Verify account, sync and backup on the browser platform
         if: steps.scope.outputs.chrome == 'true'
         timeout-minutes: 5
-        run: flutter test --no-pub --platform chrome test/cloud_session_persistence_test.dart test/cloud_client_test.dart test/browser_backup_test.dart test/cloud_merge_test.dart test/gymiau_media_test.dart test/gymiau_posts_test.dart
+        run: flutter test --no-pub --platform chrome test/cloud_session_persistence_test.dart test/cloud_client_test.dart test/browser_backup_test.dart test/cloud_merge_test.dart test/gymiau_media_test.dart test/gymiau_posts_test.dart test/gymiau_feed_test.dart test/gymiau_interactions_test.dart test/today_workout_preview_test.dart
       - name: Prepare web icons
         if: steps.scope.outputs.build == 'true'
         run: |

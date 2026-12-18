@@ -392,52 +392,7 @@ class _HomeShellState extends State<HomeShell> {
           .where((item) => item.id == requested)
           .firstOrNull;
       if (workout != null && !widget.store.cloudApplying) {
-        final start = await showModalBottomSheet<bool>(
-          context: context,
-          isScrollControlled: true,
-          builder: (sheetContext) => SafeArea(
-            child: FractionallySizedBox(
-              heightFactor: .75,
-              child: Column(
-                children: [
-                  ListTile(title: Text(workout.name)),
-                  Expanded(
-                    child: ListView(
-                      children: [
-                        for (final exercise in workout.exercises)
-                          ListTile(
-                            title: Text(exercise.name),
-                            subtitle: Text(
-                              exercise.isTimed
-                                  ? exercise.timedSummary
-                                  : '${exercise.sets} × ${exercise.reps} · ${exercise.weight} kg',
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  FilledButton(
-                    onPressed: workout.exercises.isEmpty
-                        ? null
-                        : () => Navigator.pop(sheetContext, true),
-                    child: const Text('Iniciar treino'),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-              ),
-            ),
-          ),
-        );
-        if (start == true && mounted) {
-          final current = widget.store.data.workouts
-              .where((item) => item.id == workout.id)
-              .firstOrNull;
-          if (current != null && current.exercises.isNotEmpty) {
-            unawaited(
-              _startWorkout(context, widget.store, current, openExercise: true),
-            );
-          }
-        }
+        await _showWorkoutSheet(context, widget.store, workout);
         return true;
       }
     } on PlatformException {
@@ -757,6 +712,7 @@ class _TodayScreen extends StatelessWidget {
             _HeroWorkoutCard(
               workout: workout,
               onStart: () => _startWorkout(context, store, workout),
+              onPreview: () => _showWorkoutSheet(context, store, workout),
               onAll: onTrainings,
             ),
           const SizedBox(height: 17),
@@ -839,15 +795,16 @@ class _HeroWorkoutCard extends StatelessWidget {
   const _HeroWorkoutCard({
     required this.workout,
     required this.onStart,
+    required this.onPreview,
     required this.onAll,
   });
   final Workout workout;
   final VoidCallback onStart;
+  final VoidCallback onPreview;
   final VoidCallback onAll;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(18),
+  Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
       gradient: LinearGradient(
         colors: [
@@ -869,98 +826,108 @@ class _HeroWorkoutCard extends StatelessWidget {
         ),
       ],
     ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'TREINO DE HOJE',
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.8),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.2,
-                    ),
+    child: Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(26),
+        onTap: onPreview,
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: _buildContents(context),
+        ),
+      ),
+    ),
+  );
+
+  Widget _buildContents(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'TREINO DE HOJE',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.8),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.2,
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    workout.name,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 24,
-                      fontWeight: FontWeight.w800,
-                    ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  workout.name,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${workout.exercises.length} exercícios · do seu jeito',
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.9),
-                    ),
-                  ),
-                ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${workout.exercises.length} exercícios · do seu jeito',
+                  style: TextStyle(color: Colors.white.withValues(alpha: 0.9)),
+                ),
+              ],
+            ),
+          ),
+          const MiauIcon(
+            Icons.fitness_center_rounded,
+            size: 54,
+            color: Colors.white,
+          ),
+        ],
+      ),
+      if (workout.exercises.isNotEmpty) ...[
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Text(
+            workout.exercises
+                .take(3)
+                .map((exercise) => exercise.name)
+                .join('  ·  '),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Colors.white, height: 1.4),
+          ),
+        ),
+      ],
+      const SizedBox(height: 16),
+      Row(
+        children: [
+          Expanded(
+            child: FilledButton.icon(
+              onPressed: workout.exercises.isEmpty ? null : onStart,
+              icon: const Icon(Icons.play_arrow_rounded),
+              label: const Text('Começar treino'),
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: context.workoutHeader,
+                padding: const EdgeInsets.symmetric(vertical: 13),
               ),
             ),
-            const MiauIcon(
-              Icons.fitness_center_rounded,
-              size: 54,
-              color: Colors.white,
-            ),
-          ],
-        ),
-        if (workout.exercises.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Text(
-              workout.exercises
-                  .take(3)
-                  .map((exercise) => exercise.name)
-                  .join('  ·  '),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, height: 1.4),
+          ),
+          const SizedBox(width: 10),
+          IconButton.filledTonal(
+            onPressed: onAll,
+            tooltip: 'Ver treinos',
+            icon: const Icon(Icons.arrow_forward_rounded),
+            style: IconButton.styleFrom(
+              backgroundColor: Colors.white.withValues(alpha: 0.18),
+              foregroundColor: Colors.white,
             ),
           ),
         ],
-        const SizedBox(height: 16),
-        Row(
-          children: [
-            Expanded(
-              child: FilledButton.icon(
-                onPressed: workout.exercises.isEmpty ? null : onStart,
-                icon: const Icon(Icons.play_arrow_rounded),
-                label: const Text('Começar treino'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  foregroundColor: context.workoutHeader,
-                  padding: const EdgeInsets.symmetric(vertical: 13),
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            IconButton.filledTonal(
-              onPressed: onAll,
-              tooltip: 'Ver treinos',
-              icon: const Icon(Icons.arrow_forward_rounded),
-              style: IconButton.styleFrom(
-                backgroundColor: Colors.white.withValues(alpha: 0.18),
-                foregroundColor: Colors.white,
-              ),
-            ),
-          ],
-        ),
-      ],
-    ),
+      ),
+    ],
   );
 }
 
@@ -2468,6 +2435,57 @@ Future<void> _showUserNameEditor(
     ),
   );
   if (name != null) await store.saveUserName(name);
+}
+
+Future<void> _showWorkoutSheet(
+  BuildContext context,
+  TrainingStore store,
+  Workout workout,
+) async {
+  final start = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    builder: (sheetContext) => SafeArea(
+      child: FractionallySizedBox(
+        heightFactor: .75,
+        child: Column(
+          children: [
+            ListTile(title: Text(workout.name)),
+            Expanded(
+              child: ListView(
+                children: [
+                  for (final exercise in workout.exercises)
+                    ListTile(
+                      title: Text(exercise.name),
+                      subtitle: Text(
+                        exercise.isTimed
+                            ? exercise.timedSummary
+                            : '${exercise.sets} × ${exercise.reps} · ${exercise.weight} kg',
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            FilledButton(
+              onPressed: workout.exercises.isEmpty
+                  ? null
+                  : () => Navigator.pop(sheetContext, true),
+              child: const Text('Iniciar treino'),
+            ),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    ),
+  );
+  if (start == true && context.mounted) {
+    final current = store.data.workouts
+        .where((item) => item.id == workout.id)
+        .firstOrNull;
+    if (current != null && current.exercises.isNotEmpty) {
+      unawaited(_startWorkout(context, store, current, openExercise: true));
+    }
+  }
 }
 
 Future<void> _startWorkout(

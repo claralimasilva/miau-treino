@@ -66,6 +66,23 @@ class WebScopeTest(unittest.TestCase):
                 self.commit(path)
                 self.assertEqual(self.observe(), {"build": "false", "chrome": "true"})
 
+    def test_gymiau_and_today_tests_run_in_chrome_without_build(self):
+        paths = (
+            "test/gymiau_feed_test.dart",
+            "test/gymiau_interactions_test.dart",
+            "test/today_workout_preview_test.dart",
+        )
+        browser_invocation = next(
+            line for line in WORKFLOW.read_text().splitlines()
+            if "flutter test --no-pub --platform chrome" in line
+        )
+        for path in paths:
+            with self.subTest(path=path):
+                self.assertIn(path, browser_invocation)
+                base = self.git("rev-parse", "HEAD")
+                self.commit(path)
+                self.assertEqual(self.observe(base=base), {"build": "false", "chrome": "true"})
+
     def test_shared_code_and_tests_keep_full_web_build(self):
         self.commit("lib/main.dart", "test/browser_backup_test.dart")
         self.assertEqual(self.observe(), {"build": "true", "chrome": "true"})
