@@ -12,6 +12,7 @@ class GymiauInvite {
   static const _host = 'claralimasilva.github.io';
   static const _path = '/miau-treino/';
   static const _landing = '/miau-treino/gymiau-invite.html';
+  static const _vercelHost = 'miau-treino.vercel.app';
   static const _parameter = 'gymiau';
 
   /// Accepts the shared HTTPS link or its raw invitation code.
@@ -21,8 +22,7 @@ class GymiauInvite {
     final uri = Uri.tryParse(value);
     if (uri == null ||
         uri.scheme != 'https' ||
-        uri.host != _host ||
-        (uri.path != _path && uri.path != _landing) ||
+        !_isTrustedLink(uri) ||
         uri.userInfo.isNotEmpty ||
         uri.hasPort ||
         uri.hasFragment) {
@@ -35,6 +35,12 @@ class GymiauInvite {
     return codes.single.toLowerCase();
   }
 
+  static bool _isTrustedLink(Uri uri) =>
+      (uri.host == _host && (uri.path == _path || uri.path == _landing)) ||
+      (uri.host == _vercelHost &&
+          (uri.path == '/' || uri.path == '/gymiau-invite.html'));
+
+  // Keep generating legacy links until the new origin is validated.
   static Uri link(String token) {
     if (!_token.hasMatch(token)) {
       throw ArgumentError('Código de convite inválido.');

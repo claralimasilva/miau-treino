@@ -2,6 +2,12 @@
 
 Issue https://github.com/claralimasilva/miau-treino/issues/141
 
+## Etapa inicial — Barra fixa
+
+- [x] Setas e concluir série fixos; Ficha expande no conteúdo sem cobrir a barra. Durante descanso, mostra Pular descanso.
+- [x] Teste de widget em tela 320×480.
+- [ ] Validação visual real. Player Android não implementado nesta etapa.
+
 ## Objetivo
 Criar o Minirreprodutor Miau, opcional, abaixo do card de exercício atual e também durante os descansos, para controlar músicas que já estão tocando em outros apps no Android, sem sair do treino.
 

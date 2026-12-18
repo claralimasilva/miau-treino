@@ -1,8 +1,44 @@
+# Novidades — Treino em andamento
+
+- As setas e o botão de concluir série ficam fixos no rodapé, mesmo com a Ficha expandida em uma tela pequena. Durante o descanso, a mesma barra mostra Pular descanso.
+
+# Novidades — Login Google (em desenvolvimento)
+
+- Integração inicial da Conta Miau por OAuth com PKCE e o mesmo cliente público no Android e Web.
+- Botão Continuar com Google no painel da Conta Miau, incluindo Welcome e Ajustes.
+- Renovação e armazenamento seguro de sessões OAuth; login por e-mail mantido.
+- Recuperação de senha com código do e-mail, reenvio e confirmação da nova senha, sem instalar a sessão temporária de recuperação.
+- Regras de acesso específicas implantadas no Supabase com cliente desativado; testes isolados de banco aprovados. Certificado público do APK v1.0.53 identificado e cadastrado no portal Vercel.
+- Cliente OAuth habilitado no Supabase e variáveis de produção configuradas na Vercel; releases Android usam login Google por padrão, com opção de desativar pelo repositório. Validação real de Google, App Links, sessão e recuperação permanece pendente.
+
+# Novidades — Conta Miau e Gymiau (em desenvolvimento)
+
+- Confirmação de e-mail com código numérico, colagem, preenchimento automático, feedback e intervalo de reenvio.
+- Identificação da conta conectada e confirmação antes de sair, preservando dados locais e backup remoto.
+- Gymiau mantém os grupos em memória ao alternar abas, atualiza sob demanda e revalida dados por conta.
+- Welcome e seis paletas preservados; a configuração inicial de nome, gênero e notificações continua dentro do Welcome.
+- Cliente OAuth público compartilhado entre Android e Web registrado.
+
+# Novidades — Publicação Web na Vercel
+
+- Publicação Web em https://miau-treino.vercel.app/ a partir da branch main, com cache offline e ícones do PWA.
+- Compatibilidade de convites Gymiau com o novo endereço sem interromper links antigos.
+- GitHub Pages preservado durante a transição; migração de dados e login Google dependem de validação.
+
 # Correção emergencial — inicialização Android
 
 - Isolamento da integração fitness introduzida no Batch 14 e remoção temporária do WorkManager da inicialização.
 - Leitura fitness pelo usuário preservada; processamento automático em segundo plano e na abertura pausado até validação em aparelho.
 - Proteções contra falhas opcionais no início. Nenhuma migração ou exclusão de fichas, histórico ou conta.
+
+# Novidades — Boas-vindas e aparência (em desenvolvimento)
+
+- Nova tela de boas-vindas com apresentação de treinos, evolução e Gymiau, acesso à Conta Miau e opção de continuar offline.
+- Nome obtido do perfil da Conta Miau quando conectado; apenas visitantes informam nome. Preferência de gênero/linguagem escolhida dentro do Welcome.
+- Ativação opcional de notificações no próprio Welcome; sem pop-ups adicionais de configuração inicial.
+- Seis paletas de cores do Miauboxd: Original, Neutro, Lavanda, Matcha, Pêssego e Céu.
+- Escolha entre modo claro, escuro ou automático; a preferência é salva no dispositivo.
+- As cores dos widgets Android continuam independentes. Login Google ainda não ativado.
 
 # Novidades — Widgets Android (em desenvolvimento)
 

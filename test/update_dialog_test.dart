@@ -43,8 +43,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Ajustes'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Sobre o Miau Treino'));
-      await tester.tap(find.text('Sobre o Miau Treino'));
+      final about = find.text('Sobre o Miau Treino');
+      await Scrollable.ensureVisible(tester.element(about), alignment: .3);
+      await tester.pumpAndSettle();
+      await tester.tap(about.hitTestable());
       await tester.pumpAndSettle();
       final check = find.text('Verificar atualização');
       await tester.ensureVisible(check);

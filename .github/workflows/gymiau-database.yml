@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'supabase/sql/**'
+      - 'docs/roadmap/treino-oauth-candidate.sql'
       - '.github/workflows/gymiau-database.yml'
   workflow_dispatch:
 
@@ -64,4 +65,7 @@ jobs:
             -f supabase/sql/batch_14_01_gymiau_fitness.sql \
             -f supabase/sql/tests/gymiau_fitness_test.sql \
             -f supabase/sql/batch_14_5_01_web_push.sql \
-            -f supabase/sql/tests/miau_treino_web_push_test.sql
+            -f supabase/sql/tests/miau_treino_web_push_test.sql \
+            -f supabase/sql/tests/treino_oauth_fixture.sql \
+            -f docs/roadmap/treino-oauth-candidate.sql \
+            -f supabase/sql/tests/treino_oauth_test.sql

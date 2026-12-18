@@ -2,6 +2,7 @@ import 'dart:convert';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:intl/intl.dart';
 
@@ -9,6 +10,8 @@ import 'cloud_client.dart';
 import 'cloud_auto.dart';
 import 'cloud_payload.dart';
 import 'training_store.dart';
+import 'google_mark.dart';
+import 'training_oauth_flow.dart';
 
 class CloudPanel extends StatefulWidget {
   const CloudPanel({
@@ -17,10 +20,12 @@ class CloudPanel extends StatefulWidget {
     required this.onRestored,
     this.compact = false,
     this.authOnly = false,
+    this.onboarding = false,
     this.additionalChildren = const [],
   });
   final bool compact;
   final bool authOnly;
+  final bool onboarding;
   final List<Widget> additionalChildren;
   final TrainingStore store;
   final Future<void> Function() onRestored;
@@ -35,11 +40,27 @@ class _CloudPanelState extends State<CloudPanel> {
   bool _loading = true;
   bool _automatic = false;
   DateTime? _lastSync;
+  final _confirmationSentAt = <String, DateTime>{};
   String _message = 'Use a mesma conta dos seus aplicativos Miau.';
 
   @override
   void initState() {
     super.initState();
+    trainingOAuthMessage.addListener(_oauthChanged);
+    if (trainingOAuthMessage.value case final message?) _message = message;
+    _load();
+  }
+
+  @override
+  void dispose() {
+    trainingOAuthMessage.removeListener(_oauthChanged);
+    super.dispose();
+  }
+
+  void _oauthChanged() {
+    final message = trainingOAuthMessage.value;
+    if (!mounted || message == null) return;
+    setState(() => _message = message);
     _load();
   }
 
@@ -124,11 +145,15 @@ class _CloudPanelState extends State<CloudPanel> {
               TextField(
                 onChanged: (value) => email = value,
                 keyboardType: TextInputType.emailAddress,
+                autofillHints: const [AutofillHints.email],
                 decoration: const InputDecoration(labelText: 'E-mail'),
               ),
               TextField(
                 onChanged: (value) => password = value,
                 obscureText: true,
+                autofillHints: [
+                  signup ? AutofillHints.newPassword : AutofillHints.password,
+                ],
                 decoration: InputDecoration(
                   labelText: 'Senha',
                   helperText: signup ? 'Mínimo de 6 caracteres' : null,
@@ -157,13 +182,19 @@ class _CloudPanelState extends State<CloudPanel> {
         final entered = await _cloud.signUp(email, password);
         if (!entered) {
           _message = 'Confirme seu e-mail pelo link ou código recebido.';
+          _confirmationSentAt[email.toLowerCase()] = DateTime.now();
           if (mounted) await _confirmEmail(initialEmail: email);
         } else {
           _message = 'Conta conectada.';
         }
       } else {
-        await _cloud.signIn(email, password);
-        _message = 'Conta conectada. Sincronize quando desejar.';
+        try {
+          await _cloud.signIn(email, password);
+          _message = 'Conta conectada. Sincronize quando desejar.';
+        } on CloudFailure catch (error) {
+          if (error.code != 'email_not_confirmed') rethrow;
+          if (mounted) await _confirmEmail(initialEmail: email);
+        }
       }
       final prefs = await SharedPreferences.getInstance();
       if (prefs.getString(trainingOwnerKey) != _cloud.userId) {
@@ -176,57 +207,218 @@ class _CloudPanelState extends State<CloudPanel> {
   Future<void> _confirmEmail({String initialEmail = ''}) async {
     var email = initialEmail;
     var code = '';
-    final action = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: const Text('Confirmar e-mail'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextFormField(
-              initialValue: initialEmail,
-              onChanged: (value) => email = value,
-              keyboardType: TextInputType.emailAddress,
-              decoration: const InputDecoration(labelText: 'E-mail'),
+    var feedback =
+        'Digite o código recebido por e-mail. Você também pode usar o link de confirmação.';
+    while (true) {
+      if (!mounted) return;
+      final action = await showDialog<String>(
+        context: context,
+        builder: (context) => AlertDialog(
+          scrollable: true,
+          icon: const Icon(Icons.mark_email_read_outlined),
+          title: const Text('Confirmar e-mail'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(feedback, textAlign: TextAlign.center),
+              const SizedBox(height: 16),
+              TextFormField(
+                initialValue: email,
+                onChanged: (value) => email = value,
+                keyboardType: TextInputType.emailAddress,
+                autofillHints: const [AutofillHints.email],
+                decoration: const InputDecoration(labelText: 'E-mail'),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                initialValue: code,
+                onChanged: (value) => code = value,
+                keyboardType: TextInputType.number,
+                autofillHints: const [AutofillHints.oneTimeCode],
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(10),
+                ],
+                decoration: const InputDecoration(
+                  labelText: 'Código do e-mail',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancelar'),
             ),
-            TextField(
-              onChanged: (value) => code = value,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Código do e-mail'),
+            TextButton(
+              onPressed: () => Navigator.pop(context, 'resend'),
+              child: const Text('Reenviar código'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, 'verify'),
+              child: const Text('Confirmar'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancelar'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, 'resend'),
-            child: const Text('Reenviar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, 'verify'),
-            child: const Text('Confirmar'),
-          ),
-        ],
-      ),
-    );
-    if (action == null || !mounted) return;
-    if (email.trim().isEmpty) throw const CloudFailure('Informe o e-mail.');
-    if (action == 'resend') {
-      await _cloud.resendConfirmation(email.trim());
-      _message = 'Confira seu e-mail e confirme o código ou link recebido.';
-    } else {
-      if (code.trim().isEmpty) throw const CloudFailure('Informe o código.');
-      await _cloud.verifyEmail(email.trim(), code.trim());
-      final prefs = await SharedPreferences.getInstance();
-      if (prefs.getString(trainingOwnerKey) != _cloud.userId) {
-        await prefs.setBool(trainingAutoKey, false);
-        _automatic = false;
+      );
+      if (action == null || !mounted) return;
+      email = email.trim();
+      if (email.isEmpty) {
+        feedback = 'Informe o e-mail.';
+        continue;
       }
-      _message = 'Conta conectada. Sincronize quando desejar.';
+      try {
+        if (action == 'resend') {
+          final key = email.toLowerCase();
+          final last = _confirmationSentAt[key];
+          if (last != null &&
+              DateTime.now().difference(last) < const Duration(seconds: 60)) {
+            feedback = 'Aguarde um minuto antes de reenviar.';
+            continue;
+          }
+          await _cloud.resendConfirmation(email);
+          _confirmationSentAt[key] = DateTime.now();
+          code = '';
+          feedback = 'Novo código solicitado. Confira seu e-mail e o spam.';
+          continue;
+        }
+        if (code.length < 6) {
+          feedback = 'Informe o código completo recebido.';
+          continue;
+        }
+        await _cloud.verifyEmail(email, code);
+        final prefs = await SharedPreferences.getInstance();
+        if (prefs.getString(trainingOwnerKey) != _cloud.userId) {
+          await prefs.setBool(trainingAutoKey, false);
+          _automatic = false;
+        }
+        _message = 'Conta conectada. Sincronize quando desejar.';
+        return;
+      } on CloudFailure catch (error) {
+        feedback = error.message;
+      } catch (_) {
+        feedback =
+            'Não foi possível concluir. Confira a conexão e tente novamente.';
+      }
+    }
+  }
+
+  Future<void> _recoverPassword() async {
+    var email = '';
+    var code = '';
+    var password = '';
+    var confirmation = '';
+    var sent = false;
+    String feedback = 'Informe o e-mail da sua Conta Miau.';
+    DateTime? lastSent;
+    while (true) {
+      if (!mounted) return;
+      final action = await showDialog<String>(
+        context: context,
+        builder: (context) => AlertDialog(
+          scrollable: true,
+          title: const Text('Recuperar senha'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(feedback),
+              const SizedBox(height: 12),
+              TextFormField(
+                initialValue: email,
+                enabled: !sent,
+                onChanged: (value) => email = value,
+                keyboardType: TextInputType.emailAddress,
+                autofillHints: const [AutofillHints.email],
+                decoration: const InputDecoration(labelText: 'E-mail'),
+              ),
+              if (sent) ...[
+                TextFormField(
+                  initialValue: code,
+                  onChanged: (value) => code = value,
+                  keyboardType: TextInputType.number,
+                  autofillHints: const [AutofillHints.oneTimeCode],
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(10),
+                  ],
+                  decoration: const InputDecoration(
+                    labelText: 'Código do e-mail',
+                  ),
+                ),
+                TextField(
+                  onChanged: (value) => password = value,
+                  obscureText: true,
+                  autofillHints: const [AutofillHints.newPassword],
+                  decoration: const InputDecoration(
+                    labelText: 'Nova senha',
+                    helperText: 'Mínimo de 8 caracteres',
+                  ),
+                ),
+                TextField(
+                  onChanged: (value) => confirmation = value,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Repita a nova senha',
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancelar'),
+            ),
+            if (sent)
+              TextButton(
+                onPressed: () => Navigator.pop(context, 'send'),
+                child: const Text('Reenviar código'),
+              ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, sent ? 'reset' : 'send'),
+              child: Text(sent ? 'Alterar senha' : 'Enviar código'),
+            ),
+          ],
+        ),
+      );
+      if (action == null || !mounted) return;
+      email = email.trim();
+      try {
+        if (action == 'send') {
+          if (!email.contains('@')) {
+            feedback = 'Informe um e-mail válido.';
+            continue;
+          }
+          if (lastSent != null &&
+              DateTime.now().difference(lastSent) <
+                  const Duration(seconds: 60)) {
+            feedback = 'Aguarde um minuto antes de reenviar.';
+            continue;
+          }
+          await _cloud.requestPasswordRecovery(email);
+          lastSent = DateTime.now();
+          sent = true;
+          code = '';
+          feedback =
+              'Se houver uma conta para este e-mail, você receberá um código. Confira também o spam.';
+          continue;
+        }
+        if (password != confirmation || password.length < 8) {
+          feedback =
+              'As senhas precisam coincidir e ter pelo menos 8 caracteres.';
+          continue;
+        }
+        await _cloud.resetPasswordWithCode(email, code, password);
+        _message = 'Senha alterada. Entre novamente com a nova senha.';
+        return;
+      } on CloudFailure catch (error) {
+        feedback = error.message;
+      } catch (_) {
+        feedback = 'Não foi possível concluir. Confira sua conexão.';
+      } finally {
+        password = '';
+        confirmation = '';
+      }
     }
   }
 
@@ -433,7 +625,7 @@ class _CloudPanelState extends State<CloudPanel> {
   Widget build(BuildContext context) {
     final tile = ExpansionTile(
       maintainState: true,
-      initiallyExpanded: widget.authOnly,
+      initiallyExpanded: widget.authOnly || widget.onboarding,
       title: Text(widget.authOnly ? 'Conta Miau' : 'Conta Miau e backup'),
       leading: const Icon(Icons.cloud_outlined),
       subtitle: Text(
@@ -452,6 +644,15 @@ class _CloudPanelState extends State<CloudPanel> {
         if (_loading)
           ...[]
         else if (_cloud.userId == null) ...[
+          if (_cloud.oauth != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: FilledButton.icon(
+                icon: const GoogleMark(),
+                label: const Text('Continuar com Google'),
+                onPressed: _busy ? null : () => _run(openTrainingOAuth),
+              ),
+            ),
           ListTile(
             title: const Text('Entrar'),
             onTap: _busy ? null : () => _run(() => _login(false)),
@@ -461,15 +662,29 @@ class _CloudPanelState extends State<CloudPanel> {
             onTap: _busy ? null : () => _run(() => _login(true)),
           ),
           ListTile(
+            title: const Text('Esqueci minha senha'),
+            onTap: _busy ? null : () => _run(_recoverPassword),
+          ),
+          ListTile(
             title: const Text('Confirmar e-mail'),
             onTap: _busy ? null : () => _run(() => _confirmEmail()),
           ),
         ] else if (widget.authOnly) ...[
           const ListTile(
             title: Text('Conta conectada'),
-            subtitle: Text('Volte ao Gymiau para acessar seus grupos.'),
+            subtitle: Text('Sua Conta Miau está disponível neste aplicativo.'),
+          ),
+        ] else if (widget.onboarding) ...[
+          ListTile(
+            title: const Text('Restaurar da nuvem'),
+            onTap: _busy ? null : () => _run(() => _sync(restoreOnly: true)),
           ),
         ] else if (!_loading) ...[
+          ListTile(
+            leading: const Icon(Icons.account_circle_outlined),
+            title: const Text('Conta conectada'),
+            subtitle: Text(_cloud.email ?? 'Conta Miau'),
+          ),
           SwitchListTile(
             title: const Text('Sincronização automática'),
             subtitle: const Text('A cada 7 dias, com o app aberto.'),
@@ -506,6 +721,12 @@ class _CloudPanelState extends State<CloudPanel> {
             onTap: _busy
                 ? null
                 : () => _run(() async {
+                    if (!await _confirm(
+                      'Sair da Conta Miau?',
+                      'Seus dados locais e o backup remoto serão mantidos. Sincronize antes de trocar de aparelho.',
+                    )) {
+                      return;
+                    }
                     final prefs = await SharedPreferences.getInstance();
                     await prefs.setBool(trainingAutoKey, false);
                     _automatic = false;

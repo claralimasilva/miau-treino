@@ -12,7 +12,7 @@ Aplicativo pessoal para organizar treinos, registrar a evolução e colecionar c
 - Ver o próximo treino na tela Hoje, retomar sessões interrompidas, controlar séries e descanso e avaliar como foi o treino.
 - Acompanhar histórico, grupos musculares, relatórios CSV/PDF, conquistas e recordes pessoais. Métricas não registradas em sessões antigas não são inventadas.
 - Compartilhar cards de treinos e medalhas.
-- Configurar mensalidade, horário e dias habituais de treino; usar alertas e widgets no Android.
+- Configurar mensalidade, horário e dias habituais de treino; usar alertas e widgets no Android. Os lembretes de treino alternam frases do gatinho, sem repetir a última notificação quando o histórico local está disponível.
 - Usar o tema claro ou escuro do sistema e a Conta Miau opcional.
 
 O Treino A é uma ficha inicial de exemplo. Você pode alterá-la ou excluí-la sem apagar o histórico.
