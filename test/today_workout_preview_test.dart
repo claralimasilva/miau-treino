@@ -45,5 +45,37 @@ void main() {
     await tester.tap(find.byTooltip('Ver treinos'));
     await tester.pumpAndSettle();
     expect(sheet, findsNothing);
+    expect(find.text('Sua ficha'), findsOneWidget);
   });
+
+  for (final fromPreview in [false, true]) {
+    testWidgets(
+      fromPreview
+          ? 'O botão da ficha inicia o treino'
+          : 'O botão do card inicia o treino direto',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        await initializeDateFormatting('pt_BR');
+        final store = TrainingStore();
+        addTearDown(store.dispose);
+        await store.saveUserName('');
+        await tester.pumpWidget(MaterialApp(home: HomeShell(store: store)));
+        await tester.pumpAndSettle();
+
+        if (fromPreview) {
+          await tester.tap(find.text('TREINO DE HOJE'));
+          await tester.pumpAndSettle();
+          expect(store.workoutRouteActive, isFalse);
+        }
+        final label = fromPreview ? 'Iniciar treino' : 'Começar treino';
+        await tester.tap(find.widgetWithText(FilledButton, label));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(store.workoutRouteActive, isTrue);
+        expect(find.byType(BottomSheet), findsNothing);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
 }

@@ -804,14 +804,7 @@ class _HeroWorkoutCard extends StatelessWidget {
   final VoidCallback onAll;
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
-    onTap: onPreview,
-    child: _buildCard(context),
-  );
-
-  Widget _buildCard(BuildContext context) => Container(
-    padding: const EdgeInsets.all(18),
+  Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
       gradient: LinearGradient(
         colors: [
@@ -833,98 +826,110 @@ class _HeroWorkoutCard extends StatelessWidget {
         ),
       ],
     ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'TREINO DE HOJE',
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.8),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.2,
-                    ),
+    child: Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(26),
+        onTap: onPreview,
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: _buildContents(context),
+        ),
+      ),
+    ),
+  );
+
+  Widget _buildContents(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'TREINO DE HOJE',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.8),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.2,
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    workout.name,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 24,
-                      fontWeight: FontWeight.w800,
-                    ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  workout.name,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${workout.exercises.length} exercícios · do seu jeito',
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.9),
-                    ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${workout.exercises.length} exercícios · do seu jeito',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.9),
                   ),
-                ],
+                ),
+              ],
+            ),
+          ),
+          const MiauIcon(
+            Icons.fitness_center_rounded,
+            size: 54,
+            color: Colors.white,
+          ),
+        ],
+      ),
+      if (workout.exercises.isNotEmpty) ...[
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Text(
+            workout.exercises
+                .take(3)
+                .map((exercise) => exercise.name)
+                .join('  ·  '),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Colors.white, height: 1.4),
+          ),
+        ),
+      ],
+      const SizedBox(height: 16),
+      Row(
+        children: [
+          Expanded(
+            child: FilledButton.icon(
+              onPressed: workout.exercises.isEmpty ? null : onStart,
+              icon: const Icon(Icons.play_arrow_rounded),
+              label: const Text('Começar treino'),
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: context.workoutHeader,
+                padding: const EdgeInsets.symmetric(vertical: 13),
               ),
             ),
-            const MiauIcon(
-              Icons.fitness_center_rounded,
-              size: 54,
-              color: Colors.white,
-            ),
-          ],
-        ),
-        if (workout.exercises.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Text(
-              workout.exercises
-                  .take(3)
-                  .map((exercise) => exercise.name)
-                  .join('  ·  '),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, height: 1.4),
+          ),
+          const SizedBox(width: 10),
+          IconButton.filledTonal(
+            onPressed: onAll,
+            tooltip: 'Ver treinos',
+            icon: const Icon(Icons.arrow_forward_rounded),
+            style: IconButton.styleFrom(
+              backgroundColor: Colors.white.withValues(alpha: 0.18),
+              foregroundColor: Colors.white,
             ),
           ),
         ],
-        const SizedBox(height: 16),
-        Row(
-          children: [
-            Expanded(
-              child: FilledButton.icon(
-                onPressed: workout.exercises.isEmpty ? null : onStart,
-                icon: const Icon(Icons.play_arrow_rounded),
-                label: const Text('Começar treino'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  foregroundColor: context.workoutHeader,
-                  padding: const EdgeInsets.symmetric(vertical: 13),
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            IconButton.filledTonal(
-              onPressed: onAll,
-              tooltip: 'Ver treinos',
-              icon: const Icon(Icons.arrow_forward_rounded),
-              style: IconButton.styleFrom(
-                backgroundColor: Colors.white.withValues(alpha: 0.18),
-                foregroundColor: Colors.white,
-              ),
-            ),
-          ],
-        ),
-      ],
-    ),
+      ),
+    ],
   );
 }
 
