@@ -64,7 +64,12 @@ def contrast(colors, left, right):
     return (high + .05) / (low + .05)
 
 
-assert 'views.setColor(id, method, color)' in provider
+assert 'views.setColorInt(id, method, light, dark)' in provider
+assert 'views.setTextColor(id, light)' in provider
+assert 'views.setInt(id, method, light)' in provider
+assert '"flutter.miau_palette"' in provider
+assert '"flutter.theme_mode"' in provider
+assert 'theme.surfaces.control' in provider and 'theme.surfaces.action' in provider
 assert 'Configuration.UI_MODE_NIGHT_MASK' in provider
 for neutral in ("", "neutral_"):
     day_prefix = "widget_" + neutral
@@ -97,3 +102,34 @@ for neutral in ("", "neutral_"):
             color = element.get(NS + "color")
             if color:
                 assert color.startswith("@color/" + fixed_prefix), (panel, color)
+
+
+# The generated colors and drawable aliases are the palette actually used
+# at runtime; exercise every theme plus both launcher modes.
+tokens = (ROOT / 'kotlin/com/clara/miautreino/WidgetThemeTokens.kt').read_text()
+day_surfaces = ET.parse(RES / 'values/miau_widget_system_palette.xml').getroot()
+night_surfaces = ET.parse(RES / 'values-night/miau_widget_system_palette.xml').getroot()
+by_mode = {m: {node.attrib['name']: node.text.strip() for node in root.findall('item')
+               if node.attrib['type'] == 'drawable'}
+           for m, root in [('light', day_surfaces), ('dark', night_surfaces)]}
+names = ['original', 'neutral', 'lavender', 'matcha', 'peach', 'sky']
+roles = ['ink', 'muted', 'accent', 'on_accent', 'control_ink']
+surfaces = ['panel', 'card', 'row', 'control', 'action']
+for i, palette in enumerate(names):
+    block = tokens.split(f'    "{palette}" to WidgetThemePair(', 1)[1].split(
+        f'    "{names[i + 1]}" to WidgetThemePair(' if i + 1 < len(names) else '\n)', 1)[0]
+    values = re.findall(r'0xFF([0-9A-F]{6})\.toInt\(\)', block)
+    assert len(values) == 10, palette
+    for mode, start in [('light', 0), ('dark', 5)]:
+        active = {k: '#' + v for k, v in zip(roles, values[start:start + 5])}
+        for surface in surfaces:
+            system_name = f'miau_widget_{palette}_system_{surface}'
+            drawable = f'miau_widget_{palette}_{mode}_{surface}'
+            assert by_mode[mode][system_name] == '@drawable/' + drawable
+            shape = ET.parse(RES / 'drawable' / (drawable + '.xml')).getroot()
+            active[surface] = '#' + shape.find('solid').attrib[NS + 'color'][-6:]
+        for a, b in [('ink', 'panel'), ('ink', 'card'), ('ink', 'row'),
+                     ('muted', 'panel'), ('muted', 'card'), ('accent', 'card'),
+                     ('control_ink', 'control'), ('on_accent', 'action')]:
+            assert contrast(active, a, b) >= 4.5, (palette, mode, a, b)
+print('Generated widget palettes: 6 × light/dark contrast and day/night aliases OK')

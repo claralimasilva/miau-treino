@@ -18,7 +18,7 @@ import org.json.JSONObject
 class RestAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.data?.schemeSpecificPart ?: return
-        RestAlarm.deliver(context, id)
+        RestAlarm.deliverFromReceiver(context, id)
         WorkoutWidgetProvider.refresh(context)
     }
 }
@@ -96,6 +96,27 @@ internal object RestAlarm {
         preferences(context).getString(PENDING_REST, null)?.let { cancel(context, it) }
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.cancel(NOTIFICATION_ID)
+    }
+
+    fun deliverFromReceiver(context: Context, id: String) {
+        val pending = preferences(context)
+        if (pending.getString(PENDING_REST, null) != id) return
+        val scheduled = pending.getLong(PENDING_DEADLINE, 0L)
+        val flutter = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+        val session = runCatching {
+            JSONObject(flutter.getString("flutter.miau_treino_active_session_v1", null) ?: "")
+        }.getOrNull()
+        // The app commits the session first. An old broadcast can race the
+        // replacement schedule, or arrive after the app dies in that gap.
+        if (session != null && session.optString("restNotificationId") == id &&
+            !flutter.contains("flutter.miau_treino_restore_journal_v1")) {
+            val saved = session.optJSONObject("widget")?.optLong("deadline") ?: 0L
+            if (saved > scheduled && saved > System.currentTimeMillis()) {
+                schedule(context, id, saved)
+                return
+            }
+        }
+        deliver(context, id)
     }
 
     fun deliver(context: Context, id: String) {

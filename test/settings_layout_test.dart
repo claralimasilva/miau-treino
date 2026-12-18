@@ -65,7 +65,7 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
 }
 
 void main() {
-  testWidgets('Android widget theme and guide are nested under Aparência', (
+  testWidgets('Android widgets follow Appearance and keep the nested guide', (
     tester,
   ) async {
     final messenger = tester.binding.defaultBinaryMessenger;
@@ -94,14 +94,12 @@ void main() {
       closeTo(tester.getCenter(_arrow(appearance)).dx, .01),
     );
     await _tap(tester, find.text('Widgets'));
-    final toggle = find.widgetWithText(SwitchListTile, 'Tema neutro');
-    expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
-    await _tap(tester, toggle);
-    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
-    expect(
-      (await SharedPreferences.getInstance()).getBool('miau_widget_neutral_v1'),
-      isFalse,
-    );
+    expect(find.text('Segue a aparência do app'), findsOneWidget);
+    expect(find.widgetWithText(SwitchListTile, 'Tema neutro'), findsNothing);
+    await _tap(tester, find.widgetWithText(ChoiceChip, 'Lavanda'));
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('miau_palette'), 'lavender');
+    expect(prefs.getBool('miau_widget_neutral_v1'), isTrue);
     expect(refreshes, 1);
     await _tap(tester, find.text('Como adicionar um widget'));
     expect(find.text('Widgets na tela inicial'), findsOneWidget);

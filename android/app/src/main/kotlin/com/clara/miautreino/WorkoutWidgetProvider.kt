@@ -189,10 +189,14 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                 val done = snap?.optInt("done", 0) ?: 0
                 val current = snap?.optInt("index", 0) ?: 0
                 val layout = format(manager, id)
-                val height = manager.getAppWidgetOptions(id)
-                    .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 112)
-                val usableHeight = (height / context.resources.configuration.fontScale.coerceAtLeast(1f)).toInt()
-                val compact = layout == WidgetFormat.LEGACY || usableHeight < 145
+                val options = manager.getAppWidgetOptions(id)
+                val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 112)
+                val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 140)
+                val fontScale = context.resources.configuration.fontScale.coerceAtLeast(1f)
+                val usableHeight = (height / fontScale).toInt()
+                val usableWidth = (width / fontScale).toInt()
+                val large = layout == WidgetFormat.SQUARE || layout == WidgetFormat.TALL
+                val secondaryActions = widgetFitsSecondaryActions(layout, usableWidth, usableHeight)
                 val displayCurrent = if (restDeadline > 0 && !resting)
                     snap?.optInt("afterRestIndex", current) ?: current else current
                 val presentation = widgetPresentation(
@@ -206,30 +210,34 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                     ?: active?.optJSONObject("workout")?.optString("name")?.takeIf { it.isNotEmpty() }
                     ?: workoutName(context)
                 val allDone = active != null && total > 0 && done >= total
+                val running = active != null && !resting && !allDone && row != null
+                val hasTimer = resting && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
+                val sets = row?.optInt("totalSets", 0) ?: 0
+                val completedSets = row?.optInt("completedSets", 0) ?: 0
+                val rows = snap?.optJSONArray("rows")
                 val primaryName = when {
-                    resting && currentRow != null -> currentRow.optString("name")
+                    resting && !hasTimer -> "Descanso"
                     allDone -> "Treino completo!"
-                    row != null -> (if (row.optBoolean("done") && !resting) "✓ " else "") + row.optString("name")
-                    else -> "Abra o Miau Treino"
-                }
-                val subtitle = when {
-                    resting -> snap?.optString("afterRest").orEmpty()
-                    allDone -> "Salve seu treino no app"
-                    row != null -> {
-                        val prescribed = row.optString("detail")
-                        val sets = row.optInt("totalSets", 0)
-                        val completed = row.optInt("completedSets", 0)
-                        val detail = if (active != null && sets > 0) {
-                            if (prescribed.contains(" × ")) {
-                                val repsAndWeight = prescribed.substringAfter(" × ")
-                                "$completed/$sets séries · " + repsAndWeight.substringBefore(" · ") +
-                                    " reps" + if (repsAndWeight.contains(" · ")) " · " + repsAndWeight.substringAfter(" · ") else ""
-                            } else "$completed/$sets séries · $prescribed"
-                        } else prescribed
-                        detail + if (!compact && row.optInt("rest") > 0) " · descanso ${row.optInt("rest")}s" else ""
-                    }
+                    running -> row?.optString("name").orEmpty()
+                    total == 0 -> "Abra o Miau Treino"
+                    large -> row?.optString("name").orEmpty()
                     else -> ""
                 }
+                val subtitle = when {
+                    resting -> widgetRestHint(snap?.optString("afterRest").orEmpty())
+                    allDone -> "Salve seu treino no app"
+                    running -> widgetSeriesLabel(
+                        sets, completedSets, row?.optString("detail").orEmpty(),
+                        wide = usableWidth >= 210,
+                    )
+                    total > 0 -> if (total == 1) "1 exercício" else "$total exercícios"
+                    else -> ""
+                }
+                val nextPending = if (!running || total < 2 || rows == null) null else
+                    (1 until total).firstNotNullOfOrNull { offset ->
+                        val next = rows.optJSONObject((current + offset) % total)
+                        next?.optString("name")?.takeIf { it.isNotBlank() && !next.optBoolean("done") }
+                    }
 
                 val open = Intent(context, MainActivity::class.java).setAction(OPEN_TODAY)
                     .setData(Uri.parse("miau-widget://open/$id"))
@@ -238,26 +246,35 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                 val pending = PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                 val revision = WidgetSessionCommands.revision(raw ?: snap?.toString().orEmpty())
                 val views = RemoteViews(context.packageName, layout.resource).apply {
-                    setTextViewText(R.id.widget_workout_name, name ?: context.getString(R.string.widget_empty))
-                    setTextViewText(R.id.widget_title, when {
-                        resting -> "Descanso · $done/$total exercícios"
-                        active != null && total > 0 && done >= total -> "Treino completo"
-                        active != null -> "Atual ${index + 1}/$total · $done feitos"
-                        total > 0 -> "Treino sugerido · $total exercícios"
-                        else -> context.getString(R.string.widget_title)
-                    })
-                    setTextViewText(R.id.widget_progress, progressSegments(snap?.optJSONArray("rows")))
-                    setViewVisibility(R.id.widget_progress, if (total > 0 && !compact) View.VISIBLE else View.GONE)
-                    setViewVisibility(R.id.widget_title, if (layout == WidgetFormat.LEGACY ||
-                        (layout == WidgetFormat.SMALL && resting && usableHeight < 135)) View.GONE else View.VISIBLE)
+                    val workoutLabel = name ?: context.getString(R.string.widget_empty)
+                    val badge = when {
+                        resting -> "Descanso"
+                        running && usableWidth >= 195 -> "Em andamento"
+                        else -> ""
+                    }
+                    setTextViewText(R.id.widget_workout_name,
+                        if (badge.isEmpty()) workoutLabel else "$workoutLabel · $badge")
+                    setViewVisibility(R.id.widget_title, View.GONE)
+                    val showProgress = running && sets > 1 && usableHeight >= 130
+                    setTextViewText(R.id.widget_progress, widgetSeriesMarks(sets, completedSets))
+                    setContentDescription(R.id.widget_progress, "$completedSets de $sets séries concluídas")
+                    setViewVisibility(R.id.widget_progress, if (showProgress) View.VISIBLE else View.GONE)
                     setTextViewText(R.id.widget_current_name, primaryName)
+                    setViewVisibility(R.id.widget_current_name,
+                        if (primaryName.isEmpty()) View.GONE else View.VISIBLE)
                     setTextViewText(R.id.widget_detail, subtitle)
-                    setViewVisibility(R.id.widget_detail, if (subtitle.isEmpty() || (layout == WidgetFormat.LEGACY && !resting)) View.GONE else View.VISIBLE)
+                    setViewVisibility(R.id.widget_detail,
+                        if (subtitle.isEmpty()) View.GONE else View.VISIBLE)
+                    val showNext = nextPending != null && layout == WidgetFormat.WIDE &&
+                        usableHeight >= 108 && usableWidth >= 210
+                    setTextViewText(R.id.widget_up_next, nextPending?.let { "A seguir: $it" }.orEmpty())
+                    setViewVisibility(R.id.widget_up_next, if (showNext) View.VISIBLE else View.GONE)
                     setOnClickPendingIntent(R.id.widget_current_name, pending)
                     setOnClickPendingIntent(R.id.widget_detail, pending)
-                    val countdown = resting && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
-                    setViewVisibility(R.id.widget_rest, if (countdown) View.VISIBLE else View.GONE)
-                    setChronometer(R.id.widget_rest, SystemClock.elapsedRealtime() + (restDeadline - now).coerceAtLeast(0L), if (layout == WidgetFormat.LEGACY || (layout == WidgetFormat.SMALL && usableHeight < 135)) "Desc. %s" else "%s", countdown)
+                    setOnClickPendingIntent(R.id.widget_up_next, pending)
+                    setViewVisibility(R.id.widget_rest, if (hasTimer) View.VISIBLE else View.GONE)
+                    setChronometer(R.id.widget_rest, SystemClock.elapsedRealtime() +
+                        (restDeadline - now).coerceAtLeast(0L), "%s", hasTimer)
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) setChronometerCountDown(R.id.widget_rest, true)
                     setOnClickPendingIntent(R.id.workout_widget, pending)
                     setOnClickPendingIntent(R.id.widget_primary, pending)
@@ -268,14 +285,14 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                     }
                     val canAct = raw != null && active != null && WidgetSessionCommands.canWrite(context)
                     val canDone = canAct && restDeadline == 0L && row?.optBoolean("done") == false
-                    val canSkip = canAct && restDeadline > 0L && currentRow != null
+                    val canSkip = canAct && resting && currentRow != null
                     val undo = active?.optJSONObject("widgetUndo")?.optString("exerciseId")
                     val openAction = !canDone && !canSkip && (total > 0 || active != null)
                     val actionLabel = when {
-                        canSkip -> if (compact) "Pular" else "Pular descanso"
-                        canDone -> "Feito"
-                        active == null && raw == null -> "Iniciar treino"
-                        done >= total && total > 0 -> "Finalizar"
+                        canSkip -> "Pular descanso"
+                        canDone -> "Concluir exercício"
+                        active == null && raw == null -> "Começar treino"
+                        done >= total && total > 0 -> "Finalizar treino"
                         else -> "Abrir treino"
                     }
                     setTextViewText(R.id.widget_action, actionLabel)
@@ -290,48 +307,40 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                         setViewVisibility(R.id.widget_action, View.VISIBLE)
                         setOnClickPendingIntent(R.id.widget_action, pending)
                     }
-                    control(R.id.widget_undo, layout != WidgetFormat.LEGACY && canAct && restDeadline == 0L && !undo.isNullOrBlank(), "undo", undo.orEmpty())
-                    val paging = !allDone && presentation.pageCount > 1 && restDeadline == 0L && !compact
+                    val showOpen = canDone && secondaryActions
+                    setViewVisibility(R.id.widget_open_session, if (showOpen) View.VISIBLE else View.GONE)
+                    if (showOpen) setOnClickPendingIntent(R.id.widget_open_session, pending)
+                    control(R.id.widget_undo, layout != WidgetFormat.LEGACY && canAct &&
+                        restDeadline == 0L && !undo.isNullOrBlank() && usableWidth >= 104,
+                        "undo", undo.orEmpty())
+                    val paging = large && !allDone && presentation.pageCount > 1 &&
+                        restDeadline == 0L && usableHeight >= 245
                     setViewVisibility(R.id.widget_page, if (paging) View.VISIBLE else View.GONE)
                     setTextViewText(R.id.widget_page, "${page(context, id, active, snap).coerceIn(0, presentation.pageCount - 1) + 1}/${presentation.pageCount}")
                     control(R.id.widget_previous, paging, "previous")
                     control(R.id.widget_next, paging, "next")
                     control(R.id.widget_switch, layout != WidgetFormat.LEGACY && raw == null && catalog(context).size > 1, "switch")
-                    control(R.id.widget_minus, canSkip && resting && !compact, "minus", currentRow?.optString("id").orEmpty())
-                    control(R.id.widget_plus, canSkip && resting && !compact, "plus", currentRow?.optString("id").orEmpty())
+                    setViewVisibility(R.id.widget_minus, View.GONE)
+                    control(R.id.widget_plus, canSkip && resting && secondaryActions, "plus", currentRow?.optString("id").orEmpty())
                     val extraRows = intArrayOf(R.id.widget_row2, R.id.widget_row3, R.id.widget_row4)
                     val extraLabels = intArrayOf(R.id.widget_label2, R.id.widget_label3, R.id.widget_label4)
                     val extraActions = intArrayOf(R.id.widget_done2, R.id.widget_done3, R.id.widget_done4)
-                    for (offset in 1..3) {
-                        val extraIndex = presentation.secondary.getOrNull(offset - 1)
-                        val extra = extraIndex?.let { snap?.optJSONArray("rows")?.optJSONObject(it) }
-                        val visible = extra != null &&
-                            restDeadline == 0L && done < total
-                        setViewVisibility(extraRows[offset - 1], if (visible) View.VISIBLE else View.GONE)
-                        if (visible && extra != null) {
-                            val finished = extra.optBoolean("done")
-                            setTextViewText(extraLabels[offset - 1], (if (finished) "✓ " else "") +
-                                extra.optString("name") + "\n" + extra.optString("detail"))
-                            setTextViewText(extraActions[offset - 1], if (finished) "✓" else "Feito")
-                            setContentDescription(extraActions[offset - 1], if (finished)
-                                "${extra.optString("name")} concluído" else "Concluir exercício ${extra.optString("name")}")
-                            control(extraActions[offset - 1], canAct && !finished, "done", extra.optString("id"))
-                            if (finished) {
-                                setViewVisibility(extraActions[offset - 1], View.VISIBLE)
-                                setOnClickPendingIntent(extraActions[offset - 1], pending)
-                            }
+                    val upcoming = if (large && restDeadline == 0L && done < total) {
+                        presentation.secondary.mapNotNull { rows?.optJSONObject(it) }
+                            .filter { !it.optBoolean("done") }
+                    } else emptyList()
+                    for (offset in extraRows.indices) {
+                        val extra = upcoming.getOrNull(offset)
+                        setViewVisibility(extraRows[offset], if (extra != null) View.VISIBLE else View.GONE)
+                        setViewVisibility(extraActions[offset], View.GONE)
+                        if (extra != null) {
+                            setTextViewText(extraLabels[offset], extra.optString("name"))
+                            setOnClickPendingIntent(extraRows[offset], pending)
                         }
                     }
-                    val showHint = (layout == WidgetFormat.SQUARE || layout == WidgetFormat.TALL) &&
-                        usableHeight >= 240 && (presentation.secondary.isNotEmpty() || resting || allDone)
+                    val showHint = upcoming.isNotEmpty() && usableHeight >= 240
                     setViewVisibility(R.id.widget_hint, if (showHint) View.VISIBLE else View.GONE)
-                    setTextViewText(R.id.widget_hint, when {
-                        active != null && done == total && total > 0 -> "Miau! Treino completo"
-                        resting -> "Hora de recuperar as energias"
-                        active != null && !canAct -> "Abra o app para continuar"
-                        active != null -> "Outros exercícios"
-                        else -> "Prévia da ficha"
-                    })
+                    setTextViewText(R.id.widget_hint, if (active != null) "A seguir" else "Prévia da ficha")
                     val choices = catalog(context)
                     val chosen = choices.indexOfFirst { it.optString("workoutId") == snap?.optString("workoutId") }
                     val choiceIds = intArrayOf(R.id.widget_choice1, R.id.widget_choice2, R.id.widget_choice3, R.id.widget_choice4)
@@ -342,13 +351,13 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
                         val choice = choices.getOrNull(start + i)
                         val visible = showChoices && choice != null
                         control(choiceIds[i], visible, "select", choice?.optString("workoutId").orEmpty())
-                        if (visible && choice != null) {
+                        if (showChoices && choice != null) {
                             val selected = choice.optString("workoutId") == snap?.optString("workoutId")
                             setTextViewText(choiceIds[i], (if (selected) "✓ " else "") + choice.optString("name"))
                             setContentDescription(choiceIds[i], (if (selected) "Ficha selecionada: " else "Selecionar ficha: ") + choice.optString("name"))
                         }
                     }
-                    applyPalette(context, this, prefs(context).getBoolean("flutter.miau_widget_neutral_v1", false))
+                    applyPalette(context, this)
                 }
                 manager.updateAppWidget(id, views)
             }
@@ -373,81 +382,53 @@ open class WorkoutWidgetProvider : AppWidgetProvider() {
             alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, deadline, pending)
         }
 
-        private fun applyPalette(context: Context, views: RemoteViews, neutral: Boolean) {
-            // On Android 12+, colors and drawables resolve together in the launcher.
-            // Older RemoteViews require literal text colors: choose non-qualified
-            // drawables from the same palette so launcher re-inflation can't mix modes.
-            val legacyNight = Build.VERSION.SDK_INT < Build.VERSION_CODES.S &&
+        private fun applyPalette(context: Context, views: RemoteViews) {
+            val preferences = prefs(context)
+            val launcherRoutesNight = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            val theme = resolveWidgetTheme(
+                preferences.getString("flutter.miau_palette", null),
+                preferences.getString("flutter.theme_mode", null),
                 (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                Configuration.UI_MODE_NIGHT_YES
-            fun palette(dayPink: Int, dayNeutral: Int, nightPink: Int, nightNeutral: Int): Int =
-                if (legacyNight) {
-                    if (neutral) nightNeutral else nightPink
-                } else {
-                    if (neutral) dayNeutral else dayPink
-                }
-
-            fun foreground(id: Int, method: String, color: Int) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    views.setColor(id, method, color)
+                    Configuration.UI_MODE_NIGHT_YES,
+                launcherRoutesNight,
+            )
+            fun foreground(id: Int, method: String, role: (WidgetTheme) -> Int) {
+                val light = role(theme.light)
+                val dark = role(theme.dark)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && light != dark) {
+                    // Resolve against the same launcher's configuration as system drawables.
+                    views.setColorInt(id, method, light, dark)
                 } else if (method == "setTextColor") {
-                    views.setTextColor(id, context.getColor(color))
+                    views.setTextColor(id, light)
                 } else {
-                    views.setInt(id, method, context.getColor(color))
+                    views.setInt(id, method, light)
                 }
             }
 
-            val ink = palette(R.color.widget_ink, R.color.widget_neutral_ink,
-                R.color.widget_night_ink, R.color.widget_night_neutral_ink)
-            val muted = palette(R.color.widget_muted, R.color.widget_neutral_muted,
-                R.color.widget_night_muted, R.color.widget_night_neutral_muted)
-            val accent = palette(R.color.widget_accent, R.color.widget_neutral_accent,
-                R.color.widget_night_accent, R.color.widget_night_neutral_accent)
-            val onAccent = palette(R.color.widget_on_accent, R.color.widget_neutral_on_accent,
-                R.color.widget_night_on_accent, R.color.widget_night_neutral_on_accent)
-            val panel = palette(R.drawable.workout_widget_background, R.drawable.widget_neutral_background,
-                R.drawable.widget_night_background, R.drawable.widget_night_neutral_background)
-            val card = palette(R.drawable.widget_primary_card, R.drawable.widget_neutral_primary_card,
-                R.drawable.widget_night_primary_card, R.drawable.widget_night_neutral_primary_card)
-            val control = palette(R.drawable.widget_button, R.drawable.widget_neutral_button,
-                R.drawable.widget_night_button, R.drawable.widget_night_neutral_button)
-            val action = palette(R.drawable.widget_primary_button, R.drawable.widget_neutral_primary_button,
-                R.drawable.widget_night_primary_button, R.drawable.widget_night_neutral_primary_button)
-            val row = palette(R.drawable.widget_row_background, R.drawable.widget_neutral_row,
-                R.drawable.widget_night_row_background, R.drawable.widget_night_neutral_row)
-
-            views.setInt(R.id.workout_widget, "setBackgroundResource", panel)
-            views.setInt(R.id.widget_primary, "setBackgroundResource", card)
+            views.setInt(R.id.workout_widget, "setBackgroundResource", theme.surfaces.panel)
+            views.setInt(R.id.widget_primary, "setBackgroundResource", theme.surfaces.card)
             intArrayOf(R.id.widget_row2, R.id.widget_row3, R.id.widget_row4).forEach {
-                views.setInt(it, "setBackgroundResource", row)
+                views.setInt(it, "setBackgroundResource", theme.surfaces.row)
             }
             intArrayOf(R.id.widget_workout_name, R.id.widget_progress, R.id.widget_current_name,
                 R.id.widget_label2, R.id.widget_label3, R.id.widget_label4).forEach {
-                foreground(it, "setTextColor", ink)
+                foreground(it, "setTextColor", WidgetTheme::ink)
             }
-            intArrayOf(R.id.widget_title, R.id.widget_detail, R.id.widget_hint, R.id.widget_page).forEach {
-                foreground(it, "setTextColor", muted)
+            intArrayOf(R.id.widget_title, R.id.widget_detail, R.id.widget_hint, R.id.widget_page,
+                R.id.widget_up_next).forEach {
+                foreground(it, "setTextColor", WidgetTheme::muted)
             }
             intArrayOf(R.id.widget_switch, R.id.widget_undo, R.id.widget_done2, R.id.widget_done3,
-                R.id.widget_done4, R.id.widget_previous, R.id.widget_next, R.id.widget_minus, R.id.widget_plus,
-                R.id.widget_choice1, R.id.widget_choice2, R.id.widget_choice3, R.id.widget_choice4).forEach {
-                foreground(it, "setTextColor", ink)
-                views.setInt(it, "setBackgroundResource", control)
+                R.id.widget_done4, R.id.widget_previous, R.id.widget_next, R.id.widget_minus,
+                R.id.widget_plus, R.id.widget_choice1, R.id.widget_choice2, R.id.widget_choice3,
+                R.id.widget_choice4, R.id.widget_open_session).forEach {
+                foreground(it, "setTextColor", WidgetTheme::controlInk)
+                views.setInt(it, "setBackgroundResource", theme.surfaces.control)
             }
-            foreground(R.id.widget_rest, "setTextColor", accent)
-            foreground(R.id.widget_paw, "setColorFilter", accent)
-            foreground(R.id.widget_action, "setTextColor", onAccent)
-            views.setInt(R.id.widget_action, "setBackgroundResource", action)
-        }
-
-        private fun progressSegments(rows: JSONArray?): CharSequence {
-            val count = rows?.length() ?: 0
-            if (count == 0 || rows == null) return ""
-            val shown = minOf(count, 12)
-            val symbols = (0 until shown).joinToString(" ") {
-                if (rows.optJSONObject(it)?.optBoolean("done") == true) "●" else "○"
-            }
-            return if (count > shown) "$symbols +${count - shown}" else symbols
+            foreground(R.id.widget_rest, "setTextColor", WidgetTheme::accent)
+            foreground(R.id.widget_paw, "setColorFilter", WidgetTheme::accent)
+            foreground(R.id.widget_action, "setTextColor", WidgetTheme::onAccent)
+            views.setInt(R.id.widget_action, "setBackgroundResource", theme.surfaces.action)
         }
 
         private fun command(context: Context, id: Int, revision: String, action: String, exerciseId: String): PendingIntent {

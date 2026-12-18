@@ -1,3 +1,8 @@
+# Correções — Widgets e descanso
+
+- Os quatro formatos Android priorizam o exercício atual e seguem a paleta e o modo de exibição do app.
+- O app e o widget permitem acrescentar 15 segundos ao descanso atual; Pular descanso continua disponível. A duração da ficha não muda.
+
 # Correções — Reprodução e Ajustes
 
 - Mantém o minirreprodutor visível quando a pausa é feita dentro dele e durante transições curtas de faixa. A pausa feita fora do Miau Treino recolhe o player.
