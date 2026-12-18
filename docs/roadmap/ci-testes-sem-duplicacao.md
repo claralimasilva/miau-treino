@@ -37,3 +37,24 @@ O workflow **CI scope (observation only)** usa a base informada no evento do PR 
 Referência de custo, não promessa de economia: no [smoke Android do #151](https://github.com/claralimasilva/miau-treino/actions/runs/50228354828), a execução levou aproximadamente 6m33s; 2m54s para compilar o APK de teste e 1m34s para instalar/abrir. O conjunto do PR #151 mudou código compartilhado, então o piloto recomenda manter o Android nesse conjunto. A correção isolada do teste Chrome é que tem escopo Web.
 
 Para conferir a matriz localmente: `python3 -m unittest discover -s scripts -p test_ci_scope.py`.
+
+## Etapa 3 — Piloto de reaproveitamento na main
+
+Somente a análise Dart e os testes Flutter são elegíveis. Formatação, lockfile, testes
+nativos, Web, emulador e a release assinada mantêm os fluxos atuais.
+
+O job isolado `quality-proof` não executa código do PR. Depois do job de qualidade
+passar, ele atesta o commit de merge simulado e sua árvore. A `main` aceita a prova
+apenas para um único merge normal de PR do próprio repositório, com os mesmos pais,
+a mesma árvore, a mesma definição de CI anterior ao merge, e passos Flutter realmente
+executados. Confere a identidade do workflow e do commit no certificado. O zip
+só transporta o comprovante; conteúdo sem assinatura verificada não autoriza nada.
+
+Por padrão, o piloto registra a decisão e **roda tudo**. Após observar um merge
+elegível e verificar a publicação existente, a variável de Actions
+`MIAU_CI_REUSE_ENABLED=true` habilita a economia. Removê-la restaura o modo de
+observação. O primeiro merge (que instala a nova CI), push direto, squash/rebase,
+fork, base diferente, rerun, prova expirada ou serviço indisponível rodam tudo.
+Não é preciso trocar a estratégia de merge para usar o piloto.
+
+Teste local: `python3 -m unittest discover -s scripts -p 'test_ci_flutter_reuse.py'`.
