@@ -44,6 +44,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Download do backup solicitado.'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
+    // Let the browser download revoke its object URL on the test clock.
+    await tester.pump(const Duration(minutes: 1));
     await tester.pumpAndSettle();
   }, skip: !kIsWeb);
 
