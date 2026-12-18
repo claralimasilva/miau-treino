@@ -22,6 +22,7 @@ import java.util.concurrent.Executors
 class MainActivity : FlutterActivity() {
     private val backupPicker = BackupDocumentPicker(this)
     private var fitnessBridge: FitnessBridge? = null
+    private var mediaBridge: MiauMediaBridge? = null
 
     @Deprecated("Used by the Android document picker")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -92,6 +93,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        mediaBridge?.dispose()
+        mediaBridge = null
         fitnessBridge?.unbind()
         homeWidgetChannel?.setMethodCallHandler(null)
         homeWidgetChannel = null
@@ -171,6 +174,7 @@ class MainActivity : FlutterActivity() {
             }
         }
         backupPicker.bind(flutterEngine.dartExecutor.binaryMessenger)
+        mediaBridge = MiauMediaBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         // Optional integration cannot prevent the main activity from opening.
         try {
             val bridge = FitnessBridge(this)
@@ -543,6 +547,7 @@ class MainActivity : FlutterActivity() {
     override fun onResume() {
         WidgetSessionCommands.resume()
         super.onResume()
+        mediaBridge?.refresh()
         // A launcher or alarm-service failure must not close the activity.
         try {
             WorkoutWidgetProvider.refresh(this)

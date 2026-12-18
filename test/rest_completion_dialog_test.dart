@@ -228,6 +228,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Série 1 de 2'), findsOneWidget);
     expect(_setStatus('Série 1 em andamento'), findsOneWidget);
+    await tester.binding.setSurfaceSize(const Size(320, 480));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Ficha'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ficha'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('session-exercise-sheet')),
+      findsOneWidget,
+    );
+    expect(find.byType(AlertDialog), findsNothing);
+    final controls = [
+      find.byTooltip('Exercício anterior'),
+      find.text('Concluir série'),
+      find.byTooltip('Próximo exercício'),
+    ];
+    final positions = controls.map(tester.getCenter).toList();
+    final central = find.byType(Scrollable);
+    final scroll = tester.state<ScrollableState>(central).position;
+    scroll.jumpTo(0);
+    await tester.pump();
+    await tester.drag(central, const Offset(0, -230));
+    await tester.pumpAndSettle();
+    expect(scroll.pixels, greaterThan(0));
+    expect(controls.map(tester.getCenter), positions);
+    expect(controls[1].hitTestable(), findsOneWidget);
+    expect(controls[2].hitTestable(), findsOneWidget);
+    await tester.binding.setSurfaceSize(null);
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Concluir série'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Concluir série'));

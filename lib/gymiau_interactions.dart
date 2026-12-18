@@ -6,6 +6,7 @@ import 'cloud_client.dart';
 import 'gymiau_avatar.dart';
 import 'gymiau_client.dart';
 import 'gymiau_posts.dart';
+import 'gymiau_reaction_list.dart';
 
 const gymiauReactions = <String, String>{
   'like': 'Curtir',
@@ -63,6 +64,7 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
   int _interactionScope = 0;
   late Map<String, dynamic> _summary = widget.summary;
   bool _busy = false;
+  bool _previewDenied = false;
 
   bool get _valid => widget.api.cloud.userId == widget.user;
 
@@ -78,6 +80,7 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
       _quickDraftId = null;
       _quickDraftText = null;
       _busy = false;
+      _previewDenied = false;
       _summary = widget.summary;
       return;
     }
@@ -127,6 +130,7 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
         _quickComment.clear();
         _quickDraftId = null;
         _quickDraftText = null;
+        _hideRecentComments();
       }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -165,9 +169,43 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
       'reactions': value['reactions'],
       'my_reaction': value['my_reaction'],
       'comment_count': value['comment_count'],
+      'recent_comments': !_previewDenied
+          ? value['recent_comments'] ?? _summary['recent_comments']
+          : const [],
     };
     setState(() => _summary = summary);
     widget.onChanged(summary);
+  }
+
+  void _hideRecentComments() {
+    if (!mounted || !_valid || _previewDenied) return;
+    final summary = <String, dynamic>{..._summary, 'recent_comments': const []};
+    setState(() {
+      _previewDenied = true;
+      _summary = summary;
+    });
+    widget.onChanged(summary);
+  }
+
+  List<(String, String, String, String?)> get _recentComments {
+    if (_previewDenied) return const [];
+    final rows = _summary['recent_comments'];
+    if (rows is! List) return const [];
+    final seen = <String>{};
+    return [
+      for (final row in rows)
+        if (row case {
+          'id': final String id,
+          'body': final String body,
+          'author_name': final String author,
+        } when id.isNotEmpty && body.trim().isNotEmpty && seen.add(id))
+          (
+            id,
+            author.trim().isEmpty ? 'Membro' : author.trim(),
+            body.trim(),
+            _gymiauCommentTime(row['created_at']),
+          ),
+    ].take(3).toList();
   }
 
   Future<void> _react(String? reaction) async {
@@ -198,9 +236,12 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
         {'reaction': reaction},
       );
       if (scope == _interactionScope) _apply(result);
-    } catch (_) {
+    } catch (error) {
       if (!mounted || scope != _interactionScope || !_valid) return;
       setState(() => _summary = previous);
+      if (error is CloudFailure && error.code == 'gymiau_interaction_denied') {
+        _hideRecentComments();
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Não foi possível reagir. Tente novamente.'),
@@ -299,6 +340,23 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
     await _react(reaction == 'remove' || reaction == _mine ? null : reaction);
   }
 
+  Future<void> _showReactionList() async {
+    if (_busy || !_valid) return;
+    final opened = widget;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => GymiauReactionList(
+        api: opened.api,
+        user: opened.user,
+        group: opened.group,
+        post: opened.post,
+      ),
+    );
+  }
+
   Future<void> _comments() async {
     if (_busy || !_valid) return;
     final scope = _interactionScope;
@@ -317,6 +375,9 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
         onChanged: (result) {
           if (scope == _interactionScope) _apply(result);
         },
+        onAccessDenied: () {
+          if (scope == _interactionScope) _hideRecentComments();
+        },
       ),
     );
   }
@@ -327,6 +388,7 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
     final counts = _counts;
     final mine = _mine;
     final total = counts.values.fold<int>(0, (sum, value) => sum + value);
+    final recent = _recentComments;
     final count = (_summary['comment_count'] as num?)?.toInt() ?? 0;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
@@ -344,8 +406,14 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
                     message: entry.value,
                     child: _ReactionArt(entry.key, size: 22),
                   ),
-              Text(total == 1 ? '1 reação' : '$total reações'),
-              Text(count == 1 ? '1 comentário' : '$count comentários'),
+              TextButton(
+                onPressed: _busy ? null : _showReactionList,
+                child: Text(total == 1 ? '1 reação' : '$total reações'),
+              ),
+              TextButton(
+                onPressed: _busy ? null : _comments,
+                child: Text(count == 1 ? '1 comentário' : '$count comentários'),
+              ),
             ],
           ),
           const Divider(),
@@ -433,6 +501,110 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
                 onPressed: _canSendQuickComment ? _sendQuickComment : null,
               ),
             ],
+          ),
+          for (final (id, author, body, time) in recent)
+            _GymiauCommentPreview(
+              key: ValueKey((widget.user, widget.group, widget.post, id)),
+              author: author,
+              body: body,
+              time: time,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+// Formato numérico pt-BR, sem depender da inicialização de dados de locale.
+String? _gymiauCommentTime(Object? timestamp) {
+  if (timestamp is! String) return null;
+  final date = DateTime.tryParse(timestamp)?.toLocal();
+  if (date == null) return null;
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(date.day)}/${two(date.month)}/${date.year} '
+      '${two(date.hour)}:${two(date.minute)}';
+}
+
+class _GymiauCommentPreview extends StatefulWidget {
+  const _GymiauCommentPreview({
+    super.key,
+    required this.author,
+    required this.body,
+    required this.time,
+  });
+
+  final String author, body;
+  final String? time;
+
+  @override
+  State<_GymiauCommentPreview> createState() => _GymiauCommentPreviewState();
+}
+
+class _GymiauCommentPreviewState extends State<_GymiauCommentPreview> {
+  static const _previewLines = 3;
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = DefaultTextStyle.of(
+      context,
+    ).style.merge(Theme.of(context).textTheme.bodyMedium);
+    final span = TextSpan(text: widget.body, style: style);
+    final direction = Directionality.of(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    final locale = Localizations.maybeLocaleOf(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(widget.author, style: Theme.of(context).textTheme.labelLarge),
+          if (widget.time case final String time)
+            Text(
+              time,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          const SizedBox(height: 2),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final painter = TextPainter(
+                text: span,
+                textDirection: direction,
+                textScaler: scaler,
+                locale: locale,
+                maxLines: _previewLines,
+                ellipsis: '…',
+              )..layout(maxWidth: constraints.maxWidth);
+              final overflows = painter.didExceedMaxLines;
+              painter.dispose();
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    widget.body,
+                    style: style,
+                    locale: locale,
+                    textScaler: scaler,
+                    maxLines: overflows && !_expanded ? _previewLines : null,
+                    overflow: overflows && !_expanded
+                        ? TextOverflow.ellipsis
+                        : TextOverflow.visible,
+                  ),
+                  if (overflows)
+                    TextButton(
+                      onPressed: () => setState(() => _expanded = !_expanded),
+                      child: Text(
+                        _expanded ? 'Recolher' : 'Ver mais',
+                        semanticsLabel: _expanded
+                            ? 'Recolher comentário de ${widget.author}'
+                            : 'Ver mais do comentário de ${widget.author}',
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
         ],
       ),
@@ -539,11 +711,13 @@ class GymiauComments extends StatefulWidget {
     required this.post,
     required this.admin,
     required this.onChanged,
+    this.onAccessDenied,
   });
 
   final GymiauPosts api;
   final String user, group, post;
   final bool admin;
+  final VoidCallback? onAccessDenied;
   final ValueChanged<Map<String, dynamic>> onChanged;
 
   @override
@@ -555,6 +729,9 @@ class _GymiauCommentsState extends State<GymiauComments> {
   List<Map<String, dynamic>> _rows = [];
   bool _busy = false;
   bool _more = false;
+  bool? _ascending;
+  Map<String, dynamic>? _pageCursor;
+  String? _legacySentId;
   bool _retryAppend = false;
   bool _accessDenied = false;
   String? _error;
@@ -604,26 +781,61 @@ class _GymiauCommentsState extends State<GymiauComments> {
       _draftText = null;
       _composerBeforeEdit = null;
     });
+    widget.onAccessDenied?.call();
     return true;
   }
 
   Future<void> _read({bool append = false}) async {
-    final last = append && _rows.isNotEmpty ? _rows.last : null;
+    final legacySentId = _legacySentId;
+    final cursor = append && legacySentId == null ? _pageCursor : null;
+    final requestAscending = _ascending != false;
     final result = await _request('list', {
-      if (last != null) ...{
-        'before_time': last['created_at'],
-        'before_id': last['id'],
+      if (requestAscending) 'order': 'asc',
+      if (cursor != null && requestAscending) ...{
+        'after_time': cursor['created_at'],
+        'after_id': cursor['id'],
+      },
+      if (cursor != null && !requestAscending) ...{
+        'before_time': cursor['created_at'],
+        'before_id': cursor['id'],
       },
     });
     if (!mounted || !_valid) return;
     final page = (result['comments'] as List).cast<Map<String, dynamic>>();
+    final ascending = result['comment_order'] == 'asc';
+    if (legacySentId != null && !ascending) {
+      // No forward cursor on the old endpoint. Preserve the loaded pages;
+      // refresh only the confirmed comment from the newest page.
+      final newRows = page.where((row) => row['id'] == legacySentId);
+      setState(() {
+        if (_rows.isEmpty) {
+          _rows = page.reversed.toList();
+          _pageCursor = page.isEmpty ? null : page.last;
+          _more = page.length == 20;
+        } else {
+          _rows = [
+            for (final row in _rows)
+              if (row['id'] != legacySentId) row,
+            ...newRows,
+          ];
+        }
+        _legacySentId = null;
+      });
+      widget.onChanged(result);
+      return;
+    }
     final unique = <String, Map<String, dynamic>>{
-      if (append)
+      if (append && ascending)
         for (final row in _rows) row['id'] as String: row,
-      for (final row in page) row['id'] as String: row,
+      for (final row in ascending ? page : page.reversed)
+        row['id'] as String: row,
+      if (append && !ascending)
+        for (final row in _rows) row['id'] as String: row,
     };
     setState(() {
       _rows = unique.values.toList();
+      _ascending = ascending;
+      if (page.isNotEmpty) _pageCursor = page.last;
       _more = page.length == 20;
     });
     widget.onChanged(result);
@@ -663,9 +875,10 @@ class _GymiauCommentsState extends State<GymiauComments> {
       _error = null;
       _retryAppend = false;
     });
+    final sentId = editing ?? _draftId!;
     try {
       final result = await _request(editing == null ? 'comment' : 'edit', {
-        'id': editing ?? _draftId!,
+        'id': sentId,
         'body': body,
       });
       if (!mounted || !_valid) return;
@@ -679,15 +892,30 @@ class _GymiauCommentsState extends State<GymiauComments> {
         }
       });
       widget.onChanged(result);
-      try {
-        await _read();
-      } catch (error) {
-        if (!_clearUnauthorized(error) && mounted && _valid) {
-          setState(() {
-            _error = editing == null
-                ? 'Comentário enviado, mas não foi possível atualizar a lista.'
-                : 'Edição salva, mas não foi possível atualizar a lista.';
-          });
+      if (editing != null) {
+        setState(() {
+          _rows = [
+            for (final row in _rows)
+              if (row['id'] == editing)
+                {...row, 'body': body, 'edited_at': true}
+              else
+                row,
+          ];
+        });
+      } else if (!_more || _ascending == false) {
+        // Continue from the cursor on the current endpoint. On a legacy
+        // endpoint, seek only the confirmed comment in its latest page.
+        if (_ascending == false) _legacySentId = sentId;
+        try {
+          await _read(append: _pageCursor != null);
+        } catch (error) {
+          if (!_clearUnauthorized(error) && mounted && _valid) {
+            setState(() {
+              _retryAppend = _pageCursor != null;
+              _error =
+                  'Comentário enviado, mas não foi possível atualizar a lista.';
+            });
+          }
         }
       }
     } catch (error) {
@@ -758,6 +986,7 @@ class _GymiauCommentsState extends State<GymiauComments> {
     final mine = row['mine'] == true;
     final created = DateTime.tryParse(row['created_at'] as String? ?? '');
     return ListTile(
+      key: ValueKey(row['id']),
       leading: GymiauAvatar(value: row['author_avatar'] as String?),
       title: Text(row['author_name'] as String),
       subtitle: Column(
@@ -842,7 +1071,12 @@ class _GymiauCommentsState extends State<GymiauComments> {
                     if (_more)
                       TextButton(
                         onPressed: _busy ? null : () => _load(append: true),
-                        child: const Text('Carregar mais'),
+                        child: Text(
+                          'Carregar mais',
+                          semanticsLabel: _ascending == false
+                              ? 'Carregar comentários anteriores'
+                              : 'Carregar comentários mais recentes',
+                        ),
                       ),
                   ],
                 ),

@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -570,7 +571,12 @@ class _GymiauFeedState extends State<GymiauFeed> {
           ),
         ],
       ),
-      floatingActionButton: _valid && _verified && _tab == 0
+      // Keep the inline comment send button clear of the composer FAB.
+      floatingActionButton:
+          _valid &&
+              _verified &&
+              _tab == 0 &&
+              MediaQuery.viewInsetsOf(context).bottom == 0
           ? FloatingActionButton(
               onPressed: _busy || _rankingBusy || _membersBusy
                   ? null
@@ -581,36 +587,49 @@ class _GymiauFeedState extends State<GymiauFeed> {
           : null,
       body: !_valid
           ? const Center(child: Text('A conta mudou. Volte ao Gymiau.'))
-          : RefreshIndicator(
-              onRefresh: _reloadGroup,
-              child: ListView.builder(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
-                itemCount: _tab == 0 && _verified ? _rows.length + 2 : 2,
-                itemBuilder: (context, position) {
-                  if (position == 0) return _header(context);
-                  if (!_verified || _error != null) return _status();
-                  if (_tab == 1) return _rankingView();
-                  if (_tab == 2) return _details();
-                  final index = position - 1;
-                  if (index == _rows.length) return _status();
-                  final row = _rows[index];
-                  return _FeedCard(
-                    key: ValueKey('$_generation:${row['id']}'),
-                    row: row,
-                    user: widget.user,
-                    api: _api,
-                    group: _group.id,
-                    admin: _group.owner,
-                    onChanged: (summary) =>
-                        _updateInteractions(row['id'] as String, summary),
-                    onOpen: () => _openPost(row),
-                    onManage: row['mine'] == true ? _manage : null,
-                    onModerate: _group.owner && !_busy && _valid
-                        ? () => _moderate(row)
-                        : null,
-                  );
-                },
+          : Padding(
+              // Outside the Scrollable: a gesture beginning at the system
+              // navigation edge must not start scrolling the feed.
+              padding: EdgeInsets.only(
+                bottom:
+                    !kIsWeb &&
+                        defaultTargetPlatform == TargetPlatform.android &&
+                        _tab == 0 &&
+                        MediaQuery.viewInsetsOf(context).bottom == 0
+                    ? MediaQuery.systemGestureInsetsOf(context).bottom
+                    : 0,
+              ),
+              child: RefreshIndicator(
+                onRefresh: _reloadGroup,
+                child: ListView.builder(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
+                  itemCount: _tab == 0 && _verified ? _rows.length + 2 : 2,
+                  itemBuilder: (context, position) {
+                    if (position == 0) return _header(context);
+                    if (!_verified || _error != null) return _status();
+                    if (_tab == 1) return _rankingView();
+                    if (_tab == 2) return _details();
+                    final index = position - 1;
+                    if (index == _rows.length) return _status();
+                    final row = _rows[index];
+                    return _FeedCard(
+                      key: ValueKey('$_generation:${row['id']}'),
+                      row: row,
+                      user: widget.user,
+                      api: _api,
+                      group: _group.id,
+                      admin: _group.owner,
+                      onChanged: (summary) =>
+                          _updateInteractions(row['id'] as String, summary),
+                      onOpen: () => _openPost(row),
+                      onManage: row['mine'] == true ? _manage : null,
+                      onModerate: _group.owner && !_busy && _valid
+                          ? () => _moderate(row)
+                          : null,
+                    );
+                  },
+                ),
               ),
             ),
     ),

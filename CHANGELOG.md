@@ -1,3 +1,10 @@
+# Novidades — Treino em andamento
+
+- As setas e o botão de concluir série ficam fixos no rodapé, mesmo com a Ficha expandida em uma tela pequena. Durante o descanso, a mesma barra mostra Pular descanso.
+
+- Minirreprodutor opcional no Android: controle a música ativa durante exercícios e descansos.
+- Gymiau: botão de publicar não cobre Enviar durante a digitação; o card mostra até três comentários recentes e abre as listas pelos contadores.
+
 # Gymiau — publicações (em desenvolvimento)
 
 - Legendas exibidas antes da imagem nas publicações, inclusive ao abrir os detalhes.

@@ -1,6 +1,6 @@
 <!-- MIAU:START -->
 ## O que mudou
-- No Gymiau, a legenda aparece acima da foto ou do card de treino.
-- Toque em Curtir para dar uma reação rápida ou segure o botão para escolher uma das seis carinhas. Envie comentários direto pelo card e abra a conversa para editar ou excluir os seus.
-- Na tela Hoje, toque no card do treino para consultar a ficha sem iniciar uma sessão.
+- Use o minirreprodutor opcional nos exercícios e descansos do Android. Ative em Ajustes.
+- As setas e o botão de concluir série ficam fixos no rodapé durante o exercício.
+- No Gymiau, o botão de nova publicação não cobre mais o envio. Veja até três comentários no card e abra as listas tocando nas contagens.
 <!-- MIAU:END -->

@@ -69,6 +69,9 @@ class WebScopeTest(unittest.TestCase):
     def test_gymiau_and_today_tests_run_in_chrome_without_build(self):
         paths = (
             "test/gymiau_feed_test.dart",
+            "test/gymiau_feed_keyboard_test.dart",
+            "test/gymiau_recent_comments_test.dart",
+            "test/gymiau_reaction_list_test.dart",
             "test/gymiau_interactions_test.dart",
             "test/today_workout_preview_test.dart",
         )
