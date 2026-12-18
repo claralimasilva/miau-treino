@@ -11,8 +11,16 @@ import 'package:miau_treino/data_backup.dart';
 import 'package:miau_treino/training_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/backup_pwa_host_stub.dart'
+    if (dart.library.js_interop) 'support/backup_pwa_host_web.dart';
+
 void main() {
   testWidgets('visitante exporta sem abrir a Conta Miau', (tester) async {
+    addTearDown(installBackupPwaHost());
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(900, 1500);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({
       'miau_treino_name_prompted_v1': true,
@@ -25,14 +33,18 @@ void main() {
     final panel = find.text('Backup em arquivo');
     expect(panel, findsOneWidget);
     await tester.ensureVisible(panel);
-    await tester.tap(panel);
+    await tester.pumpAndSettle();
+    await tester.tap(panel.hitTestable());
     await tester.pumpAndSettle();
     final export = find.widgetWithText(ListTile, 'Exportar backup');
     expect(tester.widget<ListTile>(export).onTap, isNotNull);
     await tester.ensureVisible(export);
-    await tester.tap(export);
+    await tester.pumpAndSettle();
+    await tester.tap(export.hitTestable());
     await tester.pumpAndSettle();
     expect(find.text('Download do backup solicitado.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
   }, skip: !kIsWeb);
 
   test('backup JSON UTF-8 preserva caracteres e fichas', () async {
