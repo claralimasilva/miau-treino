@@ -11,4 +11,4 @@ A ordem do ciclo é infraestrutura (Vercel, Conta Miau, paridade APK/PWA), widge
 - Validar login Google no endereço definitivo e retorno no APK, depois atualizar a página, recuperar senha, fazer logout e conferir o isolamento dos backups com contas de teste. Não iniciar o login Google em Pages ou preview: o estado de autorização fica guardado na origem inicial. O acesso por e-mail continua independente.
 - Testar convites existentes nos dois endereços. Instalação de PWA e build Web não provam entrega de push, widgets nativos ou alarmes exatos no iPhone.
 
-O novo endereço só vira oficial depois da checagem de migração. Não habilitar Web Push nem alterar o Supabase para executar estes testes.
+O README aponta para Vercel e mantém o endereço anterior visível para migrar. Não redirecionar nem desligar Pages depois da troca do link. Não habilitar Web Push nem alterar o Supabase para executar estes testes.

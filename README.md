@@ -4,7 +4,9 @@
 
 Aplicativo pessoal para organizar treinos, registrar a evolução e colecionar conquistas, com a identidade visual dos apps Miau. Desenvolvido por Clara Cavalcante.
 
-**[Abrir Miau Treino Web](https://claralimasilva.github.io/miau-treino/)** · **[Baixar APK Android](https://github.com/claralimasilva/miau-treino/releases/latest/download/miau-treino.apk)** · [Releases](https://github.com/claralimasilva/miau-treino/releases)
+**[Abrir Miau Treino Web](https://miau-treino.vercel.app/)** · **[Baixar APK Android](https://github.com/claralimasilva/miau-treino/releases/latest/download/miau-treino.apk)** · [Releases](https://github.com/claralimasilva/miau-treino/releases)
+
+Já usava o [endereço anterior (GitHub Pages)](https://claralimasilva.github.io/miau-treino/)? Ele continua disponível. Exporte um backup nele antes de trocar de endereço e importe na Vercel: o navegador guarda os dados separadamente em cada site.
 
 ## O que você pode fazer
 
