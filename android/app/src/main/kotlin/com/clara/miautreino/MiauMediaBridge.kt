@@ -10,6 +10,7 @@ import android.media.session.MediaController
 import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -144,6 +145,7 @@ internal class MiauMediaBridge(private val activity: Activity, messenger: Binary
             when (call.method) {
                 "hasAccess" -> result.success(hasAccess())
                 "openAccessSettings" -> result.success(openSettings())
+                "openAppDetailsSettings" -> result.success(openAppDetailsSettings())
                 "selectSession" -> result.success(selectSession(id))
                 "command" -> result.success(command(
                     id, call.argument<String>("action"), call.argument<Number>("positionMs")?.toLong()
@@ -168,6 +170,16 @@ internal class MiauMediaBridge(private val activity: Activity, messenger: Binary
 
     private fun openSettings(): Boolean = try {
         activity.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        true
+    } catch (_: RuntimeException) {
+        false
+    }
+
+    private fun openAppDetailsSettings(): Boolean = try {
+        activity.startActivity(Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", activity.packageName, null)
+        ))
         true
     } catch (_: RuntimeException) {
         false

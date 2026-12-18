@@ -81,6 +81,12 @@ Apenas modalidade, duração, data e origem declarada aparecem no card. Não sã
 - **Exclusões:** apagar dados locais (Ajustes → Dados e privacidade) não exclui a nuvem. Excluir backup do Miau Treino não exclui os backups dos demais apps. Excluir Conta Miau é global e irreversível para os dados na nuvem.
 - O backup automático e a transferência do Android excluem dados privados do app; use JSON ou Conta Miau antes de trocar de aparelho. Se o navegador limpar o armazenamento, dados locais também podem desaparecer.
 
+## Minirreprodutor no Android
+
+O recurso é opcional e vem desligado. Em **Ajustes → Minirreprodutor**, há um guia ilustrado caso o Android mostre **Configuração restrita**. O aviso protege permissões sensíveis e não é, por si só, um diagnóstico de malware. Só conceda o acesso se confiar na origem do APK.
+
+O Android concede acesso a notificações; o Miau Treino usa esse acesso para detectar e controlar sessões de música, sem ler o conteúdo de mensagens. Você pode deixar o recurso desligado ou revogar o acesso sem afetar seus treinos. [Saiba mais na Ajuda do Android](https://support.google.com/android/answer/12623953?hl=pt-BR).
+
 ## Capturas de tela
 
 Capturas anteriores do aplicativo com dados de demonstração; podem não refletir o layout atual.

@@ -24,6 +24,16 @@ class AndroidWorkoutMediaBridge implements WorkoutMediaBridge {
   static const _methods = MethodChannel('miau_treino/media_controls');
   static const _events = EventChannel('miau_treino/media_state');
 
+  static Future<bool> openAppDetailsSettings() async {
+    if (!const AndroidWorkoutMediaBridge().supported) return false;
+    try {
+      return await _methods.invokeMethod<bool>('openAppDetailsSettings') ??
+          false;
+    } on Exception {
+      return false;
+    }
+  }
+
   @override
   bool get supported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
