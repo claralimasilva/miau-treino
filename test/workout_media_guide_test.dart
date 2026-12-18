@@ -1,9 +1,10 @@
 import 'package:flutter/foundation.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import '../lib/workout_media.dart';
-import '../lib/workout_media_guide.dart';
+import 'package:miau_treino/workout_media.dart';
+import 'package:miau_treino/workout_media_guide.dart';
 
 void main() {
   testWidgets('steps never launch Android settings without a button tap', (
