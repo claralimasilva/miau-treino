@@ -91,6 +91,7 @@ const REMINDER_PHRASES = [
   'Seu gatinho já está de olho no relógio. Treino chegando!'
 ];
 let pushQueue = Promise.resolve();
+let phraseRotation = null;
 self.addEventListener('push', event => {
   pushQueue = pushQueue.then(async () => {
     try {
@@ -100,13 +101,20 @@ self.addEventListener('push', event => {
       const response = await cache.match(PUSH_KEY);
       const consent = response ? await response.json() : null;
       if (!consent || consent.id !== data.id || !(Date.parse(consent.expires) > Date.now())) return;
-      const previous = await cache.match(PHRASE_KEY);
-      const last = previous ? await previous.text() : null;
-      let state = null;
-      try {
-        const saved = await cache.match(ROTATION_KEY);
-        state = saved ? await saved.json() : null;
-      } catch (_) { /* Old or invalid state starts a fresh cycle. */ }
+      let state = phraseRotation;
+      let last = null;
+      if (!state) {
+        try {
+          const saved = await cache.match(ROTATION_KEY);
+          state = saved ? await saved.json() : null;
+        } catch (_) { /* The consent check already succeeded. */ }
+        if (!REMINDER_PHRASES.includes(state?.last)) {
+          try {
+            const previous = await cache.match(PHRASE_KEY);
+            last = previous ? await previous.text() : null;
+          } catch (_) { /* A missing legacy phrase starts a fresh cycle. */ }
+        }
+      }
       const prior = REMINDER_PHRASES.includes(state?.last) ? state.last : last;
       const used = new Set((Array.isArray(state?.used) ? state.used : [prior])
         .filter(phrase => REMINDER_PHRASES.includes(phrase)));
@@ -117,8 +125,14 @@ self.addEventListener('push', event => {
       }
       const body = choices[Math.floor(Math.random() * choices.length)];
       used.add(body);
-      await cache.put(ROTATION_KEY, new Response(JSON.stringify({last: body, used: [...used]})));
-      await cache.put(PHRASE_KEY, new Response(body));
+      phraseRotation = {last: body, used: [...used]};
+      // Phrase persistence is best effort; storage failures do not revoke consent.
+      try {
+        await cache.put(ROTATION_KEY, new Response(JSON.stringify(phraseRotation)));
+      } catch (_) { /* Keep the in-memory cycle until this worker stops. */ }
+      try {
+        await cache.put(PHRASE_KEY, new Response(body));
+      } catch (_) { /* Legacy compatibility must not suppress the notification. */ }
       await self.registration.showNotification('Miau Treino', {
         body,
         icon: new URL('icons/Icon-192.png', BASE).href,

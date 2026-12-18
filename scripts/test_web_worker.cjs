@@ -7,6 +7,7 @@ const cached = new Map();
 const removed = [];
 let windows = [];
 let skipped = 0;
+let failPhraseWrites = false;
 const notifications = [];
 let focused = 0;
 let opened = '';
@@ -19,7 +20,10 @@ const cache = {
     const value = cached.get(url);
     return value instanceof Response ? value.clone() : value;
   },
-  put: async (url, response) => cached.set(url, response)
+  put: async (url, response) => {
+    if (failPhraseWrites) throw new Error('Storage quota full');
+    cached.set(url, response);
+  }
 };
 const context = {
   self: {
@@ -126,6 +130,19 @@ const request = (url, {mode = 'cors', method = 'GET', headers = []} = {}) => {
   cached.set(consentKey, {json: async () => ({id, expires: '2000-01-01T00:00:00Z'})});
   await push({kind: 'miau-treino-reminder', id});
   assert.equal(notifications.length, 20);
+  // A valid consent receipt still delivers reminders when phrase storage is full.
+  cached.set(consentKey, {json: async () => ({
+    id, expires: new Date(Date.now() + 3600000).toISOString()
+  })});
+  failPhraseWrites = true;
+  await push({kind: 'miau-treino-reminder', id});
+  await push({kind: 'miau-treino-reminder', id});
+  assert.equal(notifications.length, 22);
+  assert.notEqual(notifications[20].options.body, notifications[19].options.body);
+  assert.notEqual(notifications[21].options.body, notifications[20].options.body);
+  cached.delete(consentKey);
+  await push({kind: 'miau-treino-reminder', id});
+  assert.equal(notifications.length, 22);
   const click = async () => {
     let pending;
     handlers.notificationclick({
