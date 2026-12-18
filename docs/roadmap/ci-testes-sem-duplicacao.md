@@ -19,4 +19,21 @@
 - [ ] Conservar o gatilho de qualidade da `main` e o build assinado, checksum e manifesto do APK. O reaproveitamento elimina verificações duplicadas, não a compilação e publicação da release. Não mover segredos de assinatura para workflows de PR.
 - [ ] Testar merge normal, squash, rebase, mudança da base depois da CI, dois PRs concorrentes, teste ignorado por escopo e artefato/resultado ausente. Antes de habilitar, confirmar que um green real da `main` continua disparando a release e que um red impede publicação.
 
-Este PR começa só com o plano e a matriz de aceite. Não altera workflows, checks obrigatórios nem releases.
+Este PR acrescenta um workflow de observação e testes da matriz. Não altera os workflows existentes, os checks obrigatórios nem as releases.
+
+## Como ler o piloto
+
+O workflow **CI scope (observation only)** usa a base informada no evento do PR e o commit de merge que o GitHub colocou no checkout. Ele só publica uma recomendação no resumo. Não controla outros workflows, não muda checks obrigatórios e não autoriza deploy ou publicação de APK.
+
+| Exemplo isolado | Recomendação esperada |
+| --- | --- |
+| README ou documentação sem efeito no build | Documentação; não recomenda baterias do app |
+| Ajuste apenas no teste de backup do Chrome e seus stubs exclusivos | Flutter e Web; sem emulador Android |
+| Mudança no runtime Dart compartilhado | Flutter, Android e Web |
+| Recurso Android que também gera ícones da PWA | Android e Web, com as verificações relacionadas |
+| Migração Gymiau ou OAuth | SQL |
+| Dependências, workflow em revisão, caminho desconhecido ou diff inválido | Bateria completa |
+
+Referência de custo, não promessa de economia: no [smoke Android do #151](https://github.com/claralimasilva/miau-treino/actions/runs/50228354828), a execução levou aproximadamente 6m33s; 2m54s para compilar o APK de teste e 1m34s para instalar/abrir. O conjunto do PR #151 mudou código compartilhado, então o piloto recomenda manter o Android nesse conjunto. A correção isolada do teste Chrome é que tem escopo Web.
+
+Para conferir a matriz localmente: `python3 -m unittest discover -s scripts -p test_ci_scope.py`.

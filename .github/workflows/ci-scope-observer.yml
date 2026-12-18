@@ -1,0 +1,38 @@
+name: CI scope (observation only)
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-scope-observer-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  observe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify scope rules
+        run: python3 -m unittest discover -s scripts -p test_ci_scope.py
+      - name: Record recommended checks without changing required checks
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          tested="$(git rev-parse HEAD)"
+          report="$(python3 scripts/ci_scope.py --base "$PR_BASE" --head "$tested" --mode pr)"
+          printf '%s\n' "$report"
+          {
+            printf '%s\n' '### Proposed CI scope (observation only)' \
+              'No checks were skipped by this observer.'
+            printf '`Base: %s`\n`Tested checkout: %s`\n' "$PR_BASE" "$tested"
+            printf '%s\n' '```json' "$report" '```'
+          } >> "$GITHUB_STEP_SUMMARY"
