@@ -6,6 +6,7 @@ import 'cloud_client.dart';
 import 'gymiau_avatar.dart';
 import 'gymiau_client.dart';
 import 'gymiau_posts.dart';
+import 'gymiau_view_cache.dart';
 import 'gymiau_reaction_list.dart';
 
 const gymiauReactions = <String, String>{
@@ -65,6 +66,43 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
   late Map<String, dynamic> _summary = widget.summary;
   bool _busy = false;
   bool _previewDenied = false;
+  List<Map<String, dynamic>>? _legacyRecent;
+  int _previewRequest = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLegacyPreview();
+  }
+
+  int get _commentCount => (_summary['comment_count'] as num?)?.toInt() ?? 0;
+
+  Future<void> _loadLegacyPreview() async {
+    final request = ++_previewRequest;
+    if (!_valid ||
+        _previewDenied ||
+        _commentCount <= 0 ||
+        _summary['recent_comments'] is List) {
+      return;
+    }
+    try {
+      final rows = await widget.api.recentComments(
+        widget.user,
+        widget.group,
+        widget.post,
+      );
+      if (!mounted || request != _previewRequest || !_valid || _previewDenied) {
+        return;
+      }
+      setState(() => _legacyRecent = rows);
+    } catch (error) {
+      if (!mounted || request != _previewRequest || !_valid) return;
+      if (error is CloudFailure && error.code == 'gymiau_interaction_denied') {
+        _hideRecentComments();
+      }
+      // Transient failure leaves the counter and full comments entry intact.
+    }
+  }
 
   bool get _valid => widget.api.cloud.userId == widget.user;
 
@@ -82,10 +120,22 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
       _busy = false;
       _previewDenied = false;
       _summary = widget.summary;
+      _legacyRecent = null;
+      _loadLegacyPreview();
       return;
     }
-    if (!_busy && !identical(widget.summary, oldWidget.summary)) {
+    if (!_busy &&
+        !identical(widget.summary, oldWidget.summary) &&
+        !identical(widget.summary, _summary)) {
+      final count = _commentCount;
+      final wasNative = _summary['recent_comments'] is List;
       _summary = widget.summary;
+      if (_summary['recent_comments'] is! List ||
+          _commentCount != count ||
+          !wasNative) {
+        _legacyRecent = null;
+        _loadLegacyPreview();
+      }
     }
   }
 
@@ -104,6 +154,7 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
     if (!_canSendQuickComment) return;
     final body = _quickComment.text.trim();
     final scope = _interactionScope;
+    final owner = widget;
     if (_quickDraftId == null || _quickDraftText != body) {
       _quickDraftId = GymiauClient.newGroupId();
       _quickDraftText = body;
@@ -117,11 +168,15 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
         'comment',
         {'id': _quickDraftId!, 'body': body},
       );
+      gymiauCommentViews.invalidate(owner.api.cloud, owner.user, (
+        owner.group,
+        owner.post,
+      ));
       if (!mounted || scope != _interactionScope || !_valid) return;
       _quickComment.clear();
       _quickDraftId = null;
       _quickDraftText = null;
-      _apply(result);
+      _apply(result, commentsChanged: true);
     } catch (error) {
       if (!mounted || scope != _interactionScope || !_valid) return;
       final denied =
@@ -163,17 +218,39 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
 
   String? get _mine => _summary['my_reaction'] as String?;
 
-  void _apply(Map<String, dynamic> value) {
+  void _apply(
+    Map<String, dynamic> value, {
+    bool commentsChanged = false,
+    bool deferLegacyPreview = false,
+    List<Map<String, dynamic>>? latestLegacyComments,
+  }) {
     if (!mounted || !_valid) return;
+    final previousCount = _commentCount;
+    final recent = value['recent_comments'] ?? _summary['recent_comments'];
     final summary = <String, dynamic>{
       'reactions': value['reactions'],
       'my_reaction': value['my_reaction'],
       'comment_count': value['comment_count'],
-      'recent_comments': !_previewDenied
-          ? value['recent_comments'] ?? _summary['recent_comments']
-          : const [],
+      if (_previewDenied)
+        'recent_comments': const []
+      else if (recent is List)
+        'recent_comments': recent,
     };
-    setState(() => _summary = summary);
+    setState(() {
+      _summary = summary;
+      if (_commentCount <= 0) {
+        _legacyRecent = null;
+      } else if (latestLegacyComments != null) {
+        _legacyRecent = latestLegacyComments;
+      }
+    });
+    if (latestLegacyComments != null || deferLegacyPreview) {
+      _previewRequest++;
+    } else if (commentsChanged ||
+        previousCount != _commentCount ||
+        recent is List) {
+      _loadLegacyPreview();
+    }
     widget.onChanged(summary);
   }
 
@@ -182,14 +259,16 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
     final summary = <String, dynamic>{..._summary, 'recent_comments': const []};
     setState(() {
       _previewDenied = true;
+      _legacyRecent = null;
+      _previewRequest++;
       _summary = summary;
     });
     widget.onChanged(summary);
   }
 
   List<(String, String, String, String?)> get _recentComments {
-    if (_previewDenied) return const [];
-    final rows = _summary['recent_comments'];
+    if (_previewDenied || _commentCount <= 0) return const [];
+    final rows = _summary['recent_comments'] ?? _legacyRecent;
     if (rows is! List) return const [];
     final seen = <String>{};
     return [
@@ -343,6 +422,7 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
   Future<void> _showReactionList() async {
     if (_busy || !_valid) return;
     final opened = widget;
+    final scope = _interactionScope;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -353,6 +433,10 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
         user: opened.user,
         group: opened.group,
         post: opened.post,
+        counts: _counts,
+        onAccessDenied: () {
+          if (scope == _interactionScope) _hideRecentComments();
+        },
       ),
     );
   }
@@ -372,9 +456,17 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
         group: opened.group,
         post: opened.post,
         admin: opened.admin,
-        onChanged: (result) {
-          if (scope == _interactionScope) _apply(result);
-        },
+        onChanged:
+            (result, {latestLegacyComments, deferLegacyPreview = false}) {
+              if (scope == _interactionScope) {
+                _apply(
+                  result,
+                  commentsChanged: !result.containsKey('comments'),
+                  latestLegacyComments: latestLegacyComments,
+                  deferLegacyPreview: deferLegacyPreview,
+                );
+              }
+            },
         onAccessDenied: () {
           if (scope == _interactionScope) _hideRecentComments();
         },
@@ -389,7 +481,7 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
     final mine = _mine;
     final total = counts.values.fold<int>(0, (sum, value) => sum + value);
     final recent = _recentComments;
-    final count = (_summary['comment_count'] as num?)?.toInt() ?? 0;
+    final count = _commentCount;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       child: Column(
@@ -718,7 +810,12 @@ class GymiauComments extends StatefulWidget {
   final String user, group, post;
   final bool admin;
   final VoidCallback? onAccessDenied;
-  final ValueChanged<Map<String, dynamic>> onChanged;
+  final void Function(
+    Map<String, dynamic>, {
+    List<Map<String, dynamic>>? latestLegacyComments,
+    bool deferLegacyPreview,
+  })
+  onChanged;
 
   @override
   State<GymiauComments> createState() => _GymiauCommentsState();
@@ -728,6 +825,7 @@ class _GymiauCommentsState extends State<GymiauComments> {
   final _controller = TextEditingController();
   List<Map<String, dynamic>> _rows = [];
   bool _busy = false;
+  bool _silent = false;
   bool _more = false;
   bool? _ascending;
   Map<String, dynamic>? _pageCursor;
@@ -745,7 +843,12 @@ class _GymiauCommentsState extends State<GymiauComments> {
   @override
   void initState() {
     super.initState();
-    _load();
+    final cached = gymiauCommentViews.peek(widget.api.cloud, widget.user, (
+      widget.group,
+      widget.post,
+    ));
+    if (cached != null) _applyPage(cached.value, notify: false);
+    if (cached == null || !cached.fresh) _load(silent: cached != null);
   }
 
   @override
@@ -771,6 +874,10 @@ class _GymiauCommentsState extends State<GymiauComments> {
         error.code != 'gymiau_interaction_denied') {
       return false;
     }
+    gymiauCommentViews.invalidate(widget.api.cloud, widget.user, (
+      widget.group,
+      widget.post,
+    ));
     _controller.clear();
     setState(() {
       _accessDenied = true;
@@ -788,8 +895,8 @@ class _GymiauCommentsState extends State<GymiauComments> {
   Future<void> _read({bool append = false}) async {
     final legacySentId = _legacySentId;
     final cursor = append && legacySentId == null ? _pageCursor : null;
-    final requestAscending = _ascending != false;
-    final result = await _request('list', {
+    final requestAscending = !append || _ascending != false;
+    final payload = <String, Object?>{
       if (requestAscending) 'order': 'asc',
       if (cursor != null && requestAscending) ...{
         'after_time': cursor['created_at'],
@@ -799,10 +906,46 @@ class _GymiauCommentsState extends State<GymiauComments> {
         'before_time': cursor['created_at'],
         'before_id': cursor['id'],
       },
-    });
+    };
+    Future<Map<String, dynamic>> fetch() async {
+      final result = await _request('list', payload);
+      // Do not retain malformed rows that would fail again on route entry.
+      final rows = (result['comments'] as List).cast<Map<String, dynamic>>();
+      for (final row in rows) {
+        if (row['id'] is! String) {
+          throw const FormatException('Invalid comment');
+        }
+      }
+      return result;
+    }
+
+    final result = !append
+        ? await gymiauCommentViews.read(widget.api.cloud, widget.user, (
+            widget.group,
+            widget.post,
+          ), fetch)
+        : await fetch();
     if (!mounted || !_valid) return;
+    _applyPage(
+      result,
+      append: append,
+      legacySentId: legacySentId,
+      newestPage: cursor == null,
+    );
+  }
+
+  void _applyPage(
+    Map<String, dynamic> result, {
+    bool append = false,
+    String? legacySentId,
+    bool notify = true,
+    bool newestPage = true,
+  }) {
     final page = (result['comments'] as List).cast<Map<String, dynamic>>();
     final ascending = result['comment_order'] == 'asc';
+    final latestLegacyComments = !ascending && newestPage
+        ? GymiauPosts.commentPreviewRows(page)
+        : null;
     if (legacySentId != null && !ascending) {
       // No forward cursor on the old endpoint. Preserve the loaded pages;
       // refresh only the confirmed comment from the newest page.
@@ -821,7 +964,9 @@ class _GymiauCommentsState extends State<GymiauComments> {
         }
         _legacySentId = null;
       });
-      widget.onChanged(result);
+      if (notify) {
+        widget.onChanged(result, latestLegacyComments: latestLegacyComments);
+      }
       return;
     }
     final unique = <String, Map<String, dynamic>>{
@@ -835,16 +980,21 @@ class _GymiauCommentsState extends State<GymiauComments> {
     setState(() {
       _rows = unique.values.toList();
       _ascending = ascending;
-      if (page.isNotEmpty) _pageCursor = page.last;
+      if (page.isNotEmpty || !append) {
+        _pageCursor = page.isEmpty ? null : page.last;
+      }
       _more = page.length == 20;
     });
-    widget.onChanged(result);
+    if (notify) {
+      widget.onChanged(result, latestLegacyComments: latestLegacyComments);
+    }
   }
 
-  Future<void> _load({bool append = false}) async {
+  Future<void> _load({bool append = false, bool silent = false}) async {
     if (_busy || !_valid) return;
     setState(() {
       _busy = true;
+      _silent = silent;
       _error = null;
       _retryAppend = false;
     });
@@ -876,11 +1026,16 @@ class _GymiauCommentsState extends State<GymiauComments> {
       _retryAppend = false;
     });
     final sentId = editing ?? _draftId!;
+    final owner = widget;
     try {
       final result = await _request(editing == null ? 'comment' : 'edit', {
         'id': sentId,
         'body': body,
       });
+      gymiauCommentViews.invalidate(owner.api.cloud, owner.user, (
+        owner.group,
+        owner.post,
+      ));
       if (!mounted || !_valid) return;
       setState(() {
         if (editing == null) {
@@ -891,7 +1046,8 @@ class _GymiauCommentsState extends State<GymiauComments> {
           _restoreComposer();
         }
       });
-      widget.onChanged(result);
+      final willReloadLegacy = editing == null && _ascending == false;
+      widget.onChanged(result, deferLegacyPreview: willReloadLegacy);
       if (editing != null) {
         setState(() {
           _rows = [
@@ -951,8 +1107,13 @@ class _GymiauCommentsState extends State<GymiauComments> {
       _error = null;
       _retryAppend = false;
     });
+    final owner = widget;
     try {
       final result = await _request('delete', {'id': row['id']});
+      gymiauCommentViews.invalidate(owner.api.cloud, owner.user, (
+        owner.group,
+        owner.post,
+      ));
       if (!mounted || !_valid) return;
       setState(() => _rows.removeWhere((item) => item['id'] == row['id']));
       if (_editId == row['id']) {
@@ -1044,11 +1205,21 @@ class _GymiauCommentsState extends State<GymiauComments> {
           top: false,
           child: Column(
             children: [
-              Text(
-                'Comentários',
-                style: Theme.of(context).textTheme.titleLarge,
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    'Comentários',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  IconButton(
+                    tooltip: 'Atualizar comentários',
+                    onPressed: _busy ? null : _load,
+                    icon: const Icon(Icons.refresh),
+                  ),
+                ],
               ),
-              if (_busy) const LinearProgressIndicator(),
+              if (_busy && !_silent) const LinearProgressIndicator(),
               Expanded(
                 child: ListView(
                   children: [

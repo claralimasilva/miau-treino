@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'cloud_auto.dart';
 import 'cloud_client.dart';
 import 'gymiau_posts.dart';
+import 'gymiau_view_cache.dart';
 
 class GymiauMyPosts extends StatefulWidget {
   const GymiauMyPosts({super.key, required this.user});
@@ -24,7 +25,12 @@ class _GymiauMyPostsState extends State<GymiauMyPosts> {
   @override
   void initState() {
     super.initState();
-    _load();
+    final cached = gymiauMyPostViews.peek(_api.cloud, widget.user, 'mine');
+    if (cached != null) {
+      _rows = List.of(cached.value);
+      _more = _rows.length == 20;
+    }
+    if (cached == null || !cached.fresh) _load();
   }
 
   Future<void> _run(Future<void> Function() action) async {
@@ -59,10 +65,22 @@ class _GymiauMyPostsState extends State<GymiauMyPosts> {
   }
 
   Future<void> _fetch({bool append = false}) async {
-    final rows = await _api.mine(
-      widget.user,
-      offset: append ? _rows.length : 0,
-    );
+    final user = widget.user;
+    late final List<Map<String, dynamic>> rows;
+    try {
+      rows = append
+          ? await _api.mine(user, offset: _rows.length)
+          : await gymiauMyPostViews.read(
+              _api.cloud,
+              user,
+              'mine',
+              () => _api.mine(user),
+            );
+    } catch (_) {
+      gymiauMyPostViews.invalidate(_api.cloud, user, 'mine');
+      if (mounted) setState(() => _rows = []);
+      rethrow;
+    }
     if (!mounted || trainingCloudClient.userId != widget.user) return;
     setState(() {
       _rows = append ? [..._rows, ...rows] : rows;
@@ -72,6 +90,12 @@ class _GymiauMyPostsState extends State<GymiauMyPosts> {
 
   Future<void> _load({bool append = false}) =>
       _run(() => _fetch(append: append));
+
+  void _invalidatePublicationViews() {
+    gymiauFeedViews.invalidate(_api.cloud, widget.user);
+    gymiauCommentViews.invalidate(_api.cloud, widget.user);
+    gymiauMyPostViews.invalidate(_api.cloud, widget.user, 'mine');
+  }
 
   Future<void> _edit(Map<String, dynamic> row) async {
     var value = row['caption'] as String;
@@ -100,6 +124,7 @@ class _GymiauMyPostsState extends State<GymiauMyPosts> {
     if (!mounted || caption == null) return;
     await _run(() async {
       await _api.edit(widget.user, row['id'] as String, caption);
+      _invalidatePublicationViews();
       await _fetch();
     });
   }
@@ -127,6 +152,7 @@ class _GymiauMyPostsState extends State<GymiauMyPosts> {
       try {
         await _api.delete(widget.user, row['id'] as String);
       } finally {
+        _invalidatePublicationViews();
         await _fetch();
       }
     });
@@ -155,6 +181,7 @@ class _GymiauMyPostsState extends State<GymiauMyPosts> {
     if (!mounted || confirmed != true) return;
     await _run(() async {
       await _api.finishUploadedDraft(widget.user, row['id'] as String);
+      _invalidatePublicationViews();
       await _fetch();
     });
   }

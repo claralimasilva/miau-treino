@@ -1,4 +1,0 @@
-<resources>
-    <style name="MiauWidgetText"><item name="android:fontFamily">sans-serif</item></style>
-    <style name="MiauWidgetTitle"><item name="android:fontFamily">sans-serif-medium</item></style>
-</resources>

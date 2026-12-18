@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import 'cloud_payload.dart';
 import 'fitness_work.dart';
+import 'gymiau_system_notices.dart';
 import 'web_push.dart';
 import 'miau_oauth_client.dart';
 import 'miau_oauth_config.dart';
@@ -140,6 +141,7 @@ class MiauCloud {
       (data['local_expiry'] == null || data['local_expiry'] is num);
 
   Future<void> _save(Map<String, dynamic> data) async {
+    final previousUser = userId;
     if (!_validSession(data)) {
       throw const CloudFailure('Confirme seu e-mail antes de entrar.');
     }
@@ -162,6 +164,9 @@ class MiauCloud {
       }
     }
     session = data;
+    if (persistSession && previousUser != userId) {
+      await gymiauSystemNotices.clear();
+    }
   }
 
   Future<Map<String, dynamic>> _auth(
@@ -329,6 +334,7 @@ class MiauCloud {
       }
     }
     session = null;
+    if (persistSession) await gymiauSystemNotices.clear();
   }
 
   Future<Map<String, String>> headers() => _serializeAuth(_headers);

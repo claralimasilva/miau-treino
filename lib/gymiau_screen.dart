@@ -9,6 +9,10 @@ import 'gymiau_client.dart';
 import 'gymiau_compose.dart';
 import 'gymiau_my_posts.dart';
 import 'gymiau_feed.dart';
+import 'gymiau_notices.dart';
+import 'gymiau_system_notices.dart';
+import 'gymiau_posts.dart';
+import 'gymiau_view_cache.dart';
 import 'gymiau_avatar.dart';
 import 'gymiau_invite.dart';
 import 'gymiau_actions.dart';
@@ -46,6 +50,7 @@ class _GymiauScreenState extends State<GymiauScreen> {
   String? _account;
   String? _pendingInvite;
   bool _openingGroup = false;
+  int _noticeRefresh = 0;
 
   @override
   void initState() {
@@ -106,6 +111,10 @@ class _GymiauScreenState extends State<GymiauScreen> {
       }
       if (user == null) return;
       final data = await GymiauClient(_cloud).load(user, operation, payload);
+      if (operation != 'list') {
+        gymiauFeedViews.invalidate(_cloud, user);
+        gymiauCommentViews.invalidate(_cloud, user);
+      }
       if (mounted && _cloud.userId == user) {
         _data = data;
         _lastLoaded = DateTime.now();
@@ -505,11 +514,61 @@ class _GymiauScreenState extends State<GymiauScreen> {
     }
   }
 
+  Future<void> _refreshScreen() async {
+    if (mounted) setState(() => _noticeRefresh++);
+    await _load();
+  }
+
+  Future<void> _openNotice(BuildContext from, GymiauNotice notice) async {
+    final user = _cloud.userId;
+    if (!mounted || !from.mounted || user == null || user != _account) return;
+    final id = notice.group;
+    if (id == null || id.isEmpty) {
+      ScaffoldMessenger.of(from).showSnackBar(
+        const SnackBar(content: Text('Publicação e grupo indisponíveis.')),
+      );
+      return;
+    }
+    final group =
+        _data?.groups.where((group) => group.id == id).firstOrNull ??
+        GymiauGroup(id: id, name: 'Grupo do Gymiau', owner: false);
+    Future<void> openGroup(BuildContext context) async {
+      if (!context.mounted || _cloud.userId != user) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => GymiauFeed(user: user, group: group, cloud: _cloud),
+        ),
+      );
+    }
+
+    final post = notice.post;
+    if (post == null || post.isEmpty) {
+      await openGroup(from);
+      return;
+    }
+    await Navigator.of(from).push(
+      MaterialPageRoute<void>(
+        builder: (context) => GymiauPostDetail(
+          api: GymiauPosts(_cloud),
+          user: user,
+          group: group.id,
+          post: post,
+          admin: group.owner,
+          onChanged: (summary) {
+            gymiauFeedViews.invalidate(_cloud, user, group.id);
+          },
+          onOpenGroup: () => openGroup(context),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final data = _account == _cloud.userId ? _data : null;
+    final user = _cloud.userId;
+    final data = _account == user ? _data : null;
     return RefreshIndicator(
-      onRefresh: () => _load(),
+      onRefresh: _refreshScreen,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(18),
@@ -522,9 +581,29 @@ class _GymiauScreenState extends State<GymiauScreen> {
                   style: Theme.of(context).textTheme.headlineSmall,
                 ),
               ),
+              if (user != null && _account == user)
+                GymiauNoticeBell(
+                  key: ValueKey((_cloud, user)),
+                  cloud: _cloud,
+                  user: user,
+                  active: widget.active,
+                  refreshVersion: _noticeRefresh,
+                  openNotice: _openNotice,
+                  systemControls: gymiauSystemNotices.supported
+                      ? (_) => GymiauSystemNoticeSettings(
+                          isCurrent: () => mounted && _cloud.userId == user,
+                          isEnabled: () => gymiauSystemNotices.isEnabled(user),
+                          enable: (isCurrent) => gymiauSystemNotices.enable(
+                            user,
+                            isCurrent: isCurrent,
+                          ),
+                          disable: () => gymiauSystemNotices.disable(user),
+                        )
+                      : null,
+                ),
               IconButton(
                 tooltip: 'Atualizar Gymiau',
-                onPressed: _busy ? null : () => _load(),
+                onPressed: _busy ? null : _refreshScreen,
                 icon: const Icon(Icons.refresh_rounded),
               ),
             ],

@@ -14,7 +14,7 @@ Já usava o [endereço anterior (GitHub Pages)](https://claralimasilva.github.io
 - Ver o próximo treino na tela Hoje, retomar sessões interrompidas, controlar séries e descanso e avaliar como foi o treino.
 - Acompanhar histórico, grupos musculares, relatórios CSV/PDF, conquistas e recordes pessoais. Métricas não registradas em sessões antigas não são inventadas.
 - Compartilhar cards de treinos e medalhas.
-- Configurar mensalidade, horário e dias habituais de treino; usar alertas e widgets no Android. Os lembretes de treino alternam frases do gatinho, sem repetir a última notificação quando o histórico local está disponível.
+- Configurar mensalidade, horário e dias habituais de treino; usar alertas no Android. Os lembretes de treino alternam frases do gatinho, sem repetir a última notificação quando o histórico local está disponível.
 - Usar o tema claro ou escuro do sistema e a Conta Miau opcional.
 
 O Treino A é uma ficha inicial de exemplo. Você pode alterá-la ou excluí-la sem apagar o histórico.
@@ -27,7 +27,7 @@ O Treino A é uma ficha inicial de exemplo. Você pode alterá-la ou excluí-la 
 | Chrome/Edge no Android ou computador | Abra a versão web, toque em Instalar app no aviso da tela Hoje ou em Ajustes → Sobre. | Salve o treino, feche todas as abas/janelas do app e abra novamente. |
 | iPhone/iPad | Abra no Safari → Compartilhar → Adicionar à Tela de Início. O Safari não oferece a mesma API de instalação direta. | Feche o app web e reabra após a publicação. |
 
-O botão nativo de instalação aparece quando o navegador oferece essa possibilidade. Fechar o aviso não elimina a opção dos Ajustes. A versão web pode funcionar offline depois de carregar online e concluir o cache. Login e sincronização precisam de internet. Não há APK ou widgets nativos na web. Os alarmes exatos de descanso continuam exclusivos do Android; lembretes Web Push dependem da ativação do serviço. Não limpe os dados do site sem guardar um backup.
+O botão nativo de instalação aparece quando o navegador oferece essa possibilidade. Fechar o aviso não elimina a opção dos Ajustes. A versão web pode funcionar offline depois de carregar online e concluir o cache. Login e sincronização precisam de internet. Não há APK na web. Os alarmes exatos de descanso continuam exclusivos do Android; lembretes Web Push dependem da ativação do serviço. Não limpe os dados do site sem guardar um backup.
 
 ## Recursos por plataforma
 
@@ -35,30 +35,15 @@ O botão nativo de instalação aparece quando o navegador oferece essa possibil
 |---|---|---|
 | Fichas, séries, cargas, duração, velocidade, histórico e relatórios | Disponível | Disponível |
 | Treino em andamento e recuperação de sessão | Disponível | Painel na aba Hoje, com retomada no exercício |
-| Descanso | Alarme nativo (sujeito às permissões) | Prazo persistido, aviso visual e som opcional quando visível |
+| Descanso | Alarme nativo (sujeito às permissões) e +15 s no descanso atual | Prazo persistido, +15 s no descanso atual, aviso visual e som opcional quando visível |
 | Conta Miau, backup JSON, sincronização, conquistas e Gymiau | Disponível | Disponível; conexão necessária para recursos de nuvem |
 | Câmera, recorte de avatar/capa e cards | Disponível | Seletor do navegador, HEIC/HEIF se o codec for compatível, compartilhar ou salvar PNG |
 | Lembretes com app fechado | Alarme nativo | Web Push preparado, ainda não ativado em produção |
-| Widgets de tela inicial e Health Connect | Disponível quando suportado | Não disponível como PWA |
+| Health Connect | Disponível quando suportado | Não disponível como PWA |
 
 No iPhone/iPad, instale pelo Safari (Compartilhar → Adicionar à Tela de Início).
 A PWA usa as mesmas regras de treino do APK; permissões, armazenamento, download e funcionamento em segundo plano dependem do navegador. O Web Push requer iOS/iPadOS 16.4+ e instalação na tela inicial; a entrega não é um alarme exato.
 Consulte [a documentação do Batch 14.5](docs/roadmap/batch-14-5-web-parity.md) para os limites, implantação e validação física.
-
-## Widgets Android
-
-No seletor de widgets do launcher, procure **Miau Treino** e escolha um dos quatro formatos aproximados (2×2, 4×2, 4×4, 4×6). O conteúdo adapta-se ao espaço disponível; grades muito compactas reduzem os controles secundários. Widgets instalados antes da atualização continuam compatíveis.
-
-- **2×2:** exercício em destaque, progresso e ação principal.
-- **4×2:** visão compacta de até dois exercícios.
-- **4×4:** exercício atual em destaque e até dois outros exercícios por página, conforme a altura.
-- **4×6:** exercício atual em destaque, até três outros exercícios, seleção direta de fichas na prévia e Trocar para percorrer as demais.
-
-Sem sessão, o widget mostra a ficha sugerida ou selecionada; toque em Iniciar treino para abrir a confirmação. Com o treino ativo, o destaque não muda ao paginar outros exercícios. Concluir exercício conclui o exercício inteiro, não uma única série; o progresso numérico mostra séries concluídas e prescritas. Para registrar uma série com métricas específicas, abra o exercício no aplicativo. Com sessão ativa, o treino em andamento tem prioridade. Concluir exercício e Desfazer atuam sobre a sessão local, sem inventar métricas e sem salvar o histórico automaticamente. Durante o descanso, o widget mostra o prazo da sessão e oferece Pular descanso e, quando houver espaço, +15 s. No app, +15 s fica junto ao cronômetro e só altera o descanso atual, não a ficha. A atualização ao expirar pode atrasar se o Android restringir alarmes.
-
-O widget segue as cores e o modo Claro, Escuro ou Sistema selecionados em **Ajustes → Aparência**. Para ajuda com a instalação, abra **Aparência → Widgets**. As fontes Nunito/Quicksand são usadas nos recursos Android a partir da API 26, com fontes do sistema em versões anteriores. Ações podem ficar indisponíveis enquanto o app estiver gravando a sessão, para preservar os dados. Widgets funcionam localmente e não enviam check-ins automaticamente.
-
-[Checklist de validação dos widgets — Batch 15](docs/roadmap/batch-15-widget-redesign.md#etapa-5--validação-final). Capturas reais dos quatro formatos ainda dependem do teste em launcher Android.
 
 ## Integrações fitness (Android)
 
@@ -69,6 +54,12 @@ Em Ajustes → Integrações fitness, autorize o Samsung Health a compartilhar e
 A leitura consulta sessões concluídas dos últimos sete dias. Em Check-ins do Gymiau, selecione explicitamente os grupos e escolha confirmação manual ou publicação automática, desativada por padrão. O modo automático não publica treinos anteriores à autorização. O envio em segundo plano depende de permissão adicional, rede, sessão válida e agendamento pelo Android; não é instantâneo. Abra o app para renovar a sessão e sincronizar novamente. Desconecte ou revogue a autorização quando desejar.
 
 Apenas modalidade, duração, data e origem declarada aparecem no card. Não são consultados passos, sono, frequência cardíaca ou rotas; dados brutos não integram o backup. A prevenção de duplicação com treinos manuais usa o histórico local, sem garantia de equivalência entre aparelhos. Check-ins importados não constituem verificação independente.
+
+## Avisos do Gymiau
+
+O sino do Gymiau reúne comentários e reações nas suas publicações e novas postagens dos grupos de que você participa. Para postagens novas, mostra o autor e a legenda. Tocar num aviso verifica o acesso à publicação; sair do grupo remove os avisos vinculados a ele.
+
+No Android, os alertas do celular são opcionais e podem ser habilitados na central do Gymiau. O app verifica novidades enquanto está aberto; não envia avisos instantâneos com o app fechado. Os avisos ficam na central para consultar depois. Os alarmes de descanso são separados.
 
 ## Dados, Conta Miau e backup
 

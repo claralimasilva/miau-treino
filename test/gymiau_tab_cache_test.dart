@@ -24,6 +24,9 @@ void main() {
   ) async {
     final requests = <String>[];
     final client = MockClient((request) async {
+      if (request.url.path.endsWith('gymiau_list_notices')) {
+        return http.Response('[]', 200);
+      }
       final body = jsonDecode(request.body) as Map;
       final owner = body['expected_user'] as String;
       requests.add(owner);

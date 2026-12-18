@@ -22,10 +22,14 @@ class GymiauReactionList extends StatefulWidget {
     required this.user,
     required this.group,
     required this.post,
+    this.counts = const {},
+    this.onAccessDenied,
   });
 
   final GymiauPosts api;
   final String user, group, post;
+  final Map<String, int> counts;
+  final VoidCallback? onAccessDenied;
 
   @override
   State<GymiauReactionList> createState() => _GymiauReactionListState();
@@ -39,6 +43,7 @@ class _GymiauReactionListState extends State<GymiauReactionList> {
   _Cursor? _next;
   bool _busy = false, _error = false, _denied = false;
   int _generation = 0;
+  bool _legacy = false;
 
   bool get _valid => widget.api.cloud.userId == widget.user;
 
@@ -59,7 +64,7 @@ class _GymiauReactionListState extends State<GymiauReactionList> {
       _generation++;
       _rows = [];
       _next = null;
-      _busy = _error = _denied = false;
+      _busy = _error = _denied = _legacy = false;
       _load();
     }
   }
@@ -116,6 +121,11 @@ class _GymiauReactionListState extends State<GymiauReactionList> {
           (error is CloudFailure &&
               error.code == 'gymiau_interaction_denied')) {
         _discard();
+        if (_valid) widget.onAccessDenied?.call();
+      } else if (cursor == null &&
+          error is CloudFailure &&
+          error.code == 'gymiau_reaction_list_unavailable') {
+        setState(() => _legacy = true);
       } else {
         setState(() => _error = true);
       }
@@ -180,7 +190,22 @@ class _GymiauReactionListState extends State<GymiauReactionList> {
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     children: [
                       for (final row in _rows) _reaction(row),
-                      if (_error)
+                      if (_legacy) ...[
+                        const ListTile(
+                          title: Text(
+                            'Por enquanto, só a contagem está disponível.',
+                          ),
+                          subtitle: Text(
+                            'Os nomes de quem reagiu não estão disponíveis neste momento.',
+                          ),
+                        ),
+                        for (final entry in _labels.entries)
+                          if ((widget.counts[entry.key] ?? 0) > 0)
+                            ListTile(
+                              title: Text(entry.value),
+                              trailing: Text('${widget.counts[entry.key]}'),
+                            ),
+                      ] else if (_error)
                         ListTile(
                           title: const Text(
                             'Não foi possível carregar as reações.',

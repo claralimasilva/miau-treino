@@ -49,7 +49,8 @@ class MainActivity : FlutterActivity() {
     private var pendingInstall: Pair<Long, MethodChannel.Result>? = null
     @Volatile private var verifiedDownloadId: Long = -1L
 
-    private var homeWidgetChannel: MethodChannel? = null
+    private var gymiauInviteChannel: MethodChannel? = null
+    private var gymiauNoticeChannel: MethodChannel? = null
     private var pendingGymiauInvite: String? = null
     private var oauthChannel: MethodChannel? = null
     private var pendingOAuthCallback: String? = null
@@ -66,7 +67,6 @@ class MainActivity : FlutterActivity() {
         pendingOAuthCallback = uri.toString()
         oauthChannel?.invokeMethod("available", null)
     }
-    private var pendingWidgetOpen: String? = null
 
     private fun acceptGymiauInvite(intent: Intent?) {
         val uri = intent?.data ?: return
@@ -77,18 +77,13 @@ class MainActivity : FlutterActivity() {
         val code = codes.singleOrNull() ?: return
         if (!Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$").matches(code)) return
         pendingGymiauInvite = code.lowercase(java.util.Locale.ROOT)
-        homeWidgetChannel?.invokeMethod("gymiauInviteAvailable", null)
+        gymiauInviteChannel?.invokeMethod("gymiauInviteAvailable", null)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         acceptGymiauInvite(intent)
         acceptOAuthCallback(intent)
-        if (intent.action == WorkoutWidgetProvider.OPEN_TODAY) {
-            pendingWidgetOpen = intent.getStringExtra("workoutId") ?: ""
-            homeWidgetChannel?.invokeMethod("widgetOpenAvailable", null)
-        }
-        // Do not replay the original widget intent after activity recreation.
         setIntent(intent)
     }
 
@@ -96,17 +91,16 @@ class MainActivity : FlutterActivity() {
         mediaBridge?.dispose()
         mediaBridge = null
         fitnessBridge?.unbind()
-        homeWidgetChannel?.setMethodCallHandler(null)
-        homeWidgetChannel = null
+        gymiauInviteChannel?.setMethodCallHandler(null)
+        gymiauInviteChannel = null
+        gymiauNoticeChannel?.setMethodCallHandler(null)
+        gymiauNoticeChannel = null
         oauthChannel?.setMethodCallHandler(null)
         oauthChannel = null
-        WidgetSessionCommands.detach()
-        WorkoutWidgetProvider.refresh(this)
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-        WidgetSessionCommands.attach()
         super.configureFlutterEngine(flutterEngine)
         acceptGymiauInvite(intent)
         acceptOAuthCallback(intent)
@@ -143,33 +137,37 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
-        pendingWidgetOpen = if (intent?.action == WorkoutWidgetProvider.OPEN_TODAY) {
-            intent.getStringExtra("workoutId") ?: ""
-        } else null
-        homeWidgetChannel = MethodChannel(
+        gymiauInviteChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
-            "com.clara.miautreino/home_widget",
+            "com.clara.miautreino/gymiau_invites",
         ).apply {
             setMethodCallHandler { call, result ->
-                if (call.method == "refresh") {
-                    WorkoutWidgetProvider.refresh(this@MainActivity)
-                    result.success(null)
-                } else if (call.method == "yieldSessionToWidget") {
-                    result.success(WidgetSessionCommands.yieldSession())
-                    WorkoutWidgetProvider.refresh(this@MainActivity)
-                } else if (call.method == "takeWidgetOpen") {
-                    val requested = pendingWidgetOpen
-                    pendingWidgetOpen = null
-                    if (requested != null && intent?.action == WorkoutWidgetProvider.OPEN_TODAY) {
-                        setIntent(Intent(this@MainActivity, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
-                    }
-                    result.success(requested)
-                } else if (call.method == "takeGymiauInvite") {
+                if (call.method == "takeGymiauInvite") {
                     val code = pendingGymiauInvite
                     pendingGymiauInvite = null
                     result.success(code)
                 } else {
                     result.notImplemented()
+                }
+            }
+        }
+        gymiauNoticeChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.clara.miautreino/gymiau_notifications",
+        ).apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "status" -> result.success(GymiauNoticeDelivery.enabledBySystem(this@MainActivity))
+                    // Only the explicit Gymiau enable button calls this method.
+                    "requestPermission" -> requestNotificationsPermission(result)
+                    "publish" -> result.success(
+                        GymiauNoticeDelivery.publish(this@MainActivity, call.argument<List<*>>("items").orEmpty()),
+                    )
+                    "clear" -> {
+                        GymiauNoticeDelivery.clear(this@MainActivity)
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
                 }
             }
         }
@@ -355,8 +353,8 @@ class MainActivity : FlutterActivity() {
 
     private fun clearLocalAppData() {
         FitnessWork.stop(this)
-        WorkoutWidgetProvider.clearSelections(this)
         RestAlarm.clear(this)
+        GymiauNoticeDelivery.clear(this, reset = true)
         WorkoutReminder.configure(this, null)
         val downloads = getSharedPreferences("miau_updates", Context.MODE_PRIVATE)
         val downloadId = downloads.getLong("download_id", -1L)
@@ -539,28 +537,13 @@ class MainActivity : FlutterActivity() {
         FitnessWork.setForeground(false)
     }
 
-    override fun onPause() {
-        WidgetSessionCommands.pause()
-        super.onPause()
-    }
-
     override fun onResume() {
-        WidgetSessionCommands.resume()
         super.onResume()
         mediaBridge?.refresh()
-        // A launcher or alarm-service failure must not close the activity.
-        try {
-            WorkoutWidgetProvider.refresh(this)
-        } catch (error: RuntimeException) {
-            android.util.Log.w("MiauStartup", "Widget refresh unavailable: " + error.javaClass.simpleName)
-        }
         try {
             WorkoutReminder.ensureScheduled(this)
         } catch (error: RuntimeException) {
             android.util.Log.w("MiauStartup", "Reminder unavailable: " + error.javaClass.simpleName)
-        }
-        if (pendingWidgetOpen != null) {
-            homeWidgetChannel?.invokeMethod("widgetOpenAvailable", null)
         }
     }
 

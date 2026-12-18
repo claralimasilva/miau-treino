@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,13 +26,18 @@ ActiveSession _session({
 
 Future<SharedPreferences> _prefs() => SharedPreferences.getInstance();
 
-Future<void> _openApp(WidgetTester tester, {ActiveSession? saved}) async {
+Future<void> _openApp(
+  WidgetTester tester, {
+  ActiveSession? saved,
+  String? savedRaw,
+}) async {
   SharedPreferences.setMockInitialValues({
     'miau_treino_name_prompted_v1': true,
     'miau_notifications_offered': true,
     'miau_notifications_enabled': false,
     'miau_automatic_updates_enabled': false,
-    if (saved != null) TrainingStore.activeSessionKey: saved.encode(),
+    if (saved != null || savedRaw != null)
+      TrainingStore.activeSessionKey: savedRaw ?? saved!.encode(),
   });
   tester.platformDispatcher.accessibilityFeaturesTestValue =
       const FakeAccessibilityFeatures(disableAnimations: true);
@@ -84,6 +91,38 @@ void main() {
     final decoded = ActiveSession.tryDecode(session.encode())!;
     expect(decoded.encode(), session.encode());
     expect(decoded.hasProgress, isTrue);
+  });
+
+  testWidgets('cold start resumes a legacy widget-backed workout', (
+    tester,
+  ) async {
+    final started = DateTime.now().subtract(const Duration(minutes: 2));
+    final restEnd = DateTime.now().add(const Duration(minutes: 1));
+    final session = ActiveSession(
+      id: 'legacy-upgrade',
+      workout: _workout,
+      started: started,
+      completed: const [3, 1, 0],
+      exerciseIndex: 1,
+      lastActivity: started.add(const Duration(minutes: 1)),
+      restEndsAt: restEnd,
+      restNotificationId: 'rest-legacy',
+    );
+    final legacy = jsonDecode(session.encode()) as Map<String, dynamic>;
+    legacy.remove('restDeadlineMs');
+    legacy['widget'] = {'deadline': restEnd.millisecondsSinceEpoch};
+    await _openApp(tester, savedRaw: jsonEncode(legacy));
+    expect(find.text('Treino em andamento'), findsOneWidget);
+    await tester.tap(find.text('Continuar treino'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pular descanso'), findsOneWidget);
+    final prefs = await _prefs();
+    final raw = prefs.getString(TrainingStore.activeSessionKey)!;
+    final stored = jsonDecode(raw) as Map<String, dynamic>;
+    expect(stored.containsKey('widget'), isFalse);
+    expect(stored['restDeadlineMs'], restEnd.millisecondsSinceEpoch);
+    expect(ActiveSession.tryDecode(raw)!.completed, [3, 1, 0]);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   test('timed exercise deadlines survive a session round trip', () {

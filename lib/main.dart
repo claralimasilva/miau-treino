@@ -33,6 +33,8 @@ import 'data_backup.dart';
 import 'cloud_panel.dart';
 import 'cloud_auto.dart';
 import 'gymiau_screen.dart';
+import 'gymiau_notices.dart';
+import 'gymiau_system_notices.dart';
 import 'gymiau_invite.dart';
 import 'exercise_picker.dart';
 import 'workout_rating.dart';
@@ -95,18 +97,11 @@ class MiauTreinoApp extends StatefulWidget {
   State<MiauTreinoApp> createState() => _MiauTreinoAppState();
 }
 
-class _MiauTreinoAppState extends State<MiauTreinoApp>
-    with WidgetsBindingObserver {
+class _MiauTreinoAppState extends State<MiauTreinoApp> {
   final _store = TrainingStore();
   late Future<void> _ready = _loadApp();
   TrainingPalette _palette = TrainingPalette.original;
   ThemeMode _mode = ThemeMode.system;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
 
   Future<void> _loadApp() async {
     final prefs = await SharedPreferences.getInstance();
@@ -142,30 +137,10 @@ class _MiauTreinoAppState extends State<MiauTreinoApp>
       _palette = palette ?? _palette;
       _mode = mode ?? _mode;
     });
-    await _refreshWidgetAppearance();
-  }
-
-  Future<void> _refreshWidgetAppearance() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
-    try {
-      await homeWidgetChannel.invokeMethod<void>('refresh');
-    } on PlatformException {
-      // Main app appearance still succeeds if a launcher is unavailable.
-    } on MissingPluginException {
-      // No native widget host (for example, a test environment).
-    }
-  }
-
-  @override
-  void didChangePlatformBrightness() {
-    // Android 12+ launchers resolve system resources by themselves; this
-    // additionally updates older launchers when the app is running.
-    if (_mode == ThemeMode.system) unawaited(_refreshWidgetAppearance());
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     _store.dispose();
     super.dispose();
   }
@@ -245,16 +220,18 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
+  static const _gymiauInviteChannel = MethodChannel(
+    'com.clara.miautreino/gymiau_invites',
+  );
   int _tab = 0;
   bool _gymiauVisited = false;
   String? _gymiauInvite;
   Timer? _cloudTimer;
-  AppLifecycleListener? _fitnessLifecycle;
+  Timer? _gymiauNoticeTimer;
+  bool _checkingGymiauNotices = false;
+  AppLifecycleListener? _gymiauInviteLifecycle;
   bool _checkingUpdates = false;
   Map<String, dynamic>? _pendingUpdate;
-  String? _pendingWidgetRequest;
-  bool _widgetOpening = false;
-  Timer? _widgetOpenRetry;
 
   Future<void> _checkUpdatesWhenIdle() async {
     bool idle() =>
@@ -307,9 +284,60 @@ class _HomeShellState extends State<HomeShell> {
     );
   }
 
+  bool get _canCheckGymiauNotices =>
+      mounted &&
+      gymiauSystemNotices.supported &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+
+  void _onGymiauAppState(AppLifecycleState state) {
+    _gymiauNoticeTimer?.cancel();
+    _gymiauNoticeTimer = null;
+    if (state != AppLifecycleState.resumed || !gymiauSystemNotices.supported) {
+      return;
+    }
+    unawaited(_checkGymiauNotices());
+    // Android delivery uses the authenticated foreground session only.
+    // Never leave an app timer running when the app goes to the background.
+    _gymiauNoticeTimer = Timer.periodic(const Duration(minutes: 2), (_) {
+      unawaited(_checkGymiauNotices());
+    });
+  }
+
+  Future<void> _checkGymiauNotices() async {
+    if (_checkingGymiauNotices ||
+        !_canCheckGymiauNotices ||
+        trainingCloudBusy ||
+        widget.store.cloudApplying) {
+      return;
+    }
+    _checkingGymiauNotices = true;
+    try {
+      final cloud = trainingCloudClient;
+      await cloud.readSession();
+      final user = cloud.userId;
+      if (user == null || !_canCheckGymiauNotices) return;
+      bool current() => _canCheckGymiauNotices && cloud.userId == user;
+      final enabled = await gymiauSystemNotices.isEnabled(user);
+      if (!enabled || !current()) return;
+      final permission = await gymiauSystemNotices.permissionAvailable();
+      if (!permission || !current()) return;
+      final notices = await GymiauNoticeClient(cloud).list(user);
+      if (!current()) return;
+      await gymiauSystemNotices.observe(
+        user: user,
+        isCurrent: current,
+        notices: notices.map((notice) => notice.toJson()),
+      );
+    } catch (_) {
+      // An unavailable inbox must not affect the timer, navigation, or rest.
+    } finally {
+      _checkingGymiauNotices = false;
+    }
+  }
+
   Future<void> _readNativeGymiauInvite() async {
     try {
-      final raw = await homeWidgetChannel.invokeMethod<String>(
+      final raw = await _gymiauInviteChannel.invokeMethod<String>(
         'takeGymiauInvite',
       );
       final code = raw == null ? null : GymiauInvite.parse(raw);
@@ -331,9 +359,9 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void dispose() {
     _cloudTimer?.cancel();
-    _widgetOpenRetry?.cancel();
-    _fitnessLifecycle?.dispose();
-    if (isAndroidPlatform) homeWidgetChannel.setMethodCallHandler(null);
+    _gymiauNoticeTimer?.cancel();
+    _gymiauInviteLifecycle?.dispose();
+    if (isAndroidPlatform) _gymiauInviteChannel.setMethodCallHandler(null);
     super.dispose();
   }
 
@@ -349,18 +377,21 @@ class _HomeShellState extends State<HomeShell> {
       unawaited(_checkUpdatesWhenIdle());
     });
     if (isAndroidPlatform) {
-      _fitnessLifecycle = AppLifecycleListener(
-        onResume: () => unawaited(_openWidgetContext()),
+      _gymiauInviteLifecycle = AppLifecycleListener(
+        onResume: () => unawaited(_readNativeGymiauInvite()),
+        onStateChange: _onGymiauAppState,
       );
-      homeWidgetChannel.setMethodCallHandler((call) async {
-        if (call.method == 'widgetOpenAvailable' && mounted) {
-          await _openWidgetContext();
-        } else if (call.method == 'gymiauInviteAvailable') {
+      _gymiauInviteChannel.setMethodCallHandler((call) async {
+        if (mounted && call.method == 'gymiauInviteAvailable') {
           await _readNativeGymiauInvite();
         }
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_readNativeGymiauInvite());
+        if (!mounted) return;
+        unawaited(_readNativeGymiauInvite());
+        if (WidgetsBinding.instance.lifecycleState case final state?) {
+          _onGymiauAppState(state);
+        }
       });
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -370,82 +401,7 @@ class _HomeShellState extends State<HomeShell> {
     });
   }
 
-  void _retryWidgetOpen() {
-    _widgetOpenRetry?.cancel();
-    if (!mounted) return;
-    _widgetOpenRetry = Timer(const Duration(milliseconds: 350), () {
-      if (mounted) unawaited(_openWidgetContext());
-    });
-  }
-
-  Future<bool> _openWidgetContext() async {
-    if (!isAndroidPlatform || !mounted) return false;
-    if (_widgetOpening) {
-      _retryWidgetOpen();
-      return true;
-    }
-    _widgetOpening = true;
-    try {
-      final incoming = await homeWidgetChannel.invokeMethod<String>(
-        'takeWidgetOpen',
-      );
-      if (!mounted) return false;
-      if (incoming != null) _pendingWidgetRequest = incoming;
-      final requested = _pendingWidgetRequest;
-      if (requested == null) return false;
-      // Don't drop an intent received during startup, a route transition,
-      // or an editor/confirmation. Do not dismiss another dialog silently.
-      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
-        return true;
-      }
-      if (widget.store.workoutRouteActive) {
-        final open = widget.store.openActiveWidgetExercise;
-        if (open == null) {
-          _retryWidgetOpen();
-          return true;
-        }
-        _pendingWidgetRequest = null;
-        open();
-        return true;
-      }
-      if (widget.store.cloudApplying ||
-          ModalRoute.of(context)?.isCurrent != true) {
-        _retryWidgetOpen();
-        return true;
-      }
-      _pendingWidgetRequest = null;
-      setState(() => _tab = 0);
-      if (widget.store.activeSession case final session?) {
-        unawaited(
-          _startWorkout(
-            context,
-            widget.store,
-            session.workout,
-            resume: session,
-            openExercise: true,
-          ),
-        );
-        return true;
-      }
-      final workout = widget.store.data.workouts
-          .where((item) => item.id == requested)
-          .firstOrNull;
-      if (workout != null && !widget.store.cloudApplying) {
-        await _showWorkoutSheet(context, widget.store, workout);
-        return true;
-      }
-    } on PlatformException {
-      // Opening Hoje remains available if the channel is unavailable.
-    } on MissingPluginException {
-      // Native channel is unavailable on test hosts.
-    } finally {
-      _widgetOpening = false;
-    }
-    return false;
-  }
-
   Future<void> _runStartup() async {
-    if (await _openWidgetContext()) return;
     if (!mounted) return;
     if (!kIsWeb && widget.store.activeSession != null) {
       final session = widget.store.activeSession!;
@@ -1362,7 +1318,8 @@ class _WorkoutRow extends StatelessWidget {
                       color: context.workoutTint,
                       shape: BoxShape.circle,
                     ),
-                    child: MiauIcon(
+                    child: MiauIcon.bare(
+                      key: const ValueKey('saved-workout-icon'),
                       Icons.fitness_center_rounded,
                       color: context.workoutPrimary,
                     ),
@@ -2091,39 +2048,6 @@ class _SettingsScreenState extends State<_SettingsScreen>
               ),
           ],
         ),
-        if (_showsAndroidSettings) ...[
-          const Divider(height: 1),
-          _category(
-            title: 'Widgets',
-            subtitle: 'Segue a aparência do app',
-            icon: Icons.widgets_rounded,
-            nested: true,
-            children: [
-              ListTile(
-                title: const Text('Como adicionar um widget'),
-                trailing: const SettingsChevron.navigate(),
-                onTap: () => showDialog<void>(
-                  context: context,
-                  builder: (context) => AlertDialog(
-                    scrollable: true,
-                    title: const Text('Widgets na tela inicial'),
-                    content: const Text(
-                      'Mantenha pressionado um espaço vazio na tela inicial do Android. '
-                      'Abra Widgets, procure Miau Treino e arraste o formato escolhido '
-                      'para a tela inicial. Os formatos e os tamanhos dependem do seu launcher.',
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        child: const Text('Fechar'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
       ],
     );
   }
@@ -3351,10 +3275,7 @@ class _SessionScreenState extends State<_SessionScreen>
 
   DateTime? _lastActivity;
   bool _saveWarningShown = false;
-  bool _widgetSuspended = false;
-  bool _widgetHandoffRequested = false;
   bool _returningToToday = false;
-  int _widgetLifecycle = 0;
   WebRestLifecycle? _webRestLifecycle;
 
   void _sessionSaveWarning(Object error) {
@@ -3375,15 +3296,6 @@ class _SessionScreenState extends State<_SessionScreen>
     _media = _newWorkoutMediaController();
     if (_media case final media?) unawaited(media.initialize());
     WidgetsBinding.instance.addObserver(this);
-    widget.store.openActiveWidgetExercise = () {
-      if (mounted) {
-        setState(() {
-          _showList = _restEndsAt == null && _allExercisesDone;
-          _showDetails = false;
-          _expandedExerciseId = null;
-        });
-      }
-    };
     final resume = widget.resume;
     final random = math.Random.secure();
     _sessionId =
@@ -3456,7 +3368,7 @@ class _SessionScreenState extends State<_SessionScreen>
   );
 
   void _persist() {
-    if (_finishing || _finished || _widgetSuspended || _restExtension != null) {
+    if (_finishing || _finished || _restExtension != null) {
       return;
     }
     unawaited(
@@ -3470,7 +3382,6 @@ class _SessionScreenState extends State<_SessionScreen>
     if (_finishing ||
         _finished ||
         _sessionOverlay != null ||
-        _widgetSuspended ||
         _returningToToday ||
         _restExtension != null) {
       return;
@@ -3499,7 +3410,6 @@ class _SessionScreenState extends State<_SessionScreen>
     if (!mounted ||
         _finishing ||
         _finished ||
-        _widgetSuspended ||
         _returningToToday ||
         _restExtension != null ||
         (kIsWeb && !webRestVisible)) {
@@ -3556,103 +3466,17 @@ class _SessionScreenState extends State<_SessionScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (_returningToToday) return;
-    final generation = ++_widgetLifecycle;
     if (state != AppLifecycleState.resumed) {
       _clock?.cancel();
       _clock = null;
-      if (isAndroidPlatform && state == AppLifecycleState.paused) {
-        unawaited(_yieldToWidget(generation));
-      }
-      return;
-    }
-    if (_widgetSuspended) {
-      unawaited(_resumeFromWidget(generation));
-    } else {
-      _refreshClock();
-      _startClock();
-    }
-  }
-
-  Future<void> _yieldToWidget(int generation) async {
-    if (_finishing ||
-        _finished ||
-        _sessionOverlay != null ||
-        _widgetSuspended) {
-      return;
-    }
-    setState(() => _widgetSuspended = true);
-    _widgetHandoffRequested = false;
-    try {
-      await _restExtension;
-      if (!mounted || generation != _widgetLifecycle) return;
-      // Waiting for the queue alone cannot detect an earlier write failure.
-      // Persist the exact in-memory snapshot before allowing native changes.
-      await widget.store.saveActiveSession(_sessionSnapshot());
-      if (!mounted || generation != _widgetLifecycle) return;
-      _widgetHandoffRequested = true;
-      await homeWidgetChannel.invokeMethod<bool>('yieldSessionToWidget');
-    } on PlatformException {
-      // Flutter remains the owner when the native handoff is unavailable.
-    } on MissingPluginException {
-      // Test hosts do not provide this channel.
-    } catch (error) {
-      _sessionSaveWarning(error);
-    }
-  }
-
-  Future<void> _resumeFromWidget(int generation) async {
-    try {
-      await _restExtension;
-      await widget.store.waitForWrites();
-      if (!mounted || generation != _widgetLifecycle) return;
-      // If the save failed or resume won the race before the handoff,
-      // keep the newer in-memory state instead of loading a stale snapshot.
-      if (!_widgetHandoffRequested) {
-        setState(() => _widgetSuspended = false);
-        _refreshClock();
-        _startClock();
+      // Persist the in-app session without yielding it to a native owner.
+      if (isAndroidPlatform &&
+          state == AppLifecycleState.paused &&
+          _sessionOverlay == null) {
         _persist();
-        return;
       }
-      final saved = await widget.store.reloadWidgetSession();
-      if (!mounted || generation != _widgetLifecycle) return;
-      if (saved == null || saved.id != _sessionId) {
-        throw StateError('Sessão alterada. Reabra o aplicativo.');
-      }
-      if (saved.encode() != _sessionSnapshot().encode()) {
-        setState(() {
-          _workout = saved.workout;
-          _completed = [...saved.completed];
-          _performedSets
-            ..clear()
-            ..addAll(saved.performedSets ?? const []);
-          _exerciseIndex = saved.exerciseIndex;
-          _lastActivity = saved.lastActivity;
-          _restEndsAt = saved.restEndsAt;
-          _restNotificationId = saved.restNotificationId;
-          _restNotificationScheduled = saved.restNotificationId != null;
-          _restRemaining = _restEndsAt == null ? 0 : 1;
-          if (_restEndsAt != null) {
-            _showList = false;
-          } else if (_allExercisesDone) {
-            _showList = true;
-          }
-          _beforeCheck
-            ..clear()
-            ..addAll(saved.beforeCheck);
-          _timedDeadlines
-            ..clear()
-            ..addAll(saved.timedDeadlines);
-        });
-      }
-    } catch (error) {
-      _sessionSaveWarning(error);
-      // Do not overwrite a session that could have changed while suspended.
       return;
     }
-    if (!mounted || generation != _widgetLifecycle) return;
-    _widgetHandoffRequested = false;
-    setState(() => _widgetSuspended = false);
     _refreshClock();
     _startClock();
   }
@@ -3663,7 +3487,6 @@ class _SessionScreenState extends State<_SessionScreen>
     WidgetsBinding.instance.removeObserver(this);
     _clock?.cancel();
     _webRestLifecycle?.dispose();
-    widget.store.openActiveWidgetExercise = null;
     _endRestNotification('cancelRestFinished');
     super.dispose();
   }
@@ -3886,7 +3709,6 @@ class _SessionScreenState extends State<_SessionScreen>
     if (_finished ||
         _finishing ||
         _restExtension != null ||
-        _widgetSuspended ||
         _returningToToday ||
         _sessionOverlay != null) {
       return;
@@ -3970,8 +3792,7 @@ class _SessionScreenState extends State<_SessionScreen>
   Future<void> _scheduleRestNotification(String id, DateTime deadline) async {
     if (kIsWeb) return;
     final preferences = await SharedPreferences.getInstance();
-    if (_widgetSuspended ||
-        _restExtension != null ||
+    if (_restExtension != null ||
         _restEndsAt != deadline ||
         _restNotificationId != id ||
         !(preferences.getBool('miau_notifications_enabled') ?? false)) {
@@ -4315,7 +4136,6 @@ class _SessionScreenState extends State<_SessionScreen>
         media != null &&
         !_showList &&
         !_finished &&
-        !_widgetSuspended &&
         !_returningToToday &&
         ModalRoute.of(context)?.isActive == true;
     if (media != null && active != _mediaRouteActive) {
@@ -4337,9 +4157,9 @@ class _SessionScreenState extends State<_SessionScreen>
   Widget _sessionRoute(BuildContext context) => PopScope(
     canPop: false,
     onPopInvokedWithResult: (didPop, _) {
-      if (!didPop && !_widgetSuspended && !_returningToToday) _sessionBack();
+      if (!didPop && !_returningToToday) _sessionBack();
     },
-    child: _widgetSuspended || _returningToToday
+    child: _returningToToday
         ? const Scaffold(body: Center(child: CircularProgressIndicator()))
         : _buildSession(context),
   );
