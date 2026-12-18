@@ -869,9 +869,7 @@ class _HeroWorkoutCard extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   '${workout.exercises.length} exercícios · do seu jeito',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.9),
-                  ),
+                  style: TextStyle(color: Colors.white.withValues(alpha: 0.9)),
                 ),
               ],
             ),
