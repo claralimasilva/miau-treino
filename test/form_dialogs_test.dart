@@ -33,6 +33,23 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.scrollUntilVisible(find.text('Treino de domingo'), 140);
     expect(find.text('Treino de domingo'), findsOneWidget);
+    expect(find.text('Novo exercício'), findsNothing);
+    expect(find.byType(BottomSheet), findsNothing);
+    final add = find.widgetWithText(OutlinedButton, 'Adicionar exercício');
+    await tester.scrollUntilVisible(add, 100);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    final editor = find.byType(BottomSheet);
+    expect(editor, findsOneWidget);
+    expect(
+      find.descendant(of: editor, matching: find.text('Treino de domingo')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: editor, matching: find.text('Adicionar exercício')),
+      findsOneWidget,
+    );
+    expect(find.text('Novo exercício'), findsNothing);
   });
 
   testWidgets('salva mensalidade e fecha o formulário sem erro', (

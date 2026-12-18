@@ -1,3 +1,8 @@
+# Correções — Adicionar exercícios e abrir a ficha
+
+- Lista de exercícios por grupos, com variações de abdominal e busca direta, incluindo os nomes das fichas que faltavam.
+- Treinos novos começam vazios. Tocar no card em Treinos abre a ficha, como em Hoje.
+
 # Correções — Conquistas
 
 - Mostra só a próxima meta de cada sequência e a medalha do maior nível já atingido.

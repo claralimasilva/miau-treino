@@ -1293,6 +1293,7 @@ class _TrainingsScreen extends StatelessWidget {
         ...store.data.workouts.map(
           (workout) => _WorkoutRow(
             workout: workout,
+            onPreview: () => _showWorkoutSheet(context, store, workout),
             onStart: () => _startWorkout(
               context,
               store,
@@ -1323,11 +1324,13 @@ class _TrainingsScreen extends StatelessWidget {
 class _WorkoutRow extends StatelessWidget {
   const _WorkoutRow({
     required this.workout,
+    required this.onPreview,
     required this.onStart,
     required this.onEdit,
     this.onDelete,
   });
   final Workout workout;
+  final VoidCallback onPreview;
   final VoidCallback onStart;
   final VoidCallback onEdit;
   final VoidCallback? onDelete;
@@ -1340,83 +1343,101 @@ class _WorkoutRow extends StatelessWidget {
       borderRadius: BorderRadius.circular(20),
       border: Border.all(color: context.workoutTint),
     ),
-    child: Padding(
-      padding: const EdgeInsets.all(15),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    child: Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onPreview,
+        child: Padding(
+          padding: const EdgeInsets.all(15),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 43,
-                height: 43,
-                decoration: BoxDecoration(
-                  color: context.workoutTint,
-                  shape: BoxShape.circle,
-                ),
-                child: MiauIcon(
-                  Icons.fitness_center_rounded,
-                  color: context.workoutPrimary,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      workout.name,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                      ),
+              Row(
+                children: [
+                  Container(
+                    width: 43,
+                    height: 43,
+                    decoration: BoxDecoration(
+                      color: context.workoutTint,
+                      shape: BoxShape.circle,
                     ),
-                    Text(
-                      '${workout.exercises.length} exercícios',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: context.workoutInk.withValues(alpha: 0.62),
-                      ),
+                    child: MiauIcon(
+                      Icons.fitness_center_rounded,
+                      color: context.workoutPrimary,
                     ),
-                  ],
-                ),
-              ),
-              IconButton(
-                onPressed: onEdit,
-                tooltip: 'Editar exercícios',
-                icon: Icon(Icons.edit_outlined, color: context.workoutPrimary),
-              ),
-              if (onDelete != null)
-                IconButton(
-                  onPressed: onDelete,
-                  tooltip: 'Excluir treino',
-                  icon: Icon(
-                    Icons.delete_outline_rounded,
-                    color: Theme.of(context).colorScheme.error,
                   ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          workout.name,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          '${workout.exercises.length} exercícios',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: context.workoutInk.withValues(alpha: 0.62),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: onEdit,
+                    tooltip: 'Editar exercícios',
+                    icon: Icon(
+                      Icons.edit_outlined,
+                      color: context.workoutPrimary,
+                    ),
+                  ),
+                  if (onDelete != null)
+                    IconButton(
+                      onPressed: onDelete,
+                      tooltip: 'Excluir treino',
+                      icon: Icon(
+                        Icons.delete_outline_rounded,
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 11),
+              Text(
+                workout.exercises
+                    .map((exercise) => exercise.name)
+                    .join('  ·  '),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: context.workoutInk.withValues(alpha: 0.72),
                 ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: workout.exercises.isEmpty
+                    ? OutlinedButton.icon(
+                        onPressed: onEdit,
+                        icon: const Icon(Icons.add_rounded),
+                        label: const Text('Adicionar exercício'),
+                      )
+                    : FilledButton.icon(
+                        onPressed: onStart,
+                        icon: const Icon(Icons.play_arrow_rounded),
+                        label: const Text('Iniciar treino'),
+                      ),
+              ),
             ],
           ),
-          const SizedBox(height: 11),
-          Text(
-            workout.exercises.map((exercise) => exercise.name).join('  ·  '),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 12,
-              color: context.workoutInk.withValues(alpha: 0.72),
-            ),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: workout.exercises.isEmpty ? null : onStart,
-              icon: const Icon(Icons.play_arrow_rounded),
-              label: const Text('Iniciar treino'),
-            ),
-          ),
-        ],
+        ),
       ),
     ),
   );
