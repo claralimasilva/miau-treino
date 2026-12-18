@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -110,20 +111,23 @@ void main() {
       final path = 'assets/images/gymiau-reactions/${entry.value}.png';
       expect((art.image as AssetImage).assetName, path);
       expect(art.excludeFromSemantics, isTrue);
-      await tester.runAsync(() async {
-        final bytes = await rootBundle.load(path);
-        final codec = await ui.instantiateImageCodec(
-          bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
-        );
-        try {
-          final frame = await codec.getNextFrame();
-          expect(frame.image.width, 96);
-          expect(frame.image.height, 96);
-          frame.image.dispose();
-        } finally {
-          codec.dispose();
-        }
-      });
+      // The VM verifies decoded dimensions; browser tests still check all six assets.
+      if (!kIsWeb) {
+        await tester.runAsync(() async {
+          final bytes = await rootBundle.load(path);
+          final codec = await ui.instantiateImageCodec(
+            bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+          );
+          try {
+            final frame = await codec.getNextFrame();
+            expect(frame.image.width, 96);
+            expect(frame.image.height, 96);
+            frame.image.dispose();
+          } finally {
+            codec.dispose();
+          }
+        });
+      }
     }
     final love = find.widgetWithText(ChoiceChip, 'Amar');
     expect(love, findsOneWidget);
