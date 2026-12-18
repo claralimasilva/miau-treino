@@ -8,4 +8,5 @@
     <color name="widget_neutral_accent">#3C5147</color>
     <color name="widget_neutral_on_accent">#FFFFFF</color>
     <color name="widget_neutral_muted">#505B54</color>
+    <color name="widget_neutral_control_outline">#00000000</color>
 </resources>

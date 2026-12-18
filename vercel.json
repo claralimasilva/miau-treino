@@ -80,9 +80,19 @@
       "headers": [
         {
           "key": "Cache-Control",
-          "value": "no-cache"
+          "value": "no-store"
+        },
+        {
+          "key": "x-vercel-enable-rewrite-caching",
+          "value": "0"
         }
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/version.json",
+      "destination": "https://claralimasilva.github.io/miau-treino/version.json"
     }
   ]
 }

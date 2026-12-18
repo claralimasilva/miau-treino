@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import 'cloud_client.dart';
 import 'gymiau_avatar.dart';
 import 'gymiau_client.dart';
 import 'gymiau_posts.dart';
@@ -38,6 +39,7 @@ class GymiauInteractionBar extends StatefulWidget {
 }
 
 class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
+  final _reactionAnchor = GlobalKey();
   late Map<String, dynamic> _summary = widget.summary;
   bool _busy = false;
 
@@ -112,55 +114,78 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
 
   Future<void> _choose() async {
     if (_busy || !_valid) return;
+    final button = _reactionAnchor.currentContext?.findRenderObject();
+    final overlay = Navigator.of(
+      context,
+      rootNavigator: true,
+    ).overlay?.context.findRenderObject();
+    final anchor = button is RenderBox && overlay is RenderBox
+        ? button.localToGlobal(Offset.zero, ancestor: overlay) & button.size
+        : Rect.zero;
     final reaction = await showDialog<String>(
       context: context,
-      builder: (context) => Dialog(
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('Reagir', style: Theme.of(context).textTheme.titleMedium),
-                const SizedBox(height: 8),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 4,
-                  runSpacing: 4,
-                  children: [
-                    for (final (index, entry)
-                        in gymiauReactions.entries.indexed)
-                      TweenAnimationBuilder<double>(
-                        tween: Tween(begin: 0.0, end: 1.0),
-                        duration: MediaQuery.disableAnimationsOf(context)
-                            ? Duration.zero
-                            : const Duration(milliseconds: 350),
-                        curve: Interval(
-                          index * .09,
-                          1,
-                          curve: Curves.easeOutBack,
-                        ),
-                        builder: (context, scale, child) => Transform.scale(
-                          scale: scale.clamp(0.0, 1.15).toDouble(),
-                          child: child,
-                        ),
-                        child: _ReactionChoice(
-                          icon: entry.value.$1,
-                          label: entry.value.$2,
-                          selected: _mine == entry.key,
-                          onTap: () => Navigator.pop(context, entry.key),
-                        ),
-                      ),
-                  ],
-                ),
-                if (_mine != null)
-                  TextButton(
-                    onPressed: () => Navigator.pop(context, 'remove'),
-                    child: const Text('Remover reação'),
+      animationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : null,
+      useSafeArea: false,
+      builder: (context) => CustomSingleChildLayout(
+        delegate: _ReactionOverlayLayout(
+          anchor,
+          MediaQuery.paddingOf(context),
+          MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: Material(
+          elevation: 8,
+          borderRadius: BorderRadius.circular(22),
+          clipBehavior: Clip.antiAlias,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Reagir',
+                    style: Theme.of(context).textTheme.titleMedium,
                   ),
-              ],
+                  const SizedBox(height: 8),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 4,
+                    runSpacing: 4,
+                    children: [
+                      for (final (index, entry)
+                          in gymiauReactions.entries.indexed)
+                        TweenAnimationBuilder<double>(
+                          tween: Tween(begin: 0.0, end: 1.0),
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 350),
+                          curve: Interval(
+                            index * .09,
+                            1,
+                            curve: Curves.easeOutBack,
+                          ),
+                          builder: (context, scale, child) => Transform.scale(
+                            scale: scale.clamp(0.0, 1.15).toDouble(),
+                            child: child,
+                          ),
+                          child: _ReactionChoice(
+                            icon: entry.value.$1,
+                            label: entry.value.$2,
+                            selected: _mine == entry.key,
+                            onTap: () => Navigator.pop(context, entry.key),
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (_mine != null)
+                    TextButton(
+                      onPressed: () => Navigator.pop(context, 'remove'),
+                      child: const Text('Remover reação'),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
@@ -226,6 +251,7 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               TextButton.icon(
+                key: _reactionAnchor,
                 onPressed: _busy
                     ? null
                     : () => _react(mine == null ? 'like' : null),
@@ -253,6 +279,45 @@ class _GymiauInteractionBarState extends State<GymiauInteractionBar> {
   }
 }
 
+class _ReactionOverlayLayout extends SingleChildLayoutDelegate {
+  const _ReactionOverlayLayout(this.anchor, this.safe, this.keyboard);
+  final Rect anchor;
+  final EdgeInsets safe;
+  final double keyboard;
+
+  @override
+  BoxConstraints getConstraintsForChild(
+    BoxConstraints constraints,
+  ) => BoxConstraints(
+    maxWidth: (constraints.maxWidth - safe.horizontal - 24).clamp(0.0, 380.0),
+    maxHeight: (constraints.maxHeight - safe.top - safe.bottom - keyboard - 24)
+        .clamp(0.0, constraints.maxHeight),
+  );
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    final left = safe.left + 12;
+    final top = safe.top + 12;
+    final right = size.width - safe.right - 12 - childSize.width;
+    final bottom = size.height - safe.bottom - keyboard - 12 - childSize.height;
+    final above = anchor.top - 8 - childSize.height;
+    final dy = above >= top ? above : anchor.bottom + 8;
+    return Offset(
+      (anchor.center.dx - childSize.width / 2).clamp(
+        left,
+        right < left ? left : right,
+      ),
+      dy.clamp(top, bottom < top ? top : bottom),
+    );
+  }
+
+  @override
+  bool shouldRelayout(_ReactionOverlayLayout oldDelegate) =>
+      anchor != oldDelegate.anchor ||
+      safe != oldDelegate.safe ||
+      keyboard != oldDelegate.keyboard;
+}
+
 class _ReactionChoice extends StatefulWidget {
   const _ReactionChoice({
     required this.icon,
@@ -272,6 +337,15 @@ class _ReactionChoice extends StatefulWidget {
 
 class _ReactionChoiceState extends State<_ReactionChoice> {
   bool _hovered = false;
+  late final _focus = FocusNode()..addListener(_focusChanged);
+
+  void _focusChanged() => setState(() {});
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -280,7 +354,7 @@ class _ReactionChoiceState extends State<_ReactionChoice> {
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: AnimatedScale(
-        scale: _hovered ? 1.08 : 1,
+        scale: _hovered || _focus.hasFocus ? 1.08 : 1,
         duration: MediaQuery.disableAnimationsOf(context)
             ? Duration.zero
             : const Duration(milliseconds: 120),
@@ -288,6 +362,7 @@ class _ReactionChoiceState extends State<_ReactionChoice> {
           avatar: Icon(widget.icon, size: 22, color: scheme.primary),
           label: Text(widget.label),
           selected: widget.selected,
+          focusNode: _focus,
           onSelected: (_) => widget.onTap(),
         ),
       ),
@@ -320,12 +395,15 @@ class _GymiauCommentsState extends State<GymiauComments> {
   List<Map<String, dynamic>> _rows = [];
   bool _busy = false;
   bool _more = false;
+  bool _retryAppend = false;
+  bool _accessDenied = false;
   String? _error;
   String? _editId;
   String? _draftId;
   String? _draftText;
+  String? _composerBeforeEdit;
 
-  bool get _valid => widget.api.cloud.userId == widget.user;
+  bool get _valid => !_accessDenied && widget.api.cloud.userId == widget.user;
 
   @override
   void initState() {
@@ -349,6 +427,25 @@ class _GymiauCommentsState extends State<GymiauComments> {
     operation,
     payload,
   );
+
+  bool _clearUnauthorized(Object error) {
+    if (!mounted ||
+        error is! CloudFailure ||
+        error.code != 'gymiau_interaction_denied') {
+      return false;
+    }
+    _controller.clear();
+    setState(() {
+      _accessDenied = true;
+      _rows = [];
+      _more = false;
+      _editId = null;
+      _draftId = null;
+      _draftText = null;
+      _composerBeforeEdit = null;
+    });
+    return true;
+  }
 
   Future<void> _read({bool append = false}) async {
     final last = append && _rows.isNotEmpty ? _rows.last : null;
@@ -377,12 +474,16 @@ class _GymiauCommentsState extends State<GymiauComments> {
     setState(() {
       _busy = true;
       _error = null;
+      _retryAppend = false;
     });
     try {
       await _read(append: append);
-    } catch (_) {
-      if (mounted) {
-        setState(() => _error = 'Não foi possível carregar os comentários.');
+    } catch (error) {
+      if (!_clearUnauthorized(error) && mounted) {
+        setState(() {
+          _retryAppend = append;
+          _error = 'Não foi possível carregar os comentários.';
+        });
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -400,6 +501,7 @@ class _GymiauCommentsState extends State<GymiauComments> {
     setState(() {
       _busy = true;
       _error = null;
+      _retryAppend = false;
     });
     try {
       final result = await _request(editing == null ? 'comment' : 'edit', {
@@ -407,17 +509,20 @@ class _GymiauCommentsState extends State<GymiauComments> {
         'body': body,
       });
       if (!mounted || !_valid) return;
-      _controller.clear();
       setState(() {
-        _editId = null;
-        _draftId = null;
-        _draftText = null;
+        if (editing == null) {
+          _controller.clear();
+          _draftId = null;
+          _draftText = null;
+        } else {
+          _restoreComposer();
+        }
       });
       widget.onChanged(result);
       try {
         await _read();
-      } catch (_) {
-        if (mounted && _valid) {
+      } catch (error) {
+        if (!_clearUnauthorized(error) && mounted && _valid) {
           setState(() {
             _error = editing == null
                 ? 'Comentário enviado, mas não foi possível atualizar a lista.'
@@ -425,8 +530,8 @@ class _GymiauCommentsState extends State<GymiauComments> {
           });
         }
       }
-    } catch (_) {
-      if (mounted) {
+    } catch (error) {
+      if (!_clearUnauthorized(error) && mounted) {
         setState(() => _error = 'Não foi possível atualizar. Tente novamente.');
       }
     } finally {
@@ -456,18 +561,18 @@ class _GymiauCommentsState extends State<GymiauComments> {
     setState(() {
       _busy = true;
       _error = null;
+      _retryAppend = false;
     });
     try {
       final result = await _request('delete', {'id': row['id']});
       if (!mounted || !_valid) return;
       setState(() => _rows.removeWhere((item) => item['id'] == row['id']));
       if (_editId == row['id']) {
-        _controller.clear();
-        setState(() => _editId = null);
+        setState(_restoreComposer);
       }
       widget.onChanged(result);
-    } catch (_) {
-      if (mounted) {
+    } catch (error) {
+      if (!_clearUnauthorized(error) && mounted) {
         setState(() => _error = 'Não foi possível excluir o comentário.');
       }
     } finally {
@@ -475,8 +580,15 @@ class _GymiauCommentsState extends State<GymiauComments> {
     }
   }
 
+  void _restoreComposer() {
+    _controller.text = _composerBeforeEdit ?? '';
+    _composerBeforeEdit = null;
+    _editId = null;
+  }
+
   void _edit(Map<String, dynamic> row) {
     setState(() {
+      if (_editId == null) _composerBeforeEdit = _controller.text;
       _editId = row['id'] as String;
       _controller.text = row['body'] as String;
     });
@@ -503,6 +615,7 @@ class _GymiauCommentsState extends State<GymiauComments> {
       trailing: mine || widget.admin
           ? PopupMenuButton<String>(
               enabled: !_busy,
+              tooltip: 'Opções de comentário',
               onSelected: (action) {
                 if (action == 'edit') {
                   _edit(row);
@@ -522,7 +635,18 @@ class _GymiauCommentsState extends State<GymiauComments> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_valid) return const Center(child: Text('A conta mudou.'));
+    if (!_valid) {
+      return FractionallySizedBox(
+        heightFactor: .35,
+        child: Center(
+          child: Text(
+            _accessDenied
+                ? 'Publicação indisponível. Atualize o feed.'
+                : 'A conta mudou.',
+          ),
+        ),
+      );
+    }
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: FractionallySizedBox(
@@ -543,7 +667,9 @@ class _GymiauCommentsState extends State<GymiauComments> {
                       ListTile(
                         title: Text(_error!),
                         trailing: TextButton(
-                          onPressed: _busy ? null : () => _load(),
+                          onPressed: _busy
+                              ? null
+                              : () => _load(append: _retryAppend),
                           child: const Text('Tentar novamente'),
                         ),
                       ),
@@ -566,12 +692,7 @@ class _GymiauCommentsState extends State<GymiauComments> {
                   title: const Text('Editando comentário'),
                   trailing: IconButton(
                     tooltip: 'Cancelar edição',
-                    onPressed: _busy
-                        ? null
-                        : () {
-                            _controller.clear();
-                            setState(() => _editId = null);
-                          },
+                    onPressed: _busy ? null : () => setState(_restoreComposer),
                     icon: const Icon(Icons.close_rounded),
                   ),
                 ),

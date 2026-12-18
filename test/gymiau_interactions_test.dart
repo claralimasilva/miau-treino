@@ -2,6 +2,7 @@ import 'dart:convert';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -56,8 +57,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(last?['my_reaction'], 'like');
     expect(find.text('1 reação'), findsOneWidget);
-    await tester.tap(find.text('Curtir'));
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pump();
+    await tester.longPress(find.widgetWithText(TextButton, 'Curtir'));
     await tester.pumpAndSettle();
+    final love = find.widgetWithText(ChoiceChip, 'Amar');
+    expect(love, findsOneWidget);
+    expect(
+      tester
+          .widgetList<AnimatedScale>(find.byType(AnimatedScale))
+          .every((scale) => scale.duration == Duration.zero),
+      isTrue,
+    );
+    tester.widget<ChoiceChip>(love).focusNode!.requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(love, findsNothing);
     expect(find.text('1 reação'), findsOneWidget);
     expect(last?['my_reaction'], 'like');
     expect(calls, 2);
@@ -123,6 +141,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Bom treino!'), findsOneWidget);
     expect(last?['comment_count'], 1);
+    expect(operations, ['list', 'comment', 'list']);
+    await tester.enterText(find.byType(TextField), 'Meu próximo comentário');
+    await tester.tap(find.byTooltip('Opções de comentário'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Editar'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      'Bom treino!',
+    );
+    await tester.tap(find.byTooltip('Cancelar edição'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      'Meu próximo comentário',
+    );
     expect(operations, ['list', 'comment', 'list']);
     expect(tester.takeException(), isNull);
   });
@@ -203,5 +237,88 @@ void main() {
     expect(last?['comment_count'], 1);
     expect(operations, ['list', 'comment', 'list', 'list']);
     expect(tester.takeException(), isNull);
+  });
+  testWidgets('comment pagination retries its cursor and hides revoked data', (
+    tester,
+  ) async {
+    final cursors = <String?>[];
+    Map<String, dynamic> row(int id) => {
+      'id': '$id',
+      'body': 'Comentário $id',
+      'author_name': 'Membro',
+      'created_at': '2026-12-17T12:00:00Z',
+      'mine': false,
+    };
+    final transport = MockClient((request) async {
+      final body = jsonDecode(request.body) as Map;
+      expect(body['operation'], 'list');
+      cursors.add((body['payload'] as Map)['before_id'] as String?);
+      return switch (cursors.length) {
+        2 => http.Response('{}', 503),
+        4 => http.Response('{}', 403),
+        _ => http.Response(
+          jsonEncode({
+            ...summary(comments: 41),
+            'comments': List.generate(
+              20,
+              (i) => row((cursors.length == 1 ? 1 : 21) + i),
+            ),
+          }),
+          200,
+        ),
+      };
+    });
+    addTearDown(transport.close);
+    final cloud = MiauCloud(transport, persistSession: false)
+      ..session = session();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.dark(),
+        home: Scaffold(
+          body: GymiauInteractionBar(
+            api: GymiauPosts(cloud),
+            user: user,
+            group: draft,
+            post: draft,
+            summary: summary(comments: 41),
+            admin: false,
+            onChanged: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Comentar'));
+    await tester.pumpAndSettle();
+    final scroll = find.descendant(
+      of: find.byType(ListView),
+      matching: find.byType(Scrollable),
+    );
+    final more = find.text('Carregar mais');
+    Future<void> morePage() async {
+      await tester.scrollUntilVisible(more, 350, scrollable: scroll);
+      await tester.pumpAndSettle();
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+    }
+
+    await morePage();
+    final retry = find.text('Tentar novamente');
+    await tester.scrollUntilVisible(retry, -350, scrollable: scroll);
+    await tester.pumpAndSettle();
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(cursors, [null, '20', '20']);
+    await tester.enterText(find.byType(TextField), 'Rascunho sigiloso');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await morePage();
+    expect(cursors, [null, '20', '20', '40']);
+    expect(
+      find.text('Publicação indisponível. Atualize o feed.'),
+      findsOneWidget,
+    );
+    expect(find.byType(ListView), findsNothing);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('Rascunho sigiloso'), findsNothing);
   });
 }

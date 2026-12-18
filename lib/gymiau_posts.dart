@@ -107,7 +107,10 @@ class GymiauPosts {
         .timeout(const Duration(seconds: 25));
     _requireUser(user);
     if (response.statusCode == 403 || response.statusCode == 401) {
-      throw const CloudFailure('Publicação indisponível. Atualize o feed.');
+      throw const CloudFailure(
+        'Publicação indisponível. Atualize o feed.',
+        code: 'gymiau_interaction_denied',
+      );
     }
     if (response.statusCode != 200) {
       throw const CloudFailure('Não foi possível concluir a interação.');

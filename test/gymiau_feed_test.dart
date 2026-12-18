@@ -198,6 +198,108 @@ void main() {
     expect(find.text('Publicação indisponível.'), findsOneWidget);
   });
 
+  testWidgets('detail reaction updates feed without downloading it again', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(480, 1500);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final png = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAwAAAAMCAIAAADZF8uwAAAAF0lEQVR4nGM86VbB'
+      'QAgwEVQxqmgAFAEAuhEBn9fsQygAAAAASUVORK5CYII=',
+    );
+    final summary = {
+      'reactions': <String, int>{},
+      'my_reaction': null,
+      'comment_count': 0,
+    };
+    final post = {
+      'id': draft,
+      'published_at': '2026-12-16T00:00:00Z',
+      'object_path': path,
+      'caption': 'Foto do treino',
+      'kind': 'photo',
+      'author_name': 'Membro',
+      'mine': false,
+      'interactions': summary,
+    };
+    var feedReads = 0, detailReads = 0, imageReads = 0, reactions = 0;
+    final transport = MockClient((request) async {
+      final endpoint = request.url.path;
+      if (endpoint.contains('/storage/')) {
+        imageReads++;
+        return http.Response.bytes(png, 200);
+      }
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      expect(body['expected_user'], user);
+      expect(body['group_id'], draft);
+      if (endpoint.endsWith('gymiau_group_view')) {
+        if (body['post_id'] == null) return groupHeader();
+        expect(body['post_id'], draft);
+        detailReads++;
+        return http.Response(jsonEncode(post), 200);
+      }
+      if (endpoint.endsWith('gymiau_group_feed')) {
+        feedReads++;
+        return http.Response(
+          jsonEncode({
+            'posts': [post],
+          }),
+          200,
+        );
+      }
+      if (endpoint.endsWith('gymiau_post_interaction')) {
+        expect(body['post_id'], draft);
+        expect(body['operation'], 'react');
+        expect(body['payload'], {'reaction': 'like'});
+        reactions++;
+        return http.Response(
+          jsonEncode({
+            'reactions': {'like': 1},
+            'my_reaction': 'like',
+            'comment_count': 0,
+          }),
+          200,
+        );
+      }
+      fail('Unexpected Gymiau endpoint: $endpoint');
+    });
+    addTearDown(transport.close);
+    final cloud = MiauCloud(transport, persistSession: false)
+      ..session = session();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GymiauFeed(
+          user: user,
+          group: const GymiauGroup(id: draft, name: 'Grupo', owner: true),
+          cloud: cloud,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('0 reações'), findsOneWidget);
+    expect((feedReads, detailReads, imageReads, reactions), (1, 0, 1, 0));
+
+    await tester.tap(find.text('Ver publicação').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('Publicação'), findsOneWidget);
+    expect((feedReads, detailReads, imageReads, reactions), (1, 1, 2, 0));
+
+    await tester.tap(find.text('Reagir').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('1 reação'), findsOneWidget);
+    expect((feedReads, detailReads, imageReads, reactions), (1, 1, 2, 1));
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Ver publicação'), findsOneWidget);
+    expect(find.text('1 reação'), findsOneWidget);
+    expect(find.text('Curtir'), findsOneWidget);
+    expect((feedReads, detailReads, imageReads, reactions), (1, 1, 2, 1));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('empty group offers a first publication', (tester) async {
     final transport = MockClient(
       (request) async => request.url.path.endsWith('gymiau_group_view')
