@@ -1,6 +1,5 @@
 <!-- MIAU:START -->
 ## O que mudou
-- Use o minirreprodutor opcional nos exercícios e descansos do Android. Ative em Ajustes.
-- As setas e o botão de concluir série ficam fixos no rodapé durante o exercício.
-- No Gymiau, o botão de nova publicação não cobre mais o envio. Veja até três comentários no card e abra as listas tocando nas contagens.
+- O minirreprodutor não troca mais o layout do treino: mantém as séries, o cronômetro, os ajustes e a ficha.
+- Em Ajustes, um guia ilustrado explica o aviso de configuração restrita e abre as telas certas do Android para quem quiser ativar o minirreprodutor.
 <!-- MIAU:END -->

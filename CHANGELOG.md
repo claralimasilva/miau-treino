@@ -1,3 +1,8 @@
+# Correções — Minirreprodutor
+
+- O minirreprodutor aparece abaixo do mesmo card de treino, sem substituir o cronômetro, as séries, os ajustes e a ficha.
+- Guia ilustrado e atalhos para as configurações do Android em Ajustes → Minirreprodutor.
+
 # Novidades — Treino em andamento
 
 - As setas e o botão de concluir série ficam fixos no rodapé, mesmo com a Ficha expandida em uma tela pequena. Durante o descanso, a mesma barra mostra Pular descanso.

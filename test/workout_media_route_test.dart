@@ -2,8 +2,10 @@ import 'dart:async';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:miau_treino/exercise_illustration.dart';
 import 'package:miau_treino/main.dart';
 import 'package:miau_treino/models.dart';
 import 'package:miau_treino/workout_media.dart';
@@ -107,12 +109,21 @@ Future<void> _open(
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    for (final family in ['Quicksand', 'Nunito']) {
+      await (FontLoader(
+        family,
+      )..addFont(rootBundle.load('assets/fonts/$family.ttf'))).load();
+    }
+  });
   for (final (size, textScale) in [
     (const Size(320, 480), 1.5),
     (const Size(360, 640), 1.0),
+    (const Size(412, 915), 1.0),
   ]) {
     testWidgets(
-      'player, treino e descanso sem rolagem em ${size.width.toInt()}×${size.height.toInt()}',
+      'same exercise card, header and footer with music at ${size.width.toInt()}×${size.height.toInt()}',
       (tester) async {
         final bridge = _RouteBridge();
         await _open(
@@ -122,65 +133,127 @@ void main() {
           size: size,
           textScale: textScale,
         );
+        Future<void> settleFrame() async {
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+        }
+
+        Future<void> tapOnCard(String label) async {
+          final target = find.text(label);
+          await tester.ensureVisible(target);
+          await settleFrame();
+          await tester.tap(target.hitTestable());
+          await settleFrame();
+        }
+
         await tester.ensureVisible(find.text('Começar treino'));
         await tester.pump();
         await tester.tap(find.text('Começar treino').hitTestable());
         await tester.pumpAndSettle();
         expect(bridge.listens, 0);
         await tester.tap(find.text('Isometria na parede'));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 400));
+        await settleFrame();
         expect(bridge.listens, 1);
-        final mediaLayout = find.byKey(const ValueKey('session-media-layout'));
-        expect(mediaLayout, findsNothing);
-        expect(find.byType(ListView), findsOneWidget);
-        expect(find.text('Concluir série').hitTestable(), findsOneWidget);
+        final player = find.byKey(const ValueKey('session-media-layout'));
+        final card = find.byKey(const ValueKey('session-exercise-card'));
+        final body = find.byKey(const ValueKey('session-exercise-content'));
+        final appBar = find.byType(AppBar);
+        final footer = find.text('Concluir série');
+        final initialFooterPosition = tester.getCenter(footer);
+        final initialHeaderPosition = tester.getCenter(appBar);
+        final exerciseCardElement = tester.element(card);
+        final sessionBodyElement = tester.element(body);
+        final marker = find.bySemanticsLabel('Série 1 em andamento');
+        final series = find.text('Série 1 de 3');
+        final illustration = find.descendant(
+          of: card,
+          matching: find.byType(ExerciseIllustration),
+        );
+        final separator = find.descendant(
+          of: card,
+          matching: find.byIcon(Icons.fitness_center_rounded),
+        );
+        expect(player, findsNothing);
+        expect(footer.hitTestable(), findsOneWidget);
 
         bridge.song();
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 150));
-        expect(mediaLayout, findsOneWidget);
-        expect(
-          find.descendant(of: mediaLayout, matching: find.byType(Scrollable)),
-          findsNothing,
-        );
+        await settleFrame();
+        expect(player, findsOneWidget);
+        expect(tester.element(card), same(exerciseCardElement));
+        expect(tester.element(body), same(sessionBodyElement));
+        expect(tester.getCenter(footer), initialFooterPosition);
+        expect(tester.getCenter(appBar), initialHeaderPosition);
         expect(find.byTooltip('Pausar música').hitTestable(), findsOneWidget);
+        expect(
+          find.byTooltip('Detalhes do treino').hitTestable(),
+          findsOneWidget,
+        );
         expect(find.byTooltip('Próximo exercício'), findsOneWidget);
         expect(find.byTooltip('Exercício anterior'), findsOneWidget);
-        expect(find.text('Concluir série').hitTestable(), findsOneWidget);
+        expect(footer.hitTestable(), findsOneWidget);
+        expect(find.text('Isometria na parede'), findsOneWidget);
+        expect(find.text('00:20'), findsOneWidget);
+        expect(marker, findsOneWidget);
+        expect(series, findsOneWidget);
+        expect(illustration, findsOneWidget);
+        expect(separator, findsOneWidget);
+        final central = find.descendant(
+          of: body,
+          matching: find.byType(Scrollable),
+        );
+        if (size.height >= 640) {
+          expect(
+            tester.state<ScrollableState>(central).position.maxScrollExtent,
+            0,
+          );
+        }
         expect(tester.takeException(), isNull);
 
-        await tester.tap(find.byTooltip('Ficha'));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 400));
-        expect(find.byType(AlertDialog), findsOneWidget);
-        await tester.tap(find.text('Voltar ao treino'));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 400));
+        await tapOnCard('Ficha');
+        expect(
+          find.byKey(const ValueKey('session-exercise-sheet')),
+          findsOneWidget,
+        );
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(footer.hitTestable(), findsOneWidget);
+        await tapOnCard('Fechar ficha');
+        await tapOnCard('Ajustar duração e velocidade');
+        expect(find.text('Ajustar treino'), findsOneWidget);
+        await tapOnCard('Fechar ajustes');
         expect(bridge.cancels, 0);
 
-        await tester.tap(find.byTooltip('Iniciar cronômetro'));
-        await tester.pump();
-        await tester.tap(find.text('Concluir série'));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 400));
-        expect(find.textContaining('Descanso ·'), findsOneWidget);
+        await tapOnCard('Iniciar cronômetro');
+        await tester.tap(footer);
+        await settleFrame();
+        expect(find.text('Descanso'), findsOneWidget);
+        expect(find.text('Próxima: série 2'), findsOneWidget);
         expect(find.text('Pular descanso').hitTestable(), findsOneWidget);
+        expect(illustration, findsOneWidget);
 
         bridge.song(playing: false);
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 400));
-        expect(mediaLayout, findsNothing);
-        expect(find.byType(ListView), findsOneWidget);
+        await settleFrame();
+        expect(player, findsNothing);
+        expect(tester.element(card), same(exerciseCardElement));
         expect(find.text('Descanso'), findsOneWidget);
         expect(find.text('Pular descanso').hitTestable(), findsOneWidget);
         expect(bridge.cancels, 0);
 
         bridge.song();
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 400));
-        expect(mediaLayout, findsOneWidget);
+        await settleFrame();
+        expect(player, findsOneWidget);
         expect(find.text('Pular descanso').hitTestable(), findsOneWidget);
+        await tester.tap(find.byTooltip('Próximo exercício'));
+        await settleFrame();
+        expect(find.text('Exercício seguinte'), findsOneWidget);
+        expect(find.textContaining('repetições'), findsOneWidget);
+        expect(find.text('Série 1 de 3'), findsOneWidget);
+        expect(illustration, findsOneWidget);
+        expect(separator, findsOneWidget);
+        await tapOnCard('Alterar carga');
+        expect(find.text('Repetições'), findsOneWidget);
+        expect(find.text('Carga'), findsOneWidget);
+        expect(find.text('Concluir série').hitTestable(), findsOneWidget);
+        expect(find.byTooltip('Pausar música').hitTestable(), findsOneWidget);
         expect(bridge.commands, isEmpty);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
@@ -210,6 +283,15 @@ void main() {
         matching: find.byType(SwitchListTile),
       );
       expect(tester.widget<SwitchListTile>(tile).value, isFalse);
+      final guide = find.text('Guia de acesso do Android');
+      await tester.ensureVisible(guide);
+      await tester.tap(guide);
+      await tester.pumpAndSettle();
+      expect(find.text('Guia do minirreprodutor'), findsOneWidget);
+      expect(bridge.opened, 0);
+      await tester.tap(find.text('Fechar guia'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(toggle);
       await tester.tap(toggle);
       await tester.pumpAndSettle();
       expect(tester.widget<SwitchListTile>(tile).value, isTrue);
