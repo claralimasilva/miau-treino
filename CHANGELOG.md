@@ -1,3 +1,8 @@
+# Correções — Conquistas
+
+- Mostra só a próxima meta de cada sequência e a medalha do maior nível já atingido.
+- Agrupa as medalhas desbloqueadas por mês, com as mais recentes primeiro.
+
 # Correções — Minirreprodutor
 
 - O minirreprodutor aparece abaixo do mesmo card de treino, sem substituir o cronômetro, as séries, os ajustes e a ficha.

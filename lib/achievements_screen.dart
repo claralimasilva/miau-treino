@@ -1,7 +1,9 @@
 import 'dart:ui' as ui;
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
@@ -21,11 +23,15 @@ class Achievement {
     this.target,
     this.icon, {
     this.date,
+    this.familyKey,
   });
   final String id, title, description;
   final int progress, target;
   final IconData icon;
   final DateTime? date;
+
+  /// Stable progression identity; unrelated awards may share a title.
+  final String? familyKey;
   bool get unlocked => progress >= target;
 }
 
@@ -117,6 +123,7 @@ List<Achievement> buildAchievements(TrainingData data, {DateTime? now}) {
           days.length,
           n,
           Icons.calendar_today_rounded,
+          familyKey: 'monthly:${entry.key}',
           date: days.length >= n ? days.values.elementAt(n - 1) : null,
         ),
       );
@@ -131,6 +138,7 @@ List<Achievement> buildAchievements(TrainingData data, {DateTime? now}) {
         records.length,
         n,
         Icons.directions_run_rounded,
+        familyKey: 'workout-count',
         date: records.length >= n ? records[n - 1].date : null,
       ),
     );
@@ -144,6 +152,7 @@ List<Achievement> buildAchievements(TrainingData data, {DateTime? now}) {
         exercises.length,
         n,
         Icons.explore_rounded,
+        familyKey: 'exercise-variety',
         date: exercises.length >= n
             ? exercises.values.elementAt(n - 1).date
             : null,
@@ -208,6 +217,7 @@ List<Achievement> buildAchievements(TrainingData data, {DateTime? now}) {
         minutes,
         n * 60,
         Icons.timer_rounded,
+        familyKey: 'training-hours',
         date: hourDates[n],
       ),
     );
@@ -377,6 +387,7 @@ List<Achievement> _weeklyAchievements(
         best,
         target,
         Icons.event_available_rounded,
+        familyKey: 'weekly-streak',
         date: milestones[target],
       ),
     );
@@ -453,6 +464,117 @@ List<Achievement> _personalRecords(List<WorkoutRecord> records) {
   return awards.values.toList();
 }
 
+class AchievementMonth {
+  const AchievementMonth(this.month, this.medals);
+  final DateTime month;
+  final List<Achievement> medals;
+}
+
+class AchievementOverview {
+  const AchievementOverview({
+    required this.currentMonth,
+    required this.months,
+    required this.undated,
+    required this.pending,
+    required this.unlockedCount,
+  });
+
+  final DateTime currentMonth;
+  final List<AchievementMonth> months;
+  final List<Achievement> undated, pending;
+  final int unlockedCount;
+}
+
+DateTime _calendarMonth(DateTime date) {
+  final local = date.toLocal();
+  return DateTime(local.year, local.month);
+}
+
+List<Achievement> _oneTierPerFamily(
+  Iterable<Achievement> awards, {
+  required bool latest,
+}) {
+  final byKey = <(String?, String?), Achievement>{};
+  for (final award in awards) {
+    final key = (award.familyKey, award.familyKey == null ? award.id : null);
+    final previous = byKey[key];
+    if (previous == null ||
+        (latest
+            ? award.target > previous.target
+            : award.target < previous.target)) {
+      byKey[key] = award;
+    }
+  }
+  return byKey.values.toList();
+}
+
+/// The display collapses progressions independently in the earned and next
+/// lists. The raw history still includes every earned milestone.
+AchievementOverview projectAchievements(
+  Iterable<Achievement> awards, {
+  required DateTime now,
+}) {
+  final unlocked =
+      _oneTierPerFamily(awards.where((award) => award.unlocked), latest: true)
+        ..sort((a, b) {
+          final ad = a.date;
+          final bd = b.date;
+          if (ad != null && bd == null) return -1;
+          if (ad == null && bd != null) return 1;
+          final byDate = ad == null ? 0 : bd!.compareTo(ad);
+          return byDate != 0 ? byDate : a.id.compareTo(b.id);
+        });
+  final currentMonth = _calendarMonth(now);
+  final months = <DateTime, List<Achievement>>{};
+  final undated = <Achievement>[];
+  for (final award in unlocked) {
+    final date = award.date;
+    if (date == null) {
+      undated.add(award);
+    } else {
+      months.putIfAbsent(_calendarMonth(date), () => []).add(award);
+    }
+  }
+  if (unlocked.isNotEmpty) months.putIfAbsent(currentMonth, () => []);
+  final monthKeys = months.keys.toList()..sort((a, b) => b.compareTo(a));
+  return AchievementOverview(
+    currentMonth: currentMonth,
+    months: [
+      for (final month in monthKeys) AchievementMonth(month, months[month]!),
+    ],
+    undated: undated,
+    pending: _oneTierPerFamily(
+      awards.where((award) => !award.unlocked),
+      latest: false,
+    ),
+    unlockedCount: unlocked.length,
+  );
+}
+
+/// Compare against the same snapshot with only the committed session removed,
+/// so a concurrent sync or edit is not mistaken for this session's unlock.
+List<Achievement> achievementsUnlockedByWorkout(
+  TrainingData saved,
+  WorkoutRecord completed, {
+  DateTime? now,
+}) {
+  if (!saved.history.any((row) => identical(row, completed))) return const [];
+  final today = now ?? clock.now();
+  final before = TrainingData(
+    workouts: saved.workouts,
+    history: saved.history.where((row) => !identical(row, completed)).toList(),
+  );
+  final known = buildAchievements(
+    before,
+    now: today,
+  ).where((award) => award.unlocked).map((award) => award.id).toSet();
+  final earned = buildAchievements(
+    saved,
+    now: today,
+  ).where((award) => award.unlocked && !known.contains(award.id));
+  return _oneTierPerFamily(earned, latest: true);
+}
+
 class AchievementsScreen extends StatefulWidget {
   const AchievementsScreen({super.key, required this.store});
   final TrainingStore store;
@@ -464,22 +586,25 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
   final _cardKey = GlobalKey();
   String? selectedId;
   bool sharing = false;
-  int _visibleUnlocked = 40;
+  final _visibleByMonth = <String, int>{};
   int _visiblePending = 40;
   TrainingData? _cachedData;
   DateTime? _cachedDay;
-  List<Achievement> _all = const [];
+  AchievementOverview? _overview;
 
-  List<Achievement> _awards() {
+  AchievementOverview _awards() {
     final data = widget.store.data;
-    final now = DateTime.now();
-    final day = DateUtils.dateOnly(now);
+    final now = clock.now();
+    final day = DateUtils.dateOnly(now.toLocal());
     if (!identical(_cachedData, data) || _cachedDay != day) {
       _cachedData = data;
       _cachedDay = day;
-      _all = buildAchievements(data, now: now);
+      _overview = projectAchievements(
+        buildAchievements(data, now: now),
+        now: now,
+      );
     }
-    return _all;
+    return _overview!;
   }
 
   Future<void> _share(Achievement award) async {
@@ -544,134 +669,188 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     child: Icon(a.icon, size: 30),
   );
 
+  List<Widget> _earnedCard(Achievement award) => [
+    Card(
+      child: ListTile(
+        leading: _medal(award),
+        title: Text(award.title),
+        subtitle: Text(
+          award.description +
+              (award.date == null
+                  ? ''
+                  : '\n${DateFormat('dd/MM/yyyy').format(award.date!.toLocal())}'),
+        ),
+        trailing: IconButton(
+          tooltip: 'Compartilhar ${award.title}',
+          icon: const Icon(Icons.share_rounded),
+          onPressed: sharing
+              ? null
+              : () => setState(() => selectedId = award.id),
+        ),
+        selected: selectedId == award.id,
+        onTap: sharing
+            ? null
+            : () => setState(() {
+                selectedId = selectedId == award.id ? null : award.id;
+              }),
+      ),
+    ),
+    if (selectedId == award.id) ...[
+      RepaintBoundary(
+        key: _cardKey,
+        child: AchievementShareCard(award: award),
+      ),
+      FilledButton.icon(
+        onPressed: sharing ? null : () => _share(award),
+        icon: const Icon(Icons.share_rounded),
+        label: const Text('Compartilhar conquista'),
+      ),
+      const SizedBox(height: 12),
+    ],
+  ];
+
+  Widget _earnedGroup({
+    required String id,
+    required String title,
+    required List<Achievement> awards,
+    bool current = false,
+  }) => ExpansionTile(
+    key: PageStorageKey<String>('achievement-month-$id'),
+    title: Text(title),
+    subtitle: Text(
+      awards.length == 1 ? '1 medalha' : '${awards.length} medalhas',
+    ),
+    initiallyExpanded: current,
+    children: [
+      Builder(
+        builder: (context) {
+          final shown = _visibleByMonth[id] ?? 40;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (awards.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Text('Nenhuma medalha neste mês ainda.'),
+                ),
+              for (final award in awards.take(shown)) ..._earnedCard(award),
+              if (awards.length > shown)
+                OutlinedButton(
+                  onPressed: () =>
+                      setState(() => _visibleByMonth[id] = shown + 40),
+                  child: Text('Ver mais medalhas (${awards.length - shown})'),
+                ),
+            ],
+          );
+        },
+      ),
+    ],
+  );
+
+  Widget _pendingCard(Achievement award) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Row(
+        children: [
+          _medal(award),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  award.title,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                Text(award.description),
+                const SizedBox(height: 6),
+                LinearProgressIndicator(
+                  semanticsLabel:
+                      '${award.title}, ${award.progress} de ${award.target}',
+                  value: (award.progress / award.target)
+                      .clamp(0.0, 1.0)
+                      .toDouble(),
+                ),
+                ExcludeSemantics(
+                  child: Text('${award.progress}/${award.target}'),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: widget.store,
     builder: (context, _) {
-      final all = _awards();
-      final unlocked = all.where((a) => a.unlocked).toList()
-        ..sort(
-          (a, b) =>
-              (b.date ?? DateTime(1970)).compareTo(a.date ?? DateTime(1970)),
-        );
-      final pending = all.where((a) => !a.unlocked).toList();
+      final overview = _awards();
       final theme = Theme.of(context);
+      final sections = <WidgetBuilder>[
+        (_) => Card(
+          color: theme.colorScheme.primaryContainer,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                const AchievementMascot(size: 100),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    overview.unlockedCount == 1
+                        ? '1 medalha desbloqueada'
+                        : '${overview.unlockedCount} medalhas desbloqueadas',
+                    style: theme.textTheme.headlineSmall,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        (_) => const SizedBox(height: 16),
+        (_) =>
+            Text('Medalhas desbloqueadas', style: theme.textTheme.titleLarge),
+        if (overview.unlockedCount == 0)
+          (_) => const Padding(
+            padding: EdgeInsets.all(16),
+            child: Text('Seu primeiro treino começa a coleção!'),
+          ),
+        for (final group in overview.months)
+          (_) {
+            final label = DateFormat('MMMM yyyy', 'pt_BR').format(group.month);
+            return _earnedGroup(
+              id: '${group.month.year}-${group.month.month}',
+              title: '${label[0].toUpperCase()}${label.substring(1)}',
+              awards: group.medals,
+              current: group.month == overview.currentMonth,
+            );
+          },
+        if (overview.undated.isNotEmpty)
+          (_) => _earnedGroup(
+            id: 'undated',
+            title: 'Sem data registrada',
+            awards: overview.undated,
+          ),
+        (_) => const SizedBox(height: 16),
+        (_) => Text('Em progresso', style: theme.textTheme.titleLarge),
+        for (final award in overview.pending.take(_visiblePending))
+          (_) => _pendingCard(award),
+        if (overview.pending.length > _visiblePending)
+          (_) => OutlinedButton(
+            onPressed: () => setState(() => _visiblePending += 40),
+            child: Text(
+              'Ver mais metas (${overview.pending.length - _visiblePending})',
+            ),
+          ),
+      ];
       return Scaffold(
         appBar: AppBar(title: const Text('Conquistas')),
-        body: ListView(
+        body: ListView.builder(
           padding: const EdgeInsets.all(16),
-          children: [
-            Card(
-              color: theme.colorScheme.primaryContainer,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  children: [
-                    const AchievementMascot(size: 100),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        '${unlocked.length} conquistas desbloqueadas',
-                        style: theme.textTheme.headlineSmall,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text('Medalhas desbloqueadas', style: theme.textTheme.titleLarge),
-            if (unlocked.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('Seu primeiro treino começa a coleção!'),
-              ),
-            for (final a in unlocked.take(_visibleUnlocked)) ...[
-              Card(
-                child: ListTile(
-                  leading: _medal(a),
-                  title: Text(a.title),
-                  subtitle: Text(
-                    a.description +
-                        (a.date == null
-                            ? ''
-                            : '\n${DateFormat('dd/MM/yyyy').format(a.date!.toLocal())}'),
-                  ),
-                  trailing: IconButton(
-                    tooltip: 'Compartilhar ${a.title}',
-                    icon: const Icon(Icons.share_rounded),
-                    onPressed: sharing
-                        ? null
-                        : () => setState(() => selectedId = a.id),
-                  ),
-                  selected: selectedId == a.id,
-                  onTap: sharing
-                      ? null
-                      : () => setState(() {
-                          selectedId = selectedId == a.id ? null : a.id;
-                        }),
-                ),
-              ),
-              if (selectedId == a.id) ...[
-                RepaintBoundary(
-                  key: _cardKey,
-                  child: AchievementShareCard(award: a),
-                ),
-                FilledButton.icon(
-                  onPressed: sharing ? null : () => _share(a),
-                  icon: const Icon(Icons.share_rounded),
-                  label: const Text('Compartilhar conquista'),
-                ),
-                const SizedBox(height: 12),
-              ],
-            ],
-            if (unlocked.length > _visibleUnlocked)
-              OutlinedButton(
-                onPressed: () => setState(() => _visibleUnlocked += 40),
-                child: Text(
-                  'Ver mais medalhas (${unlocked.length - _visibleUnlocked})',
-                ),
-              ),
-            const SizedBox(height: 16),
-            Text('Em progresso', style: theme.textTheme.titleLarge),
-            for (final a in pending.take(_visiblePending))
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Row(
-                    children: [
-                      _medal(a),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(a.title, style: theme.textTheme.titleMedium),
-                            Text(a.description),
-                            const SizedBox(height: 6),
-                            LinearProgressIndicator(
-                              semanticsLabel: a.title,
-                              semanticsValue: '${a.progress} de ${a.target}',
-                              value: (a.progress / a.target)
-                                  .clamp(0.0, 1.0)
-                                  .toDouble(),
-                            ),
-                            Text('${a.progress}/${a.target}'),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            if (pending.length > _visiblePending)
-              OutlinedButton(
-                onPressed: () => setState(() => _visiblePending += 40),
-                child: Text(
-                  'Ver mais metas (${pending.length - _visiblePending})',
-                ),
-              ),
-          ],
+          itemCount: sections.length,
+          itemBuilder: (context, index) => sections[index](context),
         ),
       );
     },
