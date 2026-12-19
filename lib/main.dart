@@ -2272,7 +2272,9 @@ class _SettingsScreenState extends State<_SettingsScreen>
                           ? null
                           : _toggleNotifications,
                       title: const Text('Ativar notificações'),
-                      subtitle: const Text('Para avisos do treino e do fim do descanso.'),
+                      subtitle: const Text(
+                        'Para avisos do treino e do fim do descanso.',
+                      ),
                       activeTrackColor: Theme.of(context).colorScheme.primary,
                     ),
                     if (isAndroidPlatform && !_notificationsEnabled)

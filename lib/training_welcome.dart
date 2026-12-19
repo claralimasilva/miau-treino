@@ -80,7 +80,9 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
   }
 
   List<Widget> _notificationControls() => [
-    if (_offerNotifications || _notificationsEnabled || _notificationDenied) ...[
+    if (_offerNotifications ||
+        _notificationsEnabled ||
+        _notificationDenied) ...[
       const SizedBox(height: 16),
       const Text('Receba avisos do treino e do fim do descanso.'),
       const SizedBox(height: 8),
