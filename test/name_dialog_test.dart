@@ -171,34 +171,37 @@ void main() {
     expect((await settings.load()).notificationsEnabled, isTrue);
   });
 
-  test('startup só pede o aviso quando o Android pode mostrar o pedido', () async {
-    SharedPreferences.setMockInitialValues({});
-    const channel = MethodChannel('com.clara.miautreino/app_settings');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    var canPrompt = false;
-    var prompts = 0;
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      switch (call.method) {
-        case 'canRequestWorkoutNotifications':
-          return canPrompt;
-        case 'requestNotificationsPermission':
-          prompts++;
-          return true;
-        default:
-          return null;
-      }
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    final settings = AppSettings();
+  test(
+    'startup só pede o aviso quando o Android pode mostrar o pedido',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      const channel = MethodChannel('com.clara.miautreino/app_settings');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      var canPrompt = false;
+      var prompts = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        switch (call.method) {
+          case 'canRequestWorkoutNotifications':
+            return canPrompt;
+          case 'requestNotificationsPermission':
+            prompts++;
+            return true;
+          default:
+            return null;
+        }
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final settings = AppSettings();
 
-    await settings.requestNotificationPermissionAtStartup();
-    expect(prompts, 0);
-    canPrompt = true;
-    await settings.requestNotificationPermissionAtStartup();
-    expect(prompts, 1);
-    expect((await settings.load()).notificationsEnabled, isTrue);
-  });
+      await settings.requestNotificationPermissionAtStartup();
+      expect(prompts, 0);
+      canPrompt = true;
+      await settings.requestNotificationPermissionAtStartup();
+      expect(prompts, 1);
+      expect((await settings.load()).notificationsEnabled, isTrue);
+    },
+  );
 
   test('atualizações são ativadas por padrão e podem ser desligadas', () async {
     SharedPreferences.setMockInitialValues({});

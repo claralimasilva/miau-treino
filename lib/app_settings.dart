@@ -129,9 +129,7 @@ class AppSettings {
     if (kIsWeb) return;
     try {
       final canRequest =
-          await _channel.invokeMethod<bool>(
-            'canRequestWorkoutNotifications',
-          ) ??
+          await _channel.invokeMethod<bool>('canRequestWorkoutNotifications') ??
           false;
       if (canRequest) await setNotificationsEnabled(true);
     } catch (_) {
