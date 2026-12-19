@@ -1622,6 +1622,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
   late final WorkoutMediaController? _media;
   bool _loading = true;
   bool _notificationsEnabled = false;
+  bool _returningFromNotificationSettings = false;
   bool _needsRestAlarmPermission = false;
   bool _automaticUpdatesEnabled = false;
   int? _reminderTime;
@@ -1650,7 +1651,12 @@ class _SettingsScreenState extends State<_SettingsScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      unawaited(_refreshRestAlarmPermission());
+      if (_returningFromNotificationSettings) {
+        _returningFromNotificationSettings = false;
+        unawaited(_restoreNotificationsFromAndroidSettings());
+      } else {
+        unawaited(_refreshRestAlarmPermission());
+      }
     }
   }
 
@@ -1765,6 +1771,33 @@ class _SettingsScreenState extends State<_SettingsScreen>
       }
     } finally {
       if (mounted) setState(() => _reminderBusy = false);
+    }
+  }
+
+  Future<void> _openAndroidNotificationSettings() async {
+    _returningFromNotificationSettings = true;
+    try {
+      await _settings.openAndroidNotificationSettings();
+    } catch (_) {
+      _returningFromNotificationSettings = false;
+      if (!mounted) return;
+      setState(() {
+        _updateMessage = 'Não foi possível abrir os Ajustes do Android.';
+      });
+    }
+  }
+
+  Future<void> _restoreNotificationsFromAndroidSettings() async {
+    try {
+      final enabled = await _settings.restoreAndroidNotificationPermission();
+      if (!mounted || !enabled) return;
+      setState(() {
+        _notificationsEnabled = true;
+        _updateMessage = null;
+      });
+      await _refreshRestAlarmPermission();
+    } catch (_) {
+      // If Android cannot report permission, leave the local choice unchanged.
     }
   }
 
@@ -2239,9 +2272,21 @@ class _SettingsScreenState extends State<_SettingsScreen>
                           ? null
                           : _toggleNotifications,
                       title: const Text('Ativar notificações'),
-                      subtitle: const Text('Para avisos de fim do descanso.'),
+                      subtitle: const Text('Para avisos do treino e do fim do descanso.'),
                       activeTrackColor: Theme.of(context).colorScheme.primary,
                     ),
+                    if (isAndroidPlatform && !_notificationsEnabled)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Abrir notificações no Android'),
+                        subtitle: const Text(
+                          'Se você negou a permissão, pode ativá-la por aqui.',
+                        ),
+                        trailing: const Icon(Icons.open_in_new),
+                        onTap: _loading || _busy
+                            ? null
+                            : _openAndroidNotificationSettings,
+                      ),
                     if ((_notificationsEnabled || _reminderTime != null) &&
                         _needsRestAlarmPermission)
                       ListTile(

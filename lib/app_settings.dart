@@ -125,6 +125,17 @@ class AppSettings {
     return false;
   }
 
+  Future<void> openAndroidNotificationSettings() =>
+      _channel.invokeMethod<void>('openAppNotificationSettings');
+
+  Future<bool> restoreAndroidNotificationPermission() async {
+    final enabled =
+        await _channel.invokeMethod<bool>('appNotificationsAllowed') ?? false;
+    if (!enabled) return false;
+    final preferences = await SharedPreferences.getInstance();
+    return preferences.setBool(_notificationsKey, true);
+  }
+
   Future<int?> workoutReminderTime() async {
     try {
       return await _channel.invokeMethod<int>('workoutReminderTime');

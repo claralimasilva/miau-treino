@@ -2,6 +2,7 @@ package com.clara.miautreino
 
 import android.Manifest
 import android.app.DownloadManager
+import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -263,6 +264,20 @@ class MainActivity : FlutterActivity() {
                     }
                     "supportsWorkoutNotifications" -> result.success(true)
                     "requestNotificationsPermission" -> requestNotificationsPermission(result)
+                    "appNotificationsAllowed" -> result.success(
+                        getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() == true,
+                    )
+                    "openAppNotificationSettings" -> {
+                        try {
+                            startActivity(
+                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
+                            )
+                            result.success(null)
+                        } catch (_: ActivityNotFoundException) {
+                            result.error("settings_unavailable", "Configurações indisponíveis.", null)
+                        }
+                    }
                     "needsRestAlarmPermission" -> result.success(!RestAlarm.canScheduleExactly(this))
                     "openRestAlarmSettings" -> {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
