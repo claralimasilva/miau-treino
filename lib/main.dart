@@ -412,6 +412,10 @@ class _HomeShellState extends State<HomeShell> {
 
   Future<void> _runStartup() async {
     if (!mounted) return;
+    if (!widget.store.shouldAskForName) {
+      await AppSettings().requestNotificationPermissionAtStartup();
+      if (!mounted) return;
+    }
     if (!kIsWeb && widget.store.activeSession != null) {
       final session = widget.store.activeSession!;
       if (await _offerResume(session)) return;

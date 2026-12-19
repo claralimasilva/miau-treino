@@ -264,6 +264,7 @@ class MainActivity : FlutterActivity() {
                     }
                     "supportsWorkoutNotifications" -> result.success(true)
                     "requestNotificationsPermission" -> requestNotificationsPermission(result)
+                    "canRequestWorkoutNotifications" -> result.success(canRequestWorkoutNotifications())
                     "appNotificationsAllowed" -> result.success(
                         getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() == true,
                     )
@@ -339,6 +340,15 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    private fun canRequestWorkoutNotifications(): Boolean {
+        if (Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        ) return false
+        val asked = getSharedPreferences("miau_permissions", Context.MODE_PRIVATE)
+            .getBoolean("notification_prompted", false)
+        return !asked || shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
     private fun requestNotificationsPermission(result: MethodChannel.Result) {
         if (Build.VERSION.SDK_INT < 33 ||
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -351,6 +361,8 @@ class MainActivity : FlutterActivity() {
             return
         }
         permissionResult = result
+        getSharedPreferences("miau_permissions", Context.MODE_PRIVATE)
+            .edit().putBoolean("notification_prompted", true).apply()
         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
     }
 

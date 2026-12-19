@@ -125,6 +125,20 @@ class AppSettings {
     return false;
   }
 
+  Future<void> requestNotificationPermissionAtStartup() async {
+    if (kIsWeb) return;
+    try {
+      final canRequest =
+          await _channel.invokeMethod<bool>(
+            'canRequestWorkoutNotifications',
+          ) ??
+          false;
+      if (canRequest) await setNotificationsEnabled(true);
+    } catch (_) {
+      // Android permission setup cannot prevent the app from opening.
+    }
+  }
+
   Future<void> openAndroidNotificationSettings() =>
       _channel.invokeMethod<void>('openAppNotificationSettings');
 
