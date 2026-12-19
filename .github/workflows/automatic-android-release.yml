@@ -209,7 +209,10 @@ jobs:
             echo "::error::Configuração Android do GymCats inválida."
             exit 1
           fi
-          jq -r 'to_entries[] | .key + "=" + .value' <<<"$GYMIAU_CONFIG" >> "$GITHUB_ENV"
+          while IFS='=' read -r name value; do
+            printf '::add-mask::%s\n' "$value"
+            printf '%s=%s\n' "$name" "$value" >> "$GITHUB_ENV"
+          done < <(jq -r 'to_entries[] | .key + "=" + .value' <<<"$GYMIAU_CONFIG")
 
       - name: Build signed release APK
         if: steps.scope.outputs.publish == 'true' && steps.target.outputs.current == 'true' && steps.signing.outputs.configured == 'true'
