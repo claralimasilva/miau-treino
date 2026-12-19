@@ -206,6 +206,8 @@ void main() {
     var requests = 0;
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method != 'showWorkoutStatus') return null;
+      expect(call.arguments['workoutName'], 'Treino A');
+      expect(call.arguments['exerciseName'], 'Agachamento sumô');
       requests++;
       return requests > 1;
     });

@@ -3374,6 +3374,7 @@ class _SessionScreenState extends State<_SessionScreen>
 
   Object? _workoutNoticeState;
   bool _workoutNoticeHelpShown = false;
+  bool _waitForWorkoutFinish = false;
   DateTime? _lastActivity;
   bool _saveWarningShown = false;
   bool _returningToToday = false;
@@ -3588,7 +3589,10 @@ class _SessionScreenState extends State<_SessionScreen>
       return;
     }
     final action = call.arguments;
-    if (action == 'finish') {
+    if (action == 'elapsed:${_restEndsAt?.millisecondsSinceEpoch}' &&
+        _restEndsAt != null) {
+      _refreshClock();
+    } else if (action == 'finish') {
       await _confirmFinish(context, alwaysAsk: true);
       if (mounted && !_finishing && !_finished) {
         _workoutNoticeState = null;
@@ -3599,7 +3603,7 @@ class _SessionScreenState extends State<_SessionScreen>
     } else if (action is String &&
         action.isNotEmpty &&
         action == _notificationSetKey) {
-      _markSet();
+      _markSet(fromNotification: true);
     }
   }
 
@@ -3897,7 +3901,7 @@ class _SessionScreenState extends State<_SessionScreen>
     if (_done < _exercise.completionCount) return;
     final next = _nextPending;
     if (next == null) {
-      _finished = true;
+      _finished = !_waitForWorkoutFinish;
     } else {
       _exerciseIndex = next;
     }
@@ -3938,7 +3942,7 @@ class _SessionScreenState extends State<_SessionScreen>
     );
   }
 
-  void _markSet() {
+  void _markSet({bool fromNotification = false}) {
     if (_finished ||
         _finishing ||
         _restRemaining > 0 ||
@@ -3961,6 +3965,9 @@ class _SessionScreenState extends State<_SessionScreen>
               timerDeadline != null && !timerDeadline.isAfter(_now()),
         );
         _completed[_exerciseIndex] = _done + 1;
+        if (fromNotification && _allExercisesDone) {
+          _waitForWorkoutFinish = true;
+        }
       }
       if (restSeconds > 0) {
         _restEndsAt = _now().add(Duration(seconds: restSeconds));

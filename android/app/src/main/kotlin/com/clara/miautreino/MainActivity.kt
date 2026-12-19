@@ -259,7 +259,9 @@ class MainActivity : FlutterActivity() {
                             call.argument<String>("workoutName").orEmpty(),
                             call.argument<String>("exerciseName").orEmpty(),
                             call.argument<Boolean>("canSkipRest") ?: false,
-                        ),
+                        ) { deadline ->
+                            workoutChannel?.invokeMethod("workoutAction", "elapsed:$deadline")
+                        },
                     )
                 }
                 "scheduleRestFinished" -> {

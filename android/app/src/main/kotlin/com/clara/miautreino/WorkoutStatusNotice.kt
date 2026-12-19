@@ -10,6 +10,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.text.format.DateUtils
 import java.util.UUID
@@ -20,6 +22,8 @@ internal class WorkoutStatusNotice(private val context: Context) {
     private var nonce: String? = null
     private var setKey = ""
     private var restDeadline = 0L
+    private val restHandler = Handler(Looper.getMainLooper())
+    private var restEndTask: Runnable? = null
 
     fun openSettings() {
         manager.createNotificationChannel(
@@ -48,7 +52,10 @@ internal class WorkoutStatusNotice(private val context: Context) {
         workoutName: String,
         exerciseName: String,
         canSkipRest: Boolean,
+        onRestEnd: (Long) -> Unit,
     ): Boolean {
+        restEndTask?.let { restHandler.removeCallbacks(it) }
+        restEndTask = null
         if (started <= 0L || (Build.VERSION.SDK_INT >= 33 &&
                 context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
         ) return false
@@ -96,7 +103,9 @@ internal class WorkoutStatusNotice(private val context: Context) {
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setContentIntent(link(8410, "open", opensApp = true))
         if (resting) {
-            notice.setTimeoutAfter(rest - now)
+            // Keep the same card while Flutter advances the active session.
+            // A fallback expiry removes a stale card if the engine was stopped.
+            notice.setTimeoutAfter(rest - now + 5000L)
             if (canSkipRest) {
                 notice.addAction(Notification.Action.Builder(null, "Pular descanso", link(8413, "skip")).build())
             }
@@ -107,6 +116,14 @@ internal class WorkoutStatusNotice(private val context: Context) {
         notice.addAction(Notification.Action.Builder(null, "Encerrar treino", link(8412, "finish", opensApp = true)).build())
         return try {
             manager.notify(TAG, ID, notice.build())
+            if (resting) {
+                val task = Runnable {
+                    restEndTask = null
+                    if (nonce == key && restDeadline == rest) onRestEnd(rest)
+                }
+                restEndTask = task
+                restHandler.postDelayed(task, rest - now + 30L)
+            }
             true
         } catch (_: SecurityException) {
             // Permission can change while the activity is backgrounded.
@@ -131,6 +148,8 @@ internal class WorkoutStatusNotice(private val context: Context) {
     }
 
     fun cancel() {
+        restEndTask?.let { restHandler.removeCallbacks(it) }
+        restEndTask = null
         nonce = null
         setKey = ""
         restDeadline = 0L
