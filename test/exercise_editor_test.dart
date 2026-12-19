@@ -94,6 +94,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Tríceps na polia com corda'), findsOneWidget);
     expect(find.text('Tríceps'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).at(4), '7,5');
     await tester.tap(find.text('Salvar'));
     await tester.pumpAndSettle();
 
@@ -130,6 +131,10 @@ void main() {
           .singleWhere((e) => e.name == 'Tríceps na polia com corda')
           .isTimed,
       isFalse,
+    );
+    expect(
+      exercises.singleWhere((e) => e.name == 'Tríceps na polia com corda').weight,
+      7.5,
     );
     final custom = exercises.singleWhere(
       (e) => e.name == 'Alongamento da Clara',

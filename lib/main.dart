@@ -2910,6 +2910,7 @@ class _ExerciseDialogState extends State<_ExerciseDialog> {
         : '',
   );
   String? _timeError;
+  String? _weightError;
   late final rest = TextEditingController(
     text: '${widget.exercise.restSeconds}',
   );
@@ -2979,6 +2980,11 @@ class _ExerciseDialogState extends State<_ExerciseDialog> {
                 numeric: true,
                 decimal: true,
               ),
+              if (_weightError case final error?)
+                Text(
+                  error,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
               _exerciseField(rest, 'Descanso (segundos)', numeric: true),
             ],
           ],
@@ -3029,6 +3035,13 @@ class _ExerciseDialogState extends State<_ExerciseDialog> {
               (!_isTimed && (nextSets < 1 || nextReps < 1 || nextRest < 0))) {
             return;
           }
+          final nextWeight = _isTimed
+              ? widget.exercise.weight
+              : _parseExerciseWeight(weight.text);
+          if (nextWeight == null) {
+            setState(() => _weightError = 'Informe uma carga válida.');
+            return;
+          }
           Navigator.pop(
             context,
             widget.exercise.copyWith(
@@ -3036,7 +3049,7 @@ class _ExerciseDialogState extends State<_ExerciseDialog> {
               focus: focus.text.trim().isEmpty ? 'Geral' : focus.text.trim(),
               sets: nextSets.clamp(1, 20).toInt(),
               reps: nextReps.clamp(1, 100).toInt(),
-              weight: double.tryParse(weight.text.replaceAll(',', '.')) ?? 0,
+              weight: nextWeight,
               restSeconds: nextRest.clamp(0, 600).toInt(),
               durationSeconds: seconds,
               timedSets: nextTimedSets ?? 1,
@@ -4699,17 +4712,17 @@ class _SessionScreenState extends State<_SessionScreen>
                                                         weight,
                                                       ),
                                                       suffix: 'kg',
-                                                      onMinus: weight >= 1
+                                                      onMinus: weight >= 0.5
                                                           ? () =>
                                                                 _updateCurrentExercise(
                                                                   weight:
                                                                       weight -
-                                                                      1,
+                                                                      0.5,
                                                                 )
                                                           : null,
                                                       onPlus: () =>
                                                           _updateCurrentExercise(
-                                                            weight: weight + 1,
+                                                            weight: weight + 0.5,
                                                           ),
                                                     ),
                                                   ),
@@ -5085,6 +5098,12 @@ class _SessionValue extends StatelessWidget {
   );
 }
 
-String _weightText(double value) => value == value.roundToDouble()
-    ? value.toInt().toString()
-    : value.toStringAsFixed(1);
+double? _parseExerciseWeight(String input) {
+  final text = input.trim();
+  if (text.isEmpty) return 0;
+  final value = double.tryParse(text.replaceAll(',', '.'));
+  return value != null && value.isFinite && value >= 0 ? value : null;
+}
+
+String _weightText(double value) =>
+    NumberFormat('0.########', 'pt_BR').format(value);
