@@ -10,8 +10,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 
-// Displays only notices already received by the signed-in Flutter client.
-// No receiver, background network, credentials or new permission prompt here.
+// Shared display and deduplication for the push service and foreground inbox.
+
 internal object GymiauNoticeDelivery {
     private const val CHANNEL = "gymiau_activity"
     private const val PREFS = "miau_gymiau_notice_delivery"
@@ -30,6 +30,7 @@ internal object GymiauNoticeDelivery {
             manager.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
     }
 
+    @Synchronized
     fun publish(context: Context, raw: List<*>): List<String> {
         if (!enabledBySystem(context)) return emptyList()
         val manager = manager(context)
@@ -93,6 +94,7 @@ internal object GymiauNoticeDelivery {
             .build()
     }
 
+    @Synchronized
     fun clear(context: Context, reset: Boolean = false) {
         val manager = manager(context)
         for (notice in manager.activeNotifications) {

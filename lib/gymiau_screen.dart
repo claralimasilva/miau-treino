@@ -597,7 +597,12 @@ class _GymiauScreenState extends State<GymiauScreen> {
                             user,
                             isCurrent: isCurrent,
                           ),
-                          disable: () => gymiauSystemNotices.disable(user),
+                          disable: () => gymiauSystemNotices.disable(
+                            user,
+                            unregister: (device) => GymiauNoticeClient(
+                              _cloud,
+                            ).setAndroidPush(user, device, null),
+                          ),
                         )
                       : null,
                 ),

@@ -321,7 +321,16 @@ class _HomeShellState extends State<HomeShell> {
       if (!enabled || !current()) return;
       final permission = await gymiauSystemNotices.permissionAvailable();
       if (!permission || !current()) return;
-      final notices = await GymiauNoticeClient(cloud).list(user);
+      final noticeClient = GymiauNoticeClient(cloud);
+      unawaited(
+        gymiauSystemNotices.syncPush(
+          user: user,
+          isCurrent: current,
+          register: (device, token) =>
+              noticeClient.setAndroidPush(user, device, token),
+        ),
+      );
+      final notices = await noticeClient.list(user);
       if (!current()) return;
       await gymiauSystemNotices.observe(
         user: user,

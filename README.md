@@ -59,7 +59,7 @@ Apenas modalidade, duração, data e origem declarada aparecem no card. Não sã
 
 O sino do Gymiau reúne comentários e reações nas suas publicações e novas postagens dos grupos de que você participa. Para postagens novas, mostra o autor e a legenda. Tocar num aviso verifica o acesso à publicação; sair do grupo remove os avisos vinculados a ele.
 
-No Android, os alertas do celular são opcionais e podem ser habilitados na central do Gymiau. O app verifica novidades enquanto está aberto; não envia avisos instantâneos com o app fechado. Os avisos ficam na central para consultar depois. Os alarmes de descanso são separados.
+No Android, habilite os alertas na central do Gymiau. Sem configuração de Firebase e do serviço de envio, o app continua exibindo alertas quando está aberto. Com o push ativado, alertas sem conteúdo privado aparecem também em segundo plano; a central exibe autor e legenda após validar o acesso. Os alarmes de descanso são separados.
 
 ## Dados, Conta Miau e backup
 
