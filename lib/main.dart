@@ -412,14 +412,17 @@ class _HomeShellState extends State<HomeShell> {
 
   Future<void> _runStartup() async {
     if (!mounted) return;
-    if (!widget.store.shouldAskForName) {
-      await AppSettings().requestNotificationPermissionAtStartup();
-      if (!mounted) return;
-    }
     if (!kIsWeb && widget.store.activeSession != null) {
       final session = widget.store.activeSession!;
-      if (await _offerResume(session)) return;
+      // Session recovery must not wait for a native permission dialog.
+      final resumed = await _offerResume(session);
       if (!mounted) return;
+      if (resumed) {
+        if (!widget.store.shouldAskForName) {
+          unawaited(AppSettings().requestNotificationPermissionAtStartup());
+        }
+        return;
+      }
     }
     if (widget.store.loadSkippedData) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -441,6 +444,8 @@ class _HomeShellState extends State<HomeShell> {
       return;
     }
     if (!mounted || kIsWeb) return;
+    await AppSettings().requestNotificationPermissionAtStartup();
+    if (!mounted) return;
     await _checkUpdatesWhenIdle();
   }
 
