@@ -25,6 +25,8 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
   bool _profile = false;
   bool _offerNotifications = false;
   bool _notificationsEnabled = false;
+  bool _requestingNotifications = false;
+  bool _notificationDenied = false;
   String? _accountId;
   String? _accountName;
 
@@ -59,6 +61,43 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
     }
     if (mounted) setState(() => _offerNotifications = offer);
   }
+
+  Future<void> _activateNotifications() async {
+    if (_busy || _requestingNotifications || _notificationsEnabled) return;
+    setState(() => _requestingNotifications = true);
+    var granted = false;
+    try {
+      granted = await AppSettings().setNotificationsEnabled(true);
+    } catch (_) {
+      // Permission setup is optional; the Welcome still works.
+    }
+    if (!mounted) return;
+    setState(() {
+      _requestingNotifications = false;
+      _notificationsEnabled = granted;
+      _notificationDenied = !granted;
+    });
+  }
+
+  List<Widget> _notificationControls() => [
+    if (_offerNotifications || _notificationsEnabled || _notificationDenied) ...[
+      const SizedBox(height: 16),
+      const Text('Receba avisos do treino e do fim do descanso.'),
+      const SizedBox(height: 8),
+      if (_notificationsEnabled)
+        const Text('Notificações ativadas.')
+      else if (_notificationDenied)
+        const Text('Você pode ativar notificações depois nos Ajustes.')
+      else
+        OutlinedButton.icon(
+          onPressed: _busy || _requestingNotifications
+              ? null
+              : _activateNotifications,
+          icon: const Icon(Icons.notifications_outlined),
+          label: const Text('Ativar notificações'),
+        ),
+    ],
+  ];
 
   void _readAccount() {
     final cloud = trainingCloudClient;
@@ -96,20 +135,6 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
       if (_accountId != trainingCloudClient.userId) {
         if (mounted) _readAccount();
         throw StateError('A conta mudou.');
-      }
-      if (_offerNotifications &&
-          await AppSettings().shouldOfferNotifications()) {
-        try {
-          await AppSettings().setNotificationsEnabled(_notificationsEnabled);
-        } catch (_) {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Você pode ativar notificações nos Ajustes.'),
-              ),
-            );
-          }
-        }
       }
       if (widget.store.shouldAskForGender) {
         await widget.store.saveGender(_gender);
@@ -222,6 +247,7 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
       'GymCats',
       'Participe de grupos, compartilhe treinos e acompanhe seus amigos.',
     ),
+    ..._notificationControls(),
   ];
 
   List<Widget> _profileFields(ThemeData theme) => [
@@ -271,18 +297,7 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
         ],
       ),
     ],
-    if (_offerNotifications) ...[
-      const SizedBox(height: 24),
-      SwitchListTile.adaptive(
-        contentPadding: EdgeInsets.zero,
-        title: const Text('Ativar notificações'),
-        subtitle: const Text('Receba avisos quando o descanso terminar.'),
-        value: _notificationsEnabled,
-        onChanged: _busy
-            ? null
-            : (value) => setState(() => _notificationsEnabled = value),
-      ),
-    ],
+    ..._notificationControls(),
   ];
 
   @override
