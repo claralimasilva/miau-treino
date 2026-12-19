@@ -18,6 +18,7 @@ internal class WorkoutStatusNotice(private val context: Context) {
     private val manager get() = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     private var nonce: String? = null
     private var setKey = ""
+    private var restDeadline = 0L
 
     fun show(started: Long, rest: Long, nextSet: String) {
         if (started <= 0L || (Build.VERSION.SDK_INT >= 33 &&
@@ -33,6 +34,7 @@ internal class WorkoutStatusNotice(private val context: Context) {
         val key = UUID.randomUUID().toString()
         nonce = key
         setKey = nextSet
+        restDeadline = if (resting) rest else 0L
         fun link(code: Int, action: String) = PendingIntent.getActivity(
             context,
             code,
@@ -55,7 +57,10 @@ internal class WorkoutStatusNotice(private val context: Context) {
             .setShowWhen(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setContentIntent(link(8410, "open"))
-        if (resting) notice.setTimeoutAfter(rest - now)
+        if (resting) {
+            notice.setTimeoutAfter(rest - now)
+            notice.addAction(Notification.Action.Builder(null, "Pular descanso", link(8413, "skip")).build())
+        }
         if (nextSet.isNotEmpty() && !resting) {
             notice.addAction(Notification.Action.Builder(null, "Concluir série", link(8411, "set")).build())
         }
@@ -73,6 +78,10 @@ internal class WorkoutStatusNotice(private val context: Context) {
         val command = when (intent.action) {
             INTENT_PREFIX + "set" -> setKey.ifEmpty { return null }
             INTENT_PREFIX + "finish" -> "finish"
+            INTENT_PREFIX + "skip" -> {
+                if (restDeadline <= System.currentTimeMillis()) return null
+                "rest:$restDeadline"
+            }
             else -> return null
         }
         nonce = null
@@ -82,6 +91,7 @@ internal class WorkoutStatusNotice(private val context: Context) {
     fun cancel() {
         nonce = null
         setKey = ""
+        restDeadline = 0L
         manager.cancel(TAG, ID)
     }
 

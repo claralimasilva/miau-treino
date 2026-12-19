@@ -3448,6 +3448,44 @@ class _SessionScreenState extends State<_SessionScreen>
     }());
   }
 
+  String? get _notificationRestKey {
+    final deadline = _restEndsAt;
+    if (deadline == null ||
+        _restRemaining <= 0 ||
+        !deadline.isAfter(_now())) {
+      return null;
+    }
+    return 'rest:${deadline.millisecondsSinceEpoch}';
+  }
+
+  Future<void> _skipRestFromNotification(String key) async {
+    if (_allExercisesDone) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Pular descanso e encerrar treino?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Encerrar treino'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || _finishing || _finished) return;
+      if (confirmed != true) {
+        _workoutNoticeState = null;
+        _publishWorkoutStatus();
+        return;
+      }
+    }
+    if (_notificationRestKey == key && _restExtension == null) _skipRest();
+  }
+
   Future<void> _handleWorkoutNotice(MethodCall call) async {
     if (call.method != 'workoutAction' ||
         !mounted ||
@@ -3466,6 +3504,8 @@ class _SessionScreenState extends State<_SessionScreen>
         _workoutNoticeState = null;
         _publishWorkoutStatus();
       }
+    } else if (action is String && action == _notificationRestKey) {
+      await _skipRestFromNotification(action);
     } else if (action is String &&
         action.isNotEmpty &&
         action == _notificationSetKey) {
