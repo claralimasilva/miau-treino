@@ -40,6 +40,8 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private var workoutChannel: MethodChannel? = null
+    private val workoutStatus = WorkoutStatusNotice(this)
     private val notificationChannel = "com.clara.miautreino/workout_notifications"
 
     private val channelName = "com.clara.miautreino/app_settings"
@@ -84,6 +86,7 @@ class MainActivity : FlutterActivity() {
         super.onNewIntent(intent)
         acceptGymiauInvite(intent)
         acceptOAuthCallback(intent)
+        workoutStatus.consume(intent)?.let { workoutChannel?.invokeMethod("workoutAction", it) }
         setIntent(intent)
     }
 
@@ -97,11 +100,15 @@ class MainActivity : FlutterActivity() {
         gymiauNoticeChannel = null
         oauthChannel?.setMethodCallHandler(null)
         oauthChannel = null
+        workoutChannel?.setMethodCallHandler(null)
+        workoutChannel = null
+        workoutStatus.cancel()
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        workoutStatus.cancel()
         GymiauNoticeDelivery.refreshChannelName(this)
         acceptGymiauInvite(intent)
         acceptOAuthCallback(intent)
@@ -207,30 +214,42 @@ class MainActivity : FlutterActivity() {
                     ),
                 )
             }
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, notificationChannel)
-            .setMethodCallHandler { call, result ->
-                when (call.method) {
-                    "scheduleRestFinished" -> {
-                        val id = call.argument<String>("id")
-                        val deadline = call.argument<Number>("deadline")?.toLong()
-                        if (id == null || deadline == null) {
-                            result.error("invalid_rest", "Descanso inválido.", null)
-                        } else {
-                            RestAlarm.schedule(this, id, deadline)
-                            result.success(null)
-                        }
-                    }
-                    "cancelRestFinished", "deliverRestFinished" -> {
-                        val id = call.argument<String>("id")
-                        if (id != null) {
-                            if (call.method == "cancelRestFinished") RestAlarm.cancel(this, id)
-                            else RestAlarm.deliver(this, id)
-                        }
+        workoutChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, notificationChannel)
+        workoutChannel?.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "cancelWorkoutStatus" -> {
+                    workoutStatus.cancel()
+                    result.success(null)
+                }
+                "showWorkoutStatus" -> {
+                    workoutStatus.show(
+                        call.argument<Number>("started")?.toLong() ?: 0L,
+                        call.argument<Number>("rest")?.toLong() ?: 0L,
+                        call.argument<String>("setKey").orEmpty(),
+                    )
+                    result.success(null)
+                }
+                "scheduleRestFinished" -> {
+                    val id = call.argument<String>("id")
+                    val deadline = call.argument<Number>("deadline")?.toLong()
+                    if (id == null || deadline == null) {
+                        result.error("invalid_rest", "Descanso inválido.", null)
+                    } else {
+                        RestAlarm.schedule(this, id, deadline)
                         result.success(null)
                     }
-                    else -> result.notImplemented()
                 }
+                "cancelRestFinished", "deliverRestFinished" -> {
+                    val id = call.argument<String>("id")
+                    if (id != null) {
+                        if (call.method == "cancelRestFinished") RestAlarm.cancel(this, id)
+                        else RestAlarm.deliver(this, id)
+                    }
+                    result.success(null)
+                }
+                else -> result.notImplemented()
             }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {

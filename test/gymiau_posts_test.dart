@@ -139,6 +139,38 @@ void main() {
     expect(calls, ['reserve', 'upload', 'upload', 'publish']);
   });
 
+  test('storage limits are reported without publishing a draft', () async {
+    final cases = [
+      (507, '{}', 'gymiau_storage_full'),
+      (400, '{"code":"StorageQuotaExceeded"}', 'gymiau_storage_full'),
+      (413, '{}', 'gymiau_media_too_large'),
+    ];
+    for (final (status, errorBody, code) in cases) {
+      final transport = MockClient((request) async {
+        if (request.url.path.contains('/storage/')) {
+          return http.Response(errorBody, status);
+        }
+        final body = jsonDecode(request.body) as Map;
+        expect(body['operation'], 'reserve');
+        return http.Response(receipt(), 200);
+      });
+      addTearDown(transport.close);
+      final cloud = MiauCloud(transport, persistSession: false)
+        ..session = session();
+      await expectLater(
+        GymiauPosts(cloud).publish(
+          user: user,
+          draftId: draft,
+          image: Uint8List.fromList([1, 2, 3]),
+          archive: Uint8List.fromList([1, 2, 3]),
+          mime: 'image/png',
+          caption: 'Teste',
+        ),
+        throwsA(isA<CloudFailure>().having((e) => e.code, 'code', code)),
+      );
+    }
+  });
+
   test('already published workout is not uploaded again', () async {
     var requests = 0;
     final transport = MockClient((request) async {

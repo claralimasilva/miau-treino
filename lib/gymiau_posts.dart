@@ -264,6 +264,23 @@ class GymiauPosts {
           (response.statusCode == 400 &&
               (body.contains('duplicate') || body.contains('already exists')));
       if (!duplicate) {
+        if (response.statusCode == 507 ||
+            body.contains('storagequotaexceeded') ||
+            body.contains('storage quota') ||
+            body.contains('insufficient storage')) {
+          throw const CloudFailure(
+            'O espaço do servidor do GymCats está cheio. Tente mais tarde.',
+            code: 'gymiau_storage_full',
+          );
+        }
+        if (response.statusCode == 413 ||
+            body.contains('entitytoolarge') ||
+            body.contains('maximum allowed size')) {
+          throw const CloudFailure(
+            'O servidor recusou o tamanho desta imagem. Tente uma menor.',
+            code: 'gymiau_media_too_large',
+          );
+        }
         throw const CloudFailure(
           'Não foi possível enviar a imagem. Tente novamente.',
         );

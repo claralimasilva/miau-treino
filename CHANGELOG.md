@@ -1,3 +1,9 @@
+# Correções — Treino e GymCats
+
+- No Android, a notificação de treino mostra o tempo de atividade, destaca a contagem do descanso e oferece ações na sessão ativa. Encerrar pela notificação pede confirmação.
+- É possível digitar cargas fracionadas, com vírgula ou ponto, na ficha e durante o treino.
+- Fotos e capturas enviadas ao GymCats são compactadas antes do upload; mensagens distinguem imagem grande demais de falta de espaço no servidor.
+
 # Novidades — GymCats
 
 - A comunidade de treino agora se chama GymCats nas telas, nos convites e nos avisos. Grupos, publicações e convites existentes continuam funcionando.

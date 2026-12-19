@@ -86,6 +86,18 @@ Future<Uint8List> prepareGymiauArchive(
   required bool workout,
 }) => compute(_archiveImage, (bytes, workout));
 
+/// Photos keep the same EXIF-free pixels while taking substantially less
+/// room than a lossless PNG. Workout cards keep PNG for sharp labels.
+Uint8List _photoJpeg(Uint8List bytes) {
+  final source = img.decodePng(bytes);
+  if (source == null) throw const FormatException('Imagem inválida.');
+  for (final quality in [83, 73, 60, 45]) {
+    final result = img.encodeJpg(source, quality: quality);
+    if (result.length <= 300 * 1024) return result;
+  }
+  return _archiveImage((bytes, false));
+}
+
 Future<void> showGymiauComposer(
   BuildContext context, {
   Uint8List? source,
@@ -153,11 +165,10 @@ Future<void> showGymiauComposer(
         maxSide: 1600,
       );
     }
-    final image = await prepareGymiauImage(input);
-    final archive = await prepareGymiauArchive(
-      image,
-      workout: sessionId != null,
-    );
+    final png = await prepareGymiauImage(input);
+    final workout = sessionId != null;
+    final image = workout ? png : await compute(_photoJpeg, png);
+    final archive = await prepareGymiauArchive(png, workout: workout);
     if (!context.mounted || cloud.userId != user) return;
     final published = await showDialog<bool>(
       context: context,
@@ -235,7 +246,7 @@ class _GymiauComposerState extends State<_GymiauComposer> {
         draftId: _id,
         image: widget.image,
         archive: widget.archive,
-        mime: 'image/png',
+        mime: widget.sessionId == null ? 'image/jpeg' : 'image/png',
         caption: _caption.text.trim(),
         sessionId: widget.sessionId,
       );
