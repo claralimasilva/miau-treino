@@ -2,6 +2,7 @@ import 'dart:convert';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:miau_treino/active_session.dart';
@@ -30,11 +31,13 @@ Future<void> _openApp(
   WidgetTester tester, {
   ActiveSession? saved,
   String? savedRaw,
+  bool? notificationsEnabled = false,
 }) async {
   SharedPreferences.setMockInitialValues({
     'miau_treino_name_prompted_v1': true,
     'miau_notifications_offered': true,
-    'miau_notifications_enabled': false,
+    if (notificationsEnabled != null)
+      'miau_notifications_enabled': notificationsEnabled,
     'miau_automatic_updates_enabled': false,
     if (saved != null || savedRaw != null)
       TrainingStore.activeSessionKey: savedRaw ?? saved!.encode(),
@@ -193,6 +196,70 @@ void main() {
     await store.load();
     expect(store.activeSession, isNull);
     expect((await _prefs()).getString(TrainingStore.activeSessionKey), isNull);
+  });
+
+  testWidgets('workout notice retries when returning to the app', (
+    tester,
+  ) async {
+    const channel = MethodChannel('com.clara.miautreino/workout_notifications');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final requests = <MethodCall>[];
+    workoutNotificationSupportOverride = true;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method != 'showWorkoutStatus') return null;
+      requests.add(call);
+      return requests.length > 1;
+    });
+    addTearDown(() {
+      workoutNotificationSupportOverride = null;
+      messenger.setMockMethodCallHandler(channel, null);
+    });
+    await _openApp(tester, notificationsEnabled: null);
+    await tester.tap(find.text('Começar treino'));
+    await tester.pumpAndSettle();
+    expect(requests, hasLength(1));
+    expect(requests.single.arguments['workoutName'], 'Treino A');
+    expect(requests.single.arguments['exerciseName'], 'Agachamento sumô');
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+
+    expect(requests, hasLength(2));
+    expect(requests.last.arguments, requests.first.arguments);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('quick load buttons adjust by half a kilogram', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(430, 900);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await _openApp(tester);
+    await tester.tap(find.text('Começar treino'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Agachamento sumô'));
+    await tester.pumpAndSettle();
+    final edit = find.text('Alterar carga');
+    await tester.ensureVisible(edit);
+    await tester.tap(edit);
+    await tester.pumpAndSettle();
+
+    Finder loadButton(String tooltip) => find.byWidgetPredicate(
+      (widget) => widget is IconButton && widget.tooltip == tooltip,
+    );
+    final increase = loadButton('Aumentar Carga');
+    await tester.ensureVisible(increase);
+    await tester.tap(increase.hitTestable());
+    await tester.pump();
+    expect(find.text('10,5 kg'), findsOneWidget);
+
+    final decrease = loadButton('Diminuir Carga');
+    await tester.ensureVisible(decrease);
+    await tester.tap(decrease.hitTestable());
+    await tester.pump();
+    expect(find.text('10 kg'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('progress is saved while training and cleared when finished', (

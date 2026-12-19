@@ -4,8 +4,10 @@ import android.Manifest
 import android.app.DownloadManager
 import android.app.NotificationManager
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -13,6 +15,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -43,6 +46,14 @@ class MainActivity : FlutterActivity() {
 
     private var workoutChannel: MethodChannel? = null
     private val workoutStatus = WorkoutStatusNotice(this)
+    private var workoutReceiverRegistered = false
+    private val workoutActionReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            workoutStatus.consume(intent, fromBroadcast = true)?.let {
+                workoutChannel?.invokeMethod("workoutAction", it)
+            }
+        }
+    }
     private val notificationChannel = "com.clara.miautreino/workout_notifications"
 
     private val channelName = "com.clara.miautreino/app_settings"
@@ -103,6 +114,10 @@ class MainActivity : FlutterActivity() {
         oauthChannel = null
         workoutChannel?.setMethodCallHandler(null)
         workoutChannel = null
+        if (workoutReceiverRegistered) {
+            unregisterReceiver(workoutActionReceiver)
+            workoutReceiverRegistered = false
+        }
         workoutStatus.cancel()
         super.cleanUpFlutterEngine(flutterEngine)
     }
@@ -216,6 +231,19 @@ class MainActivity : FlutterActivity() {
                 )
             }
         workoutChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, notificationChannel)
+        if (!workoutReceiverRegistered) {
+            ContextCompat.registerReceiver(
+                this,
+                workoutActionReceiver,
+                IntentFilter().apply {
+                    addAction(WorkoutStatusNotice.SERIES_ACTION)
+                    addAction(WorkoutStatusNotice.SKIP_ACTION)
+                    addDataScheme("miau-treino")
+                },
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            workoutReceiverRegistered = true
+        }
         workoutChannel?.setMethodCallHandler { call, result ->
             when (call.method) {
                 "cancelWorkoutStatus" -> {
@@ -223,12 +251,18 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "showWorkoutStatus" -> {
-                    workoutStatus.show(
-                        call.argument<Number>("started")?.toLong() ?: 0L,
-                        call.argument<Number>("rest")?.toLong() ?: 0L,
-                        call.argument<String>("setKey").orEmpty(),
+                    result.success(
+                        workoutStatus.show(
+                            call.argument<Number>("started")?.toLong() ?: 0L,
+                            call.argument<Number>("rest")?.toLong() ?: 0L,
+                            call.argument<String>("setKey").orEmpty(),
+                            call.argument<String>("workoutName").orEmpty(),
+                            call.argument<String>("exerciseName").orEmpty(),
+                            call.argument<Boolean>("canSkipRest") ?: false,
+                        ) { deadline ->
+                            workoutChannel?.invokeMethod("workoutAction", "elapsed:$deadline")
+                        },
                     )
-                    result.success(null)
                 }
                 "scheduleRestFinished" -> {
                     val id = call.argument<String>("id")
@@ -268,6 +302,14 @@ class MainActivity : FlutterActivity() {
                     "appNotificationsAllowed" -> result.success(
                         getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() == true,
                     )
+                    "openWorkoutNotificationSettings" -> {
+                        try {
+                            workoutStatus.openSettings()
+                            result.success(null)
+                        } catch (_: ActivityNotFoundException) {
+                            result.error("settings_unavailable", "Configurações indisponíveis.", null)
+                        }
+                    }
                     "openAppNotificationSettings" -> {
                         try {
                             startActivity(

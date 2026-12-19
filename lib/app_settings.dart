@@ -140,6 +140,9 @@ class AppSettings {
   Future<void> openAndroidNotificationSettings() =>
       _channel.invokeMethod<void>('openAppNotificationSettings');
 
+  Future<void> openWorkoutNotificationSettings() =>
+      _channel.invokeMethod<void>('openWorkoutNotificationSettings');
+
   Future<bool> restoreAndroidNotificationPermission() async {
     final enabled =
         await _channel.invokeMethod<bool>('appNotificationsAllowed') ?? false;

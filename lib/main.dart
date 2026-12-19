@@ -52,6 +52,10 @@ import 'workout_media_guide.dart';
 @visibleForTesting
 WorkoutMediaController Function()? workoutMediaControllerOverride;
 
+// Exercise the Android status channel in widget tests running on Linux.
+@visibleForTesting
+bool? workoutNotificationSupportOverride;
+
 WorkoutMediaController? _newWorkoutMediaController() =>
     workoutMediaControllerOverride?.call() ??
     (isAndroidPlatform ? WorkoutMediaController() : null);
@@ -1065,12 +1069,13 @@ class _AppAboutCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              const SelectableText(
+              Text(
                 'github.com/claralimasilva/miau-treino',
                 textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall,
               ),
-              const SizedBox(height: 8),
-              SelectableText(
+              const SizedBox(height: 4),
+              Text(
                 'UIcons by Flaticon · flaticon.com/uicons',
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodySmall,
@@ -1783,10 +1788,16 @@ class _SettingsScreenState extends State<_SettingsScreen>
     }
   }
 
-  Future<void> _openAndroidNotificationSettings() async {
+  Future<void> _openAndroidNotificationSettings({
+    bool workoutChannel = false,
+  }) async {
     _returningFromNotificationSettings = true;
     try {
-      await _settings.openAndroidNotificationSettings();
+      if (workoutChannel) {
+        await _settings.openWorkoutNotificationSettings();
+      } else {
+        await _settings.openAndroidNotificationSettings();
+      }
     } catch (_) {
       _returningFromNotificationSettings = false;
       if (!mounted) return;
@@ -2297,6 +2308,20 @@ class _SettingsScreenState extends State<_SettingsScreen>
                         onTap: _loading || _busy
                             ? null
                             : _openAndroidNotificationSettings,
+                      ),
+                    if (isAndroidPlatform && _notificationsEnabled)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Canal Treino em andamento'),
+                        subtitle: const Text(
+                          'Confira se o Android permite mostrar o treino na gaveta.',
+                        ),
+                        trailing: const Icon(Icons.open_in_new),
+                        onTap: _loading || _busy
+                            ? null
+                            : () => _openAndroidNotificationSettings(
+                                workoutChannel: true,
+                              ),
                       ),
                     if ((_notificationsEnabled || _reminderTime != null) &&
                         _needsRestAlarmPermission)
@@ -3351,7 +3376,12 @@ class _SessionScreenState extends State<_SessionScreen>
   bool _finishing = false;
   Future<void>? _sessionOverlay;
 
+  bool get _supportsWorkoutNotification =>
+      workoutNotificationSupportOverride ?? isAndroidPlatform;
+
   Object? _workoutNoticeState;
+  bool _workoutNoticeHelpShown = false;
+  bool _waitForWorkoutFinish = false;
   DateTime? _lastActivity;
   bool _saveWarningShown = false;
   bool _returningToToday = false;
@@ -3408,7 +3438,7 @@ class _SessionScreenState extends State<_SessionScreen>
         _showList = false;
       }
     }
-    if (isAndroidPlatform) {
+    if (_supportsWorkoutNotification) {
       _restNotificationChannel.setMethodCallHandler(_handleWorkoutNotice);
     }
     _persist();
@@ -3475,10 +3505,13 @@ class _SessionScreenState extends State<_SessionScreen>
   }
 
   void _publishWorkoutStatus() {
-    if (!isAndroidPlatform || _finishing || _finished) return;
+    if (!_supportsWorkoutNotification || _finishing || _finished) return;
     final rest = _restEndsAt?.millisecondsSinceEpoch ?? 0;
     final setKey = _notificationSetKey;
-    final state = (rest, setKey);
+    final workoutName = _workout.name;
+    final exerciseName = _exercise.name;
+    final canSkipRest = !_allExercisesDone;
+    final state = (rest, setKey, workoutName, exerciseName, canSkipRest);
     if (_workoutNoticeState == state) return;
     _workoutNoticeState = state;
     unawaited(() async {
@@ -3490,18 +3523,57 @@ class _SessionScreenState extends State<_SessionScreen>
             _workoutNoticeState != state) {
           return;
         }
-        if (!(preferences.getBool(AppSettings.notificationsKey) ?? false)) {
+        // A saved opt-out stays off. Without a saved choice, Android's own
+        // notification permission is the source of truth.
+        if (preferences.getBool(AppSettings.notificationsKey) == false) {
+          _workoutNoticeState = null;
           return;
         }
-        await _sendRestCommand('showWorkoutStatus', {
-          'started': _started.millisecondsSinceEpoch,
-          'rest': rest,
-          'setKey': setKey,
-        });
+        final posted = await _restNotificationChannel
+            .invokeMethod<bool>('showWorkoutStatus', {
+              'started': _started.millisecondsSinceEpoch,
+              'rest': rest,
+              'setKey': setKey,
+              'workoutName': workoutName,
+              'exerciseName': exerciseName,
+              'canSkipRest': canSkipRest,
+            });
+        if (!mounted || _workoutNoticeState != state) return;
+        if (posted == false) {
+          _workoutNoticeState = null;
+          _showWorkoutNoticeHelp();
+        }
       } catch (_) {
         // The workout continues if the optional notification is unavailable.
       }
     }());
+  }
+
+  void _showWorkoutNoticeHelp() {
+    if (_workoutNoticeHelpShown ||
+        _finished ||
+        _finishing ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    _workoutNoticeHelpShown = true;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: const Text(
+          'O Android não mostrou o treino na gaveta de notificações.',
+        ),
+        action: SnackBarAction(
+          label: 'Ajustes',
+          onPressed: () async {
+            try {
+              await AppSettings().openWorkoutNotificationSettings();
+            } catch (_) {
+              // The workout remains available even without system settings.
+            }
+          },
+        ),
+      ),
+    );
   }
 
   String? get _notificationRestKey {
@@ -3510,34 +3582,6 @@ class _SessionScreenState extends State<_SessionScreen>
       return null;
     }
     return 'rest:${deadline.millisecondsSinceEpoch}';
-  }
-
-  Future<void> _skipRestFromNotification(String key) async {
-    if (_allExercisesDone) {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Pular descanso e encerrar treino?'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Encerrar treino'),
-            ),
-          ],
-        ),
-      );
-      if (!mounted || _finishing || _finished) return;
-      if (confirmed != true) {
-        _workoutNoticeState = null;
-        _publishWorkoutStatus();
-        return;
-      }
-    }
-    if (_notificationRestKey == key && _restExtension == null) _skipRest();
   }
 
   Future<void> _handleWorkoutNotice(MethodCall call) async {
@@ -3552,18 +3596,21 @@ class _SessionScreenState extends State<_SessionScreen>
       return;
     }
     final action = call.arguments;
-    if (action == 'finish') {
+    if (action == 'elapsed:${_restEndsAt?.millisecondsSinceEpoch}' &&
+        _restEndsAt != null) {
+      _refreshClock();
+    } else if (action == 'finish') {
       await _confirmFinish(context, alwaysAsk: true);
       if (mounted && !_finishing && !_finished) {
         _workoutNoticeState = null;
         _publishWorkoutStatus();
       }
     } else if (action is String && action == _notificationRestKey) {
-      await _skipRestFromNotification(action);
+      if (!_allExercisesDone) _skipRest();
     } else if (action is String &&
         action.isNotEmpty &&
         action == _notificationSetKey) {
-      _markSet();
+      _markSet(fromNotification: true);
     }
   }
 
@@ -3668,11 +3715,13 @@ class _SessionScreenState extends State<_SessionScreen>
     }
     _refreshClock();
     _startClock();
+    _workoutNoticeState = null;
+    _publishWorkoutStatus();
   }
 
   @override
   void dispose() {
-    if (isAndroidPlatform) {
+    if (_supportsWorkoutNotification) {
       _restNotificationChannel.setMethodCallHandler(null);
       unawaited(_sendRestCommand('cancelWorkoutStatus', {}));
     }
@@ -3859,7 +3908,7 @@ class _SessionScreenState extends State<_SessionScreen>
     if (_done < _exercise.completionCount) return;
     final next = _nextPending;
     if (next == null) {
-      _finished = true;
+      _finished = !_waitForWorkoutFinish;
     } else {
       _exerciseIndex = next;
     }
@@ -3900,7 +3949,7 @@ class _SessionScreenState extends State<_SessionScreen>
     );
   }
 
-  void _markSet() {
+  void _markSet({bool fromNotification = false}) {
     if (_finished ||
         _finishing ||
         _restRemaining > 0 ||
@@ -3923,6 +3972,9 @@ class _SessionScreenState extends State<_SessionScreen>
               timerDeadline != null && !timerDeadline.isAfter(_now()),
         );
         _completed[_exerciseIndex] = _done + 1;
+        if (fromNotification && _allExercisesDone) {
+          _waitForWorkoutFinish = true;
+        }
       }
       if (restSeconds > 0) {
         _restEndsAt = _now().add(Duration(seconds: restSeconds));
@@ -4934,17 +4986,21 @@ class _SessionScreenState extends State<_SessionScreen>
                                                       suffix: 'kg',
                                                       onEdit:
                                                           _editSessionWeight,
-                                                      onMinus: weight >= 1
+                                                      onMinus: weight > 0
                                                           ? () =>
                                                                 _updateCurrentExercise(
-                                                                  weight:
-                                                                      weight -
-                                                                      1,
+                                                                  weight: math
+                                                                      .max(
+                                                                        0.0,
+                                                                        weight -
+                                                                            0.5,
+                                                                      ),
                                                                 )
                                                           : null,
                                                       onPlus: () =>
                                                           _updateCurrentExercise(
-                                                            weight: weight + 1,
+                                                            weight:
+                                                                weight + 0.5,
                                                           ),
                                                     ),
                                                   ),
