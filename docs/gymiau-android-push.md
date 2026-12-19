@@ -24,7 +24,14 @@ o alarme de descanso e as preferências existentes não mudam.
    `GYMIAU_ANDROID_PUSH_DISPATCH_TOKEN` de 32 bytes hex e
    `GYMIAU_FCM_SERVICE_ACCOUNT` nos segredos da Edge, nunca no app nem no
    GitHub. A conta de serviço só precisa permissão de envio no projeto alvo.
-   A verificação `X-Miau-Check: readiness` não agenda nem envia avisos.
+   Se o projeto Supabase compartilhado já tiver a conta do Firebase Miau Apps
+   configurada, `GYMIAU_FCM_USE_MIAU_APPS_ACCOUNT=true` autoriza reutilizar o
+   segredo `MIAU_FIREBASE_SERVICE_ACCOUNT` internamente, sem copiar sua chave.
+   A credencial dedicada, se existir, tem prioridade. Ambos os caminhos exigem
+   que o projeto Firebase seja `miauboxd`.
+   A verificação autenticada `X-Miau-Check: readiness` testa somente o OAuth
+   do Google e funciona com o envio desligado. Não consulta a fila nem envia
+   avisos; a aceitação do envio ainda deve ser testada no dispositivo.
 4. Após homologação e autorização da ativação, agendar uma chamada por minuto
    em Supabase Cron com credencial no Vault, nunca no texto público do job.
    Configurar cada build/release Android que deverá oferecer o recurso.

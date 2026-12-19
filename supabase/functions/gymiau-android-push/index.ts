@@ -82,13 +82,16 @@ Deno.serve(async request=>{
   let diff=provided.length^expected.length;
   for(let i=0;i<expected.length;i++)diff|=(provided.charCodeAt(i)||0)^expected.charCodeAt(i);
   if(request.method!=="POST"||! /^[a-f0-9]{64}$/.test(secret)||diff!==0)return reply(403,{error:"forbidden"});
-  if(env("GYMIAU_ANDROID_PUSH_ENABLED")!=="true")return reply(503,{error:"disabled"});
+  const readiness=request.headers.get("X-Miau-Check")==="readiness";
+  if(!readiness&&env("GYMIAU_ANDROID_PUSH_ENABLED")!=="true")return reply(503,{error:"disabled"});
   try {
-    const creds=JSON.parse(env("GYMIAU_FCM_SERVICE_ACCOUNT")) as Credentials;
-    if(!/^[a-z][a-z0-9-]{4,29}$/.test(creds.project_id)||typeof creds.client_email!=="string"||typeof creds.private_key!=="string")
+    const shared=env("GYMIAU_FCM_USE_MIAU_APPS_ACCOUNT")==="true";
+    const raw=env("GYMIAU_FCM_SERVICE_ACCOUNT") || (shared ? env("MIAU_FIREBASE_SERVICE_ACCOUNT") : "");
+    const creds=JSON.parse(raw || "null") as Credentials | null;
+    if(!creds||creds.project_id!=="miauboxd"||typeof creds.client_email!=="string"||typeof creds.private_key!=="string")
       return reply(503,{error:"configuration"});
     const access=await accessToken(creds);
-    if(request.headers.get("X-Miau-Check")==="readiness")return reply(200,{ready:true});
+    if(readiness)return reply(200,{ready:true});
     await rpc("gymiau_android_push_collect",{});
     const jobs=await rpc("gymiau_android_push_claim",{p_limit:10}) as Claim[];
     const counts:Record<string,number>={};
