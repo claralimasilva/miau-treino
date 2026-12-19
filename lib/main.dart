@@ -52,6 +52,10 @@ import 'workout_media_guide.dart';
 @visibleForTesting
 WorkoutMediaController Function()? workoutMediaControllerOverride;
 
+// Exercise the Android status channel in widget tests running on Linux.
+@visibleForTesting
+bool? workoutNotificationSupportOverride;
+
 WorkoutMediaController? _newWorkoutMediaController() =>
     workoutMediaControllerOverride?.call() ??
     (isAndroidPlatform ? WorkoutMediaController() : null);
@@ -3372,6 +3376,9 @@ class _SessionScreenState extends State<_SessionScreen>
   bool _finishing = false;
   Future<void>? _sessionOverlay;
 
+  bool get _supportsWorkoutNotification =>
+      workoutNotificationSupportOverride ?? isAndroidPlatform;
+
   Object? _workoutNoticeState;
   bool _workoutNoticeHelpShown = false;
   bool _waitForWorkoutFinish = false;
@@ -3431,7 +3438,7 @@ class _SessionScreenState extends State<_SessionScreen>
         _showList = false;
       }
     }
-    if (isAndroidPlatform) {
+    if (_supportsWorkoutNotification) {
       _restNotificationChannel.setMethodCallHandler(_handleWorkoutNotice);
     }
     _persist();
@@ -3498,7 +3505,7 @@ class _SessionScreenState extends State<_SessionScreen>
   }
 
   void _publishWorkoutStatus() {
-    if (!isAndroidPlatform || _finishing || _finished) return;
+    if (!_supportsWorkoutNotification || _finishing || _finished) return;
     final rest = _restEndsAt?.millisecondsSinceEpoch ?? 0;
     final setKey = _notificationSetKey;
     final workoutName = _workout.name;
@@ -3714,7 +3721,7 @@ class _SessionScreenState extends State<_SessionScreen>
 
   @override
   void dispose() {
-    if (isAndroidPlatform) {
+    if (_supportsWorkoutNotification) {
       _restNotificationChannel.setMethodCallHandler(null);
       unawaited(_sendRestCommand('cancelWorkoutStatus', {}));
     }

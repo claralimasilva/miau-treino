@@ -203,26 +203,30 @@ void main() {
   ) async {
     const channel = MethodChannel('com.clara.miautreino/workout_notifications');
     final messenger = tester.binding.defaultBinaryMessenger;
-    var requests = 0;
+    final requests = <MethodCall>[];
+    workoutNotificationSupportOverride = true;
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method != 'showWorkoutStatus') return null;
-      expect(call.arguments['workoutName'], 'Treino A');
-      expect(call.arguments['exerciseName'], 'Agachamento sumô');
-      requests++;
-      return requests > 1;
+      requests.add(call);
+      return requests.length > 1;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    addTearDown(() {
+      workoutNotificationSupportOverride = null;
+      messenger.setMockMethodCallHandler(channel, null);
+    });
     await _openApp(tester, notificationsEnabled: null);
     await tester.tap(find.text('Começar treino'));
     await tester.pumpAndSettle();
-    final initialRequests = requests;
-    expect(initialRequests, greaterThanOrEqualTo(1));
+    expect(requests, hasLength(1));
+    expect(requests.single.arguments['workoutName'], 'Treino A');
+    expect(requests.single.arguments['exerciseName'], 'Agachamento sumô');
 
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
 
-    expect(requests, greaterThan(initialRequests));
+    expect(requests, hasLength(2));
+    expect(requests.last.arguments, requests.first.arguments);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -230,10 +234,16 @@ void main() {
     await _openApp(tester);
     await tester.tap(find.text('Começar treino'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Alterar carga'));
+    await tester.tap(find.text('Agachamento sumô'));
+    await tester.pumpAndSettle();
+    final edit = find.text('Alterar carga');
+    await tester.ensureVisible(edit);
+    await tester.tap(edit);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Aumentar Carga'));
+    final increase = find.byTooltip('Aumentar Carga');
+    await tester.ensureVisible(increase);
+    await tester.tap(increase);
     await tester.pump();
     expect(find.text('10,5 kg'), findsOneWidget);
 
