@@ -23,7 +23,7 @@ internal class WorkoutStatusNotice(private val context: Context) {
 
     fun openSettings() {
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Treino em andamento", NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(CHANNEL, "Treino em andamento", NotificationManager.IMPORTANCE_HIGH),
         )
         val appIntent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
             .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
@@ -41,13 +41,20 @@ internal class WorkoutStatusNotice(private val context: Context) {
         }
     }
 
-    fun show(started: Long, rest: Long, nextSet: String): Boolean {
+    fun show(
+        started: Long,
+        rest: Long,
+        nextSet: String,
+        workoutName: String,
+        exerciseName: String,
+        canSkipRest: Boolean,
+    ): Boolean {
         if (started <= 0L || (Build.VERSION.SDK_INT >= 33 &&
                 context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
         ) return false
         if (!manager.areNotificationsEnabled()) return false
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Treino em andamento", NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(CHANNEL, "Treino em andamento", NotificationManager.IMPORTANCE_HIGH),
         )
         if (manager.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) return false
         val now = System.currentTimeMillis()
@@ -57,20 +64,29 @@ internal class WorkoutStatusNotice(private val context: Context) {
         nonce = key
         setKey = nextSet
         restDeadline = if (resting) rest else 0L
-        fun link(code: Int, action: String) = PendingIntent.getActivity(
-            context,
-            code,
-            Intent(context, MainActivity::class.java)
-                .setAction(INTENT_PREFIX + action)
+        val workout = workoutName.trim().take(80).ifBlank { "Treino em andamento" }
+        val exercise = exerciseName.trim().take(80)
+        fun link(code: Int, action: String, opensApp: Boolean = false): PendingIntent {
+            val pending = Intent(INTENT_PREFIX + action)
                 .setData(Uri.parse("miau-treino://workout-notification/$key/$action"))
-                .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                .putExtra("workout_action_nonce", key),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
+                .putExtra("workout_action_nonce", key)
+            val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            return if (opensApp) {
+                pending.setClass(context, MainActivity::class.java)
+                    .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                PendingIntent.getActivity(context, code, pending, flags)
+            } else {
+                pending.setPackage(context.packageName)
+                PendingIntent.getBroadcast(context, code, pending, flags)
+            }
+        }
         val notice = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(if (resting) "Descanso" else "Treino em andamento")
-            .setContentText(if (resting) "Tempo de treino: $elapsed" else "Tempo de treino")
+            .setContentTitle(if (resting) "Descanso · $workout" else workout)
+            .setContentText(
+                if (resting) listOf(exercise, "Tempo de treino: $elapsed").filter { it.isNotBlank() }.joinToString(" · ")
+                else exercise.ifBlank { "Tempo de treino" },
+            )
             .setWhen(if (resting) rest else started)
             .setUsesChronometer(true)
             .setChronometerCountDown(resting)
@@ -78,15 +94,17 @@ internal class WorkoutStatusNotice(private val context: Context) {
             .setOnlyAlertOnce(true)
             .setShowWhen(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setContentIntent(link(8410, "open"))
+            .setContentIntent(link(8410, "open", opensApp = true))
         if (resting) {
             notice.setTimeoutAfter(rest - now)
-            notice.addAction(Notification.Action.Builder(null, "Pular descanso", link(8413, "skip")).build())
+            if (canSkipRest) {
+                notice.addAction(Notification.Action.Builder(null, "Pular descanso", link(8413, "skip")).build())
+            }
         }
         if (nextSet.isNotEmpty() && !resting) {
             notice.addAction(Notification.Action.Builder(null, "Concluir série", link(8411, "set")).build())
         }
-        notice.addAction(Notification.Action.Builder(null, "Encerrar treino", link(8412, "finish")).build())
+        notice.addAction(Notification.Action.Builder(null, "Encerrar treino", link(8412, "finish", opensApp = true)).build())
         return try {
             manager.notify(TAG, ID, notice.build())
             true
@@ -97,13 +115,13 @@ internal class WorkoutStatusNotice(private val context: Context) {
         }
     }
 
-    fun consume(intent: Intent): String? {
+    fun consume(intent: Intent, fromBroadcast: Boolean = false): String? {
         if (nonce == null || intent.getStringExtra("workout_action_nonce") != nonce) return null
         val command = when (intent.action) {
-            INTENT_PREFIX + "set" -> setKey.ifEmpty { return null }
-            INTENT_PREFIX + "finish" -> "finish"
-            INTENT_PREFIX + "skip" -> {
-                if (restDeadline <= System.currentTimeMillis()) return null
+            SERIES_ACTION -> if (fromBroadcast) setKey.ifEmpty { return null } else return null
+            INTENT_PREFIX + "finish" -> if (fromBroadcast) return null else "finish"
+            SKIP_ACTION -> {
+                if (!fromBroadcast || restDeadline <= System.currentTimeMillis()) return null
                 "rest:$restDeadline"
             }
             else -> return null
@@ -119,10 +137,12 @@ internal class WorkoutStatusNotice(private val context: Context) {
         manager.cancel(TAG, ID)
     }
 
-    private companion object {
-        const val CHANNEL = "workout_progress"
-        const val TAG = "miau.workout.progress"
-        const val ID = 8410
-        const val INTENT_PREFIX = "com.clara.miautreino.WORKOUT_"
+    companion object {
+        private const val CHANNEL = "workout_progress"
+        private const val TAG = "miau.workout.progress"
+        private const val ID = 8410
+        private const val INTENT_PREFIX = "com.clara.miautreino.WORKOUT_"
+        const val SERIES_ACTION = INTENT_PREFIX + "set"
+        const val SKIP_ACTION = INTENT_PREFIX + "skip"
     }
 }

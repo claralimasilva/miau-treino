@@ -1,7 +1,8 @@
 # Correções — Carga, avisos e Ajustes
 
 - Os botões de carga mudam de 0,5 em 0,5 kg; ainda dá para digitar a carga manualmente.
-- O aviso de treino tenta reaparecer ao voltar ao app, respeitando as permissões. O canal tem atalho em Ajustes.
+- O aviso mostra qual treino e exercício estão em andamento. Concluir série e pular um descanso intermediário funcionam da gaveta; encerrar ainda pede confirmação no app.
+- O canal de treino usa prioridade alta quando criado pela primeira vez. Ajustes abre o canal no Android para revisar a prioridade de uma instalação existente.
 - O cartão Sobre usa créditos e endereço em texto compacto.
 
 # Correções — Treino e GymCats
