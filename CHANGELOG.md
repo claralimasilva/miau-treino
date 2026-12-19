@@ -1,3 +1,9 @@
+# Correções — Carga, avisos e Ajustes
+
+- Os botões de carga mudam de 0,5 em 0,5 kg; ainda dá para digitar a carga manualmente.
+- O aviso de treino tenta reaparecer ao voltar ao app, respeitando as permissões. O canal tem atalho em Ajustes.
+- O cartão Sobre usa créditos e endereço em texto compacto.
+
 # Correções — Treino e GymCats
 
 - No Android, a notificação de treino mostra o tempo de atividade, destaca a contagem do descanso e oferece ações na sessão ativa. Encerrar pela notificação pede confirmação.

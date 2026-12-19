@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.text.format.DateUtils
 import java.util.UUID
 
@@ -20,14 +21,35 @@ internal class WorkoutStatusNotice(private val context: Context) {
     private var setKey = ""
     private var restDeadline = 0L
 
-    fun show(started: Long, rest: Long, nextSet: String) {
-        if (started <= 0L || (Build.VERSION.SDK_INT >= 33 &&
-                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-        ) return
-        if (!manager.areNotificationsEnabled()) return
+    fun openSettings() {
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL, "Treino em andamento", NotificationManager.IMPORTANCE_LOW),
         )
+        val appIntent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        val intent = if (manager.areNotificationsEnabled()) {
+            Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                .putExtra(Settings.EXTRA_CHANNEL_ID, CHANNEL)
+        } else {
+            appIntent
+        }
+        try {
+            context.startActivity(intent)
+        } catch (_: android.content.ActivityNotFoundException) {
+            context.startActivity(appIntent)
+        }
+    }
+
+    fun show(started: Long, rest: Long, nextSet: String): Boolean {
+        if (started <= 0L || (Build.VERSION.SDK_INT >= 33 &&
+                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+        ) return false
+        if (!manager.areNotificationsEnabled()) return false
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL, "Treino em andamento", NotificationManager.IMPORTANCE_LOW),
+        )
+        if (manager.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) return false
         val now = System.currentTimeMillis()
         val resting = rest > now
         val elapsed = DateUtils.formatElapsedTime((now - started).coerceAtLeast(0L) / 1000L)
@@ -65,11 +87,13 @@ internal class WorkoutStatusNotice(private val context: Context) {
             notice.addAction(Notification.Action.Builder(null, "Concluir série", link(8411, "set")).build())
         }
         notice.addAction(Notification.Action.Builder(null, "Encerrar treino", link(8412, "finish")).build())
-        try {
+        return try {
             manager.notify(TAG, ID, notice.build())
+            true
         } catch (_: SecurityException) {
             // Permission can change while the activity is backgrounded.
             nonce = null
+            false
         }
     }
 

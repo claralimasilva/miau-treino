@@ -223,12 +223,13 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "showWorkoutStatus" -> {
-                    workoutStatus.show(
-                        call.argument<Number>("started")?.toLong() ?: 0L,
-                        call.argument<Number>("rest")?.toLong() ?: 0L,
-                        call.argument<String>("setKey").orEmpty(),
+                    result.success(
+                        workoutStatus.show(
+                            call.argument<Number>("started")?.toLong() ?: 0L,
+                            call.argument<Number>("rest")?.toLong() ?: 0L,
+                            call.argument<String>("setKey").orEmpty(),
+                        ),
                     )
-                    result.success(null)
                 }
                 "scheduleRestFinished" -> {
                     val id = call.argument<String>("id")
@@ -268,6 +269,14 @@ class MainActivity : FlutterActivity() {
                     "appNotificationsAllowed" -> result.success(
                         getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() == true,
                     )
+                    "openWorkoutNotificationSettings" -> {
+                        try {
+                            workoutStatus.openSettings()
+                            result.success(null)
+                        } catch (_: ActivityNotFoundException) {
+                            result.error("settings_unavailable", "Configurações indisponíveis.", null)
+                        }
+                    }
                     "openAppNotificationSettings" -> {
                         try {
                             startActivity(

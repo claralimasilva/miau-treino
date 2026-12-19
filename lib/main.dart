@@ -1065,12 +1065,13 @@ class _AppAboutCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              const SelectableText(
+              Text(
                 'github.com/claralimasilva/miau-treino',
                 textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall,
               ),
-              const SizedBox(height: 8),
-              SelectableText(
+              const SizedBox(height: 4),
+              Text(
                 'UIcons by Flaticon · flaticon.com/uicons',
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodySmall,
@@ -1783,10 +1784,16 @@ class _SettingsScreenState extends State<_SettingsScreen>
     }
   }
 
-  Future<void> _openAndroidNotificationSettings() async {
+  Future<void> _openAndroidNotificationSettings({
+    bool workoutChannel = false,
+  }) async {
     _returningFromNotificationSettings = true;
     try {
-      await _settings.openAndroidNotificationSettings();
+      if (workoutChannel) {
+        await _settings.openWorkoutNotificationSettings();
+      } else {
+        await _settings.openAndroidNotificationSettings();
+      }
     } catch (_) {
       _returningFromNotificationSettings = false;
       if (!mounted) return;
@@ -2297,6 +2304,20 @@ class _SettingsScreenState extends State<_SettingsScreen>
                         onTap: _loading || _busy
                             ? null
                             : _openAndroidNotificationSettings,
+                      ),
+                    if (isAndroidPlatform && _notificationsEnabled)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Canal Treino em andamento'),
+                        subtitle: const Text(
+                          'Confira se o Android permite mostrar o treino na gaveta.',
+                        ),
+                        trailing: const Icon(Icons.open_in_new),
+                        onTap: _loading || _busy
+                            ? null
+                            : () => _openAndroidNotificationSettings(
+                                workoutChannel: true,
+                              ),
                       ),
                     if ((_notificationsEnabled || _reminderTime != null) &&
                         _needsRestAlarmPermission)
@@ -3352,6 +3373,7 @@ class _SessionScreenState extends State<_SessionScreen>
   Future<void>? _sessionOverlay;
 
   Object? _workoutNoticeState;
+  bool _workoutNoticeHelpShown = false;
   DateTime? _lastActivity;
   bool _saveWarningShown = false;
   bool _returningToToday = false;
@@ -3490,18 +3512,56 @@ class _SessionScreenState extends State<_SessionScreen>
             _workoutNoticeState != state) {
           return;
         }
-        if (!(preferences.getBool(AppSettings.notificationsKey) ?? false)) {
+        // A saved opt-out stays off. Without a saved choice, Android's own
+        // notification permission is the source of truth.
+        if (preferences.getBool(AppSettings.notificationsKey) == false) {
+          _workoutNoticeState = null;
           return;
         }
-        await _sendRestCommand('showWorkoutStatus', {
-          'started': _started.millisecondsSinceEpoch,
-          'rest': rest,
-          'setKey': setKey,
-        });
+        final posted = await _restNotificationChannel.invokeMethod<bool>(
+          'showWorkoutStatus',
+          {
+            'started': _started.millisecondsSinceEpoch,
+            'rest': rest,
+            'setKey': setKey,
+          },
+        );
+        if (!mounted || _workoutNoticeState != state) return;
+        if (posted == false) {
+          _workoutNoticeState = null;
+          _showWorkoutNoticeHelp();
+        }
       } catch (_) {
         // The workout continues if the optional notification is unavailable.
       }
     }());
+  }
+
+  void _showWorkoutNoticeHelp() {
+    if (_workoutNoticeHelpShown ||
+        _finished ||
+        _finishing ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    _workoutNoticeHelpShown = true;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: const Text(
+          'O Android não mostrou o treino na gaveta de notificações.',
+        ),
+        action: SnackBarAction(
+          label: 'Ajustes',
+          onPressed: () async {
+            try {
+              await AppSettings().openWorkoutNotificationSettings();
+            } catch (_) {
+              // The workout remains available even without system settings.
+            }
+          },
+        ),
+      ),
+    );
   }
 
   String? get _notificationRestKey {
@@ -3668,6 +3728,8 @@ class _SessionScreenState extends State<_SessionScreen>
     }
     _refreshClock();
     _startClock();
+    _workoutNoticeState = null;
+    _publishWorkoutStatus();
   }
 
   @override
@@ -4934,17 +4996,18 @@ class _SessionScreenState extends State<_SessionScreen>
                                                       suffix: 'kg',
                                                       onEdit:
                                                           _editSessionWeight,
-                                                      onMinus: weight >= 1
+                                                      onMinus: weight > 0
                                                           ? () =>
                                                                 _updateCurrentExercise(
-                                                                  weight:
-                                                                      weight -
-                                                                      1,
+                                                                  weight: math.max(
+                                                                    0.0,
+                                                                    weight - 0.5,
+                                                                  ),
                                                                 )
                                                           : null,
                                                       onPlus: () =>
                                                           _updateCurrentExercise(
-                                                            weight: weight + 1,
+                                                            weight: weight + 0.5,
                                                           ),
                                                     ),
                                                   ),
