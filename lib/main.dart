@@ -414,8 +414,15 @@ class _HomeShellState extends State<HomeShell> {
     if (!mounted) return;
     if (!kIsWeb && widget.store.activeSession != null) {
       final session = widget.store.activeSession!;
-      if (await _offerResume(session)) return;
+      // Session recovery must not wait for a native permission dialog.
+      final resumed = await _offerResume(session);
       if (!mounted) return;
+      if (resumed) {
+        if (!widget.store.shouldAskForName) {
+          unawaited(AppSettings().requestNotificationPermissionAtStartup());
+        }
+        return;
+      }
     }
     if (widget.store.loadSkippedData) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -437,6 +444,8 @@ class _HomeShellState extends State<HomeShell> {
       return;
     }
     if (!mounted || kIsWeb) return;
+    await AppSettings().requestNotificationPermissionAtStartup();
+    if (!mounted) return;
     await _checkUpdatesWhenIdle();
   }
 
@@ -1622,6 +1631,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
   late final WorkoutMediaController? _media;
   bool _loading = true;
   bool _notificationsEnabled = false;
+  bool _returningFromNotificationSettings = false;
   bool _needsRestAlarmPermission = false;
   bool _automaticUpdatesEnabled = false;
   int? _reminderTime;
@@ -1650,7 +1660,12 @@ class _SettingsScreenState extends State<_SettingsScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      unawaited(_refreshRestAlarmPermission());
+      if (_returningFromNotificationSettings) {
+        _returningFromNotificationSettings = false;
+        unawaited(_restoreNotificationsFromAndroidSettings());
+      } else {
+        unawaited(_refreshRestAlarmPermission());
+      }
     }
   }
 
@@ -1765,6 +1780,33 @@ class _SettingsScreenState extends State<_SettingsScreen>
       }
     } finally {
       if (mounted) setState(() => _reminderBusy = false);
+    }
+  }
+
+  Future<void> _openAndroidNotificationSettings() async {
+    _returningFromNotificationSettings = true;
+    try {
+      await _settings.openAndroidNotificationSettings();
+    } catch (_) {
+      _returningFromNotificationSettings = false;
+      if (!mounted) return;
+      setState(() {
+        _updateMessage = 'Não foi possível abrir os Ajustes do Android.';
+      });
+    }
+  }
+
+  Future<void> _restoreNotificationsFromAndroidSettings() async {
+    try {
+      final enabled = await _settings.restoreAndroidNotificationPermission();
+      if (!mounted || !enabled) return;
+      setState(() {
+        _notificationsEnabled = true;
+        _updateMessage = null;
+      });
+      await _refreshRestAlarmPermission();
+    } catch (_) {
+      // If Android cannot report permission, leave the local choice unchanged.
     }
   }
 
@@ -2239,9 +2281,23 @@ class _SettingsScreenState extends State<_SettingsScreen>
                           ? null
                           : _toggleNotifications,
                       title: const Text('Ativar notificações'),
-                      subtitle: const Text('Para avisos de fim do descanso.'),
+                      subtitle: const Text(
+                        'Para avisos do treino e do fim do descanso.',
+                      ),
                       activeTrackColor: Theme.of(context).colorScheme.primary,
                     ),
+                    if (isAndroidPlatform && !_notificationsEnabled)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Abrir notificações no Android'),
+                        subtitle: const Text(
+                          'Se você negou a permissão, pode ativá-la por aqui.',
+                        ),
+                        trailing: const Icon(Icons.open_in_new),
+                        onTap: _loading || _busy
+                            ? null
+                            : _openAndroidNotificationSettings,
+                      ),
                     if ((_notificationsEnabled || _reminderTime != null) &&
                         _needsRestAlarmPermission)
                       ListTile(
@@ -2910,6 +2966,7 @@ class _ExerciseDialogState extends State<_ExerciseDialog> {
         : '',
   );
   String? _timeError;
+  String? _weightError;
   late final rest = TextEditingController(
     text: '${widget.exercise.restSeconds}',
   );
@@ -2979,6 +3036,11 @@ class _ExerciseDialogState extends State<_ExerciseDialog> {
                 numeric: true,
                 decimal: true,
               ),
+              if (_weightError case final error?)
+                Text(
+                  error,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
               _exerciseField(rest, 'Descanso (segundos)', numeric: true),
             ],
           ],
@@ -3029,6 +3091,13 @@ class _ExerciseDialogState extends State<_ExerciseDialog> {
               (!_isTimed && (nextSets < 1 || nextReps < 1 || nextRest < 0))) {
             return;
           }
+          final nextWeight = _isTimed
+              ? widget.exercise.weight
+              : _parseExerciseWeight(weight.text);
+          if (nextWeight == null) {
+            setState(() => _weightError = 'Informe uma carga válida.');
+            return;
+          }
           Navigator.pop(
             context,
             widget.exercise.copyWith(
@@ -3036,7 +3105,7 @@ class _ExerciseDialogState extends State<_ExerciseDialog> {
               focus: focus.text.trim().isEmpty ? 'Geral' : focus.text.trim(),
               sets: nextSets.clamp(1, 20).toInt(),
               reps: nextReps.clamp(1, 100).toInt(),
-              weight: double.tryParse(weight.text.replaceAll(',', '.')) ?? 0,
+              weight: nextWeight,
               restSeconds: nextRest.clamp(0, 600).toInt(),
               durationSeconds: seconds,
               timedSets: nextTimedSets ?? 1,
@@ -3282,6 +3351,7 @@ class _SessionScreenState extends State<_SessionScreen>
   bool _finishing = false;
   Future<void>? _sessionOverlay;
 
+  Object? _workoutNoticeState;
   DateTime? _lastActivity;
   bool _saveWarningShown = false;
   bool _returningToToday = false;
@@ -3338,6 +3408,9 @@ class _SessionScreenState extends State<_SessionScreen>
         _showList = false;
       }
     }
+    if (isAndroidPlatform) {
+      _restNotificationChannel.setMethodCallHandler(_handleWorkoutNotice);
+    }
     _persist();
     _startClock();
     if (_restEndsAt != null) {
@@ -3380,11 +3453,118 @@ class _SessionScreenState extends State<_SessionScreen>
     if (_finishing || _finished || _restExtension != null) {
       return;
     }
+    _publishWorkoutStatus();
     unawaited(
       widget.store
           .saveActiveSession(_sessionSnapshot())
           .catchError(_sessionSaveWarning),
     );
+  }
+
+  String get _notificationSetKey {
+    if (_finished ||
+        _finishing ||
+        _allExercisesDone ||
+        _restRemaining > 0 ||
+        !_exercise.showsSets ||
+        _done >= _exercise.completionCount ||
+        _primaryActionLabel == 'Concluir treino') {
+      return '';
+    }
+    return '$_sessionId:$_exerciseIndex:$_done';
+  }
+
+  void _publishWorkoutStatus() {
+    if (!isAndroidPlatform || _finishing || _finished) return;
+    final rest = _restEndsAt?.millisecondsSinceEpoch ?? 0;
+    final setKey = _notificationSetKey;
+    final state = (rest, setKey);
+    if (_workoutNoticeState == state) return;
+    _workoutNoticeState = state;
+    unawaited(() async {
+      try {
+        final preferences = await SharedPreferences.getInstance();
+        if (!mounted ||
+            _finishing ||
+            _finished ||
+            _workoutNoticeState != state) {
+          return;
+        }
+        if (!(preferences.getBool(AppSettings.notificationsKey) ?? false)) {
+          return;
+        }
+        await _sendRestCommand('showWorkoutStatus', {
+          'started': _started.millisecondsSinceEpoch,
+          'rest': rest,
+          'setKey': setKey,
+        });
+      } catch (_) {
+        // The workout continues if the optional notification is unavailable.
+      }
+    }());
+  }
+
+  String? get _notificationRestKey {
+    final deadline = _restEndsAt;
+    if (deadline == null || _restRemaining <= 0 || !deadline.isAfter(_now())) {
+      return null;
+    }
+    return 'rest:${deadline.millisecondsSinceEpoch}';
+  }
+
+  Future<void> _skipRestFromNotification(String key) async {
+    if (_allExercisesDone) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Pular descanso e encerrar treino?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Encerrar treino'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || _finishing || _finished) return;
+      if (confirmed != true) {
+        _workoutNoticeState = null;
+        _publishWorkoutStatus();
+        return;
+      }
+    }
+    if (_notificationRestKey == key && _restExtension == null) _skipRest();
+  }
+
+  Future<void> _handleWorkoutNotice(MethodCall call) async {
+    if (call.method != 'workoutAction' ||
+        !mounted ||
+        ModalRoute.of(context)?.isCurrent != true ||
+        _finishing ||
+        _finished ||
+        _returningToToday ||
+        _sessionOverlay != null ||
+        _restExtension != null) {
+      return;
+    }
+    final action = call.arguments;
+    if (action == 'finish') {
+      await _confirmFinish(context, alwaysAsk: true);
+      if (mounted && !_finishing && !_finished) {
+        _workoutNoticeState = null;
+        _publishWorkoutStatus();
+      }
+    } else if (action is String && action == _notificationRestKey) {
+      await _skipRestFromNotification(action);
+    } else if (action is String &&
+        action.isNotEmpty &&
+        action == _notificationSetKey) {
+      _markSet();
+    }
   }
 
   Future<void> _returnToToday() async {
@@ -3492,6 +3672,10 @@ class _SessionScreenState extends State<_SessionScreen>
 
   @override
   void dispose() {
+    if (isAndroidPlatform) {
+      _restNotificationChannel.setMethodCallHandler(null);
+      unawaited(_sendRestCommand('cancelWorkoutStatus', {}));
+    }
     _media?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _clock?.cancel();
@@ -3543,6 +3727,52 @@ class _SessionScreenState extends State<_SessionScreen>
       widget.store.saveWorkout(_workout).catchError(_sessionSaveWarning),
     );
     _persist();
+  }
+
+  Future<void> _editSessionWeight() async {
+    if (_restExtension != null || _finishing) return;
+    final exerciseId = _exercise.id;
+    var draft = _weightText(_exercise.weight);
+    String? error;
+    final weight = await showDialog<double>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Alterar carga (kg)'),
+          content: TextFormField(
+            initialValue: draft,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(hintText: 'Ex.: 7,5', errorText: error),
+            onChanged: (value) => draft = value,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final next = _parseExerciseWeight(draft);
+                if (next == null) {
+                  setDialogState(() => error = 'Informe uma carga válida.');
+                  return;
+                }
+                Navigator.pop(dialogContext, next);
+              },
+              child: const Text('Salvar'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted ||
+        _finishing ||
+        weight == null ||
+        _exercise.id != exerciseId) {
+      return;
+    }
+    _updateCurrentExercise(weight: weight);
   }
 
   Future<void> _editCurrentWorkout() async {
@@ -3944,6 +4174,9 @@ class _SessionScreenState extends State<_SessionScreen>
         ),
       );
       return;
+    }
+    if (isAndroidPlatform) {
+      unawaited(_sendRestCommand('cancelWorkoutStatus', {}));
     }
     final newAwards = alreadySaved
         ? const <Achievement>[]
@@ -4699,6 +4932,8 @@ class _SessionScreenState extends State<_SessionScreen>
                                                         weight,
                                                       ),
                                                       suffix: 'kg',
+                                                      onEdit:
+                                                          _editSessionWeight,
                                                       onMinus: weight >= 1
                                                           ? () =>
                                                                 _updateCurrentExercise(
@@ -4843,9 +5078,13 @@ class _SessionScreenState extends State<_SessionScreen>
         '${exercise.focus}\n$details';
   }
 
-  Future<void> _confirmFinish(BuildContext context) async {
+  Future<void> _confirmFinish(
+    BuildContext context, {
+    bool alwaysAsk = false,
+  }) async {
     if (_finishing || _sessionOverlay != null || _restExtension != null) return;
-    if (_now().difference(_started) < const Duration(minutes: 10)) {
+    if (!alwaysAsk &&
+        _now().difference(_started) < const Duration(minutes: 10)) {
       await _finish();
       return;
     }
@@ -5041,21 +5280,36 @@ class _SessionValue extends StatelessWidget {
     required this.onMinus,
     required this.onPlus,
     this.suffix = '',
+    this.onEdit,
   });
   final String label;
   final String value;
   final String suffix;
   final VoidCallback? onMinus;
   final VoidCallback onPlus;
+  final VoidCallback? onEdit;
 
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      Text(
-        suffix.isEmpty ? value : '$value $suffix',
-        textAlign: TextAlign.center,
-        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 19),
-      ),
+      if (onEdit == null)
+        Text(
+          suffix.isEmpty ? value : '$value $suffix',
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 19),
+        )
+      else
+        Tooltip(
+          message: 'Digitar carga',
+          child: InkWell(
+            onTap: onEdit,
+            child: Text(
+              '$value $suffix',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 19),
+            ),
+          ),
+        ),
       Text(
         label,
         textAlign: TextAlign.center,
@@ -5085,6 +5339,12 @@ class _SessionValue extends StatelessWidget {
   );
 }
 
-String _weightText(double value) => value == value.roundToDouble()
-    ? value.toInt().toString()
-    : value.toStringAsFixed(1);
+double? _parseExerciseWeight(String input) {
+  final text = input.trim();
+  if (text.isEmpty) return 0;
+  final value = double.tryParse(text.replaceAll(',', '.'));
+  return value != null && value.isFinite && value >= 0 ? value : null;
+}
+
+String _weightText(double value) =>
+    NumberFormat('0.########', 'pt_BR').format(value);

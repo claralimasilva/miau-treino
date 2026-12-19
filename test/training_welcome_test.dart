@@ -15,9 +15,15 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
   });
 
-  Future<void> openApp(WidgetTester tester) async {
+  Future<void> openApp(
+    WidgetTester tester, {
+    Future<Object?> Function(MethodCall)? settingsHandler,
+  }) async {
     final messenger = tester.binding.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(settingsChannel, (_) async => null);
+    messenger.setMockMethodCallHandler(
+      settingsChannel,
+      settingsHandler ?? (_) async => null,
+    );
     addTearDown(
       () => messenger.setMockMethodCallHandler(settingsChannel, null),
     );
@@ -63,6 +69,34 @@ void main() {
     expect(find.byType(TrainingWelcomeScreen), findsNothing);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('Welcome asks Android permission only on button press', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await initializeDateFormatting('pt_BR');
+    var prompts = 0;
+    await openApp(
+      tester,
+      settingsHandler: (call) async {
+        if (call.method == 'supportsWorkoutNotifications') return true;
+        if (call.method == 'requestNotificationsPermission') {
+          prompts++;
+          return true;
+        }
+        return null;
+      },
+    );
+
+    expect(prompts, 0);
+    await tester.ensureVisible(find.text('Ativar notificações'));
+    await tester.tap(find.text('Ativar notificações'));
+    await tester.pumpAndSettle();
+    expect(prompts, 1);
+    expect(find.text('Notificações ativadas.'), findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool('miau_notifications_enabled'), isTrue);
+  });
+
   testWidgets('connected account uses profile name and asks only gender', (
     tester,
   ) async {

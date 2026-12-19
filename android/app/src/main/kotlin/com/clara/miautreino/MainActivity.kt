@@ -2,6 +2,7 @@ package com.clara.miautreino
 
 import android.Manifest
 import android.app.DownloadManager
+import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -40,6 +41,8 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private var workoutChannel: MethodChannel? = null
+    private val workoutStatus = WorkoutStatusNotice(this)
     private val notificationChannel = "com.clara.miautreino/workout_notifications"
 
     private val channelName = "com.clara.miautreino/app_settings"
@@ -84,6 +87,7 @@ class MainActivity : FlutterActivity() {
         super.onNewIntent(intent)
         acceptGymiauInvite(intent)
         acceptOAuthCallback(intent)
+        workoutStatus.consume(intent)?.let { workoutChannel?.invokeMethod("workoutAction", it) }
         setIntent(intent)
     }
 
@@ -97,11 +101,15 @@ class MainActivity : FlutterActivity() {
         gymiauNoticeChannel = null
         oauthChannel?.setMethodCallHandler(null)
         oauthChannel = null
+        workoutChannel?.setMethodCallHandler(null)
+        workoutChannel = null
+        workoutStatus.cancel()
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        workoutStatus.cancel()
         GymiauNoticeDelivery.refreshChannelName(this)
         acceptGymiauInvite(intent)
         acceptOAuthCallback(intent)
@@ -207,30 +215,42 @@ class MainActivity : FlutterActivity() {
                     ),
                 )
             }
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, notificationChannel)
-            .setMethodCallHandler { call, result ->
-                when (call.method) {
-                    "scheduleRestFinished" -> {
-                        val id = call.argument<String>("id")
-                        val deadline = call.argument<Number>("deadline")?.toLong()
-                        if (id == null || deadline == null) {
-                            result.error("invalid_rest", "Descanso inválido.", null)
-                        } else {
-                            RestAlarm.schedule(this, id, deadline)
-                            result.success(null)
-                        }
-                    }
-                    "cancelRestFinished", "deliverRestFinished" -> {
-                        val id = call.argument<String>("id")
-                        if (id != null) {
-                            if (call.method == "cancelRestFinished") RestAlarm.cancel(this, id)
-                            else RestAlarm.deliver(this, id)
-                        }
+        workoutChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, notificationChannel)
+        workoutChannel?.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "cancelWorkoutStatus" -> {
+                    workoutStatus.cancel()
+                    result.success(null)
+                }
+                "showWorkoutStatus" -> {
+                    workoutStatus.show(
+                        call.argument<Number>("started")?.toLong() ?: 0L,
+                        call.argument<Number>("rest")?.toLong() ?: 0L,
+                        call.argument<String>("setKey").orEmpty(),
+                    )
+                    result.success(null)
+                }
+                "scheduleRestFinished" -> {
+                    val id = call.argument<String>("id")
+                    val deadline = call.argument<Number>("deadline")?.toLong()
+                    if (id == null || deadline == null) {
+                        result.error("invalid_rest", "Descanso inválido.", null)
+                    } else {
+                        RestAlarm.schedule(this, id, deadline)
                         result.success(null)
                     }
-                    else -> result.notImplemented()
                 }
+                "cancelRestFinished", "deliverRestFinished" -> {
+                    val id = call.argument<String>("id")
+                    if (id != null) {
+                        if (call.method == "cancelRestFinished") RestAlarm.cancel(this, id)
+                        else RestAlarm.deliver(this, id)
+                    }
+                    result.success(null)
+                }
+                else -> result.notImplemented()
             }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -244,6 +264,21 @@ class MainActivity : FlutterActivity() {
                     }
                     "supportsWorkoutNotifications" -> result.success(true)
                     "requestNotificationsPermission" -> requestNotificationsPermission(result)
+                    "canRequestWorkoutNotifications" -> result.success(canRequestWorkoutNotifications())
+                    "appNotificationsAllowed" -> result.success(
+                        getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() == true,
+                    )
+                    "openAppNotificationSettings" -> {
+                        try {
+                            startActivity(
+                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
+                            )
+                            result.success(null)
+                        } catch (_: ActivityNotFoundException) {
+                            result.error("settings_unavailable", "Configurações indisponíveis.", null)
+                        }
+                    }
                     "needsRestAlarmPermission" -> result.success(!RestAlarm.canScheduleExactly(this))
                     "openRestAlarmSettings" -> {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
@@ -305,6 +340,15 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    private fun canRequestWorkoutNotifications(): Boolean {
+        if (Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        ) return false
+        val asked = getSharedPreferences("miau_permissions", Context.MODE_PRIVATE)
+            .getBoolean("notification_prompted", false)
+        return !asked || shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
     private fun requestNotificationsPermission(result: MethodChannel.Result) {
         if (Build.VERSION.SDK_INT < 33 ||
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -317,6 +361,8 @@ class MainActivity : FlutterActivity() {
             return
         }
         permissionResult = result
+        getSharedPreferences("miau_permissions", Context.MODE_PRIVATE)
+            .edit().putBoolean("notification_prompted", true).apply()
         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
     }
 
