@@ -14,7 +14,7 @@ import 'package:miau_treino/gymiau_feed.dart';
 import 'gymiau_posts_test.dart' show draft, path, session, user;
 
 void main() {
-  testWidgets('bottom Android gesture does not drag the Gymiau feed', (
+  testWidgets('bottom Android gesture does not drag the GymCats feed', (
     tester,
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;

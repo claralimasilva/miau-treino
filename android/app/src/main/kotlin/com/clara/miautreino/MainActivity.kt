@@ -102,6 +102,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        GymiauNoticeDelivery.refreshChannelName(this)
         acceptGymiauInvite(intent)
         acceptOAuthCallback(intent)
         oauthChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.clara.miautreino/oauth").apply {
@@ -158,7 +159,7 @@ class MainActivity : FlutterActivity() {
             setMethodCallHandler { call, result ->
                 when (call.method) {
                     "status" -> result.success(GymiauNoticeDelivery.enabledBySystem(this@MainActivity))
-                    // Only the explicit Gymiau enable button calls this method.
+                    // Only the explicit GymCats enable button calls this method.
                     "requestPermission" -> requestNotificationsPermission(result)
                     "publish" -> result.success(
                         GymiauNoticeDelivery.publish(this@MainActivity, call.argument<List<*>>("items").orEmpty()),

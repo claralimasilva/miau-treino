@@ -19,7 +19,7 @@ Map<String, dynamic> _session(String id) => {
 };
 
 void main() {
-  testWidgets('revisiting Gymiau reuses data and a new account reloads', (
+  testWidgets('revisiting GymCats reuses data and a new account reloads', (
     tester,
   ) async {
     final requests = <String>[];
@@ -64,7 +64,7 @@ void main() {
     expect(requests, ['a']);
     expect(find.text('Perfil a'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Atualizar Gymiau'));
+    await tester.tap(find.byTooltip('Atualizar GymCats'));
     await tester.pumpAndSettle();
     expect(requests, ['a', 'a']);
 

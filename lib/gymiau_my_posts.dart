@@ -38,7 +38,7 @@ class _GymiauMyPostsState extends State<GymiauMyPosts> {
     if (trainingCloudClient.userId != widget.user) {
       setState(() {
         _rows = [];
-        _error = 'A conta mudou. Volte ao Gymiau.';
+        _error = 'A conta mudou. Volte ao GymCats.';
       });
       return;
     }
@@ -242,7 +242,7 @@ class _GymiauMyPostsState extends State<GymiauMyPosts> {
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           if (!valid)
-            const Text('A conta mudou. Volte ao Gymiau.')
+            const Text('A conta mudou. Volte ao GymCats.')
           else ...[
             if (!_busy && _rows.isEmpty)
               const Text('Você ainda não tem publicações.'),

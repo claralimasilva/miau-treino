@@ -80,7 +80,7 @@ insert into miau_oauth_private.clients(client_id, app_id, enabled)
 values ('093ea7f5-4a7c-493a-9030-93d99788a374', 'miau-treino', false)
 on conflict (client_id) do nothing;
 
--- Existing permissive Gymiau policies still enforce post ownership and group membership.
+-- Existing permissive GymCats policies still enforce post ownership and group membership.
 -- Do not grant access to any other bucket, or to bucket management.
 alter policy miau_oauth_pilot_guard on storage.objects
 using (

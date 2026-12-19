@@ -356,7 +356,7 @@ class _GymiauNoticeBellState extends State<GymiauNoticeBell>
     final style = Theme.of(context).textTheme;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Avisos do Gymiau'),
+        title: const Text('Avisos do GymCats'),
         actions: [
           IconButton(
             tooltip: 'Atualizar avisos',
@@ -443,7 +443,7 @@ class _GymiauNoticeBellState extends State<GymiauNoticeBell>
     builder: (context, _, _) {
       final count = _visible.where((item) => item.readAt == null).length;
       return IconButton(
-        tooltip: 'Avisos do Gymiau',
+        tooltip: 'Avisos do GymCats',
         onPressed: _valid ? _openInbox : null,
         icon: Badge(
           isLabelVisible: count > 0,
@@ -537,7 +537,7 @@ class _GymiauSystemNoticeSettingsState
       title: const Text('Notificações do Android'),
       subtitle: Text(
         _error ??
-            'Receba alertas do Gymiau no Android. O sino guarda seus avisos.',
+            'Receba alertas do GymCats no Android. O sino guarda seus avisos.',
       ),
       secondary: const Icon(Icons.notifications_active_outlined),
     );

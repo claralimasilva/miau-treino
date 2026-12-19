@@ -1,4 +1,4 @@
-# Batch 10 — Gymiau: Publicações de fotos e legendas
+# Batch 10 — GymCats: Publicações de fotos e legendas
 
 Issue #119 contém a checklist atualizada e os critérios de implementação.
 

@@ -631,7 +631,7 @@ class _HomeShellState extends State<HomeShell> {
               Icons.groups_rounded,
               selected: true,
             ),
-            label: 'Gymiau',
+            label: 'GymCats',
           ),
           NavigationDestination(
             icon: MiauIcon.navigation(Icons.calendar_month_rounded),

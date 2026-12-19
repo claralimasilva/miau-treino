@@ -104,7 +104,7 @@ Future<void> showGymiauComposer(
       final current = cloud.userId;
       if (current == null) {
         throw const CloudFailure(
-          'Entre na Conta Miau pelo Gymiau antes de publicar.',
+          'Entre na Conta Miau pelo GymCats antes de publicar.',
         );
       }
       user = current;
@@ -114,7 +114,7 @@ Future<void> showGymiauComposer(
     }
     if (state.name == null || state.groups.isEmpty) {
       throw const CloudFailure(
-        'Entre em pelo menos um grupo do Gymiau antes de publicar.',
+        'Entre em pelo menos um grupo do GymCats antes de publicar.',
       );
     }
     if (!context.mounted || cloud.userId != user) return;
@@ -172,7 +172,7 @@ Future<void> showGymiauComposer(
     );
     if (published == true && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Publicação enviada ao Gymiau.')),
+        const SnackBar(content: Text('Publicação enviada ao GymCats.')),
       );
     }
   } catch (error) {
@@ -269,7 +269,7 @@ class _GymiauComposerState extends State<_GymiauComposer> {
       title: Text(
         widget.sessionId == null
             ? 'Nova publicação'
-            : 'Compartilhar treino no Gymiau',
+            : 'Compartilhar treino no GymCats',
       ),
       scrollable: true,
       content: Column(

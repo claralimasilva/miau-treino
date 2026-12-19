@@ -406,7 +406,7 @@ class _WorkoutShareDialogState extends State<_WorkoutShareDialog> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Não foi possível preparar o card para o Gymiau.'),
+            content: Text('Não foi possível preparar o card para o GymCats.'),
           ),
         );
       }
@@ -467,7 +467,7 @@ class _WorkoutShareDialogState extends State<_WorkoutShareDialog> {
           OutlinedButton.icon(
             onPressed: _sharing ? null : _publishGymiau,
             icon: const Icon(Icons.groups_rounded),
-            label: const Text('Compartilhar no Gymiau'),
+            label: const Text('Compartilhar no GymCats'),
           ),
         FilledButton.icon(
           onPressed: _sharing ? null : _share,

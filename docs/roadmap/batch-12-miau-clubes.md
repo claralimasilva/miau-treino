@@ -1,4 +1,4 @@
-# Batch 12 — Gymiau: Privacidade, administração e segurança
+# Batch 12 — GymCats: Privacidade, administração e segurança
 
 Issue #121 contém a checklist atualizada e os critérios de implementação.
 

@@ -34,7 +34,7 @@ class FitnessCheckinPreview extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Gymiau · Check-in',
+                    'GymCats · Check-in',
                     style: theme.textTheme.titleLarge,
                   ),
                 ),
@@ -146,13 +146,13 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
       await _cloud.readSession();
       final user = _cloud.userId;
       if (user == null) {
-        throw const CloudFailure('Entre na Conta Miau pelo Gymiau.');
+        throw const CloudFailure('Entre na Conta Miau pelo GymCats.');
       }
       final state = await GymiauClient(_cloud).load(user);
       final consent = await _store.load(user);
       if (_cloud.userId != user) throw const CloudFailure('A conta mudou.');
       if (state.name == null || state.groups.isEmpty) {
-        throw const CloudFailure('Entre em pelo menos um grupo do Gymiau.');
+        throw const CloudFailure('Entre em pelo menos um grupo do GymCats.');
       }
       if (!mounted) return;
       setState(() {
@@ -379,7 +379,7 @@ class _FitnessCheckinScreenState extends State<FitnessCheckinScreen>
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Check-ins do Gymiau')),
+    appBar: AppBar(title: const Text('Check-ins do GymCats')),
     body: SafeArea(
       child: ListView(
         padding: const EdgeInsets.all(12),

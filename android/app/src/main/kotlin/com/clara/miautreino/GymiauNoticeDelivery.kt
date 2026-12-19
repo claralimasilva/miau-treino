@@ -21,6 +21,15 @@ internal object GymiauNoticeDelivery {
 
     private fun manager(context: Context) = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
+    // Update an existing channel in place so installed users keep their channel preferences.
+    fun refreshChannelName(context: Context) {
+        val manager = manager(context)
+        val channel = manager.getNotificationChannel(CHANNEL) ?: return
+        if (channel.name == GymiauNoticePolicy.PUBLIC_TITLE) return
+        channel.name = GymiauNoticePolicy.PUBLIC_TITLE
+        manager.createNotificationChannel(channel)
+    }
+
     fun enabledBySystem(context: Context): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -36,7 +45,7 @@ internal object GymiauNoticeDelivery {
         val manager = manager(context)
         // minSdk is 26. Create this channel only when the opted-in client publishes.
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Gymiau", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            NotificationChannel(CHANNEL, GymiauNoticePolicy.PUBLIC_TITLE, NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "Comentários, reações e novas publicações dos seus grupos."
                 lockscreenVisibility = Notification.VISIBILITY_PRIVATE
             },

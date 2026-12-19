@@ -123,7 +123,7 @@ class _GymiauScreenState extends State<GymiauScreen> {
     } catch (error) {
       _error = error is CloudFailure
           ? error.message
-          : 'Não foi possível acessar o Gymiau. Tente novamente.';
+          : 'Não foi possível acessar o GymCats. Tente novamente.';
       if (_account != _cloud.userId) {
         _account = _cloud.userId;
         _data = null;
@@ -171,7 +171,7 @@ class _GymiauScreenState extends State<GymiauScreen> {
 
   Future<void> _editName() async {
     final name = await _ask(
-      'Seu nome no Gymiau',
+      'Seu nome no GymCats',
       'Nome de exibição',
       initial: _data?.name ?? widget.store.userName ?? '',
       maxLength: 60,
@@ -531,7 +531,7 @@ class _GymiauScreenState extends State<GymiauScreen> {
     }
     final group =
         _data?.groups.where((group) => group.id == id).firstOrNull ??
-        GymiauGroup(id: id, name: 'Grupo do Gymiau', owner: false);
+        GymiauGroup(id: id, name: 'Grupo do GymCats', owner: false);
     Future<void> openGroup(BuildContext context) async {
       if (!context.mounted || _cloud.userId != user) return;
       await Navigator.of(context).push(
@@ -577,7 +577,7 @@ class _GymiauScreenState extends State<GymiauScreen> {
             children: [
               Expanded(
                 child: Text(
-                  'Gymiau',
+                  'GymCats',
                   style: Theme.of(context).textTheme.headlineSmall,
                 ),
               ),
@@ -607,7 +607,7 @@ class _GymiauScreenState extends State<GymiauScreen> {
                       : null,
                 ),
               IconButton(
-                tooltip: 'Atualizar Gymiau',
+                tooltip: 'Atualizar GymCats',
                 onPressed: _busy ? null : _refreshScreen,
                 icon: const Icon(Icons.refresh_rounded),
               ),

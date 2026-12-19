@@ -1,4 +1,4 @@
-# Batch 13 — Gymiau: Acabamento, testes e otimização
+# Batch 13 — GymCats: Acabamento, testes e otimização
 
 Issue #122 contém a checklist atualizada e os critérios de implementação.
 

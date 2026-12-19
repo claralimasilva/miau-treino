@@ -217,7 +217,7 @@ class GymiauSystemNotices {
     } on MissingPluginException {
       return null;
     } on PlatformException {
-      // An unavailable notification must not break the Gymiau UI.
+      // An unavailable notification must not break the GymCats UI.
       return null;
     }
   }

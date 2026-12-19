@@ -219,7 +219,7 @@ class _TrainingWelcomeScreenState extends State<TrainingWelcomeScreen> {
     ),
     _feature(
       Icons.groups_rounded,
-      'Gymiau',
+      'GymCats',
       'Participe de grupos, compartilhe treinos e acompanhe seus amigos.',
     ),
   ];

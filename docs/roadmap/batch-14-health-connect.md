@@ -1,4 +1,4 @@
-# Batch 14 — Gymiau: Integrações fitness e check-ins automáticos
+# Batch 14 — GymCats: Integrações fitness e check-ins automáticos
 
 Checklist e critérios de aceite: issue #131.
 

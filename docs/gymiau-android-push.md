@@ -1,6 +1,9 @@
-# Alertas do Gymiau em segundo plano
+# Alertas do GymCats em segundo plano
 
-Este batch não ativa nem envia alertas por si só. O sino do Gymiau é a fonte
+No app, a comunidade se chama GymCats. Os IDs técnicos de rotas, banco e
+canal Android mantêm o prefixo histórico `gymiau` para preservar compatibilidade.
+
+Este batch não ativa nem envia alertas por si só. O sino do GymCats é a fonte
 dos avisos. Android sem Firebase configurado mantém o fluxo anterior. A PWA,
 o alarme de descanso e as preferências existentes não mudam.
 

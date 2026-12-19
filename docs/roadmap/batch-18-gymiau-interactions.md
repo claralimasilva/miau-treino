@@ -1,4 +1,4 @@
-# Batch 18 — Interações do Gymiau
+# Batch 18 — Interações do GymCats
 
 Refs #143. Desenvolver em PR independente, sobre main com Conta Miau.
 

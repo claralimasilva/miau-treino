@@ -263,7 +263,7 @@ void main() {
           200,
         );
       }
-      fail('Unexpected Gymiau endpoint: $endpoint');
+      fail('Unexpected GymCats endpoint: $endpoint');
     });
     addTearDown(transport.close);
     final cloud = MiauCloud(transport, persistSession: false)

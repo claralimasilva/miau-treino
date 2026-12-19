@@ -1,4 +1,4 @@
-/// Invitation links for private Gymiau groups.
+/// Invitation links for private GymCats groups.
 ///
 /// The code is opaque: membership and revocation must always be checked by
 /// the authenticated server. Parsing a link never grants access to a group.

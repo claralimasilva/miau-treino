@@ -190,7 +190,7 @@ jobs:
           keytool -list -keystore android/app/upload-keystore.jks \
             -storepass:env ANDROID_KEYSTORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" >/dev/null
 
-      - name: Validate optional Gymiau Android configuration
+      - name: Validate optional GymCats Android configuration
         if: steps.scope.outputs.publish == 'true' && steps.target.outputs.current == 'true' && steps.signing.outputs.configured == 'true'
         env:
           GYMIAU_CONFIG: ${{ secrets.GYMIAU_FCM_ANDROID_CONFIG }}
@@ -206,7 +206,7 @@ jobs:
             (.GYMIAU_FCM_SENDER_ID | test("^[0-9]+$")) and
             (.GYMIAU_FCM_APP_ID | startswith("1:" + $cfg.GYMIAU_FCM_SENDER_ID + ":android:"))
           ' <<<"$GYMIAU_CONFIG" >/dev/null; then
-            echo "::error::Configuração Android do Gymiau inválida."
+            echo "::error::Configuração Android do GymCats inválida."
             exit 1
           fi
           jq -r 'to_entries[] | .key + "=" + .value' <<<"$GYMIAU_CONFIG" >> "$GITHUB_ENV"
