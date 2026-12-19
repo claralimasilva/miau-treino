@@ -133,7 +133,9 @@ void main() {
       isFalse,
     );
     expect(
-      exercises.singleWhere((e) => e.name == 'Tríceps na polia com corda').weight,
+      exercises
+          .singleWhere((e) => e.name == 'Tríceps na polia com corda')
+          .weight,
       7.5,
     );
     final custom = exercises.singleWhere(

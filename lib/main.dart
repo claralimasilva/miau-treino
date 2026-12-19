@@ -3558,6 +3558,52 @@ class _SessionScreenState extends State<_SessionScreen>
     _persist();
   }
 
+  Future<void> _editSessionWeight() async {
+    if (_restExtension != null || _finishing) return;
+    final exerciseId = _exercise.id;
+    var draft = _weightText(_exercise.weight);
+    String? error;
+    final weight = await showDialog<double>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Alterar carga (kg)'),
+          content: TextFormField(
+            initialValue: draft,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              hintText: 'Ex.: 7,5',
+              errorText: error,
+            ),
+            onChanged: (value) => draft = value,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final next = _parseExerciseWeight(draft);
+                if (next == null) {
+                  setDialogState(() => error = 'Informe uma carga válida.');
+                  return;
+                }
+                Navigator.pop(dialogContext, next);
+              },
+              child: const Text('Salvar'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || _finishing || weight == null || _exercise.id != exerciseId) {
+      return;
+    }
+    _updateCurrentExercise(weight: weight);
+  }
+
   Future<void> _editCurrentWorkout() async {
     if (_restExtension != null) return;
     final editor = _showWorkoutEditor(context, widget.store, _workout);
@@ -4712,17 +4758,19 @@ class _SessionScreenState extends State<_SessionScreen>
                                                         weight,
                                                       ),
                                                       suffix: 'kg',
-                                                      onMinus: weight >= 0.5
+                                                      onEdit:
+                                                          _editSessionWeight,
+                                                      onMinus: weight >= 1
                                                           ? () =>
                                                                 _updateCurrentExercise(
                                                                   weight:
                                                                       weight -
-                                                                      0.5,
+                                                                      1,
                                                                 )
                                                           : null,
                                                       onPlus: () =>
                                                           _updateCurrentExercise(
-                                                            weight: weight + 0.5,
+                                                            weight: weight + 1,
                                                           ),
                                                     ),
                                                   ),
@@ -5054,21 +5102,36 @@ class _SessionValue extends StatelessWidget {
     required this.onMinus,
     required this.onPlus,
     this.suffix = '',
+    this.onEdit,
   });
   final String label;
   final String value;
   final String suffix;
   final VoidCallback? onMinus;
   final VoidCallback onPlus;
+  final VoidCallback? onEdit;
 
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      Text(
-        suffix.isEmpty ? value : '$value $suffix',
-        textAlign: TextAlign.center,
-        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 19),
-      ),
+      if (onEdit == null)
+        Text(
+          suffix.isEmpty ? value : '$value $suffix',
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 19),
+        )
+      else
+        Tooltip(
+          message: 'Digitar carga',
+          child: InkWell(
+            onTap: onEdit,
+            child: Text(
+              '$value $suffix',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 19),
+            ),
+          ),
+        ),
       Text(
         label,
         textAlign: TextAlign.center,
