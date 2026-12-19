@@ -1642,6 +1642,10 @@ class _SettingsScreenState extends State<_SettingsScreen>
 
   @override
   void dispose() {
+    if (isAndroidPlatform) {
+      _restNotificationChannel.setMethodCallHandler(null);
+      unawaited(_sendRestCommand('cancelWorkoutStatus', {}));
+    }
     _media?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -3282,6 +3286,7 @@ class _SessionScreenState extends State<_SessionScreen>
   bool _finishing = false;
   Future<void>? _sessionOverlay;
 
+  Object? _workoutNoticeState;
   DateTime? _lastActivity;
   bool _saveWarningShown = false;
   bool _returningToToday = false;
@@ -3338,6 +3343,9 @@ class _SessionScreenState extends State<_SessionScreen>
         _showList = false;
       }
     }
+    if (isAndroidPlatform) {
+      _restNotificationChannel.setMethodCallHandler(_handleWorkoutNotice);
+    }
     _persist();
     _startClock();
     if (_restEndsAt != null) {
@@ -3380,11 +3388,80 @@ class _SessionScreenState extends State<_SessionScreen>
     if (_finishing || _finished || _restExtension != null) {
       return;
     }
+    _publishWorkoutStatus();
     unawaited(
       widget.store
           .saveActiveSession(_sessionSnapshot())
           .catchError(_sessionSaveWarning),
     );
+  }
+
+  String get _notificationSetKey {
+    if (_finished ||
+        _finishing ||
+        _allExercisesDone ||
+        _restRemaining > 0 ||
+        !_exercise.showsSets ||
+        _done >= _exercise.completionCount ||
+        _primaryActionLabel == 'Concluir treino') {
+      return '';
+    }
+    return '$_sessionId:$_exerciseIndex:$_done';
+  }
+
+  void _publishWorkoutStatus() {
+    if (!isAndroidPlatform || _finishing || _finished) return;
+    final rest = _restEndsAt?.millisecondsSinceEpoch ?? 0;
+    final setKey = _notificationSetKey;
+    final state = (rest, setKey);
+    if (_workoutNoticeState == state) return;
+    _workoutNoticeState = state;
+    unawaited(() async {
+      try {
+        final preferences = await SharedPreferences.getInstance();
+        if (!mounted ||
+            _finishing ||
+            _finished ||
+            _workoutNoticeState != state) {
+          return;
+        }
+        if (!(preferences.getBool(AppSettings.notificationsKey) ?? false)) {
+          return;
+        }
+        await _sendRestCommand('showWorkoutStatus', {
+          'started': _started.millisecondsSinceEpoch,
+          'rest': rest,
+          'setKey': setKey,
+        });
+      } catch (_) {
+        // The workout continues if the optional notification is unavailable.
+      }
+    }());
+  }
+
+  Future<void> _handleWorkoutNotice(MethodCall call) async {
+    if (call.method != 'workoutAction' ||
+        !mounted ||
+        ModalRoute.of(context)?.isCurrent != true ||
+        _finishing ||
+        _finished ||
+        _returningToToday ||
+        _sessionOverlay != null ||
+        _restExtension != null) {
+      return;
+    }
+    final action = call.arguments;
+    if (action == 'finish') {
+      await _confirmFinish(context, alwaysAsk: true);
+      if (mounted && !_finishing && !_finished) {
+        _workoutNoticeState = null;
+        _publishWorkoutStatus();
+      }
+    } else if (action is String &&
+        action.isNotEmpty &&
+        action == _notificationSetKey) {
+      _markSet();
+    }
   }
 
   Future<void> _returnToToday() async {
@@ -3944,6 +4021,9 @@ class _SessionScreenState extends State<_SessionScreen>
         ),
       );
       return;
+    }
+    if (isAndroidPlatform) {
+      unawaited(_sendRestCommand('cancelWorkoutStatus', {}));
     }
     final newAwards = alreadySaved
         ? const <Achievement>[]
@@ -4843,9 +4923,13 @@ class _SessionScreenState extends State<_SessionScreen>
         '${exercise.focus}\n$details';
   }
 
-  Future<void> _confirmFinish(BuildContext context) async {
+  Future<void> _confirmFinish(
+    BuildContext context, {
+    bool alwaysAsk = false,
+  }) async {
     if (_finishing || _sessionOverlay != null || _restExtension != null) return;
-    if (_now().difference(_started) < const Duration(minutes: 10)) {
+    if (!alwaysAsk &&
+        _now().difference(_started) < const Duration(minutes: 10)) {
       await _finish();
       return;
     }
