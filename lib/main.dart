@@ -3518,14 +3518,12 @@ class _SessionScreenState extends State<_SessionScreen>
           _workoutNoticeState = null;
           return;
         }
-        final posted = await _restNotificationChannel.invokeMethod<bool>(
-          'showWorkoutStatus',
-          {
-            'started': _started.millisecondsSinceEpoch,
-            'rest': rest,
-            'setKey': setKey,
-          },
-        );
+        final posted = await _restNotificationChannel
+            .invokeMethod<bool>('showWorkoutStatus', {
+              'started': _started.millisecondsSinceEpoch,
+              'rest': rest,
+              'setKey': setKey,
+            });
         if (!mounted || _workoutNoticeState != state) return;
         if (posted == false) {
           _workoutNoticeState = null;
@@ -4999,15 +4997,18 @@ class _SessionScreenState extends State<_SessionScreen>
                                                       onMinus: weight > 0
                                                           ? () =>
                                                                 _updateCurrentExercise(
-                                                                  weight: math.max(
-                                                                    0.0,
-                                                                    weight - 0.5,
-                                                                  ),
+                                                                  weight: math
+                                                                      .max(
+                                                                        0.0,
+                                                                        weight -
+                                                                            0.5,
+                                                                      ),
                                                                 )
                                                           : null,
                                                       onPlus: () =>
                                                           _updateCurrentExercise(
-                                                            weight: weight + 0.5,
+                                                            weight:
+                                                                weight + 0.5,
                                                           ),
                                                     ),
                                                   ),

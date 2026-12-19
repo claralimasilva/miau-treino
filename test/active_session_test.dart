@@ -198,7 +198,9 @@ void main() {
     expect((await _prefs()).getString(TrainingStore.activeSessionKey), isNull);
   });
 
-  testWidgets('workout notice retries when returning to the app', (tester) async {
+  testWidgets('workout notice retries when returning to the app', (
+    tester,
+  ) async {
     const channel = MethodChannel('com.clara.miautreino/workout_notifications');
     final messenger = tester.binding.defaultBinaryMessenger;
     var requests = 0;
