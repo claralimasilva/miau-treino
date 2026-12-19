@@ -7,8 +7,10 @@ o alarme de descanso e as preferências existentes não mudam.
 ## Preparar e validar
 
 1. Registrar o aplicativo Android `com.clara.miautreino` no projeto FCM
-   destinado ao Miau Treino. Não basta copiar a configuração Android de outro
-   pacote. Configurar no ambiente de compilação Android os valores públicos
+   Miau Apps, atualmente com ID `miauboxd`. Não basta copiar a configuração Android de outro
+   pacote. Na release assinada, guardar somente esses quatro campos como objeto JSON no
+   segredo `GYMIAU_FCM_ANDROID_CONFIG` do GitHub Actions (nunca o arquivo com outros apps).
+   Em builds locais, os mesmos valores podem ser configurados no ambiente de compilação:
    `GYMIAU_FCM_APP_ID`, `GYMIAU_FCM_SENDER_ID`, `GYMIAU_FCM_API_KEY` e
    `GYMIAU_FCM_PROJECT_ID`. Usar somente os valores do aplicativo registrado.
 2. Em banco de teste com o batch 19.01, validar registro autenticado, isolamento
