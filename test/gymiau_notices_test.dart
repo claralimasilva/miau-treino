@@ -74,7 +74,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(enableCalls, 0);
     expect(
-      find.text('Receba avisos no Android enquanto o app estiver aberto.'),
+      find.text(
+        'Receba alertas do Gymiau no Android. O sino guarda seus avisos.',
+      ),
       findsOneWidget,
     );
     final toggle = find.byType(SwitchListTile);
