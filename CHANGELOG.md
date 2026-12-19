@@ -1,3 +1,7 @@
+# Novidades — GymCats
+
+- A comunidade de treino agora se chama GymCats nas telas, nos convites e nos avisos. Grupos, publicações e convites existentes continuam funcionando.
+
 # Correções — Adicionar exercícios e abrir a ficha
 
 - Lista de exercícios por grupos, com variações de abdominal e busca direta, incluindo os nomes das fichas que faltavam.
@@ -27,9 +31,9 @@
 - As setas e o botão de concluir série ficam fixos no rodapé, mesmo com a Ficha expandida em uma tela pequena. Durante o descanso, a mesma barra mostra Pular descanso.
 
 - Minirreprodutor opcional no Android: controle a música ativa durante exercícios e descansos.
-- Gymiau: botão de publicar não cobre Enviar durante a digitação; o card mostra até três comentários recentes e abre as listas pelos contadores.
+- GymCats: botão de publicar não cobre Enviar durante a digitação; o card mostra até três comentários recentes e abre as listas pelos contadores.
 
-# Gymiau — publicações (em desenvolvimento)
+# GymCats — publicações (em desenvolvimento)
 
 - Legendas exibidas antes da imagem nas publicações, inclusive ao abrir os detalhes.
 - Reações e comentários privados por grupo, com contagens, seleção animada, edição própria e moderação. Disponíveis após a implantação validada do banco.
@@ -49,18 +53,18 @@
 - Regras de acesso específicas implantadas no Supabase com cliente desativado; testes isolados de banco aprovados. Certificado público do APK v1.0.53 identificado e cadastrado no portal Vercel.
 - Cliente OAuth habilitado no Supabase e variáveis de produção configuradas na Vercel; releases Android usam login Google por padrão, com opção de desativar pelo repositório. Validação real de Google, App Links, sessão e recuperação permanece pendente.
 
-# Novidades — Conta Miau e Gymiau (em desenvolvimento)
+# Novidades — Conta Miau e GymCats (em desenvolvimento)
 
 - Confirmação de e-mail com código numérico, colagem, preenchimento automático, feedback e intervalo de reenvio.
 - Identificação da conta conectada e confirmação antes de sair, preservando dados locais e backup remoto.
-- Gymiau mantém os grupos em memória ao alternar abas, atualiza sob demanda e revalida dados por conta.
+- GymCats mantém os grupos em memória ao alternar abas, atualiza sob demanda e revalida dados por conta.
 - Welcome e seis paletas preservados; a configuração inicial de nome, gênero e notificações continua dentro do Welcome.
 - Cliente OAuth público compartilhado entre Android e Web registrado.
 
 # Novidades — Publicação Web na Vercel
 
 - Publicação Web em https://miau-treino.vercel.app/ a partir da branch main, com cache offline e ícones do PWA.
-- Compatibilidade de convites Gymiau com o novo endereço sem interromper links antigos.
+- Compatibilidade de convites GymCats com o novo endereço sem interromper links antigos.
 - GitHub Pages preservado durante a transição; migração de dados e login Google dependem de validação.
 
 # Correção emergencial — inicialização Android
@@ -71,7 +75,7 @@
 
 # Novidades — Boas-vindas e aparência (em desenvolvimento)
 
-- Nova tela de boas-vindas com apresentação de treinos, evolução e Gymiau, acesso à Conta Miau e opção de continuar offline.
+- Nova tela de boas-vindas com apresentação de treinos, evolução e GymCats, acesso à Conta Miau e opção de continuar offline.
 - Nome obtido do perfil da Conta Miau quando conectado; apenas visitantes informam nome. Preferência de gênero/linguagem escolhida dentro do Welcome.
 - Ativação opcional de notificações no próprio Welcome; sem pop-ups adicionais de configuração inicial.
 - Seis paletas de cores do Miauboxd: Original, Neutro, Lavanda, Matcha, Pêssego e Céu.
@@ -88,10 +92,10 @@
 - Infraestrutura de lembretes Web Push preparada, com consentimento por dispositivo. Serviço ainda desativado; não substitui alarmes exatos de descanso.
 - Testes automatizados ampliados; validação física em Safari/iPhone pendente.
 
-# Novidades — Gymiau e Samsung Health (em desenvolvimento)
+# Novidades — GymCats e Samsung Health (em desenvolvimento)
 
 - Conecte o Samsung Health pelo Health Connect no Android e consulte exercícios concluídos.
-- Escolha os grupos do Gymiau e confirme check-ins manualmente ou autorize publicações automáticas opcionais.
+- Escolha os grupos do GymCats e confirme check-ins manualmente ou autorize publicações automáticas opcionais.
 - Sincronização ao abrir o app e em segundo plano quando disponível; o Android pode atrasar o envio.
 - Check-ins importados contam na classificação pela data da atividade, sem multiplicar dias ativos.
 - Proteções contra duplicação e envio sem consentimento; dados brutos de saúde não entram no backup.

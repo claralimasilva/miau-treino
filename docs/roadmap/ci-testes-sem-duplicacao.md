@@ -31,7 +31,7 @@ O workflow **CI scope (observation only)** usa a base informada no evento do PR 
 | Ajuste apenas no teste de backup do Chrome e seus stubs exclusivos | Flutter e Web; sem emulador Android |
 | Mudança no runtime Dart compartilhado | Flutter, Android e Web |
 | Recurso Android que também gera ícones da PWA | Android e Web, com as verificações relacionadas |
-| Migração Gymiau ou OAuth | SQL |
+| Migração GymCats ou OAuth | SQL |
 | Dependências, workflow em revisão, caminho desconhecido ou diff inválido | Bateria completa |
 
 Referência de custo, não promessa de economia: no [smoke Android do #151](https://github.com/claralimasilva/miau-treino/actions/runs/50228354828), a execução levou aproximadamente 6m33s; 2m54s para compilar o APK de teste e 1m34s para instalar/abrir. O conjunto do PR #151 mudou código compartilhado, então o piloto recomenda manter o Android nesse conjunto. A correção isolada do teste Chrome é que tem escopo Web.

@@ -429,7 +429,7 @@ class _FitnessScreenState extends State<FitnessScreen>
               Card(
                 child: ListTile(
                   leading: const MiauIcon(Icons.groups_rounded),
-                  title: const Text('Check-ins do Gymiau'),
+                  title: const Text('Check-ins do GymCats'),
                   subtitle: const Text(
                     'Prévia, modo de publicação e grupos autorizados',
                   ),
@@ -476,7 +476,7 @@ class _FitnessScreenState extends State<FitnessScreen>
                     const Text(
                       'Os detalhes dos treinos consultados ficam nesta tela. '
                       'Quando autorizado, a fila local guarda apenas identificadores derivados. '
-                      'Somente check-ins expressamente autorizados são enviados ao Gymiau. '
+                      'Somente check-ins expressamente autorizados são enviados ao GymCats. '
                       'O histórico individual e os backups não recebem dados brutos de saúde.',
                     ),
                   ],

@@ -28,7 +28,7 @@ Criar o Minirreprodutor Miau, opcional, abaixo do card de exercício atual e tam
 
 ## Etapa 16.3 — Ajustes, privacidade e desempenho
 - [ ] Toggle persistente exclusivamente em Ajustes > Minirreprodutor, desligado por padrão. Não mostrar botão de ativar/desativar, solicitação de permissão ou atalho de configuração dentro do treino ou descanso. Explicar nos Ajustes que o acesso às notificações é abrangente e necessário para detectar sessões, com botão para configurações do Android e opção de revogar. Ao desligar, ocultar imediatamente e parar a observação de mídia; ao ativar, observar a sessão atual e mudanças de reprodução.
-- [ ] Processar apenas informações de mídia indispensáveis no dispositivo. Não ler conteúdo de notificações alheias nem coletar histórico musical; não gravar metadados no backup, Gymiau, logs ou Supabase.
+- [ ] Processar apenas informações de mídia indispensáveis no dispositivo. Não ler conteúdo de notificações alheias nem coletar histórico musical; não gravar metadados no backup, GymCats, logs ou Supabase.
 - [ ] Não usar APIs externas, credenciais Spotify/Google ou servidor; não reproduzir áudio próprio nem tomar audio focus. Preservar som de alerta de descanso.
 - [ ] Sem polling agressivo: usar callbacks de reprodução e mudanças de sessão enquanto treino/descanso estiver aberto e recurso ativo, mesmo com card oculto; atualizar progresso apenas quando visível, reduzir tamanho da capa e descartar recursos ao sair.
 - [ ] Web/PWA: ocultar integração nativa indisponível; não prometer controle de outros apps no iPhone, navegador ou desktop.
@@ -50,7 +50,7 @@ O usuário pode controlar uma música já reproduzida em outro app sem sair do e
 - [ ] Teste de regressão visual dos estados oculto/desativado em comparação com a interface atual.
 
 
-## Ajustes do Gymiau incluídos na mesma entrega
+## Ajustes do GymCats incluídos na mesma entrega
 - O botão Nova publicação sai da frente do campo enquanto o teclado virtual está aberto. O gesto de Home na borda inferior do Android não começa uma rolagem no feed.
 - O card mostra até três comentários recentes, com data e hora local abaixo do nome e expansão individual para textos longos.
 - Comentar e a contagem de comentários abrem a mesma lista paginada do mais antigo para o mais novo. A contagem de reações abre a lista de quem reagiu, dentro do grupo.
@@ -61,4 +61,4 @@ O usuário pode controlar uma música já reproduzida em outro app sem sair do e
 2. Trocar faixas pelo Miau e pelo player original e conferir que o card não pisca. Pausar pelo Miau e retomar por Tocar no próprio card. Pausar pelo Android ou app de origem e conferir que o card se recolhe; retomar externamente para ver o card voltar. Conferir progresso e seleção de outra sessão compatível.
 3. Concluir uma série com música, verificar o descanso e Pular descanso, testar as setas e abrir a ficha. Repetir em tela pequena, modo escuro e fonte ampliada.
 4. Revogar a permissão nas configurações ou desligar o recurso. Confirmar que o card some, o treino segue e o alarme de descanso funciona.
-5. Depois da migração, validar no Gymiau com duas contas de teste do mesmo grupo: comentários do card, datas, Ver mais, ordem do painel, contadores e Enviar sem sobreposição.
+5. Depois da migração, validar no GymCats com duas contas de teste do mesmo grupo: comentários do card, datas, Ver mais, ordem do painel, contadores e Enviar sem sobreposição.

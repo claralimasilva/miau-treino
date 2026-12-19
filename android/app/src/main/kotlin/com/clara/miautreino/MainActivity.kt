@@ -102,6 +102,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        GymiauNoticeDelivery.refreshChannelName(this)
         acceptGymiauInvite(intent)
         acceptOAuthCallback(intent)
         oauthChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.clara.miautreino/oauth").apply {
@@ -158,12 +159,17 @@ class MainActivity : FlutterActivity() {
             setMethodCallHandler { call, result ->
                 when (call.method) {
                     "status" -> result.success(GymiauNoticeDelivery.enabledBySystem(this@MainActivity))
-                    // Only the explicit Gymiau enable button calls this method.
+                    // Only the explicit GymCats enable button calls this method.
                     "requestPermission" -> requestNotificationsPermission(result)
                     "publish" -> result.success(
                         GymiauNoticeDelivery.publish(this@MainActivity, call.argument<List<*>>("items").orEmpty()),
                     )
+                    "preparePush" -> GymiauPushDevice.prepare(this@MainActivity, call.argument("user"), result)
+                    "activatePush" -> result.success(
+                        GymiauPushDevice.activate(this@MainActivity, call.argument("user"), call.argument("device")),
+                    )
                     "clear" -> {
+                        GymiauPushDevice.clear(this@MainActivity)
                         GymiauNoticeDelivery.clear(this@MainActivity)
                         result.success(null)
                     }
@@ -354,6 +360,7 @@ class MainActivity : FlutterActivity() {
     private fun clearLocalAppData() {
         FitnessWork.stop(this)
         RestAlarm.clear(this)
+        GymiauPushDevice.clear(this)
         GymiauNoticeDelivery.clear(this, reset = true)
         WorkoutReminder.configure(this, null)
         val downloads = getSharedPreferences("miau_updates", Context.MODE_PRIVATE)

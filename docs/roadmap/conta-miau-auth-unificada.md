@@ -11,7 +11,7 @@
 
 - [ ] Unificar diálogo de autenticação e boas-vindas com referência visual do Miauboxd; adaptar patinha, Quicksand/Nunito e temas Miau Treino; manter opção offline.
 - [ ] Portar confirmação de cadastro por código e recuperação por código; tratar conta pendente, reenvio, expiração, colagem, erros e carregamento. Manter link existente para outros apps.
-- [ ] Portar integração Google usando o projeto compartilhado, com configuração específica de cada plataforma do Miau Treino; não reutilizar o identificador nem callback do Miauboxd. Manter a funcionalidade desativada até a validação de segurança, inclusive Gymiau, push, fitness e exclusão de conta.
+- [ ] Portar integração Google usando o projeto compartilhado, com configuração específica de cada plataforma do Miau Treino; não reutilizar o identificador nem callback do Miauboxd. Manter a funcionalidade desativada até a validação de segurança, inclusive GymCats, push, fitness e exclusão de conta.
 - [ ] Validar identidade de contas existentes, persistência Android/Web, exibição de perfil e retorno do navegador, sem sobrescrever treinos locais.
 - [ ] Logout com confirmação e sincronização verificada antes de qualquer limpeza, preservação de backup remoto, proteção contra troca de proprietário e restauração com a mesma conta. Preservar dados se falhar.
 - [ ] Testes de serviço, UI e responsividade, Android/PWA, contas antigas, isolamento, offline, falhas e restauração. Validar integração real antes da publicação.
@@ -28,7 +28,7 @@ O PR 109 descreve um cliente específico do Miauboxd e validações de acesso ai
 - Teste de primeiro acesso atualizado. Validação CI pendente.
 - Nenhuma alteração nos endpoints de autenticação nem ativação de Google nesta etapa.
 
-## Otimização do Gymiau
+## Otimização do GymCats
 - A aba é mantida em memória após o primeiro acesso; o reset do app descarta a tela e o cache. As demais abas mantêm a navegação existente.
 - Ao retornar, revalida a lista se passaram cinco minutos, houve troca de conta/sessão ou falta cache. Atualização manual pelo botão ou gesto de puxar para baixo; sem polling contínuo.
 - Exibe os dados da mesma conta enquanto atualiza; não mostra dados de outra conta. Chaves estáveis por conta/grupo preservam as capas enquanto o caminho não muda. Mutações atualizam o estado e o retorno de um grupo continua consultando o servidor.
@@ -42,4 +42,4 @@ O PR 109 descreve um cliente específico do Miauboxd e validações de acesso ai
 
 ## Reconciliação com a main
 
-O Welcome completo do #144 e a publicação do #146 são a base desta entrega. O antigo diálogo de primeiro acesso e seu teste foram descartados em favor do Welcome já aprovado. A confirmação numérica, identificação da conta, logout sem apagar dados e cache Gymiau são reaplicados sobre a main. Google/OAuth segue desativado e requer implementação e validação específicas.
+O Welcome completo do #144 e a publicação do #146 são a base desta entrega. O antigo diálogo de primeiro acesso e seu teste foram descartados em favor do Welcome já aprovado. A confirmação numérica, identificação da conta, logout sem apagar dados e cache GymCats são reaplicados sobre a main. Google/OAuth segue desativado e requer implementação e validação específicas.

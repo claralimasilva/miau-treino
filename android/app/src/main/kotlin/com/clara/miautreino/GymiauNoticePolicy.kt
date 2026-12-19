@@ -3,8 +3,8 @@ package com.clara.miautreino
 internal object GymiauNoticePolicy {
     const val MAX_ITEMS = 20
     const val MAX_SEEN = 160
-    const val PUBLIC_TITLE = "Gymiau"
-    const val PUBLIC_TEXT = "Você tem uma novidade no Gymiau."
+    const val PUBLIC_TITLE = "GymCats"
+    const val PUBLIC_TEXT = "Você tem uma novidade no GymCats."
     private val idPattern = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
     private val controls = Regex("[\\p{Cc}\\u202a-\\u202e\\u2066-\\u2069]")
     private val spaces = Regex("\\s+")
@@ -20,7 +20,7 @@ internal object GymiauNoticePolicy {
             "reaction" -> "Nova reação" to "$name reagiu à sua publicação."
             "post" -> {
                 val caption = cleaned(raw["caption"] as? String, 160)
-                "Nova publicação no Gymiau" to if (caption.isEmpty()) {
+                "Nova publicação no GymCats" to if (caption.isEmpty()) {
                     "$name publicou no grupo."
                 } else {
                     "$name: $caption"

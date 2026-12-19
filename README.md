@@ -36,7 +36,7 @@ O botão nativo de instalação aparece quando o navegador oferece essa possibil
 | Fichas, séries, cargas, duração, velocidade, histórico e relatórios | Disponível | Disponível |
 | Treino em andamento e recuperação de sessão | Disponível | Painel na aba Hoje, com retomada no exercício |
 | Descanso | Alarme nativo (sujeito às permissões) e +15 s no descanso atual | Prazo persistido, +15 s no descanso atual, aviso visual e som opcional quando visível |
-| Conta Miau, backup JSON, sincronização, conquistas e Gymiau | Disponível | Disponível; conexão necessária para recursos de nuvem |
+| Conta Miau, backup JSON, sincronização, conquistas e GymCats | Disponível | Disponível; conexão necessária para recursos de nuvem |
 | Câmera, recorte de avatar/capa e cards | Disponível | Seletor do navegador, HEIC/HEIF se o codec for compatível, compartilhar ou salvar PNG |
 | Lembretes com app fechado | Alarme nativo | Web Push preparado, ainda não ativado em produção |
 | Health Connect | Disponível quando suportado | Não disponível como PWA |
@@ -51,15 +51,15 @@ Em Ajustes → Integrações fitness, autorize o Samsung Health a compartilhar e
 
 **Hotfix de inicialização:** processamento automático em segundo plano e consultas fitness na abertura estão temporariamente pausados. A leitura explícita na tela Integrações fitness permanece disponível em dispositivos compatíveis.
 
-A leitura consulta sessões concluídas dos últimos sete dias. Em Check-ins do Gymiau, selecione explicitamente os grupos e escolha confirmação manual ou publicação automática, desativada por padrão. O modo automático não publica treinos anteriores à autorização. O envio em segundo plano depende de permissão adicional, rede, sessão válida e agendamento pelo Android; não é instantâneo. Abra o app para renovar a sessão e sincronizar novamente. Desconecte ou revogue a autorização quando desejar.
+A leitura consulta sessões concluídas dos últimos sete dias. Em Check-ins do GymCats, selecione explicitamente os grupos e escolha confirmação manual ou publicação automática, desativada por padrão. O modo automático não publica treinos anteriores à autorização. O envio em segundo plano depende de permissão adicional, rede, sessão válida e agendamento pelo Android; não é instantâneo. Abra o app para renovar a sessão e sincronizar novamente. Desconecte ou revogue a autorização quando desejar.
 
 Apenas modalidade, duração, data e origem declarada aparecem no card. Não são consultados passos, sono, frequência cardíaca ou rotas; dados brutos não integram o backup. A prevenção de duplicação com treinos manuais usa o histórico local, sem garantia de equivalência entre aparelhos. Check-ins importados não constituem verificação independente.
 
-## Avisos do Gymiau
+## Avisos do GymCats
 
-O sino do Gymiau reúne comentários e reações nas suas publicações e novas postagens dos grupos de que você participa. Para postagens novas, mostra o autor e a legenda. Tocar num aviso verifica o acesso à publicação; sair do grupo remove os avisos vinculados a ele.
+O sino do GymCats reúne comentários e reações nas suas publicações e novas postagens dos grupos de que você participa. Para postagens novas, mostra o autor e a legenda. Tocar num aviso verifica o acesso à publicação; sair do grupo remove os avisos vinculados a ele.
 
-No Android, os alertas do celular são opcionais e podem ser habilitados na central do Gymiau. O app verifica novidades enquanto está aberto; não envia avisos instantâneos com o app fechado. Os avisos ficam na central para consultar depois. Os alarmes de descanso são separados.
+No Android, habilite os alertas na central do GymCats. Sem configuração de Firebase e do serviço de envio, o app continua exibindo alertas quando está aberto. Com o push ativado, alertas sem conteúdo privado aparecem também em segundo plano; a central exibe autor e legenda após validar o acesso. Os alarmes de descanso são separados.
 
 ## Dados, Conta Miau e backup
 
@@ -122,5 +122,5 @@ GitHub Actions valida formatação, análise, testes Flutter, testes Android qua
 Desenvolvido por: Clara Cavalcante. [UIcons by Flaticon](https://www.flaticon.com/uicons). Fontes Quicksand e Nunito sob SIL Open Font License, licenças em `assets/fonts/`.
 
 
-### Classificação Gymiau
+### Classificação GymCats
 A aba Classificação mostra dias ativos por participante atual do grupo. Semana começa na segunda-feira; mês e ano são os períodos do calendário corrente, e Geral considera todo o histórico ainda publicado no grupo. O dia é definido pela publicação, ou pela data da atividade para check-ins importados do Samsung Health, no fuso America/Fortaleza (UTC−3), igual para todos. Várias fotos/cards no mesmo dia contam uma vez; exclusão/moderação retira o registro do cálculo. Empates compartilham posição (1, 1, 3). Check-ins são declarados, não comprovação independente de exercício.

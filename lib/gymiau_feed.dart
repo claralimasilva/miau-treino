@@ -605,7 +605,7 @@ class _GymiauFeedState extends State<GymiauFeed> {
     length: 3,
     child: Scaffold(
       appBar: AppBar(
-        title: const Text('Gymiau'),
+        title: const Text('GymCats'),
         actions: [
           IconButton(
             tooltip: 'Minhas publicações',
@@ -636,7 +636,7 @@ class _GymiauFeedState extends State<GymiauFeed> {
             )
           : null,
       body: !_valid
-          ? const Center(child: Text('A conta mudou. Volte ao Gymiau.'))
+          ? const Center(child: Text('A conta mudou. Volte ao GymCats.'))
           : Padding(
               // Outside the Scrollable: a gesture beginning at the system
               // navigation edge must not start scrolling the feed.

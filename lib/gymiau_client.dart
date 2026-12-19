@@ -88,11 +88,11 @@ class GymiauClient {
       throw const CloudFailure('Convite inválido ou revogado.');
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw const CloudFailure('Não foi possível concluir no Gymiau.');
+      throw const CloudFailure('Não foi possível concluir no GymCats.');
     }
     final decoded = jsonDecode(response.body);
     if (decoded is! Map<String, dynamic>) {
-      throw const FormatException('Resposta Gymiau inválida.');
+      throw const FormatException('Resposta GymCats inválida.');
     }
     return decoded;
   }

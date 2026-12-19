@@ -14,11 +14,14 @@ class GymiauNoticePolicyTest {
         val base = mapOf("id" to id, "actorName" to "Bia", "caption" to "Treino concluído!")
         val post = GymiauNoticePolicy.parse(base + ("kind" to "post"))!!
         assertEquals(id.lowercase(), post.id)
+        assertEquals("Nova publicação no GymCats", post.title)
         assertEquals("Bia: Treino concluído!", post.text)
         assertEquals("Bia comentou na sua publicação.", GymiauNoticePolicy.parse(base + ("kind" to "comment"))!!.text)
         assertEquals("Bia reagiu à sua publicação.", GymiauNoticePolicy.parse(base + ("kind" to "reaction"))!!.text)
         assertNull(GymiauNoticePolicy.parse(base + ("kind" to "other")))
         assertNull(GymiauNoticePolicy.parse(base + mapOf("id" to "invalid", "kind" to "post")))
+        assertEquals("GymCats", GymiauNoticePolicy.PUBLIC_TITLE)
+        assertTrue(GymiauNoticePolicy.PUBLIC_TEXT.contains("GymCats"))
         val publicCopy = GymiauNoticePolicy.PUBLIC_TITLE + GymiauNoticePolicy.PUBLIC_TEXT
         assertFalse(publicCopy.contains("Bia"))
         assertFalse(publicCopy.contains("Treino concluído"))

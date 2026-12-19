@@ -11,6 +11,8 @@ declare
   p constant uuid:='00000000-0000-0000-0000-000000000083';
   p2 constant uuid:='00000000-0000-0000-0000-000000000084';
   c1 constant uuid:='00000000-0000-0000-0000-000000000085';
+  device constant uuid:='00000000-0000-0000-0000-000000000091';
+  token constant text:='synthetic_token_only_for_test';
   g_code text;
   h_code text;
   r jsonb;
@@ -37,8 +39,20 @@ begin
   perform public.gymiau_action(b,'profile','{"name":"Reader"}');
   perform public.gymiau_action(b,'join',jsonb_build_object('code',g_code));
   perform public.gymiau_action(b,'join',jsonb_build_object('code',h_code));
+  if not public.gymiau_set_android_push(b,device,token)
+    or has_function_privilege('authenticated','public.gymiau_android_push_claim(int)','EXECUTE')
+    or has_function_privilege('anon','public.gymiau_set_android_push(uuid,uuid,text)','EXECUTE')
+    or has_table_privilege('authenticated','gymiau_private.android_push_devices','SELECT')
+  then raise exception 'Push registration or permissions invalid'; end if;
   perform set_config('request.jwt.claim.sub',c::text,true);
   perform public.gymiau_action(c,'profile','{"name":"Outsider"}');
+  begin
+    perform public.gymiau_set_android_push(b,device,null);
+    raise exception 'Other user revoked push';
+  exception when insufficient_privilege then null; end;
+  if public.gymiau_set_android_push(c,device,'other_synthetic_device_token') then
+    raise exception 'Other user took over device';
+  end if;
   perform set_config('request.jwt.claim.sub',a::text,true);
   r:=public.gymiau_post_action(a,'reserve',jsonb_build_object('id',p,'kind','photo','mime','image/jpeg','caption','Today’s workout'));
   insert into storage.objects(bucket_id,name) values('gymiau-posts',r->>'path'),('gymiau-posts',r->>'archive_path');
@@ -49,6 +63,19 @@ begin
   perform public.gymiau_post_action(a,'publish',jsonb_build_object('id',p));
   if public.gymiau_list_notices(a) is distinct from '[]'::jsonb then raise exception 'Author notified of own post'; end if;
 
+  execute 'reset role';
+  if public.gymiau_android_push_collect()<>1 or public.gymiau_android_push_collect()<>0 then
+    raise exception 'A cross-post must queue exactly one alert per subscribed device';
+  end if;
+  select to_jsonb(q) into r from public.gymiau_android_push_claim(10) q;
+  if r is null or not exists (
+    select 1 from public.gymiau_android_push_target((r->>'job_id')::bigint,(r->>'claim_id')::uuid) t
+    where t.user_id=b and t.device_id=device and t.kind='post'
+  ) then raise exception 'Wrong push dispatch target'; end if;
+  if not public.gymiau_android_push_finish((r->>'job_id')::bigint,(r->>'claim_id')::uuid,'sent',null)
+    or exists(select 1 from public.gymiau_android_push_claim(10))
+  then raise exception 'Completed push was requeued'; end if;
+  execute 'set local role authenticated';
   perform set_config('request.jwt.claim.sub',b::text,true);
   r:=public.gymiau_list_notices(b);
   n:=r->0;

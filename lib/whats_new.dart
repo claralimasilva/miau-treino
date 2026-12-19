@@ -21,7 +21,7 @@ class WhatsNewScreen extends StatelessWidget {
     ),
     (
       icon: Icons.photo_library_outlined,
-      title: 'Publicações do Gymiau',
+      title: 'Publicações do GymCats',
       description:
           'A legenda aparece acima da foto ou do card de treino. Reações e comentários ficam no grupo da publicação, quando disponíveis.',
     ),
@@ -46,7 +46,7 @@ class WhatsNewScreen extends StatelessWidget {
     ),
     (
       icon: Icons.groups_rounded,
-      title: 'Gymiau mais rápido',
+      title: 'GymCats mais rápido',
       description:
           'A lista de grupos é mantida ao alternar abas e pode ser atualizada manualmente.',
     ),

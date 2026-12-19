@@ -74,7 +74,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(enableCalls, 0);
     expect(
-      find.text('Receba avisos no Android enquanto o app estiver aberto.'),
+      find.text(
+        'Receba alertas do GymCats no Android. O sino guarda seus avisos.',
+      ),
       findsOneWidget,
     );
     final toggle = find.byType(SwitchListTile);
@@ -89,7 +91,7 @@ void main() {
   });
 
   testWidgets(
-    'Gymiau bell shows notices, marks one read, opens post or group',
+    'GymCats bell shows notices, marks one read, opens post or group',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(420, 950);
@@ -188,12 +190,12 @@ void main() {
       await tester.pumpAndSettle();
       Badge badge() => tester.widget<Badge>(
         find.descendant(
-          of: find.byTooltip('Avisos do Gymiau'),
+          of: find.byTooltip('Avisos do GymCats'),
           matching: find.byType(Badge),
         ),
       );
       expect((badge().label as Text).data, '3');
-      await tester.tap(find.byTooltip('Avisos do Gymiau'));
+      await tester.tap(find.byTooltip('Avisos do GymCats'));
       await tester.pumpAndSettle();
       expect(lists, 1);
       expect(find.text('Legenda de treino'), findsOneWidget);

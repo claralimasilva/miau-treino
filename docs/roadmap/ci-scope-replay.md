@@ -6,7 +6,7 @@ Amostra em 18/12/2026. Rodei `scripts/ci_scope.py` contra pares de commits reais
 | --- | --- | --- | --- |
 | #142, barra fixa | `fc72ce2` → `231f2c3` | Flutter, Web, Android | [5m20s](https://github.com/claralimasilva/miau-treino/actions/runs/50216637895) |
 | #149, ícones e lembretes | `fc72ce2` → `e543fc5` | Completo; Android, Web e infra de release | [6m29s](https://github.com/claralimasilva/miau-treino/actions/runs/50216296981) |
-| #150, Gymiau e SQL | `fc72ce2` → `d464168` | Completo; runtime, SQL e workflow | [6m22s](https://github.com/claralimasilva/miau-treino/actions/runs/50216606232) |
+| #150, GymCats e SQL | `fc72ce2` → `d464168` | Completo; runtime, SQL e workflow | [6m22s](https://github.com/claralimasilva/miau-treino/actions/runs/50216606232) |
 | #151, infraestrutura completa | `e543fc5` → `cd97f3e` | Completo; runtime compartilhado e scripts | [6m26s](https://github.com/claralimasilva/miau-treino/actions/runs/50228354828) |
 | #151, **só** a correção do teste Chrome | `f153aba` → `b091989` | Flutter e Web; sem smoke Android | Não houve run desse recorte sozinho |
 | #152, **só** o primeiro commit de documentação | `cd97f3e` → `93fd591` | Documentação | Não houve smoke Android nesse recorte |

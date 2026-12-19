@@ -70,6 +70,45 @@ void main() {
   });
 
   test(
+    'push waits for opt-in and does not activate after account change',
+    () async {
+      var current = true;
+      var registered = 0;
+      binding.defaultBinaryMessenger.setMockMethodCallHandler(_channel, (
+        call,
+      ) async {
+        calls.add(call);
+        return switch (call.method) {
+          'requestPermission' => true,
+          'preparePush' => {
+            'device': _bia,
+            'token': 'syntheticRegistrationToken',
+          },
+          'activatePush' => true,
+          _ => null,
+        };
+      });
+      Future<void> sync() => service.syncPush(
+        user: _alice,
+        isCurrent: () => current,
+        register: (device, token) async {
+          registered++;
+          current = false;
+        },
+      );
+      await sync();
+      expect(calls, isEmpty);
+      expect(await service.enable(_alice), isTrue);
+      await sync();
+      expect(registered, 1);
+      expect(calls.map((call) => call.method), [
+        'requestPermission',
+        'preparePush',
+      ]);
+    },
+  );
+
+  test(
     'no permissions or delivery until the user explicitly opts in',
     () async {
       final notices = [_notice(1, 'post')];

@@ -12,7 +12,7 @@ import 'package:miau_treino/gymiau_feed.dart';
 import 'gymiau_posts_test.dart' show draft, path, session, user;
 
 void main() {
-  testWidgets('Gymiau hides new-post FAB while sending an inline comment', (
+  testWidgets('GymCats hides new-post FAB while sending an inline comment', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;

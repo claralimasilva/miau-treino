@@ -84,7 +84,7 @@ class GymiauNoticeClient {
   Future<Object?> _request(
     String user,
     String rpc,
-    Map<String, Object> args,
+    Map<String, Object?> args,
   ) async {
     if (cloud.userId != user) throw const CloudFailure('A conta mudou.');
     final headers = await cloud.headers();
@@ -131,6 +131,16 @@ class GymiauNoticeClient {
         if (const {'comment', 'reaction', 'post'}.contains(row['kind']))
           GymiauNotice.fromJson(row),
     ];
+  }
+
+  Future<void> setAndroidPush(String user, String device, String? token) async {
+    final v = await _request(user, 'gymiau_set_android_push', {
+      'p_device': device,
+      'p_token': token,
+    });
+    if (v != true) {
+      throw const CloudFailure('Não foi possível configurar o push.');
+    }
   }
 
   Future<void> markRead(String user, String id) async {
@@ -346,7 +356,7 @@ class _GymiauNoticeBellState extends State<GymiauNoticeBell>
     final style = Theme.of(context).textTheme;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Avisos do Gymiau'),
+        title: const Text('Avisos do GymCats'),
         actions: [
           IconButton(
             tooltip: 'Atualizar avisos',
@@ -433,7 +443,7 @@ class _GymiauNoticeBellState extends State<GymiauNoticeBell>
     builder: (context, _, _) {
       final count = _visible.where((item) => item.readAt == null).length;
       return IconButton(
-        tooltip: 'Avisos do Gymiau',
+        tooltip: 'Avisos do GymCats',
         onPressed: _valid ? _openInbox : null,
         icon: Badge(
           isLabelVisible: count > 0,
@@ -526,7 +536,8 @@ class _GymiauSystemNoticeSettingsState
       onChanged: _busy ? null : _change,
       title: const Text('Notificações do Android'),
       subtitle: Text(
-        _error ?? 'Receba avisos no Android enquanto o app estiver aberto.',
+        _error ??
+            'Receba alertas do GymCats no Android. O sino guarda seus avisos.',
       ),
       secondary: const Icon(Icons.notifications_active_outlined),
     );

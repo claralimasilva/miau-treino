@@ -91,7 +91,7 @@ class MiauCloud {
   Map<String, dynamic>? session;
   Future<void>? _authQueue;
 
-  // The foreground client is shared by backup and Gymiau. Serialize session
+  // The foreground client is shared by backup and GymCats. Serialize session
   // mutations so concurrent requests cannot rotate the same refresh token.
   Future<T> _serializeAuth<T>(Future<T> Function() action) {
     final previous = _authQueue;

@@ -190,6 +190,27 @@ jobs:
           keytool -list -keystore android/app/upload-keystore.jks \
             -storepass:env ANDROID_KEYSTORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" >/dev/null
 
+      - name: Validate optional GymCats Android configuration
+        if: steps.scope.outputs.publish == 'true' && steps.target.outputs.current == 'true' && steps.signing.outputs.configured == 'true'
+        env:
+          GYMIAU_CONFIG: ${{ secrets.GYMIAU_FCM_ANDROID_CONFIG }}
+        run: |
+          set -euo pipefail
+          [[ -n "$GYMIAU_CONFIG" ]] || exit 0
+          expected='["GYMIAU_FCM_API_KEY","GYMIAU_FCM_APP_ID","GYMIAU_FCM_PROJECT_ID","GYMIAU_FCM_SENDER_ID"]'
+          if ! jq -e --argjson expected "$expected" '
+            . as $cfg |
+            type == "object" and keys == $expected and
+            all(.[]; type == "string" and test("^[A-Za-z0-9:_-]+$")) and
+            .GYMIAU_FCM_PROJECT_ID == "miauboxd" and
+            (.GYMIAU_FCM_SENDER_ID | test("^[0-9]+$")) and
+            (.GYMIAU_FCM_APP_ID | startswith("1:" + $cfg.GYMIAU_FCM_SENDER_ID + ":android:"))
+          ' <<<"$GYMIAU_CONFIG" >/dev/null; then
+            echo "::error::Configuração Android do GymCats inválida."
+            exit 1
+          fi
+          jq -r 'to_entries[] | .key + "=" + .value' <<<"$GYMIAU_CONFIG" >> "$GITHUB_ENV"
+
       - name: Build signed release APK
         if: steps.scope.outputs.publish == 'true' && steps.target.outputs.current == 'true' && steps.signing.outputs.configured == 'true'
         env:

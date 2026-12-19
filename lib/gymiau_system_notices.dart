@@ -5,8 +5,8 @@ import 'platform_support.dart';
 
 final gymiauSystemNotices = GymiauSystemNotices();
 
-/// Android delivery of inbox events already received by the foreground app.
-/// It does not fetch, register a push token, or keep Android work scheduled.
+/// Android delivery for an opted-in inbox, with optional FCM registration.
+/// Foreground delivery still works when the private push backend is disabled.
 class GymiauSystemNotices {
   GymiauSystemNotices({
     MethodChannel channel = const MethodChannel(
@@ -22,6 +22,8 @@ class GymiauSystemNotices {
   final bool Function() _platformSupported;
   final DateTime Function() _now;
   Future<void>? _tail;
+  ({String user, String device, String token, DateTime at})? _push;
+  DateTime? _nextPushCheck;
 
   bool get supported => _platformSupported();
 
@@ -79,16 +81,79 @@ class GymiauSystemNotices {
         return prefs.setInt(_enabledKey(user), _now().millisecondsSinceEpoch);
       });
 
-  Future<void> disable(String user) => _serial(() async {
+  Future<void> disable(
+    String user, {
+    Future<void> Function(String device)? unregister,
+  }) => _serial(() async {
     if (!supported || !_uuid.hasMatch(user)) return;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_enabledKey(user));
-    await _invoke<void>('clear');
+    final device = _push;
+    await _clearNative();
+    if (device != null && device.user == user && unregister != null) {
+      try {
+        await unregister(device.device);
+      } catch (_) {
+        // Local delivery is disabled even when the server cannot be reached.
+      }
+    }
   });
 
   /// Removes currently displayed notices on sign-out/account change.
   Future<void> clear() => _serial(() async {
-    if (supported) await _invoke<void>('clear');
+    if (supported) await _clearNative();
+  });
+
+  Future<void> _clearNative() async {
+    _push = null;
+    _nextPushCheck = null;
+    await _invoke<void>('clear');
+  }
+
+  Future<void> syncPush({
+    required String user,
+    required bool Function() isCurrent,
+    required Future<void> Function(String device, String token) register,
+  }) => _serial(() async {
+    if (!supported || !_uuid.hasMatch(user) || !isCurrent()) return;
+    if (!await isEnabled(user) || !isCurrent()) return;
+    final now = _now();
+    if (_nextPushCheck?.isAfter(now) == true) return;
+    _nextPushCheck = now.add(const Duration(minutes: 15));
+    try {
+      final binding = await _invoke<Map<Object?, Object?>>('preparePush', {
+        'user': user,
+      }).timeout(const Duration(seconds: 5));
+      if (binding == null || !isCurrent()) return;
+      final device = binding['device'];
+      final token = binding['token'];
+      if (device is! String ||
+          !_uuid.hasMatch(device) ||
+          token is! String ||
+          token.length < 20 ||
+          token.length > 4096) {
+        return;
+      }
+      final previous = _push;
+      if (previous != null &&
+          previous.user == user &&
+          previous.device == device &&
+          previous.token == token &&
+          now.difference(previous.at) < const Duration(hours: 12)) {
+        return;
+      }
+      await register(device, token);
+      if (!isCurrent()) return;
+      final activated = await _invoke<bool>('activatePush', {
+        'user': user,
+        'device': device,
+      });
+      if (activated == true && isCurrent()) {
+        _push = (user: user, device: device, token: token, at: now);
+      }
+    } catch (_) {
+      // A failed registration never blocks the existing foreground delivery.
+    }
   });
 
   /// Observe a fresh authenticated inbox snapshot, not a local cached page.
@@ -152,7 +217,7 @@ class GymiauSystemNotices {
     } on MissingPluginException {
       return null;
     } on PlatformException {
-      // An unavailable notification must not break the Gymiau UI.
+      // An unavailable notification must not break the GymCats UI.
       return null;
     }
   }

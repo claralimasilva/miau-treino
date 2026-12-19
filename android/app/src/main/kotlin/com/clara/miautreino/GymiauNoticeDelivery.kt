@@ -10,8 +10,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 
-// Displays only notices already received by the signed-in Flutter client.
-// No receiver, background network, credentials or new permission prompt here.
+// Shared display and deduplication for the push service and foreground inbox.
+
 internal object GymiauNoticeDelivery {
     private const val CHANNEL = "gymiau_activity"
     private const val PREFS = "miau_gymiau_notice_delivery"
@@ -20,6 +20,15 @@ internal object GymiauNoticeDelivery {
     private const val NOTICE_ID = 49302
 
     private fun manager(context: Context) = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+    // Update an existing channel in place so installed users keep their channel preferences.
+    fun refreshChannelName(context: Context) {
+        val manager = manager(context)
+        val channel = manager.getNotificationChannel(CHANNEL) ?: return
+        if (channel.name == GymiauNoticePolicy.PUBLIC_TITLE) return
+        channel.name = GymiauNoticePolicy.PUBLIC_TITLE
+        manager.createNotificationChannel(channel)
+    }
 
     fun enabledBySystem(context: Context): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -30,12 +39,13 @@ internal object GymiauNoticeDelivery {
             manager.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
     }
 
+    @Synchronized
     fun publish(context: Context, raw: List<*>): List<String> {
         if (!enabledBySystem(context)) return emptyList()
         val manager = manager(context)
         // minSdk is 26. Create this channel only when the opted-in client publishes.
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Gymiau", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            NotificationChannel(CHANNEL, GymiauNoticePolicy.PUBLIC_TITLE, NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "Comentários, reações e novas publicações dos seus grupos."
                 lockscreenVisibility = Notification.VISIBILITY_PRIVATE
             },
@@ -93,6 +103,7 @@ internal object GymiauNoticeDelivery {
             .build()
     }
 
+    @Synchronized
     fun clear(context: Context, reset: Boolean = false) {
         val manager = manager(context)
         for (notice in manager.activeNotifications) {

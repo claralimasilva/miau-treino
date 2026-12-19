@@ -1,6 +1,6 @@
 # Miau Treino: validação antes de trocar o endereço Web
 
-A ordem do ciclo é infraestrutura (Vercel, Conta Miau, paridade APK/PWA), barra fixa e minirreprodutor do Batch 16, e interações/layout do Gymiau. Este PR cobre apenas as correções de infraestrutura. Issues: #145, #134.
+A ordem do ciclo é infraestrutura (Vercel, Conta Miau, paridade APK/PWA), barra fixa e minirreprodutor do Batch 16, e interações/layout do GymCats. Este PR cobre apenas as correções de infraestrutura. Issues: #145, #134.
 
 ## Verificar no preview e antes do corte
 

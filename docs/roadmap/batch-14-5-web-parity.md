@@ -9,7 +9,7 @@ Issue #134 (antes Batch 16). Executar antes do Batch 15 (#133). A branch parte d
 | Fichas, sessões, séries, rotação, descanso, histórico | lib/main.dart, models.dart, active_session.dart, training_store.dart | Persistência e retomada Safari/iOS |
 | Conquistas, temas, mensalidade e relatórios | lib/achievements_screen.dart, training_theme.dart, app_settings.dart, reports_screen.dart, report_exports.dart | Layout, datas, exportação PDF/CSV |
 | Conta Miau e backups | cloud_client.dart, cloud_panel.dart, data_backup.dart | Login após recarga, conflito APK/PWA, arquivos |
-| Gymiau | gymiau_screen.dart, gymiau_client.dart, gymiau_posts.dart, gymiau_feed.dart | Convites, fotos, capa, ranking e isolamento |
+| GymCats | gymiau_screen.dart, gymiau_client.dart, gymiau_posts.dart, gymiau_feed.dart | Convites, fotos, capa, ranking e isolamento |
 | Câmera/galeria e compartilhamento | gymiau_avatar.dart, gymiau_compose.dart, share_workout_card.dart | HEIC, permissões e fallback de download |
 | Instalação/atualização/offline | pwa_install_web.dart, pwa_update_web.dart, web/miau-sw.js | Safari instalado, cache e atualização segura |
 | Alarmes e lembretes | main.dart, app_settings.dart: canais nativos e condições kIsWeb | Alternativa web em primeiro plano e avaliação de Web Push |
@@ -20,7 +20,7 @@ O inventário identifica caminhos no código, não confirma execução física. 
 ## Ordem de implementação
 1. Inventário e testes de regressão do núcleo web.
 2. Sessões e descanso, alertas em primeiro plano e recuperação após suspensão.
-3. Conta, backup, arquivos, mídia e Gymiau.
+3. Conta, backup, arquivos, mídia e GymCats.
 4. Experiência PWA/iPhone, instalação e atualização; controle rápido.
 5. Avaliar Web Push com consentimento, segurança e limitações de entrega; não alterar backend compartilhado sem revisão.
 6. CI e documentação; validação física registrada separadamente.
@@ -43,11 +43,11 @@ Preservar modo offline, dados pessoais e todas as funções Android.
 
 - Requisições de backup fixam o usuário associado ao cabeçalho e rejeitam respostas tardias após troca de conta. Um 401 antigo não desconecta uma nova conta. CI Chrome ampliada para testes de backup UTF-8, sincronização e conflitos, além da persistência de autenticação.
 
-## Etapa 4 — Mídia e Gymiau
+## Etapa 4 — Mídia e GymCats
 
 - Seletor comum para avatar, capa e post, com HEIC/HEIF no web, detecção pelos bytes e conversão JPEG local pelo codec do navegador quando disponível (Safari 17+ anuncia suporte HEIC). Navegador sem codec recebe orientação para usar JPG/PNG; nenhum serviço externo recebe a foto. Limites de arquivo e pixels continuam aplicados; os editores e reprocessamento removem metadados da fonte antes do upload. Não altera RLS/Storage.
 - Cards de treino e conquistas (lista e popup) no web: PNG preparado antes do segundo toque de compartilhamento, que preserva ativação do usuário; opção independente Salvar PNG. Android mantém caminho nativo. Não afirmar que download solicitado foi concluído.
-- Teste de identificação de formato e testes de transporte Gymiau incluídos no Chrome CI; sintaxe do JS validada no build. Decodificação HEIC real, câmera, foco/zoom, download e compartilhamento iPhone físico pendentes. Referências: https://webkit.org/blog/14445/webkit-features-in-safari-17-0/ e https://developer.mozilla.org/en-US/docs/Web/API/Web_Share_API.
+- Teste de identificação de formato e testes de transporte GymCats incluídos no Chrome CI; sintaxe do JS validada no build. Decodificação HEIC real, câmera, foco/zoom, download e compartilhamento iPhone físico pendentes. Referências: https://webkit.org/blog/14445/webkit-features-in-safari-17-0/ e https://developer.mozilla.org/en-US/docs/Web/API/Web_Share_API.
 
 ## Etapa 5 — Instalação e acesso rápido
 
@@ -72,7 +72,7 @@ Preservar modo offline, dados pessoais e todas as funções Android.
 - Etapa 5: Flutter quality e Flutter Web aprovados no commit 58057eff.
 - Etapa 6: SQL (run 49834809077) aprovado, incluindo isolamento, expiração e claim diário; correção do lint curly_braces_in_flow_control_structures em web_push_browser.dart após falha 49834806234. A nova revisão exige CI completa.
 - Produção: migration batch_14_5_01_web_push aplicada; Edge Function miau-treino-web-push v1 implantada. Consulta confirmou RLS ativo, anon/authenticated sem acesso à tabela nem ao RPC de claim, service_role com acesso e zero inscrições; cron dedicado inexistente. O código exige flag de ativação e todos os segredos; não foi ativado nem testado envio real.
-- Security advisor: INFO de RLS sem políticas é intencional para a tabela exclusiva do serviço, e para as sete tabelas privadas Gymiau preexistentes. WARN preexistente sobre proteção de senhas vazadas no Auth compartilhado não alterado.
+- Security advisor: INFO de RLS sem políticas é intencional para a tabela exclusiva do serviço, e para as sete tabelas privadas GymCats preexistentes. WARN preexistente sobre proteção de senhas vazadas no Auth compartilhado não alterado.
 - O conector não possui operação para gravar secrets de Edge Functions. Gerar VAPID em máquina confiável (por exemplo npx web-push@3.6.7 generate-vapid-keys), cadastrar as chaves e o segredo do cron conforme etapa 6, sem colá-los em issues, commits ou chats. A flag deve permanecer falsa até configurar o Vault e validar a função; só então ativar e agendar. A migração já está aplicada e não deve ser reaplicada.
 - Pendente: confirmar todos os checks da revisão final, testar autorização/entrega em navegador real, recuperação de senha, sincronização entre aparelhos, câmera HEIC e Safari instalado. O painel Hoje não conclui séries diretamente; abre o mesmo controlador de treino.
 
