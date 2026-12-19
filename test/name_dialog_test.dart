@@ -129,14 +129,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Continuar sem conta'));
     await tester.pumpAndSettle();
-    final notificationSwitch = find.widgetWithText(
-      SwitchListTile,
-      'Ativar notificações',
-    );
-    await tester.ensureVisible(notificationSwitch);
+    expect(permissionCalls, isEmpty);
+    final notificationButton = find.text('Ativar notificações');
+    await tester.ensureVisible(notificationButton);
     await tester.pumpAndSettle();
-    await tester.tap(notificationSwitch);
+    await tester.tap(notificationButton);
     await tester.pumpAndSettle();
+    expect(permissionCalls, ['requestNotificationsPermission']);
     await tester.tap(find.text('Continuar'));
     await tester.pumpAndSettle();
     expect(find.text('Ativar notificações?'), findsNothing);
@@ -147,6 +146,29 @@ void main() {
     await tester.pumpWidget(const MiauTreinoApp());
     await tester.pumpAndSettle();
     expect(find.text('Ativar notificações?'), findsNothing);
+  });
+
+  test('restaura avisos só depois de o Android conceder a permissão', () async {
+    SharedPreferences.setMockInitialValues({
+      AppSettings.notificationsKey: false,
+    });
+    const channel = MethodChannel('com.clara.miautreino/app_settings');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var allowed = false;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'appNotificationsAllowed');
+      return allowed;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final settings = AppSettings();
+
+    expect(await settings.restoreAndroidNotificationPermission(), isFalse);
+    expect((await settings.load()).notificationsEnabled, isFalse);
+
+    allowed = true;
+    expect(await settings.restoreAndroidNotificationPermission(), isTrue);
+    expect((await settings.load()).notificationsEnabled, isTrue);
   });
 
   test('atualizações são ativadas por padrão e podem ser desligadas', () async {
