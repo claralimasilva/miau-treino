@@ -231,6 +231,10 @@ void main() {
   });
 
   testWidgets('quick load buttons adjust by half a kilogram', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(430, 900);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
     await _openApp(tester);
     await tester.tap(find.text('Começar treino'));
     await tester.pumpAndSettle();
@@ -241,13 +245,18 @@ void main() {
     await tester.tap(edit);
     await tester.pumpAndSettle();
 
-    final increase = find.byTooltip('Aumentar Carga');
+    Finder loadButton(String tooltip) => find.byWidgetPredicate(
+      (widget) => widget is IconButton && widget.tooltip == tooltip,
+    );
+    final increase = loadButton('Aumentar Carga');
     await tester.ensureVisible(increase);
-    await tester.tap(increase);
+    await tester.tap(increase.hitTestable());
     await tester.pump();
     expect(find.text('10,5 kg'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Diminuir Carga'));
+    final decrease = loadButton('Diminuir Carga');
+    await tester.ensureVisible(decrease);
+    await tester.tap(decrease.hitTestable());
     await tester.pump();
     expect(find.text('10 kg'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
