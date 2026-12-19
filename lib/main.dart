@@ -3450,9 +3450,7 @@ class _SessionScreenState extends State<_SessionScreen>
 
   String? get _notificationRestKey {
     final deadline = _restEndsAt;
-    if (deadline == null ||
-        _restRemaining <= 0 ||
-        !deadline.isAfter(_now())) {
+    if (deadline == null || _restRemaining <= 0 || !deadline.isAfter(_now())) {
       return null;
     }
     return 'rest:${deadline.millisecondsSinceEpoch}';
