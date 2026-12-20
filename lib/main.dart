@@ -106,6 +106,8 @@ class _MiauTreinoAppState extends State<MiauTreinoApp> {
   late Future<void> _ready = _loadApp();
   TrainingPalette _palette = TrainingPalette.original;
   ThemeMode _mode = ThemeMode.system;
+  ExerciseIllustrationStyle _exerciseIllustrations =
+      ExerciseIllustrationStyle.avaliacoes;
 
   Future<void> _loadApp() async {
     final prefs = await SharedPreferences.getInstance();
@@ -119,6 +121,9 @@ class _MiauTreinoAppState extends State<MiauTreinoApp> {
           (value) => value.name == prefs.getString('theme_mode'),
           orElse: () => ThemeMode.system,
         );
+        _exerciseIllustrations = ExerciseIllustrationStyle.fromPreference(
+          prefs.getString(exerciseIllustrationStylePreferenceKey),
+        );
       });
     }
     await _store.load();
@@ -127,6 +132,7 @@ class _MiauTreinoAppState extends State<MiauTreinoApp> {
   Future<void> _changeAppearance({
     TrainingPalette? palette,
     ThemeMode? mode,
+    ExerciseIllustrationStyle? exerciseIllustrations,
   }) async {
     final prefs = await SharedPreferences.getInstance();
     if (palette != null &&
@@ -136,8 +142,16 @@ class _MiauTreinoAppState extends State<MiauTreinoApp> {
     if (mode != null && !await prefs.setString('theme_mode', mode.name)) {
       throw StateError('Não foi possível salvar o modo.');
     }
+    if (exerciseIllustrations != null &&
+        !await prefs.setString(
+          exerciseIllustrationStylePreferenceKey,
+          exerciseIllustrations.name,
+        )) {
+      throw StateError('Não foi possível salvar as ilustrações.');
+    }
     if (!mounted) return;
     setState(() {
+      _exerciseIllustrations = exerciseIllustrations ?? _exerciseIllustrations;
       _palette = palette ?? _palette;
       _mode = mode ?? _mode;
     });
@@ -156,6 +170,10 @@ class _MiauTreinoAppState extends State<MiauTreinoApp> {
     theme: trainingTheme(Brightness.light, palette: _palette),
     darkTheme: trainingTheme(Brightness.dark, palette: _palette),
     themeMode: _mode,
+    builder: (_, child) => ExerciseIllustrationScope(
+      style: _exerciseIllustrations,
+      child: child ?? const SizedBox.shrink(),
+    ),
     // ignore: deprecated_member_use
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     supportedLocales: const [Locale('pt', 'BR')],
@@ -2046,11 +2064,19 @@ class _SettingsScreenState extends State<_SettingsScreen>
     final app = context.findAncestorStateOfType<_MiauTreinoAppState>();
     if (app == null) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
-    Future<void> change({TrainingPalette? palette, ThemeMode? mode}) async {
+    Future<void> change({
+      TrainingPalette? palette,
+      ThemeMode? mode,
+      ExerciseIllustrationStyle? exerciseIllustrations,
+    }) async {
       if (_appearanceBusy) return;
       setState(() => _appearanceBusy = true);
       try {
-        await app._changeAppearance(palette: palette, mode: mode);
+        await app._changeAppearance(
+          palette: palette,
+          mode: mode,
+          exerciseIllustrations: exerciseIllustrations,
+        );
       } catch (_) {
         if (mounted) {
           ScaffoldMessenger.of(this.context).showSnackBar(
@@ -2106,6 +2132,26 @@ class _SettingsScreenState extends State<_SettingsScreen>
                     ? null
                     : (selected) {
                         if (selected) unawaited(change(mode: mode));
+                      },
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        const Text('Ilustrações dos exercícios'),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            for (final style in ExerciseIllustrationStyle.values)
+              ChoiceChip(
+                label: Text(style.label),
+                selected: app._exerciseIllustrations == style,
+                onSelected: _appearanceBusy
+                    ? null
+                    : (selected) {
+                        if (selected) {
+                          unawaited(change(exerciseIllustrations: style));
+                        }
                       },
               ),
           ],

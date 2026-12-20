@@ -34,6 +34,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/gatos/
+    - assets/images/exercicios/avaliacoes/
+    - assets/images/exercicios/gatinhos/
     - assets/images/patinha-treino.png
     - assets/images/gymiau-navigation.png
     - assets/images/gymiau-reactions/

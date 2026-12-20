@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:miau_treino/exercise_illustration.dart';
 import 'package:miau_treino/main.dart';
 import 'package:miau_treino/settings_chevron.dart';
 import 'package:miau_treino/workout_media.dart';
@@ -135,6 +136,40 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('exercise illustration choice persists across app startup', (
+    tester,
+  ) async {
+    await _openSettings(tester, TargetPlatform.android);
+    await _tap(tester, find.text('Aparência'));
+    final original = find.widgetWithText(ChoiceChip, 'Gatinho das avaliações');
+    final alternate = find.widgetWithText(ChoiceChip, 'Gatinhos alternativos');
+    expect(tester.widget<ChoiceChip>(original).selected, isTrue);
+    await _tap(tester, alternate);
+    expect(tester.widget<ChoiceChip>(alternate).selected, isTrue);
+    expect(
+      (await SharedPreferences.getInstance()).getString(
+        exerciseIllustrationStylePreferenceKey,
+      ),
+      ExerciseIllustrationStyle.gatinhos.name,
+    );
+
+    // A fresh widget tree reads the stored setting rather than just the previous state.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(const MiauTreinoApp());
+    await tester.pumpAndSettle();
+    await _tap(
+      tester,
+      find
+          .byWidgetPredicate(
+            (w) => w is NavigationDestination && w.label == 'Ajustes',
+          )
+          .hitTestable(),
+    );
+    await _tap(tester, find.text('Aparência'));
+    expect(tester.widget<ChoiceChip>(alternate).selected, isTrue);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('Widgets remains hidden on a non-Android platform', (
     tester,
