@@ -270,8 +270,9 @@ class _ExerciseIllustrationState extends State<ExerciseIllustration> {
     final bundle = DefaultAssetBundle.of(context);
     if (!identical(_bundle, bundle)) {
       _bundle = bundle;
-      _assets = AssetManifest.loadFromAssetBundle(bundle)
-          .then((manifest) => manifest.listAssets().toSet());
+      _assets = AssetManifest.loadFromAssetBundle(
+        bundle,
+      ).then((manifest) => manifest.listAssets().toSet());
     }
   }
 
