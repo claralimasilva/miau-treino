@@ -1,11 +1,15 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
 import 'cloud_payload.dart';
+import 'fitness_work.dart';
+import 'gymiau_system_notices.dart';
+import 'web_push.dart';
+import 'miau_oauth_client.dart';
+import 'miau_oauth_config.dart';
 
 const cloudUrl = 'https://gpdlrimrskohvgcanuod.supabase.co';
 const cloudKey = 'sb_publishable_s_rss8MaInl5RhnhbaltRQ_ey0oqBMM';
@@ -26,17 +30,92 @@ class CloudSnapshot {
 }
 
 class MiauCloud {
-  MiauCloud(this.client, {FlutterSecureStorage? secure, bool? persistSession})
-    : secure = secure ?? const FlutterSecureStorage(),
-      persistSession = persistSession ?? !kIsWeb;
+  MiauCloud(
+    this.client, {
+    FlutterSecureStorage? secure,
+    bool? persistSession,
+    MiauOAuthClient? oauth,
+  }) : secure = secure ?? const FlutterSecureStorage(),
+       persistSession = persistSession ?? true,
+       oauth = oauth ?? trainingOAuthClient(client, cloudUrl, cloudKey);
   final bool persistSession;
+  final MiauOAuthClient? oauth;
+  static const oauthPendingKey = 'miau_treino_oauth_pending_v1';
+
+  Future<Uri> beginOAuth() => _serializeAuth(() async {
+    final configured = oauth;
+    if (configured == null || !persistSession) {
+      throw const CloudFailure('Acesso Google indisponível.');
+    }
+    await _readSession();
+    if (session != null) {
+      throw const CloudFailure('Saia da conta atual antes de entrar.');
+    }
+    final attempt = configured.begin();
+    await secure.write(
+      key: oauthPendingKey,
+      value: jsonEncode(configured.pendingRecord(attempt)),
+    );
+    return attempt.authorizationUri;
+  });
+
+  Future<void> cancelOAuth() =>
+      _serializeAuth(() => secure.delete(key: oauthPendingKey));
+
+  Future<void> completeOAuth(Uri callback) => _serializeAuth(() async {
+    final configured = oauth;
+    if (configured == null || !persistSession) {
+      throw const CloudFailure('Acesso Google indisponível.');
+    }
+    await _readSession();
+    final raw = await secure.read(key: oauthPendingKey);
+    if (session != null || raw == null) {
+      throw const CloudFailure('Solicitação de acesso inválida.');
+    }
+    // Remove the verifier before exchanging to prevent callback replay.
+    await secure.delete(key: oauthPendingKey);
+    try {
+      final attempt = configured.restorePending(jsonDecode(raw));
+      await _save(await configured.complete(attempt, callback));
+    } on MiauOAuthFailure catch (error) {
+      throw CloudFailure(error.message);
+    } on FormatException {
+      throw const CloudFailure('Solicitação de acesso inválida.');
+    }
+  });
   final http.Client client;
   final FlutterSecureStorage secure;
   static const sessionKey = 'miau_treino_cloud_session_v1';
+  static const fitnessConsentKey = 'miau_treino_fitness_consent_v1';
+  static const fitnessDeliveryKey = 'miau_treino_fitness_delivery_v1';
   Map<String, dynamic>? session;
+  Future<void>? _authQueue;
+
+  // The foreground client is shared by backup and GymCats. Serialize session
+  // mutations so concurrent requests cannot rotate the same refresh token.
+  Future<T> _serializeAuth<T>(Future<T> Function() action) {
+    final previous = _authQueue;
+    final result = previous == null
+        ? Future<T>.sync(action)
+        : previous.then((_) => action());
+    late final Future<void> tail;
+    void release() {
+      if (identical(_authQueue, tail)) _authQueue = null;
+    }
+
+    tail = result.then<void>(
+      (_) => release(),
+      onError: (Object error, StackTrace stack) => release(),
+    );
+    _authQueue = tail;
+    return result;
+  }
+
   String? get userId => (session?['user'] as Map?)?['id'] as String?;
   String? get email => (session?['user'] as Map?)?['email'] as String?;
-  Future<void> readSession() async {
+  Future<void> readSession() => _serializeAuth(_readSession);
+
+  Future<void> _readSession() async {
     if (!persistSession || session != null) return;
     try {
       final raw = await secure.read(key: sessionKey);
@@ -62,6 +141,7 @@ class MiauCloud {
       (data['local_expiry'] == null || data['local_expiry'] is num);
 
   Future<void> _save(Map<String, dynamic> data) async {
+    final previousUser = userId;
     if (!_validSession(data)) {
       throw const CloudFailure('Confirme seu e-mail antes de entrar.');
     }
@@ -69,9 +149,24 @@ class MiauCloud {
         DateTime.now().millisecondsSinceEpoch +
         ((data['expires_in'] as num? ?? 3600) * 1000).toInt();
     if (persistSession) {
-      await secure.write(key: sessionKey, value: jsonEncode(data));
+      try {
+        if (userId != (data['user'] as Map)['id']) {
+          await stopWebPush();
+          await const FitnessWork().stop();
+          await secure.delete(key: fitnessConsentKey);
+          await secure.delete(key: fitnessDeliveryKey);
+        }
+        await secure.write(key: sessionKey, value: jsonEncode(data));
+      } catch (_) {
+        throw const CloudFailure(
+          'Não foi possível guardar a sessão. Permita o armazenamento do aplicativo e tente novamente.',
+        );
+      }
     }
     session = data;
+    if (persistSession && previousUser != userId) {
+      await gymiauSystemNotices.clear();
+    }
   }
 
   Future<Map<String, dynamic>> _auth(
@@ -99,6 +194,15 @@ class MiauCloud {
       throw CloudFailure(switch (code) {
         'email_not_confirmed' => 'Confirme o e-mail antes de entrar.',
         'invalid_credentials' => 'E-mail ou senha incorretos.',
+        'weak_password' =>
+          'A senha precisa ter pelo menos 6 caracteres e atender aos requisitos de segurança.',
+        'email_address_invalid' => 'Informe um e-mail válido.',
+        'over_request_rate_limit' =>
+          'Muitas tentativas. Aguarde e tente novamente.',
+        'unexpected_failure' when path == 'signup' || path == 'resend' =>
+          'O servidor não conseguiu concluir o cadastro ou enviar o e-mail de confirmação. Tente novamente mais tarde.',
+        _ when response.statusCode == 429 =>
+          'Muitas tentativas. Aguarde e tente novamente.',
         'over_email_send_rate_limit' =>
           'Limite de e-mails atingido. Tente mais tarde.',
         'otp_expired' => 'Código expirado ou inválido. Solicite outro.',
@@ -108,53 +212,166 @@ class MiauCloud {
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
-  Future<void> signIn(String email, String password) async => _save(
-    await _auth(
-      'token',
-      {'email': email, 'password': password},
-      query: {'grant_type': 'password'},
+  Future<void> signIn(String email, String password) => _serializeAuth(
+    () async => _save(
+      await _auth(
+        'token',
+        {'email': email, 'password': password},
+        query: {'grant_type': 'password'},
+      ),
     ),
   );
-  Future<bool> signUp(String email, String password) async {
+
+  Future<bool> signUp(String email, String password) =>
+      _serializeAuth(() => _signUp(email, password));
+
+  Future<bool> _signUp(String email, String password) async {
+    if (password.runes.length < 6) {
+      throw const CloudFailure(
+        'A senha precisa ter pelo menos 6 caracteres.',
+        code: 'weak_password',
+      );
+    }
     final data = await _auth('signup', {'email': email, 'password': password});
     if (data['access_token'] == null) return false;
     await _save(data);
     return true;
   }
 
-  Future<void> verifyEmail(String email, String token) async => _save(
-    await _auth('verify', {'email': email, 'token': token, 'type': 'email'}),
+  Future<void> verifyEmail(String email, String token) => _serializeAuth(
+    () async => _save(
+      await _auth('verify', {'email': email, 'token': token, 'type': 'email'}),
+    ),
   );
 
   Future<void> resendConfirmation(String email) async {
     await _auth('resend', {'email': email, 'type': 'signup'});
   }
 
-  Future<void> signOut() async {
+  // Recovery tokens are never installed as an app session.
+  Future<void> requestPasswordRecovery(String email) async {
+    await _auth('recover', {'email': email.trim()});
+  }
+
+  Future<void> resetPasswordWithCode(
+    String email,
+    String code,
+    String password,
+  ) => _serializeAuth(() async {
+    if (password.runes.length < 8) {
+      throw const CloudFailure(
+        'A nova senha precisa ter pelo menos 8 caracteres.',
+      );
+    }
+    if (!RegExp(r'^\d{6,10}$').hasMatch(code)) {
+      throw const CloudFailure('Informe o código completo recebido.');
+    }
+    final address = email.trim();
+    final recovery = await _auth('verify', {
+      'email': address,
+      'token': code,
+      'type': 'recovery',
+    });
+    final access = recovery['access_token'];
+    final user = recovery['user'];
+    if (access is! String ||
+        access.isEmpty ||
+        user is! Map ||
+        user['id'] is! String ||
+        user['email']?.toString().toLowerCase() != address.toLowerCase()) {
+      throw const CloudFailure('Não foi possível confirmar a conta.');
+    }
+    final headers = {
+      'apikey': cloudKey,
+      'Authorization': 'Bearer $access',
+      'Content-Type': 'application/json',
+    };
+    try {
+      final result = await client
+          .put(
+            Uri.parse('$cloudUrl/auth/v1/user'),
+            headers: headers,
+            body: jsonEncode({'password': password}),
+          )
+          .timeout(const Duration(seconds: 20));
+      if (result.statusCode < 200 || result.statusCode >= 300) {
+        throw const CloudFailure(
+          'Não foi possível alterar a senha. Solicite outro código e escolha uma nova senha.',
+        );
+      }
+      final updated = jsonDecode(result.body);
+      if (updated is! Map || updated['id'] != user['id']) {
+        throw const CloudFailure('Não foi possível confirmar a alteração.');
+      }
+    } finally {
+      // Revoke only the temporary recovery session, not other devices.
+      try {
+        await client
+            .post(
+              Uri.parse('$cloudUrl/auth/v1/logout?scope=local'),
+              headers: headers,
+            )
+            .timeout(const Duration(seconds: 10));
+      } catch (_) {
+        // Token is never stored or reused, even if cleanup is unavailable.
+      }
+    }
+  });
+
+  Future<void> signOut() => _serializeAuth(_signOut);
+
+  Future<void> _signOut() async {
     if (persistSession) {
       try {
+        await stopWebPush();
+        await const FitnessWork().stop();
+        await secure.delete(key: fitnessConsentKey);
+        await secure.delete(key: fitnessDeliveryKey);
+        await secure.delete(key: oauthPendingKey);
         await secure.delete(key: sessionKey);
       } on MissingPluginException {
         // On the test host only; no persisted session exists there.
       }
     }
     session = null;
+    if (persistSession) await gymiauSystemNotices.clear();
   }
 
-  Future<Map<String, String>> headers() async {
-    if (session == null) await readSession();
+  Future<Map<String, String>> headers() => _serializeAuth(_headers);
+
+  Future<Map<String, String>> _headers() async {
+    if (session == null) await _readSession();
     if (session == null) throw const CloudFailure('Entre na sua conta.');
+    final oauthId = session!['oauth_client_id'];
+    final configured = oauth;
+    if (oauthId != null &&
+        (configured == null || configured.clientId != oauthId)) {
+      throw const CloudFailure('Acesso central indisponível. Entre novamente.');
+    }
     if ((session!['local_expiry'] as num? ?? 0) <
         DateTime.now().millisecondsSinceEpoch + 60000) {
       final previousUser = userId;
       try {
-        final refreshed = await _auth(
-          'token',
-          {'refresh_token': session!['refresh_token']},
-          query: {'grant_type': 'refresh_token'},
-        );
-        if ((refreshed['user'] as Map?)?['id'] != previousUser) {
-          await signOut();
+        final Map<String, dynamic> refreshed;
+        if (oauthId != null && configured != null) {
+          try {
+            refreshed = await configured.refresh(
+              session!['refresh_token'] as String,
+              expectedUser: previousUser!,
+            );
+          } on MiauOAuthFailure catch (error) {
+            throw CloudFailure(error.message);
+          }
+        } else {
+          refreshed = await _auth(
+            'token',
+            {'refresh_token': session!['refresh_token']},
+            query: {'grant_type': 'refresh_token'},
+          );
+        }
+        if ((refreshed['user'] as Map?)?['id'] != previousUser ||
+            refreshed['oauth_client_id'] != oauthId) {
+          await _signOut();
           throw const CloudFailure('Entre novamente na conta.');
         }
         await _save(refreshed);
@@ -165,7 +382,7 @@ class MiauCloud {
           'session_not_found',
           'session_expired',
         }.contains(error.code)) {
-          await signOut();
+          await _signOut();
         }
         rethrow;
       }
@@ -178,10 +395,25 @@ class MiauCloud {
     };
   }
 
-  Uri _uri({int? revision}) =>
+  String _requestOwner(Map<String, String> headers) {
+    final owner = userId;
+    if (owner == null ||
+        headers['Authorization'] != 'Bearer ${session?['access_token']}') {
+      throw const CloudFailure('A sessão mudou. Tente novamente.');
+    }
+    return owner;
+  }
+
+  void _requireOwner(String owner) {
+    if (userId != owner) {
+      throw const CloudFailure('A conta mudou. Tente novamente.');
+    }
+  }
+
+  Uri _uri(String owner, {int? revision}) =>
       Uri.parse('$cloudUrl/rest/v1/miau_backups').replace(
         queryParameters: {
-          'user_id': 'eq.$userId',
+          'user_id': 'eq.$owner',
           'app_id': 'eq.$cloudApp',
           if (revision != null) 'revision': 'eq.$revision',
         },
@@ -191,9 +423,11 @@ class MiauCloud {
     Map<String, String> h,
   ) async {
     if (response.statusCode != 401) return;
-    if (h['Authorization'] == 'Bearer ${session?['access_token']}') {
-      await signOut();
-    }
+    await _serializeAuth(() async {
+      if (h['Authorization'] == 'Bearer ${session?['access_token']}') {
+        await _signOut();
+      }
+    });
     throw const CloudFailure(
       'Sua sessão expirou. Entre novamente na Conta Miau.',
     );
@@ -201,10 +435,12 @@ class MiauCloud {
 
   Future<CloudSnapshot?> fetch() async {
     final h = await headers();
+    final owner = _requestOwner(h);
     final response = await client
-        .get(_uri(), headers: h)
+        .get(_uri(owner), headers: h)
         .timeout(const Duration(seconds: 25));
     await _checkUnauthorized(response, h);
+    _requireOwner(owner);
     if (response.statusCode != 200) {
       throw const CloudFailure('Não foi possível consultar a nuvem.');
     }
@@ -222,13 +458,14 @@ class MiauCloud {
   }) async {
     validateTrainingCloud(payload);
     final h = await headers();
+    final owner = _requestOwner(h);
     final response = expectedRevision == null
         ? await client
               .post(
                 Uri.parse('$cloudUrl/rest/v1/miau_backups'),
                 headers: h,
                 body: jsonEncode({
-                  'user_id': userId,
+                  'user_id': owner,
                   'app_id': cloudApp,
                   'payload': payload,
                 }),
@@ -236,12 +473,13 @@ class MiauCloud {
               .timeout(const Duration(seconds: 30))
         : await client
               .patch(
-                _uri(revision: expectedRevision),
+                _uri(owner, revision: expectedRevision),
                 headers: h,
                 body: jsonEncode({'payload': payload}),
               )
               .timeout(const Duration(seconds: 30));
     await _checkUnauthorized(response, h);
+    _requireOwner(owner);
     if (response.statusCode == 409) {
       throw const CloudFailure(
         'Outro dispositivo alterou o backup. Consulte a nuvem novamente.',
@@ -261,6 +499,7 @@ class MiauCloud {
 
   Future<void> deleteAccount(String password) async {
     final h = await headers();
+    final owner = _requestOwner(h);
     final response = await client
         .post(
           Uri.parse('$cloudUrl/functions/v1/delete-miau-account'),
@@ -276,15 +515,20 @@ class MiauCloud {
         'Não foi possível excluir a conta. Confira sua senha e conexão.',
       );
     }
-    await signOut();
+    await _serializeAuth(() async {
+      _requireOwner(owner);
+      await _signOut();
+    });
   }
 
   Future<void> delete(int revision) async {
     final h = await headers();
+    final owner = _requestOwner(h);
     final response = await client
-        .delete(_uri(revision: revision), headers: h)
+        .delete(_uri(owner, revision: revision), headers: h)
         .timeout(const Duration(seconds: 20));
     await _checkUnauthorized(response, h);
+    _requireOwner(owner);
     if (response.statusCode != 200 ||
         (jsonDecode(response.body) as List).isEmpty) {
       throw const CloudFailure('O backup mudou ou não pôde ser excluído.');

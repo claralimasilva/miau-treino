@@ -50,10 +50,14 @@ void main() {
     expect(find.text('00:20'), findsOneWidget);
     await tester.tap(find.text('Iniciar cronômetro'));
     await tester.pump();
+    await tester.ensureVisible(find.text('Concluir série'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Concluir série'));
     await tester.pumpAndSettle();
     expect(find.text('Descanso'), findsOneWidget);
     expect(find.text('Próxima: série 2'), findsOneWidget);
+    await tester.ensureVisible(find.text('Pular descanso'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Pular descanso'));
     await tester.pumpAndSettle();
     expect(find.text('Série 2 de 3'), findsOneWidget);
@@ -140,12 +144,16 @@ void main() {
       await tester.pump();
       await tester.tap(find.text('Primeiro'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Concluir série'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Concluir série'));
       await tester.pumpAndSettle();
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.textContaining('1/2 séries'), findsOneWidget);
       await tester.tap(find.text('Último'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Concluir série'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Concluir série'));
       await tester.pumpAndSettle();
@@ -199,32 +207,86 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Primeiro'));
     await tester.pumpAndSettle();
+    await tester.drag(find.text('Primeiro'), const Offset(-180, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Agachamento sumô'), findsOneWidget);
+    expect(find.text('Série 1 de 2'), findsOneWidget);
+    await tester.drag(find.text('Agachamento sumô'), const Offset(180, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Primeiro'), findsOneWidget);
+    expect(_setStatus('Série 1 em andamento'), findsOneWidget);
+    await tester.ensureVisible(find.byTooltip('Próximo exercício'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Próximo exercício'));
     await tester.pumpAndSettle();
     expect(find.text('Agachamento sumô'), findsOneWidget);
     expect(find.text('Série 1 de 2'), findsOneWidget);
     expect(find.byType(AlertDialog), findsNothing);
+    await tester.ensureVisible(find.byTooltip('Exercício anterior'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Exercício anterior'));
     await tester.pumpAndSettle();
     expect(find.text('Série 1 de 2'), findsOneWidget);
     expect(_setStatus('Série 1 em andamento'), findsOneWidget);
+    await tester.binding.setSurfaceSize(const Size(320, 480));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Ficha'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ficha'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('session-exercise-sheet')),
+      findsOneWidget,
+    );
+    expect(find.byType(AlertDialog), findsNothing);
+    final controls = [
+      find.byTooltip('Exercício anterior'),
+      find.text('Concluir série'),
+      find.byTooltip('Próximo exercício'),
+    ];
+    final positions = controls.map(tester.getCenter).toList();
+    final central = find.byType(Scrollable);
+    final scroll = tester.state<ScrollableState>(central).position;
+    scroll.jumpTo(0);
+    await tester.pump();
+    await tester.drag(central, const Offset(0, -230));
+    await tester.pumpAndSettle();
+    expect(scroll.pixels, greaterThan(0));
+    expect(controls.map(tester.getCenter), positions);
+    expect(controls[1].hitTestable(), findsOneWidget);
+    expect(controls[2].hitTestable(), findsOneWidget);
+    await tester.binding.setSurfaceSize(null);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Concluir série'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Concluir série'));
     await tester.pumpAndSettle();
     expect(find.text('Próxima: série 2'), findsOneWidget);
+    await tester.ensureVisible(find.byTooltip('Próximo exercício'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Próximo exercício'));
     await tester.pumpAndSettle();
     expect(find.text('Descanso'), findsNothing);
     expect(commands.last.method, 'cancelRestFinished');
+    await tester.ensureVisible(find.byTooltip('Exercício anterior'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Exercício anterior'));
     await tester.pumpAndSettle();
     expect(find.text('Série 2 de 2'), findsOneWidget);
     expect(_setStatus('Série 1 concluída'), findsOneWidget);
+    await tester.ensureVisible(find.text('Concluir série'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Concluir série'));
     await tester.pumpAndSettle();
     expect(find.text('Próximo exercício: Agachamento sumô'), findsOneWidget);
+    await tester.ensureVisible(find.byTooltip('Próximo exercício'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Próximo exercício'));
     await tester.pumpAndSettle();
     expect(find.text('Série 1 de 2'), findsOneWidget);
+    await tester.ensureVisible(find.byTooltip('Exercício anterior'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Exercício anterior'));
     await tester.pumpAndSettle();
     expect(_setStatus('Série 1 concluída'), findsOneWidget);
@@ -305,6 +367,26 @@ void main() {
     expect(find.text('Pular descanso'), findsNothing);
   });
 
+  testWidgets('descanso vencido durante suspensão avança somente uma vez', (
+    tester,
+  ) async {
+    await _startRest(tester, sets: 3, notificationsEnabled: false);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(seconds: 12));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('Série 2 de 3'), findsOneWidget);
+    expect(_setStatus('Série 1 concluída'), findsOneWidget);
+    expect(_setStatus('Série 2 em andamento'), findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('Série 2 de 3'), findsOneWidget);
+    expect(_setStatus('Série 3 concluída'), findsNothing);
+    expect(find.text('Pular descanso'), findsNothing);
+  });
+
   testWidgets('voltar no resumo final retorna ao início', (tester) async {
     await _startLastRest(tester);
     await tester.pump(const Duration(seconds: 3));
@@ -335,6 +417,7 @@ void main() {
 
     final skip = find.text('Pular descanso');
     await tester.scrollUntilVisible(skip, 100);
+    await tester.pumpAndSettle();
     await tester.tap(skip);
     await tester.pump();
     expect(commands.last.method, 'cancelRestFinished');

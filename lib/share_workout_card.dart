@@ -3,10 +3,13 @@ import 'dart:ui' as ui;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'models.dart';
+import 'web_card_share.dart';
+import 'gymiau_compose.dart';
 import 'workout_rating.dart';
 
 class ShareWorkoutCard extends StatelessWidget {
@@ -338,6 +341,16 @@ class _WorkoutShareDialogState extends State<_WorkoutShareDialog> {
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
       image.dispose();
       if (bytes == null) throw StateError('PNG indisponível');
+      if (kIsWeb) {
+        if (!mounted) return;
+        await showPreparedWebCard(
+          context,
+          bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+          filename: 'miau-treino.png',
+          text: 'Treino concluído no Miau Treino',
+        );
+        return;
+      }
       await SharePlus.instance.share(
         ShareParams(
           files: [
@@ -360,6 +373,40 @@ class _WorkoutShareDialogState extends State<_WorkoutShareDialog> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Não foi possível preparar o card agora.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sharing = false);
+    }
+  }
+
+  Future<void> _publishGymiau() async {
+    final id = widget.record.id;
+    if (_sharing || id == null) return;
+    setState(() => _sharing = true);
+    try {
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+      final boundary = _cardKey.currentContext?.findRenderObject();
+      if (boundary is! RenderRepaintBoundary) return;
+      final image = await boundary.toImage(pixelRatio: 3);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      if (!mounted || bytes == null) return;
+      await showGymiauComposer(
+        context,
+        source: bytes.buffer.asUint8List(
+          bytes.offsetInBytes,
+          bytes.lengthInBytes,
+        ),
+        sessionId: id,
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Não foi possível preparar o card para o GymCats.'),
           ),
         );
       }
@@ -416,6 +463,12 @@ class _WorkoutShareDialogState extends State<_WorkoutShareDialog> {
           onPressed: _sharing ? null : () => Navigator.pop(context),
           child: const Text('Feito'),
         ),
+        if (record.id != null && record.workoutId != null)
+          OutlinedButton.icon(
+            onPressed: _sharing ? null : _publishGymiau,
+            icon: const Icon(Icons.groups_rounded),
+            label: const Text('Compartilhar no GymCats'),
+          ),
         FilledButton.icon(
           onPressed: _sharing ? null : _share,
           icon: const Icon(Icons.ios_share_rounded),

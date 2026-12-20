@@ -18,6 +18,10 @@ jobs:
   quality:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -86,10 +90,22 @@ jobs:
           path: ${{ runner.temp }}/dart-format.patch
           if-no-files-found: ignore
 
+      - name: Verify prior Flutter result for main
+        id: reuse
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          REUSE_ENABLED: ${{ vars.MIAU_CI_REUSE_ENABLED }}
+        run: timeout 55s python3 scripts/ci_flutter_reuse.py
+
       - name: Analyze Dart code
+        if: steps.reuse.outcome != 'success' || steps.reuse.outputs.reuse != 'true'
         run: flutter analyze --no-pub
 
       - name: Run Flutter tests
+        if: steps.reuse.outcome != 'success' || steps.reuse.outputs.reuse != 'true'
         timeout-minutes: 8
         run: flutter test --no-pub
 
@@ -106,3 +122,62 @@ jobs:
         if: steps.scope.outputs.native == 'true'
         working-directory: android
         run: ./gradlew :app:testDebugUnitTest
+
+  quality-proof:
+    # Separate runner: no PR scripts, test code, dependency caches or secrets.
+    needs: quality
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.id == github.event.repository.id && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Record exact Git tree for successful PR
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          export TESTED_TREE="$(git rev-parse 'HEAD^{tree}')"
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          e = os.environ
+          proof = {
+              "schema": 1, "repo": e["GITHUB_REPOSITORY"],
+              "run": int(e["GITHUB_RUN_ID"]), "attempt": int(e["GITHUB_RUN_ATTEMPT"]),
+              "pr": int(e["PR_NUMBER"]), "base": e["PR_BASE"], "head": e["PR_HEAD"],
+              "tested": e["GITHUB_SHA"], "tree": e["TESTED_TREE"],
+          }
+          (Path(e["RUNNER_TEMP"]) / "flutter-quality-proof.json").write_text(json.dumps(proof))
+          PY
+      - name: Sign Flutter tree proof
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: ${{ runner.temp }}/flutter-quality-proof.json
+      - name: Verify Flutter tree proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh attestation verify "$RUNNER_TEMP/flutter-quality-proof.json" \
+            --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/quality-checks.yml" \
+            --signer-digest "$GITHUB_SHA" --source-digest "$GITHUB_SHA" \
+            --source-ref "$GITHUB_REF" --deny-self-hosted-runners
+      - name: Upload Flutter tree proof
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: flutter-quality-proof
+          path: ${{ runner.temp }}/flutter-quality-proof.json
+          if-no-files-found: error
+          retention-days: 14

@@ -1,17 +1,12 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'active_session.dart';
 import 'app_settings.dart';
 import 'models.dart';
-import 'platform_support.dart';
 import 'workout_rating.dart';
-
-const homeWidgetChannel = MethodChannel('com.clara.miautreino/home_widget');
 
 class TrainingStore extends ChangeNotifier {
   TrainingStore({
@@ -80,7 +75,6 @@ class TrainingStore extends ChangeNotifier {
   static const _namePromptedKey = 'miau_treino_name_prompted_v1';
 
   static const _genderKey = 'miau_treino_gender';
-  static const _widgetNextWorkoutKey = 'miau_treino_widget_next_workout_v1';
 
   /// Copy of a saved text that could not be read completely. Kept until the
   /// user erases all data, so nothing is lost if a later version (or manual
@@ -108,6 +102,7 @@ class TrainingStore extends ChangeNotifier {
     final preferences = await SharedPreferences.getInstance();
     await _checkedString(preferences, activeSessionKey, session.encode());
     _activeSession = session;
+    _changed();
   });
 
   Future<void> clearActiveSession() => _serial(() async {
@@ -117,6 +112,7 @@ class TrainingStore extends ChangeNotifier {
       throw StateError('Não foi possível encerrar a sessão local.');
     }
     _activeSession = null;
+    _changed();
   });
 
   void forgetSavedSession(String? id) {
@@ -169,21 +165,6 @@ class TrainingStore extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  Future<void> _refreshHomeWidget() async {
-    try {
-      final preferences = await SharedPreferences.getInstance();
-      final saved = await preferences.setString(
-        _widgetNextWorkoutKey,
-        _data.nextWorkout?.name ?? '',
-      );
-      if (saved) await homeWidgetChannel.invokeMethod<void>('refresh');
-    } on PlatformException {
-      // Widget updates are independent of saving training data.
-    } on MissingPluginException {
-      // The home screen widget is Android-only.
-    }
-  }
-
   Future<void> load() async {
     final preferences = await SharedPreferences.getInstance();
     await _recoverRestore(preferences);
@@ -227,7 +208,6 @@ class TrainingStore extends ChangeNotifier {
       }
     }
     _changed();
-    if (isAndroidPlatform) unawaited(_refreshHomeWidget());
   }
 
   Future<void> _keepRecoveryCopy(
@@ -259,7 +239,6 @@ class TrainingStore extends ChangeNotifier {
     _activeSession = null;
     _data = TrainingData(workouts: starterWorkouts(), history: const []);
     _changed();
-    if (isAndroidPlatform) unawaited(_refreshHomeWidget());
   });
 
   Future<void> _commitData(TrainingData next) async {
@@ -267,7 +246,6 @@ class TrainingStore extends ChangeNotifier {
     await _checkedString(preferences, _storageKey, next.encode());
     _data = next;
     _changed();
-    if (isAndroidPlatform) unawaited(_refreshHomeWidget());
   }
 
   Future<void> saveUserName(String value) => _serial(() async {
@@ -291,7 +269,6 @@ class TrainingStore extends ChangeNotifier {
     _userName = name;
     _namePrompted = true;
     _changed();
-    if (isAndroidPlatform) unawaited(_refreshHomeWidget());
   });
 
   Future<void> saveWorkout(Workout updated) => _serial(() async {
@@ -315,19 +292,7 @@ class TrainingStore extends ChangeNotifier {
 
   Future<void> addWorkout(String name) async {
     final id = DateTime.now().microsecondsSinceEpoch.toString();
-    await saveWorkout(
-      Workout(
-        id: id,
-        name: name,
-        exercises: [
-          Exercise(
-            id: '${id}a',
-            name: 'Novo exercício',
-            focus: 'Grupo muscular',
-          ),
-        ],
-      ),
-    );
+    await saveWorkout(Workout(id: id, name: name, exercises: const []));
   }
 
   Future<void> deleteWorkout(String id) => _serial(() async {
@@ -471,7 +436,6 @@ class TrainingStore extends ChangeNotifier {
     _namePrompted = namePrompted;
     _gender = gender;
     _changed();
-    if (isAndroidPlatform) unawaited(_refreshHomeWidget());
   });
 
   Future<void> _recoverRestore(SharedPreferences preferences) async {

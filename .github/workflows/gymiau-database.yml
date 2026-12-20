@@ -1,0 +1,92 @@
+name: Gymiau database tests
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/sql/**'
+      - 'supabase/functions/gymiau-android-push/**'
+      - 'docs/roadmap/treino-oauth-candidate.sql'
+      - '.github/workflows/gymiau-database.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gymiau-sql-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  isolation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: gymiau_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d gymiau_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify group isolation and membership in a disposable database
+        env:
+          PGPASSWORD: test-only
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -h localhost -U postgres -d gymiau_test \
+            -f supabase/sql/tests/auth_fixture.sql \
+            -f supabase/sql/batch_09_01_gymiau_groups.sql \
+            -f supabase/sql/tests/gymiau_groups_test.sql \
+            -f supabase/sql/tests/storage_fixture.sql \
+            -f supabase/sql/batch_10_01_gymiau_posts.sql \
+            -f supabase/sql/batch_11_01_gymiau_feed.sql \
+            -f supabase/sql/tests/gymiau_posts_test.sql \
+            -f supabase/sql/batch_10_02_gymiau_maintenance.sql \
+            -f supabase/sql/tests/gymiau_maintenance_test.sql \
+            -f supabase/sql/batch_12_01_gymiau_security.sql \
+            -f supabase/sql/tests/gymiau_security_test.sql \
+            -f supabase/sql/batch_12_02_gymiau_privacy.sql \
+            -f supabase/sql/tests/gymiau_privacy_test.sql \
+            -f supabase/sql/batch_13_01_gymiau_banners.sql \
+            -f supabase/sql/tests/gymiau_banners_test.sql \
+            -f supabase/sql/batch_13_02_gymiau_group_view.sql \
+            -f supabase/sql/tests/gymiau_group_view_test.sql \
+            -f supabase/sql/batch_13_03_gymiau_ranking.sql \
+            -f supabase/sql/tests/gymiau_ranking_test.sql \
+            -f supabase/sql/batch_13_04_gymiau_banner_index.sql \
+            -f supabase/sql/batch_14_01_gymiau_fitness.sql \
+            -f supabase/sql/tests/gymiau_fitness_test.sql \
+            -f supabase/sql/batch_14_5_01_web_push.sql \
+            -f supabase/sql/tests/miau_treino_web_push_test.sql \
+            -f supabase/sql/tests/treino_oauth_fixture.sql \
+            -f docs/roadmap/treino-oauth-candidate.sql \
+            -f supabase/sql/batch_18_01_gymiau_interactions.sql \
+            -f supabase/sql/batch_18_02_gymiau_interaction_feed.sql \
+            -f supabase/sql/batch_18_03_gymiau_interaction_oauth.sql \
+            -f supabase/sql/batch_16_gymiau_comment_preview.sql \
+            -f supabase/sql/batch_19_01_gymiau_notices.sql \
+            -f supabase/sql/batch_19_02_gymiau_android_push.sql \
+            -f supabase/sql/tests/treino_oauth_test.sql \
+            -f supabase/sql/tests/gymiau_interactions_test.sql \
+            -f supabase/sql/tests/gymiau_notices_test.sql
+
+  push-dispatcher:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno check supabase/functions/gymiau-android-push/index.ts

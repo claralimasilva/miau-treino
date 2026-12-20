@@ -7,6 +7,10 @@ class MiauIcon extends StatelessWidget {
     : _showBadge = true,
       _selected = false;
 
+  const MiauIcon.bare(this.symbol, {super.key, this.color, this.size = 22})
+    : _showBadge = false,
+      _selected = false;
+
   const MiauIcon.navigation(this.symbol, {super.key, bool selected = false})
     : color = null,
       size = 24,
@@ -40,7 +44,24 @@ class MiauIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!_showBadge) {
-      return ExcludeSemantics(child: Icon(_glyph, size: size));
+      if (symbol == Icons.groups_rounded) {
+        return ExcludeSemantics(
+          child: Image.asset(
+            'assets/images/gymiau-navigation.png',
+            key: const Key('gymiau-navigation-icon'),
+            width: size + 4,
+            height: size,
+            fit: BoxFit.contain,
+            color:
+                IconTheme.of(context).color ??
+                Theme.of(context).colorScheme.onSurface,
+            colorBlendMode: BlendMode.srcIn,
+          ),
+        );
+      }
+      return ExcludeSemantics(
+        child: Icon(_glyph, size: size, color: color),
+      );
     }
 
     final ink = color ?? Theme.of(context).colorScheme.primary;

@@ -56,11 +56,22 @@ void main() {
       await tester.tap(find.text('Ajustes'));
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.text('Dados e privacidade'));
-      await tester.tap(find.text('Dados e privacidade'));
+      final settingsScroll = find.byType(Scrollable).first;
+      final privacy = find.text('Dados e privacidade');
+      await tester.scrollUntilVisible(
+        privacy.hitTestable(),
+        160,
+        scrollable: settingsScroll,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(privacy.hitTestable());
       await tester.pumpAndSettle();
       final resetAction = find.text('Apagar todos os dados');
-      await tester.scrollUntilVisible(resetAction, 300);
+      await tester.scrollUntilVisible(
+        resetAction.hitTestable(),
+        160,
+        scrollable: settingsScroll,
+      );
       await tester.ensureVisible(resetAction);
       await tester.pumpAndSettle();
       await tester.tap(resetAction);

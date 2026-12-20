@@ -14,11 +14,15 @@ import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
 import java.util.Calendar
+import kotlin.random.Random
 
 class WorkoutReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED) {
-            RestAlarm.reschedulePending(context)
+        when (intent.action) {
+            AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED -> RestAlarm.reschedulePending(context)
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
+            Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED ->
+                RestAlarm.restoreAfterBootOrClockChange(context)
         }
         WorkoutReminder.reschedule(context, firedAt = intent.getLongExtra("deadline", 0))
     }
@@ -30,6 +34,8 @@ internal object WorkoutReminder {
     private const val NOTIFICATION_ID = 4102
     private const val MINUTE_OF_DAY = "minute_of_day"
     private const val DEADLINE = "deadline"
+    private const val LAST_PHRASE = "last_workout_phrase"
+    private const val USED_PHRASES = "used_workout_phrases_v2"
 
     fun time(context: Context): Int? =
         preferences(context).getInt(MINUTE_OF_DAY, -1).takeIf { it in 0..1439 }
@@ -42,7 +48,8 @@ internal object WorkoutReminder {
     fun configure(context: Context, minuteOfDay: Int?, days: Set<Int> = days(context)) {
         val preferences = preferences(context)
         if (minuteOfDay == null) {
-            preferences.edit().clear().apply()
+            // Keep the last phrase when temporarily disabling the reminder.
+            preferences.edit().remove(MINUTE_OF_DAY).remove("days").remove(DEADLINE).apply()
             val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
             val pending = PendingIntent.getBroadcast(
                 context, NOTIFICATION_ID, reminderIntent(context),
@@ -115,11 +122,20 @@ internal object WorkoutReminder {
             .addCategory(Intent.CATEGORY_LAUNCHER)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val tap = PendingIntent.getActivity(context, NOTIFICATION_ID, openApp, PendingIntent.FLAG_IMMUTABLE)
+        val prefs = preferences(context)
+        val previous = prefs.getString(LAST_PHRASE, null)
+        val used = prefs.getStringSet(USED_PHRASES, null) ?: setOfNotNull(previous)
+        val (phrase, nextUsed) = rotateWorkoutPhrase(previous, used)
+        // Persist before delivery: a process restart cannot reuse the same phrase.
+        prefs.edit().putString(LAST_PHRASE, phrase).putStringSet(USED_PHRASES, nextUsed).commit()
         manager.notify(
             NOTIFICATION_ID,
             builder.setSmallIcon(R.drawable.ic_notification)
+                .setLargeIcon(MiauNotificationIcon.create(context))
+                .setColor(0xFFD84678.toInt())
                 .setContentTitle("Miau Treino")
-                .setContentText("Miau! Seu treino começa em 1 hora!")
+                .setContentText(phrase)
+                .setStyle(Notification.BigTextStyle().bigText(phrase))
                 .setContentIntent(tap)
                 .setAutoCancel(true)
                 .setCategory(Notification.CATEGORY_REMINDER)
@@ -152,4 +168,34 @@ internal fun nextWorkoutReminderAt(now: Calendar, minuteOfDay: Int, days: Set<In
         workout.set(Calendar.MINUTE, minuteOfDay % 60)
     }
     return workout.timeInMillis - HOUR_MILLIS
+}
+
+internal val workoutReminderPhrases = listOf(
+    "Miau! Seu treino começa em 1 hora!",
+    "Uma hora para o treino! Separe sua água e bora mexer as patinhas.",
+    "Miau, é quase hora de treinar! Falta só uma horinha.",
+    "Prepare a garrafinha: seu momento de treino chega em 1 hora.",
+    "Seu gatinho está na torcida! Daqui a 1 hora é hora de treinar.",
+    "Uma patinha de cada vez: seu treino começa em 1 hora.",
+    "Miau! Em 1 hora, reserve um tempinho para cuidar de você.",
+    "Alongue as patinhas e se prepare: falta 1 hora para o treino!",
+    "Daqui a 1 hora é hora de movimento. Miau, você consegue!",
+    "Treino chegando em 1 hora! Seu gatinho já está de olho no relógio.",
+)
+
+internal fun nextWorkoutPhrase(previous: String?, random: Random = Random.Default): String =
+    workoutReminderPhrases.filterNot { it == previous }.random(random)
+
+internal data class WorkoutPhraseRotation(val phrase: String, val used: Set<String>)
+
+internal fun rotateWorkoutPhrase(
+    previous: String?,
+    used: Set<String>,
+    random: Random = Random.Default,
+): WorkoutPhraseRotation {
+    val known = used.intersect(workoutReminderPhrases.toSet())
+    val remaining = workoutReminderPhrases.filterNot { it in known || it == previous }
+    val cycle = if (remaining.isEmpty()) emptySet() else known
+    val phrase = (remaining.ifEmpty { workoutReminderPhrases.filterNot { it == previous } }).random(random)
+    return WorkoutPhraseRotation(phrase, cycle + phrase)
 }

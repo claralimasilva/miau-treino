@@ -1,10 +1,73 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'miau_oauth_config.dart';
+
 class WhatsNewScreen extends StatelessWidget {
   const WhatsNewScreen({super.key});
 
   static const _notes = [
+    (
+      icon: Icons.lock_reset_rounded,
+      title: 'Recuperação de senha',
+      description:
+          'Use Esqueci minha senha na Conta Miau, informe o código recebido por e-mail e escolha uma nova senha.',
+    ),
+    (
+      icon: Icons.notifications_active_outlined,
+      title: 'Ícones e lembretes',
+      description:
+          'Ícones sem bordas brancas e frases de incentivo variadas, sem repetir até percorrer todas as opções.',
+    ),
+    (
+      icon: Icons.photo_library_outlined,
+      title: 'Publicações do GymCats',
+      description:
+          'A legenda aparece acima da foto ou do card de treino. Reações e comentários ficam no grupo da publicação, quando disponíveis.',
+    ),
+    (
+      icon: Icons.list_alt_rounded,
+      title: 'Ficha do treino na tela Hoje',
+      description:
+          'Toque no card Treino de hoje para consultar os exercícios sem iniciar a sessão.',
+    ),
+    if (trainingOAuthEnabled)
+      (
+        icon: Icons.account_circle_outlined,
+        title: 'Conta Miau: login Google',
+        description:
+            'Entre com a sua Conta Miau pelo Google, no Welcome ou nos Ajustes. O acesso por e-mail continua disponível.',
+      ),
+    (
+      icon: Icons.mark_email_read_outlined,
+      title: 'Conta Miau: confirmação por código',
+      description:
+          'Cole o código recebido por e-mail, solicite outro quando necessário e confirme antes de sair da conta. Seus treinos locais são mantidos.',
+    ),
+    (
+      icon: Icons.groups_rounded,
+      title: 'GymCats mais rápido',
+      description:
+          'A lista de grupos é mantida ao alternar abas e pode ser atualizada manualmente.',
+    ),
+    (
+      icon: Icons.waving_hand_rounded,
+      title: 'Boas-vindas ao Miau Treino',
+      description:
+          'Entre na Conta Miau para usar seu nome ou continue offline. Escolha sua preferência de linguagem e, quando disponível, ative notificações no Welcome, sem novas perguntas de configuração ao entrar.',
+    ),
+    (
+      icon: Icons.language_rounded,
+      title: 'Novo endereço Web',
+      description:
+          'Acesse miau-treino.vercel.app no navegador. O novo endereço recebe as atualizações publicadas na versão Web.',
+    ),
+    (
+      icon: Icons.palette_outlined,
+      title: 'Seis paletas de cores',
+      description:
+          'Escolha Original, Neutro, Lavanda, Matcha, Pêssego ou Céu nos Ajustes. Use modo claro, escuro ou do sistema.',
+    ),
     (
       icon: Icons.history_rounded,
       title: 'Histórico mais leve',

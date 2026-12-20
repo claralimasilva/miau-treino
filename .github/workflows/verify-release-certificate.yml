@@ -1,0 +1,46 @@
+name: Verify published APK signing certificate
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/verify-release-certificate.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify published APK and certificate
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          gh release download v1.0.53 --repo "$GITHUB_REPOSITORY" --dir "$dir" --pattern miau-treino.apk --pattern miau-treino.apk.sha256
+          cd "$dir"
+          # Release manifest records the build path, not the downloaded basename.
+          expected="$(awk 'NR == 1 {print $1} END {if (NR != 1) exit 1}' miau-treino.apk.sha256)"
+          [[ "$expected" =~ ^[0-9a-fA-F]{64}$ ]]
+          printf '%s  miau-treino.apk\n' "$expected" | sha256sum --check --strict
+          sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          signer="$(find "$sdk/build-tools" -maxdepth 2 -name apksigner -type f | sort -V | tail -n1)"
+          test -x "$signer"
+          "$signer" verify --print-certs miau-treino.apk | tee cert.txt
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          digests = re.findall(r'^(?:Signer #\d+|V\d+ Signer:) certificate SHA-256 digest: ([0-9a-fA-F]{64})$', Path('cert.txt').read_text(), re.M)
+          if len(set(digests)) != 1:
+              raise SystemExit('Expected exactly one verified signer')
+          fingerprint = ':'.join(re.findall('..',digests[0].upper()))
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as out:
+              out.write('### Published APK v1.0.53\n\nVerified public certificate SHA-256: `'+fingerprint+'`\n')
+          print('MIAU_TREINO_CERT_SHA256='+fingerprint)
+          PY

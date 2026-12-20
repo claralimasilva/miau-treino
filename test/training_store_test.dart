@@ -13,9 +13,14 @@ void main() {
       addTearDown(store.dispose);
       await store.addWorkout('Treino de sábado');
       final original = store.data.workouts.last;
-      final edited = original.exercises.single.copyWith(
+      expect(original.exercises, isEmpty);
+      const added = Exercise(
+        id: 'agachamento',
         name: 'Agachamento',
         focus: 'Glúteos',
+      );
+      await store.saveWorkout(original.copyWith(exercises: [added]));
+      final edited = added.copyWith(
         sets: 4,
         reps: 8,
         weight: 12.5,

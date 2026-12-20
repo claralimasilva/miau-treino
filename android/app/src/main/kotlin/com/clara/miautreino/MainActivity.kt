@@ -2,9 +2,12 @@ package com.clara.miautreino
 
 import android.Manifest
 import android.app.DownloadManager
+import android.app.NotificationManager
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -12,21 +15,24 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
-import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val backupPicker = BackupDocumentPicker(this)
+    private var fitnessBridge: FitnessBridge? = null
+    private var mediaBridge: MiauMediaBridge? = null
 
     @Deprecated("Used by the Android document picker")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         backupPicker.onActivityResult(requestCode, resultCode, data)
+        fitnessBridge?.onActivityResult(requestCode)
         if (requestCode == REQUEST_INSTALL_PERMISSION) {
             val pending = pendingInstall ?: return
             pendingInstall = null
@@ -38,6 +44,16 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private var workoutChannel: MethodChannel? = null
+    private val workoutStatus = WorkoutStatusNotice(this)
+    private var workoutReceiverRegistered = false
+    private val workoutActionReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            workoutStatus.consume(intent, fromBroadcast = true)?.let {
+                workoutChannel?.invokeMethod("workoutAction", it)
+            }
+        }
+    }
     private val notificationChannel = "com.clara.miautreino/workout_notifications"
 
     private val channelName = "com.clara.miautreino/app_settings"
@@ -47,37 +63,155 @@ class MainActivity : FlutterActivity() {
     private var pendingInstall: Pair<Long, MethodChannel.Result>? = null
     @Volatile private var verifiedDownloadId: Long = -1L
 
-    private var homeWidgetChannel: MethodChannel? = null
+    private var gymiauInviteChannel: MethodChannel? = null
+    private var gymiauNoticeChannel: MethodChannel? = null
+    private var pendingGymiauInvite: String? = null
+    private var oauthChannel: MethodChannel? = null
+    private var pendingOAuthCallback: String? = null
+
+    private fun acceptOAuthCallback(intent: Intent?) {
+        val uri = intent?.data ?: return
+        if (intent.action != Intent.ACTION_VIEW || uri.scheme != "https" ||
+            uri.host != "miau-conta.vercel.app" || uri.path != "/callback/miau-treino" ||
+            uri.userInfo != null || uri.port != -1 || uri.fragment != null ||
+            uri.getQueryParameters("state").size != 1) return
+        val codes = uri.getQueryParameters("code")
+        val errors = uri.getQueryParameters("error")
+        if (!((codes.size == 1 && errors.isEmpty()) || (errors.size == 1 && codes.isEmpty()))) return
+        pendingOAuthCallback = uri.toString()
+        oauthChannel?.invokeMethod("available", null)
+    }
+
+    private fun acceptGymiauInvite(intent: Intent?) {
+        val uri = intent?.data ?: return
+        if (intent.action != Intent.ACTION_VIEW || uri.scheme != "miau-treino" ||
+            uri.host != "gymiau" || !uri.path.isNullOrEmpty() ||
+            uri.userInfo != null || uri.port != -1 || uri.fragment != null) return
+        val codes = uri.getQueryParameters("gymiau")
+        val code = codes.singleOrNull() ?: return
+        if (!Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$").matches(code)) return
+        pendingGymiauInvite = code.lowercase(java.util.Locale.ROOT)
+        gymiauInviteChannel?.invokeMethod("gymiauInviteAvailable", null)
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.action == WorkoutWidgetProvider.OPEN_TODAY) {
-            homeWidgetChannel?.invokeMethod("showToday", null)
-        }
+        acceptGymiauInvite(intent)
+        acceptOAuthCallback(intent)
+        workoutStatus.consume(intent)?.let { workoutChannel?.invokeMethod("workoutAction", it) }
+        setIntent(intent)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
-        homeWidgetChannel?.setMethodCallHandler(null)
-        homeWidgetChannel = null
+        mediaBridge?.dispose()
+        mediaBridge = null
+        fitnessBridge?.unbind()
+        gymiauInviteChannel?.setMethodCallHandler(null)
+        gymiauInviteChannel = null
+        gymiauNoticeChannel?.setMethodCallHandler(null)
+        gymiauNoticeChannel = null
+        oauthChannel?.setMethodCallHandler(null)
+        oauthChannel = null
+        workoutChannel?.setMethodCallHandler(null)
+        workoutChannel = null
+        if (workoutReceiverRegistered) {
+            unregisterReceiver(workoutActionReceiver)
+            workoutReceiverRegistered = false
+        }
+        workoutStatus.cancel()
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        homeWidgetChannel = MethodChannel(
+        workoutStatus.cancel()
+        GymiauNoticeDelivery.refreshChannelName(this)
+        acceptGymiauInvite(intent)
+        acceptOAuthCallback(intent)
+        oauthChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.clara.miautreino/oauth").apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "take" -> {
+                        val callback = pendingOAuthCallback
+                        pendingOAuthCallback = null
+                        if (callback != null && intent?.data?.toString() == callback) {
+                            setIntent(Intent(this@MainActivity, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
+                        }
+                        result.success(callback)
+                    }
+                    "open" -> {
+                        val url = call.argument<String>("url")
+                        val uri = url?.let { Uri.parse(it) }
+                        if (uri == null || uri.scheme != "https" ||
+                            uri.host != "gpdlrimrskohvgcanuod.supabase.co" ||
+                            uri.path != "/auth/v1/oauth/authorize" || uri.port != -1 ||
+                            uri.userInfo != null || uri.fragment != null ||
+                            uri.getQueryParameter("client_id") != "093ea7f5-4a7c-493a-9030-93d99788a374") {
+                            result.error("invalid_oauth", null, null)
+                        } else {
+                            try {
+                                startActivity(Intent(Intent.ACTION_VIEW, uri))
+                                result.success(null)
+                            } catch (_: ActivityNotFoundException) {
+                                result.error("browser_unavailable", null, null)
+                            }
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
+        gymiauInviteChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
-            "com.clara.miautreino/home_widget",
+            "com.clara.miautreino/gymiau_invites",
         ).apply {
             setMethodCallHandler { call, result ->
-                if (call.method == "refresh") {
-                    WorkoutWidgetProvider.refresh(this@MainActivity)
-                    result.success(null)
+                if (call.method == "takeGymiauInvite") {
+                    val code = pendingGymiauInvite
+                    pendingGymiauInvite = null
+                    result.success(code)
                 } else {
                     result.notImplemented()
                 }
             }
         }
+        gymiauNoticeChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.clara.miautreino/gymiau_notifications",
+        ).apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "status" -> result.success(GymiauNoticeDelivery.enabledBySystem(this@MainActivity))
+                    // Only the explicit GymCats enable button calls this method.
+                    "requestPermission" -> requestNotificationsPermission(result)
+                    "publish" -> result.success(
+                        GymiauNoticeDelivery.publish(this@MainActivity, call.argument<List<*>>("items").orEmpty()),
+                    )
+                    "preparePush" -> GymiauPushDevice.prepare(this@MainActivity, call.argument("user"), result)
+                    "activatePush" -> result.success(
+                        GymiauPushDevice.activate(this@MainActivity, call.argument("user"), call.argument("device")),
+                    )
+                    "clear" -> {
+                        GymiauPushDevice.clear(this@MainActivity)
+                        GymiauNoticeDelivery.clear(this@MainActivity)
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
         backupPicker.bind(flutterEngine.dartExecutor.binaryMessenger)
+        mediaBridge = MiauMediaBridge(this, flutterEngine.dartExecutor.binaryMessenger)
+        // Optional integration cannot prevent the main activity from opening.
+        try {
+            val bridge = FitnessBridge(this)
+            bridge.bind(flutterEngine.dartExecutor.binaryMessenger)
+            fitnessBridge = bridge
+        } catch (error: LinkageError) {
+            android.util.Log.w("MiauStartup", "Fitness bridge unavailable: " + error.javaClass.simpleName)
+        } catch (error: Exception) {
+            android.util.Log.w("MiauStartup", "Fitness bridge unavailable: " + error.javaClass.simpleName)
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "miau_treino/app_info")
             .setMethodCallHandler { call, result ->
                 if (call.method != "getVersion") {
@@ -96,30 +230,61 @@ class MainActivity : FlutterActivity() {
                     ),
                 )
             }
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, notificationChannel)
-            .setMethodCallHandler { call, result ->
-                when (call.method) {
-                    "scheduleRestFinished" -> {
-                        val id = call.argument<String>("id")
-                        val deadline = call.argument<Number>("deadline")?.toLong()
-                        if (id == null || deadline == null) {
-                            result.error("invalid_rest", "Descanso inválido.", null)
-                        } else {
-                            RestAlarm.schedule(this, id, deadline)
-                            result.success(null)
-                        }
-                    }
-                    "cancelRestFinished", "deliverRestFinished" -> {
-                        val id = call.argument<String>("id")
-                        if (id != null) {
-                            if (call.method == "cancelRestFinished") RestAlarm.cancel(this, id)
-                            else RestAlarm.deliver(this, id)
-                        }
+        workoutChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, notificationChannel)
+        if (!workoutReceiverRegistered) {
+            ContextCompat.registerReceiver(
+                this,
+                workoutActionReceiver,
+                IntentFilter().apply {
+                    addAction(WorkoutStatusNotice.SERIES_ACTION)
+                    addAction(WorkoutStatusNotice.SKIP_ACTION)
+                    addDataScheme("miau-treino")
+                },
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            workoutReceiverRegistered = true
+        }
+        workoutChannel?.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "cancelWorkoutStatus" -> {
+                    workoutStatus.cancel()
+                    result.success(null)
+                }
+                "showWorkoutStatus" -> {
+                    result.success(
+                        workoutStatus.show(
+                            call.argument<Number>("started")?.toLong() ?: 0L,
+                            call.argument<Number>("rest")?.toLong() ?: 0L,
+                            call.argument<String>("setKey").orEmpty(),
+                            call.argument<String>("workoutName").orEmpty(),
+                            call.argument<String>("exerciseName").orEmpty(),
+                            call.argument<Boolean>("canSkipRest") ?: false,
+                        ) { deadline ->
+                            workoutChannel?.invokeMethod("workoutAction", "elapsed:$deadline")
+                        },
+                    )
+                }
+                "scheduleRestFinished" -> {
+                    val id = call.argument<String>("id")
+                    val deadline = call.argument<Number>("deadline")?.toLong()
+                    if (id == null || deadline == null) {
+                        result.error("invalid_rest", "Descanso inválido.", null)
+                    } else {
+                        RestAlarm.schedule(this, id, deadline)
                         result.success(null)
                     }
-                    else -> result.notImplemented()
                 }
+                "cancelRestFinished", "deliverRestFinished" -> {
+                    val id = call.argument<String>("id")
+                    if (id != null) {
+                        if (call.method == "cancelRestFinished") RestAlarm.cancel(this, id)
+                        else RestAlarm.deliver(this, id)
+                    }
+                    result.success(null)
+                }
+                else -> result.notImplemented()
             }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -133,6 +298,29 @@ class MainActivity : FlutterActivity() {
                     }
                     "supportsWorkoutNotifications" -> result.success(true)
                     "requestNotificationsPermission" -> requestNotificationsPermission(result)
+                    "canRequestWorkoutNotifications" -> result.success(canRequestWorkoutNotifications())
+                    "appNotificationsAllowed" -> result.success(
+                        getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() == true,
+                    )
+                    "openWorkoutNotificationSettings" -> {
+                        try {
+                            workoutStatus.openSettings()
+                            result.success(null)
+                        } catch (_: ActivityNotFoundException) {
+                            result.error("settings_unavailable", "Configurações indisponíveis.", null)
+                        }
+                    }
+                    "openAppNotificationSettings" -> {
+                        try {
+                            startActivity(
+                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
+                            )
+                            result.success(null)
+                        } catch (_: ActivityNotFoundException) {
+                            result.error("settings_unavailable", "Configurações indisponíveis.", null)
+                        }
+                    }
                     "needsRestAlarmPermission" -> result.success(!RestAlarm.canScheduleExactly(this))
                     "openRestAlarmSettings" -> {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
@@ -194,6 +382,15 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    private fun canRequestWorkoutNotifications(): Boolean {
+        if (Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        ) return false
+        val asked = getSharedPreferences("miau_permissions", Context.MODE_PRIVATE)
+            .getBoolean("notification_prompted", false)
+        return !asked || shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
     private fun requestNotificationsPermission(result: MethodChannel.Result) {
         if (Build.VERSION.SDK_INT < 33 ||
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -206,6 +403,8 @@ class MainActivity : FlutterActivity() {
             return
         }
         permissionResult = result
+        getSharedPreferences("miau_permissions", Context.MODE_PRIVATE)
+            .edit().putBoolean("notification_prompted", true).apply()
         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
     }
 
@@ -226,65 +425,31 @@ class MainActivity : FlutterActivity() {
 
     private fun checkForUpdate(result: MethodChannel.Result) {
         executor.execute {
-            var connection: HttpURLConnection? = null
             try {
-                connection = URL(LATEST_RELEASE_URL).openConnection() as HttpURLConnection
-                connection.connectTimeout = 10000
-                connection.readTimeout = 10000
-                connection.useCaches = false
-                connection.setRequestProperty("Cache-Control", "no-cache")
-                connection.setRequestProperty("Accept", "application/vnd.github+json")
-                connection.setRequestProperty("User-Agent", "Miau-Treino-Android")
-                val httpStatus = connection.responseCode
-                if (httpStatus != HttpURLConnection.HTTP_OK) {
-                    val code = when (httpStatus) {
-                        403, 429 -> "rate_limited"
-                        404 -> "release_unavailable"
-                        else -> "network_error"
-                    }
-                    mainHandler.post { result.error(code, "GitHub HTTP $httpStatus", null) }
-                    return@execute
-                }
-                val payload = connection.inputStream.bufferedReader().use { it.readText() }
-                val release = JSONObject(payload)
-                val tag = release.optString("tag_name")
-                val assets = release.optJSONArray("assets")
-                var apkUrl: String? = null
-                if (assets != null) {
-                    for (index in 0 until assets.length()) {
-                        val asset = assets.optJSONObject(index) ?: continue
-                        if (asset.optString("name") == APK_ASSET_NAME) {
-                            apkUrl = asset.optString("browser_download_url")
-                            break
-                        }
-                    }
-                }
-                if (!tag.matches(Regex("v[0-9]+[.][0-9]+[.][0-9]+")) ||
-                    apkUrl.isNullOrBlank() || !isTrustedReleaseUrl(apkUrl) ||
-                    apkUrl != "https://github.com/claralimasilva/miau-treino/releases/download/$tag/$APK_ASSET_NAME") {
-                    throw IllegalStateException("missing_apk")
-                }
+                val prefs = getSharedPreferences("miau_updates", Context.MODE_PRIVATE)
+                val release = AndroidUpdateManifestSource(prefs).latest()
                 val currentVersion = packageManager.getPackageInfo(packageName, 0).versionName ?: "0.0.0"
-                val available = compareVersions(tag.removePrefix("v"), currentVersion) > 0
                 val response = mapOf(
-                    "available" to available,
-                    "tag" to tag,
+                    "available" to (compareVersions(release.tag.removePrefix("v"), currentVersion) > 0),
+                    "tag" to release.tag,
                     "currentVersion" to currentVersion,
-                    "downloadUrl" to apkUrl,
-                    "notes" to if (release.isNull("body")) "" else release.optString("body")
+                    "downloadUrl" to release.apkUrl,
+                    "notes" to release.notes
                 )
                 mainHandler.post { result.success(response) }
-            } catch (error: Exception) {
-                val code = if (error.message == "missing_apk") "missing_apk" else "network_error"
-                mainHandler.post { result.error(code, error.message ?: "Falha ao consultar GitHub Releases.", null) }
-            } finally {
-                connection?.disconnect()
+            } catch (error: UpdateManifestException) {
+                mainHandler.post { result.error(error.code, error.message, null) }
+            } catch (_: Exception) {
+                mainHandler.post { result.error("network_error", "Falha ao consultar a versão publicada.", null) }
             }
         }
     }
 
     private fun clearLocalAppData() {
+        FitnessWork.stop(this)
         RestAlarm.clear(this)
+        GymiauPushDevice.clear(this)
+        GymiauNoticeDelivery.clear(this, reset = true)
         WorkoutReminder.configure(this, null)
         val downloads = getSharedPreferences("miau_updates", Context.MODE_PRIVATE)
         val downloadId = downloads.getLong("download_id", -1L)
@@ -457,15 +622,31 @@ class MainActivity : FlutterActivity() {
         return 0
     }
 
+    override fun onStart() {
+        FitnessWork.setForeground(true)
+        super.onStart()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        FitnessWork.setForeground(false)
+    }
+
     override fun onResume() {
         super.onResume()
-        WorkoutReminder.ensureScheduled(this)
+        mediaBridge?.refresh()
+        try {
+            WorkoutReminder.ensureScheduled(this)
+        } catch (error: RuntimeException) {
+            android.util.Log.w("MiauStartup", "Reminder unavailable: " + error.javaClass.simpleName)
+        }
     }
 
     override fun onDestroy() {
         pendingInstall?.second?.error("install_failed", null, null)
         pendingInstall = null
         backupPicker.close()
+        fitnessBridge?.close()
         executor.shutdownNow()
         super.onDestroy()
     }
@@ -473,8 +654,5 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val REQUEST_NOTIFICATIONS = 8401
         private const val REQUEST_INSTALL_PERMISSION = 8402
-        private const val LATEST_RELEASE_URL =
-            "https://api.github.com/repos/claralimasilva/miau-treino/releases/latest"
-        private const val APK_ASSET_NAME = "miau-treino.apk"
     }
 }

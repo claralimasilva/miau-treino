@@ -9,7 +9,9 @@ void main() {
   testWidgets('segue as mudanças de tema do celular com o app aberto', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      'miau_treino_name_prompted_v1': true,
+    });
     await initializeDateFormatting('pt_BR');
     final platform = tester.binding.platformDispatcher;
     addTearDown(platform.clearPlatformBrightnessTestValue);

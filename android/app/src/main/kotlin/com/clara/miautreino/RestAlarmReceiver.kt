@@ -13,11 +13,12 @@ import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
+import org.json.JSONObject
 
 class RestAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.data?.schemeSpecificPart ?: return
-        RestAlarm.deliver(context, id)
+        RestAlarm.deliverFromReceiver(context, id)
     }
 }
 
@@ -63,6 +64,29 @@ internal object RestAlarm {
         if (deadline > System.currentTimeMillis()) schedule(context, id, deadline)
     }
 
+    // Restore only the existing pending token, never recreate a consumed
+    // alarm from an old session (the receiver or Flutter may already have delivered it).
+    fun restoreAfterBootOrClockChange(context: Context) {
+        val preferences = preferences(context)
+        val id = preferences.getString(PENDING_REST, null) ?: return
+        val deadline = preferences.getLong(PENDING_DEADLINE, 0L)
+        val flutter = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+        val session = runCatching {
+            JSONObject(flutter.getString("flutter.miau_treino_active_session_v1", null) ?: "")
+        }.getOrNull()
+        if (flutter.contains("flutter.miau_treino_restore_journal_v1") ||
+            !flutter.getBoolean("flutter.miau_notifications_enabled", false) ||
+            session?.optString("restNotificationId") != id ||
+            restDeadlineFromSession(session) != deadline) {
+            cancel(context, id)
+            return
+        }
+        val now = System.currentTimeMillis()
+        if (deadline > now) schedule(context, id, deadline)
+        else if (now - deadline <= 60_000L) deliver(context, id)
+        else cancel(context, id)
+    }
+
     fun cancel(context: Context, id: String) {
         consume(context, id)
     }
@@ -73,7 +97,36 @@ internal object RestAlarm {
         manager.cancel(NOTIFICATION_ID)
     }
 
+    fun deliverFromReceiver(context: Context, id: String) {
+        val pending = preferences(context)
+        if (pending.getString(PENDING_REST, null) != id) return
+        val scheduled = pending.getLong(PENDING_DEADLINE, 0L)
+        val flutter = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+        val session = runCatching {
+            JSONObject(flutter.getString("flutter.miau_treino_active_session_v1", null) ?: "")
+        }.getOrNull()
+        // The app commits the session first. An old broadcast can race the
+        // replacement schedule, or arrive after the app dies in that gap.
+        if (session != null && session.optString("restNotificationId") == id &&
+            !flutter.contains("flutter.miau_treino_restore_journal_v1")) {
+            val saved = restDeadlineFromSession(session) ?: 0L
+            if (saved > scheduled && saved > System.currentTimeMillis()) {
+                schedule(context, id, saved)
+                return
+            }
+        }
+        deliver(context, id)
+    }
+
     fun deliver(context: Context, id: String) {
+        val pending = preferences(context)
+        if (pending.getString(PENDING_REST, null) != id) return
+        val deadline = pending.getLong(PENDING_DEADLINE, 0L)
+        // Clock changes or a previously queued callback must not deliver early.
+        if (deadline > System.currentTimeMillis()) {
+            schedule(context, id, deadline)
+            return
+        }
         if (!consume(context, id)) return
         if (
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -118,7 +171,6 @@ internal object RestAlarm {
         }
         val openApp = Intent(context, MainActivity::class.java)
             .setAction(Intent.ACTION_MAIN)
-            .addCategory(Intent.CATEGORY_LAUNCHER)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val openAppOnTap = PendingIntent.getActivity(
             context,
@@ -130,6 +182,8 @@ internal object RestAlarm {
             NOTIFICATION_ID,
             builder
                 .setSmallIcon(R.drawable.ic_notification)
+                .setLargeIcon(MiauNotificationIcon.create(context))
+                .setColor(0xFFD84678.toInt())
                 .setContentTitle("Descanso concluído")
                 .setContentText("Hora de continuar o treino!")
                 .setContentIntent(openAppOnTap)

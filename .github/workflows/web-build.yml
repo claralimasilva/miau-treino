@@ -7,8 +7,14 @@ on:
     branches: [main]
     types: [completed]
   workflow_dispatch:
+    inputs:
+      refresh_release_metadata:
+        description: Publish the latest Android release manifest with the tested web build
+        type: boolean
+        default: false
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: flutter-web-${{ github.event.pull_request.number || 'main' }}
   cancel-in-progress: true
@@ -30,24 +36,58 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
+          REFRESH: ${{ inputs.refresh_release_metadata }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           build=true
-          if [[ "$EVENT" == pull_request ]] && git diff --quiet "$BASE" "$HEAD" -- lib web assets scripts android/app/src/main/res pubspec.yaml pubspec.lock .github/workflows/web-build.yml; then
+          # Compare with the merge commit being tested. A missing/bad ref or a
+          # diff error is not proof of no changes and keeps full validation.
+          if [[ "$EVENT" == pull_request ]] && git diff --quiet "$BASE" HEAD -- lib web assets scripts android/app/src/main/res pubspec.yaml pubspec.lock .github/workflows/web-build.yml; then
             build=false
           fi
           if [[ "$EVENT" == workflow_run ]] && [[ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]]; then
             build=false
           fi
+          if [[ "$EVENT" == workflow_dispatch && "$REFRESH" == true ]]; then
+            current="$(git rev-parse HEAD)"
+            if [[ "$current" != "$(git rev-parse origin/main)" ]] || [[ "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/quality-checks.yml/runs?head_sha=$current&event=push&status=success" --jq '.total_count')" == 0 ]]; then
+              build=false
+            fi
+          fi
+          chrome="$build"
+          if [[ "$EVENT" == pull_request && "$build" == false ]] &&
+            ! git diff --quiet "$BASE" HEAD -- \
+              test/cloud_session_persistence_test.dart test/cloud_client_test.dart \
+              test/browser_backup_test.dart test/cloud_merge_test.dart \
+              test/gymiau_media_test.dart test/gymiau_posts_test.dart \
+              test/gymiau_feed_test.dart test/gymiau_interactions_test.dart test/today_workout_preview_test.dart \
+              test/gymiau_feed_keyboard_test.dart test/gymiau_recent_comments_test.dart test/gymiau_reaction_list_test.dart \
+              test/support/ test/flutter_test_config.dart dart_test.yaml; then
+            chrome=true
+          fi
+          if [[ "$build" == false ]]; then
+            echo "Skipping web build and artifact upload (outside build scope)."
+          fi
+          if [[ "$chrome" == false ]]; then
+            echo "Skipping Chrome tests (outside browser test scope)."
+          fi
           echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "chrome=$chrome" >> "$GITHUB_OUTPUT"
       - uses: subosito/flutter-action@v2
-        if: steps.scope.outputs.build == 'true'
+        if: steps.scope.outputs.chrome == 'true'
         with:
           flutter-version: '3.50.3'
           cache: true
       - run: flutter pub get
-        if: steps.scope.outputs.build == 'true'
+        if: steps.scope.outputs.chrome == 'true'
+      - name: Validate Dart formatting and lockfile before Web checks
+        if: github.event_name == 'pull_request' && steps.scope.outputs.chrome == 'true'
+        run: bash scripts/ci_flutter_preflight.sh
+      - name: Verify account, sync and backup on the browser platform
+        if: steps.scope.outputs.chrome == 'true'
+        timeout-minutes: 5
+        run: flutter test --no-pub --platform chrome test/cloud_session_persistence_test.dart test/cloud_client_test.dart test/browser_backup_test.dart test/cloud_merge_test.dart test/gymiau_media_test.dart test/gymiau_posts_test.dart test/gymiau_feed_test.dart test/gymiau_interactions_test.dart test/today_workout_preview_test.dart test/gymiau_feed_keyboard_test.dart test/gymiau_recent_comments_test.dart test/gymiau_reaction_list_test.dart
       - name: Prepare web icons
         if: steps.scope.outputs.build == 'true'
         run: |
@@ -55,12 +95,24 @@ jobs:
           python scripts/prepare_web.py icons
       - run: flutter build web --release --base-href /miau-treino/ --no-web-resources-cdn --dart-define=MIAU_WEB_BUILD=$(git rev-parse --short HEAD)
         if: steps.scope.outputs.build == 'true'
+      - name: Prepare latest published Android version metadata
+        if: steps.scope.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
+          python scripts/android_version_manifest.py published --releases "$RUNNER_TEMP/releases.json" --output build/web/version.json
+          python -m unittest discover -s scripts -p 'test_android_version_manifest.py'
+
       - name: Prepare offline cache and validate generated assets
         if: steps.scope.outputs.build == 'true'
         run: |
           python scripts/prepare_web.py manifest
           node --check build/web/miau-sw.js
           node --check build/web/pwa-register.js
+          node --check build/web/gymiau-media.js
+          node --check build/web/miau-push.js
           node scripts/test_web_worker.cjs
           node scripts/test_pwa_install.cjs
       - uses: actions/upload-artifact@v4
@@ -70,11 +122,11 @@ jobs:
           path: build/web
           if-no-files-found: error
       - uses: actions/upload-pages-artifact@v3
-        if: steps.scope.outputs.build == 'true' && github.event_name == 'workflow_run'
+        if: steps.scope.outputs.build == 'true' && (github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && inputs.refresh_release_metadata && github.ref == 'refs/heads/main'))
         with:
           path: build/web
   deploy:
-    if: github.event_name == 'workflow_run' && needs.web-build.outputs.build == 'true'
+    if: needs.web-build.outputs.build == 'true' && (github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && inputs.refresh_release_metadata && github.ref == 'refs/heads/main'))
     needs: web-build
     runs-on: ubuntu-latest
     permissions:
@@ -89,7 +141,7 @@ jobs:
         id: latest
         env:
           GH_TOKEN: ${{ github.token }}
-          EXPECTED: ${{ github.event.workflow_run.head_sha }}
+          EXPECTED: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
           current="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
           echo "current=$([[ "$current" == "$EXPECTED" ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
@@ -106,3 +158,4 @@ jobs:
           curl --fail --retry 5 --retry-all-errors "${SITE%/}/" | grep -F 'Miau Treino'
           curl --fail --retry 5 --retry-all-errors "${SITE%/}/manifest.json" | python -m json.tool
           curl --fail --retry 5 --retry-all-errors "${SITE%/}/miau-sw.js" | grep -F 'miau-treino-pwa-'
+          curl --fail --retry 5 --retry-all-errors "${SITE%/}/version.json" | python -m json.tool

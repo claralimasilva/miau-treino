@@ -12,7 +12,10 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   http: 1.5.0
+  crypto: 3.0.8
   file_selector: ^1.1.0
+  image_picker: 1.2.4
+  image: 4.13.1
   web: 1.1.2
   flutter_secure_storage: 11.2.0
   clock: ^1.1.3
@@ -31,10 +34,15 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/gatos/
+    - assets/images/exercicios/avaliacoes/
+    - assets/images/exercicios/gatinhos/
     - assets/images/patinha-treino.png
+    - assets/images/gymiau-navigation.png
+    - assets/images/gymiau-reactions/
     - assets/images/miau-treino-logo.webp
     - assets/fonts/Quicksand-OFL.txt
     - assets/fonts/Nunito-OFL.txt
+    - android/app/src/main/res/raw/miau_alerta.wav
   fonts:
     - family: Quicksand
       fonts:

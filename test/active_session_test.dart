@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:miau_treino/active_session.dart';
@@ -24,13 +27,20 @@ ActiveSession _session({
 
 Future<SharedPreferences> _prefs() => SharedPreferences.getInstance();
 
-Future<void> _openApp(WidgetTester tester, {ActiveSession? saved}) async {
+Future<void> _openApp(
+  WidgetTester tester, {
+  ActiveSession? saved,
+  String? savedRaw,
+  bool? notificationsEnabled = false,
+}) async {
   SharedPreferences.setMockInitialValues({
     'miau_treino_name_prompted_v1': true,
     'miau_notifications_offered': true,
-    'miau_notifications_enabled': false,
+    if (notificationsEnabled != null)
+      'miau_notifications_enabled': notificationsEnabled,
     'miau_automatic_updates_enabled': false,
-    if (saved != null) TrainingStore.activeSessionKey: saved.encode(),
+    if (saved != null || savedRaw != null)
+      TrainingStore.activeSessionKey: savedRaw ?? saved!.encode(),
   });
   tester.platformDispatcher.accessibilityFeaturesTestValue =
       const FakeAccessibilityFeatures(disableAnimations: true);
@@ -86,6 +96,80 @@ void main() {
     expect(decoded.hasProgress, isTrue);
   });
 
+  testWidgets('cold start resumes a legacy widget-backed workout', (
+    tester,
+  ) async {
+    final started = DateTime.now().subtract(const Duration(minutes: 2));
+    final restEnd = DateTime.now().add(const Duration(minutes: 1));
+    final session = ActiveSession(
+      id: 'legacy-upgrade',
+      workout: _workout,
+      started: started,
+      completed: const [3, 1, 0],
+      exerciseIndex: 1,
+      lastActivity: started.add(const Duration(minutes: 1)),
+      restEndsAt: restEnd,
+      restNotificationId: 'rest-legacy',
+    );
+    final legacy = jsonDecode(session.encode()) as Map<String, dynamic>;
+    legacy.remove('restDeadlineMs');
+    legacy['widget'] = {'deadline': restEnd.millisecondsSinceEpoch};
+    await _openApp(tester, savedRaw: jsonEncode(legacy));
+    expect(find.text('Treino em andamento'), findsOneWidget);
+    await tester.tap(find.text('Continuar treino'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pular descanso'), findsOneWidget);
+    final prefs = await _prefs();
+    final raw = prefs.getString(TrainingStore.activeSessionKey)!;
+    final stored = jsonDecode(raw) as Map<String, dynamic>;
+    expect(stored.containsKey('widget'), isFalse);
+    expect(stored['restDeadlineMs'], restEnd.millisecondsSinceEpoch);
+    expect(ActiveSession.tryDecode(raw)!.completed, [3, 1, 0]);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  test('timed exercise deadlines survive a session round trip', () {
+    final started = DateTime(2026, 12, 16, 10);
+    final deadline = started.add(const Duration(seconds: 20));
+    final session = ActiveSession(
+      workout: const Workout(
+        id: 'timer',
+        name: 'Tempo',
+        exercises: [
+          Exercise(
+            id: 'wall',
+            name: 'Parede',
+            focus: 'Coxas',
+            durationSeconds: 20,
+          ),
+        ],
+      ),
+      started: started,
+      completed: const [0],
+      exerciseIndex: 0,
+      timedDeadlines: {'wall': deadline, 'missing': deadline},
+    );
+    final restored = ActiveSession.tryDecode(session.encode())!;
+    expect(restored.timedDeadlines, {'wall': deadline});
+  });
+
+  test('whole-exercise undo retains prior progress across reopening', () {
+    final exercise = _workout.exercises.first;
+    final session = ActiveSession(
+      workout: _workout,
+      started: DateTime(2026, 12, 16),
+      completed: [
+        exercise.completionCount,
+        ..._workout.exercises.skip(1).map((_) => 0),
+      ],
+      exerciseIndex: 0,
+      beforeCheck: {exercise.id: 1, 'missing': 1},
+    );
+    expect(ActiveSession.tryDecode(session.encode())!.beforeCheck, {
+      exercise.id: 1,
+    });
+  });
+
   test('a session that does not match its workout is not resumed', () {
     final broken = ActiveSession(
       workout: _workout,
@@ -112,6 +196,70 @@ void main() {
     await store.load();
     expect(store.activeSession, isNull);
     expect((await _prefs()).getString(TrainingStore.activeSessionKey), isNull);
+  });
+
+  testWidgets('workout notice retries when returning to the app', (
+    tester,
+  ) async {
+    const channel = MethodChannel('com.clara.miautreino/workout_notifications');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final requests = <MethodCall>[];
+    workoutNotificationSupportOverride = true;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method != 'showWorkoutStatus') return null;
+      requests.add(call);
+      return requests.length > 1;
+    });
+    addTearDown(() {
+      workoutNotificationSupportOverride = null;
+      messenger.setMockMethodCallHandler(channel, null);
+    });
+    await _openApp(tester, notificationsEnabled: null);
+    await tester.tap(find.text('Começar treino'));
+    await tester.pumpAndSettle();
+    expect(requests, hasLength(1));
+    expect(requests.single.arguments['workoutName'], 'Treino A');
+    expect(requests.single.arguments['exerciseName'], 'Agachamento sumô');
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+
+    expect(requests, hasLength(2));
+    expect(requests.last.arguments, requests.first.arguments);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('quick load buttons adjust by half a kilogram', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(430, 900);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await _openApp(tester);
+    await tester.tap(find.text('Começar treino'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Agachamento sumô'));
+    await tester.pumpAndSettle();
+    final edit = find.text('Alterar carga');
+    await tester.ensureVisible(edit);
+    await tester.tap(edit);
+    await tester.pumpAndSettle();
+
+    Finder loadButton(String tooltip) => find.byWidgetPredicate(
+      (widget) => widget is IconButton && widget.tooltip == tooltip,
+    );
+    final increase = loadButton('Aumentar Carga');
+    await tester.ensureVisible(increase);
+    await tester.tap(increase.hitTestable());
+    await tester.pump();
+    expect(find.text('10,5 kg'), findsOneWidget);
+
+    final decrease = loadButton('Diminuir Carga');
+    await tester.ensureVisible(decrease);
+    await tester.tap(decrease.hitTestable());
+    await tester.pump();
+    expect(find.text('10 kg'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('progress is saved while training and cleared when finished', (
