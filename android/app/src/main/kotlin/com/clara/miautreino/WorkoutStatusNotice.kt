@@ -24,6 +24,25 @@ internal class WorkoutStatusNotice(private val context: Context) {
     private var restDeadline = 0L
     private val restHandler = Handler(Looper.getMainLooper())
     private var restEndTask: Runnable? = null
+    private data class Snapshot(
+        val started: Long, val rest: Long, val nextSet: String,
+        val workoutName: String, val exerciseName: String, val canSkipRest: Boolean,
+        val onRestEnd: (Long) -> Unit,
+    )
+    private var snapshot: Snapshot? = null
+
+    /** Keep the latest status while visible; only post it once the app leaves the screen. */
+    fun onVisibilityChanged(visible: Boolean) {
+        if (visible) {
+            restEndTask?.let { restHandler.removeCallbacks(it) }
+            restEndTask = null
+            // Do not invalidate the click nonce here: a finish action may have
+            // launched this Activity just before onStart/onNewIntent.
+            manager.cancel(TAG, ID)
+        } else {
+            snapshot?.let(::post)
+        }
+    }
 
     /** Importance is immutable on an existing channel; keep the old channel's
      * opt-out and quiet preferences when creating the replacement. */
@@ -74,8 +93,24 @@ internal class WorkoutStatusNotice(private val context: Context) {
         canSkipRest: Boolean,
         onRestEnd: (Long) -> Unit,
     ): Boolean {
+        if (started <= 0L) {
+            cancel()
+            return false
+        }
+        val next = Snapshot(started, rest, nextSet, workoutName, exerciseName, canSkipRest, onRestEnd)
+        snapshot = next
+        if (WorkoutNotificationVisibility.isVisible) {
+            manager.cancel(TAG, ID)
+            return true // Snapshot accepted; intentionally no notification.
+        }
+        return post(next)
+    }
+
+    private fun post(status: Snapshot): Boolean {
         restEndTask?.let { restHandler.removeCallbacks(it) }
         restEndTask = null
+        if (WorkoutNotificationVisibility.isVisible) return true
+        val (started, rest, nextSet, workoutName, exerciseName, canSkipRest, onRestEnd) = status
         if (started <= 0L || (Build.VERSION.SDK_INT >= 33 &&
                 context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
         ) return false
@@ -86,6 +121,11 @@ internal class WorkoutStatusNotice(private val context: Context) {
                 it.notification.channelId == LEGACY_CHANNEL }) manager.cancel(TAG, ID)
         if (manager.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) return false
         val now = System.currentTimeMillis()
+        if (rest > 0L && rest <= now) {
+            // Let Flutter advance an elapsed rest before showing the next state.
+            onRestEnd(rest)
+            return true
+        }
         val resting = rest > now
         val elapsed = DateUtils.formatElapsedTime((now - started).coerceAtLeast(0L) / 1000L)
         val key = UUID.randomUUID().toString()
@@ -172,6 +212,7 @@ internal class WorkoutStatusNotice(private val context: Context) {
     }
 
     fun cancel() {
+        snapshot = null
         restEndTask?.let { restHandler.removeCallbacks(it) }
         restEndTask = null
         nonce = null

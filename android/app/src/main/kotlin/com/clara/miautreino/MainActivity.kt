@@ -11,6 +11,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
@@ -672,7 +673,15 @@ class MainActivity : FlutterActivity() {
         return 0
     }
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        WorkoutNotificationVisibility.started()
+        super.onCreate(savedInstanceState)
+    }
+
     override fun onStart() {
+        WorkoutNotificationVisibility.started()
+        workoutStatus.onVisibilityChanged(true)
+        RestAlarm.dismissNotice(this)
         FitnessWork.setForeground(true)
         super.onStart()
     }
@@ -680,6 +689,9 @@ class MainActivity : FlutterActivity() {
     override fun onStop() {
         super.onStop()
         FitnessWork.setForeground(false)
+        if (WorkoutNotificationVisibility.stopped(isChangingConfigurations)) {
+            workoutStatus.onVisibilityChanged(false)
+        }
     }
 
     override fun onResume() {

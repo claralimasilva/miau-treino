@@ -11,6 +11,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import org.json.JSONObject
@@ -95,6 +96,10 @@ internal object RestAlarm {
 
     fun clear(context: Context) {
         preferences(context).getString(PENDING_REST, null)?.let { cancel(context, it) }
+        dismissNotice(context)
+    }
+
+    fun dismissNotice(context: Context) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.cancel(NOTIFICATION_ID)
     }
@@ -188,6 +193,29 @@ internal object RestAlarm {
             }
         } else {
             CHANNEL_ID
+        }
+
+        if (WorkoutNotificationVisibility.isVisible) {
+            // The in-app timer already advances the exercise. Keep the sound,
+            // but never post a system card while the app is on screen.
+            if (manager.areNotificationsEnabled()) {
+                val channel = manager.getNotificationChannel(channelId)
+                val interruption = manager.currentInterruptionFilter
+                val allowedByDnd = interruption == NotificationManager.INTERRUPTION_FILTER_ALL ||
+                    (interruption == NotificationManager.INTERRUPTION_FILTER_PRIORITY &&
+                        channel?.canBypassDnd() == true)
+                if (channel != null && channel.importance >= NotificationManager.IMPORTANCE_DEFAULT &&
+                    channel.sound != null && allowedByDnd) {
+                    runCatching {
+                        RingtoneManager.getRingtone(context.applicationContext, channel.sound)?.apply {
+                            audioAttributes = channel.audioAttributes ?: AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_NOTIFICATION).build()
+                            play()
+                        }
+                    }
+                }
+            }
+            return
         }
 
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
