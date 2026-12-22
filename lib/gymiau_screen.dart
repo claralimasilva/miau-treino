@@ -1,5 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 
 import 'cloud_auto.dart';
@@ -11,6 +12,7 @@ import 'gymiau_my_posts.dart';
 import 'gymiau_feed.dart';
 import 'gymiau_notices.dart';
 import 'gymiau_system_notices.dart';
+import 'gymiau_web_push.dart';
 import 'gymiau_posts.dart';
 import 'gymiau_view_cache.dart';
 import 'gymiau_avatar.dart';
@@ -307,9 +309,8 @@ class _GymiauScreenState extends State<GymiauScreen> {
     trainingCloudBusy = true;
     List<dynamic>? members;
     try {
-      final data = await GymiauClient(
-        _cloud,
-      ).request(user, 'members', {'id': group.id});
+      final data = await GymiauClient(_cloud)
+          .request(user, 'members', {'id': group.id});
       members = data['members'] as List;
     } catch (error) {
       _error = error is CloudFailure
@@ -599,11 +600,13 @@ class _GymiauScreenState extends State<GymiauScreen> {
                           ),
                           disable: () => gymiauSystemNotices.disable(
                             user,
-                            unregister: (device) => GymiauNoticeClient(
-                              _cloud,
-                            ).setAndroidPush(user, device, null),
+                            unregister: (device) =>
+                                GymiauNoticeClient(_cloud)
+                                    .setAndroidPush(user, device, null),
                           ),
                         )
+                      : kIsWeb
+                      ? (_) => GymiauWebPushSettings(user: user)
                       : null,
                 ),
               IconButton(
@@ -732,9 +735,9 @@ class _GymiauScreenState extends State<GymiauScreen> {
                               children: [
                                 Text(
                                   group.name,
-                                  style: Theme.of(
-                                    context,
-                                  ).textTheme.titleMedium,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleMedium,
                                 ),
                                 Text(
                                   group.owner

@@ -15,6 +15,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.view.WindowManager
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -27,6 +28,22 @@ class MainActivity : FlutterActivity() {
     private val backupPicker = BackupDocumentPicker(this)
     private var fitnessBridge: FitnessBridge? = null
     private var mediaBridge: MiauMediaBridge? = null
+    private var screenAwakeChannel: MethodChannel? = null
+    private var screenAwakeResumed = false
+
+    private fun setWorkoutScreenAwake(active: Boolean) {
+        if (active && screenAwakeResumed) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    override fun onPause() {
+        screenAwakeResumed = false
+        setWorkoutScreenAwake(false)
+        super.onPause()
+    }
 
     @Deprecated("Used by the Android document picker")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -66,6 +83,13 @@ class MainActivity : FlutterActivity() {
     private var gymiauInviteChannel: MethodChannel? = null
     private var gymiauNoticeChannel: MethodChannel? = null
     private var pendingGymiauInvite: String? = null
+    private var pendingGymiauNotice: Map<String, String>? = null
+
+    private fun acceptGymiauNotice(incoming: Intent?) {
+        val route = GymiauNoticeDelivery.consumeTap(this, incoming) ?: return
+        pendingGymiauNotice = route
+        gymiauNoticeChannel?.invokeMethod("gymiauNoticeAvailable", null)
+    }
     private var oauthChannel: MethodChannel? = null
     private var pendingOAuthCallback: String? = null
 
@@ -97,12 +121,16 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         acceptGymiauInvite(intent)
+        acceptGymiauNotice(intent)
         acceptOAuthCallback(intent)
         workoutStatus.consume(intent)?.let { workoutChannel?.invokeMethod("workoutAction", it) }
         setIntent(intent)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        setWorkoutScreenAwake(false)
+        screenAwakeChannel?.setMethodCallHandler(null)
+        screenAwakeChannel = null
         mediaBridge?.dispose()
         mediaBridge = null
         fitnessBridge?.unbind()
@@ -124,9 +152,25 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        screenAwakeChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.clara.miautreino/workout_screen_awake",
+        ).apply {
+            setMethodCallHandler { call, result ->
+                if (call.method != "setActive") {
+                    result.notImplemented()
+                } else if (call.arguments !is Boolean) {
+                    result.error("invalid_active", null, null)
+                } else {
+                    setWorkoutScreenAwake(call.arguments as Boolean)
+                    result.success(null)
+                }
+            }
+        }
         workoutStatus.cancel()
         GymiauNoticeDelivery.refreshChannelName(this)
         acceptGymiauInvite(intent)
+        acceptGymiauNotice(intent)
         acceptOAuthCallback(intent)
         oauthChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.clara.miautreino/oauth").apply {
             setMethodCallHandler { call, result ->
@@ -185,13 +229,19 @@ class MainActivity : FlutterActivity() {
                     // Only the explicit GymCats enable button calls this method.
                     "requestPermission" -> requestNotificationsPermission(result)
                     "publish" -> result.success(
-                        GymiauNoticeDelivery.publish(this@MainActivity, call.argument<List<*>>("items").orEmpty()),
+                        GymiauNoticeDelivery.publish(this@MainActivity, call.argument<List<*>>("items").orEmpty(), call.argument<String>("owner")),
                     )
+                    "takeGymiauNotice" -> {
+                        val route = pendingGymiauNotice
+                        pendingGymiauNotice = null
+                        result.success(route)
+                    }
                     "preparePush" -> GymiauPushDevice.prepare(this@MainActivity, call.argument("user"), result)
                     "activatePush" -> result.success(
                         GymiauPushDevice.activate(this@MainActivity, call.argument("user"), call.argument("device")),
                     )
                     "clear" -> {
+                        pendingGymiauNotice = null
                         GymiauPushDevice.clear(this@MainActivity)
                         GymiauNoticeDelivery.clear(this@MainActivity)
                         result.success(null)
@@ -633,6 +683,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onResume() {
+        screenAwakeResumed = true
         super.onResume()
         mediaBridge?.refresh()
         try {

@@ -9,6 +9,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import java.util.UUID
+import android.net.Uri
 
 // Shared display and deduplication for the push service and foreground inbox.
 
@@ -18,6 +20,9 @@ internal object GymiauNoticeDelivery {
     private const val TAG_PREFIX = "gymiau.notice."
     private const val TAP_REQUEST = 49301
     private const val NOTICE_ID = 49302
+    const val OPEN_NOTICE = "com.clara.miautreino.OPEN_GYMCATS_NOTICE"
+    private const val TICKET_PREFIX = "tap:"
+    private const val TICKET_TTL_MS = 86400000L
 
     private fun manager(context: Context) = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
@@ -40,7 +45,7 @@ internal object GymiauNoticeDelivery {
     }
 
     @Synchronized
-    fun publish(context: Context, raw: List<*>): List<String> {
+    fun publish(context: Context, raw: List<*>, owner: String? = null): List<String> {
         if (!enabledBySystem(context)) return emptyList()
         val manager = manager(context)
         // minSdk is 26. Create this channel only when the opted-in client publishes.
@@ -62,7 +67,7 @@ internal object GymiauNoticeDelivery {
                 continue
             }
             try {
-                manager.notify(TAG_PREFIX + notice.id, NOTICE_ID, notification(context, notice))
+                manager.notify(TAG_PREFIX + notice.id, NOTICE_ID, notification(context, notice, owner))
                 seen.add(notice.id)
                 delivered.add(notice.id)
                 acknowledged.add(notice.id)
@@ -77,10 +82,42 @@ internal object GymiauNoticeDelivery {
         return acknowledged.toList()
     }
 
-    private fun notification(context: Context, notice: GymiauNoticePolicy.Notice): Notification {
+    /** Ticket is private, bounded, single-use, and contains no group or post ID. */
+    @Synchronized
+    fun consumeTap(context: Context, incoming: Intent?): Map<String, String>? {
+        if (incoming == null || incoming.action != OPEN_NOTICE) return null
+        val ticket = incoming.data?.takeIf { it.scheme == "miau-gymcats-notice" }?.schemeSpecificPart
+        if (!GymiauPushDevice.isUuid(ticket)) return null
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val key = TICKET_PREFIX + ticket
+        val value = prefs.getString(key, null) ?: return null
+        if (!prefs.edit().remove(key).commit()) return null
+        val parts = value.split('|')
+        if (parts.size != 3 || !GymiauPushDevice.isUuid(parts[0]) ||
+            !GymiauPushDevice.isUuid(parts[1]) ||
+            (parts[2].toLongOrNull() ?: 0L) <= System.currentTimeMillis()) return null
+        return mapOf("owner" to parts[0], "notice" to parts[1])
+    }
+
+    private fun notification(context: Context, notice: GymiauNoticePolicy.Notice, owner: String?): Notification {
         val openApp = Intent(context, MainActivity::class.java)
             .setAction(Intent.ACTION_MAIN)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        if (GymiauPushDevice.isUuid(owner)) {
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val now = System.currentTimeMillis()
+            val entries = prefs.all.entries.filter { it.key.startsWith(TICKET_PREFIX) }
+            val editor = prefs.edit()
+            entries.filter { ((it.value as? String)?.substringAfterLast('|')?.toLongOrNull() ?: 0L) <= now }
+                .forEach { editor.remove(it.key) }
+            entries.sortedByDescending { (it.value as? String)?.substringAfterLast('|')?.toLongOrNull() ?: 0L }
+                .drop(159).forEach { editor.remove(it.key) }
+            val ticket = UUID.randomUUID().toString()
+            if (editor.putString(TICKET_PREFIX + ticket, "$owner|${notice.id}|${now + TICKET_TTL_MS}").commit()) {
+                openApp.action = OPEN_NOTICE
+                openApp.data = Uri.parse("miau-gymcats-notice:$ticket")
+            }
+        }
         val tap = PendingIntent.getActivity(context, TAP_REQUEST, openApp, PendingIntent.FLAG_IMMUTABLE)
         val publicVersion = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
@@ -111,6 +148,11 @@ internal object GymiauNoticeDelivery {
                 manager.cancel(notice.tag, notice.id)
             }
         }
-        if (reset) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (reset) prefs.edit().clear().apply() else {
+            val edit = prefs.edit()
+            prefs.all.keys.filter { it.startsWith(TICKET_PREFIX) }.forEach { edit.remove(it) }
+            edit.apply()
+        }
     }
 }

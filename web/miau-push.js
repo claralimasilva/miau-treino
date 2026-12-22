@@ -16,6 +16,31 @@
     const response = await cache.match(key);
     return response ? await response.json() : null;
   }
+  // The active worker consumes the pending click once, across app windows.
+  let gymiauNoticeListener = null;
+  navigator.serviceWorker?.addEventListener('message', async event => {
+    try {
+      const reg = await registration();
+      if (event.source !== reg.active || event.data?.type !== 'GYMIAU_NOTICE_AVAILABLE') return;
+      gymiauNoticeListener?.();
+    } catch (_) {}
+  });
+  window.miauSetGymiauNoticeListener = callback => { gymiauNoticeListener = callback; };
+  window.miauTakeGymiauNotice = async () => {
+    try {
+      const reg = await registration();
+      const channel = new MessageChannel();
+      return await new Promise(resolve => {
+        const timer = setTimeout(() => { channel.port1.close(); resolve('null'); }, 3000);
+        channel.port1.onmessage = event => {
+          clearTimeout(timer);
+          channel.port1.close();
+          resolve(JSON.stringify(event.data ?? null));
+        };
+        reg.active.postMessage({type: 'GYMIAU_TAKE_NOTICE'}, [channel.port2]);
+      });
+    } catch (_) { return 'null'; }
+  };
   window.miauPushSupported = supported;
   window.miauPushState = async () => {
     try {
@@ -51,7 +76,62 @@
       headers: {'Content-Type': 'application/json'}
     }));
   };
+  const socialKey = new URL('__gymcats_push_consent_v1__',scope).href;
+  const clickKey = new URL('__gymcats_notice_click_v1__',scope).href;
+  const epochKey = new URL('__gymcats_push_epoch_v1__',scope).href;
+  async function socialCommand(data){
+    const reg=await registration();
+    const channel=new MessageChannel();
+    return await new Promise(resolve=>{
+      const timer=setTimeout(()=>{channel.port1.close();resolve(null);},3000);
+      channel.port1.onmessage=event=>{clearTimeout(timer);channel.port1.close();resolve(event.data);};
+      reg.active.postMessage(data,[channel.port2]);
+    });
+  }
+  window.miauGymcatsPushState=async owner=>{
+    try{
+      const reg=await registration();
+      if(Notification.permission!=='granted'||!await reg.pushManager.getSubscription())return '';
+      return (await socialCommand({type:'GYMIAU_STATE',owner}))||'';
+    }catch(_){return '';}
+  };
+  window.miauGymcatsPushSubscribe=async (publicKey,owner)=>{
+    // Existing subscription transport is shared, never its consent record.
+    const raw=await window.miauPushSubscribe(publicKey);
+    const epoch=await socialCommand({type:'GYMIAU_PREPARE',owner});
+    if(!epoch)throw new Error('not-ready');
+    return JSON.stringify({...JSON.parse(raw),epoch});
+  };
+  window.miauGymcatsPushCommit=async (owner,id,expires,epoch)=>{
+    const reg=await registration();
+    if(!await reg.pushManager.getSubscription())return false;
+    return (await socialCommand({type:'GYMIAU_COMMIT',owner,id,expires,epoch}))===true;
+  };
+  async function unsubscribeIfUnused(){
+    const cache=await caches.open(cacheName);
+    const reminder=await consent();
+    const stored=await cache.match(socialKey);
+    const social=stored?await stored.json():null;
+    if((reminder&&Date.parse(reminder.expires)>Date.now())||(social&&Date.parse(social.expires)>Date.now()))return;
+    const reg=await registration();
+    const sub=await reg.pushManager.getSubscription();
+    if(sub)await sub.unsubscribe();
+  }
+  async function clearSocial(){
+    try{if(await socialCommand({type:'GYMIAU_CLEAR'})===true)return;}catch(_){}
+    // Fail closed locally even when an older worker does not support commands.
+    const cache=await caches.open(cacheName);
+    await cache.put(epochKey,new Response(JSON.stringify({epoch:crypto.randomUUID(),owner:null})));
+    await cache.delete(socialKey);await cache.delete(clickKey);
+  }
+  window.miauGymcatsPushStop=async()=>{
+    try{await clearSocial();await unsubscribeIfUnused();}catch(_){}
+  };
+  window.miauPushStopReminder=async()=>{
+    try{await (await caches.open(cacheName)).delete(key);await unsubscribeIfUnused();}catch(_){}
+  };
   window.miauPushStop = async () => {
+    try { await clearSocial(); } catch (_) {}
     // Clear worker consent even offline; browser unsubscribe is best effort.
     try { await (await caches.open(cacheName)).delete(key); } catch (_) {}
     try {

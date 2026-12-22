@@ -143,6 +143,21 @@ class GymiauNoticeClient {
     }
   }
 
+  /// Resolve a tapped notice by its opaque ID, independently of list paging.
+  /// Older servers can still use the current, access-filtered inbox.
+  Future<String?> resolveGroup(String user, String id) async {
+    try {
+      final result = await _request(user, 'gymiau_notice_group', {
+        'p_notice_id': id,
+      });
+      if (result == null || result is String) return result as String?;
+      throw const FormatException('Aviso inválido.');
+    } catch (_) {
+      if (cloud.userId != user) return null;
+      return (await list(user)).where((n) => n.id == id).firstOrNull?.group;
+    }
+  }
+
   Future<void> markRead(String user, String id) async {
     final result = await _request(user, 'gymiau_read_notice', {
       'p_notice_id': id,
@@ -413,9 +428,8 @@ class _GymiauNoticeBellState extends State<GymiauNoticeBell>
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               Text(
-                                DateFormat(
-                                  'dd/MM • HH:mm',
-                                ).format(item.createdAt.toLocal()),
+                                DateFormat('dd/MM • HH:mm')
+                                    .format(item.createdAt.toLocal()),
                                 style: style.bodySmall,
                               ),
                             ],

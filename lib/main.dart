@@ -32,8 +32,12 @@ import 'fitness_background.dart';
 import 'data_backup.dart';
 import 'cloud_panel.dart';
 import 'cloud_auto.dart';
+import 'cloud_client.dart' show CloudFailure;
 import 'gymiau_screen.dart';
 import 'gymiau_notices.dart';
+import 'gymiau_client.dart';
+import 'gymiau_feed.dart';
+import 'gymiau_notice_route.dart';
 import 'gymiau_system_notices.dart';
 import 'gymiau_invite.dart';
 import 'exercise_picker.dart';
@@ -47,6 +51,7 @@ import 'training_oauth_flow.dart';
 import 'workout_media.dart';
 import 'settings_chevron.dart';
 import 'workout_media_guide.dart';
+import 'workout_screen_awake.dart';
 
 // Test the real route and Settings entry point with a synthetic media session.
 @visibleForTesting
@@ -245,6 +250,12 @@ class _HomeShellState extends State<HomeShell> {
   static const _gymiauInviteChannel = MethodChannel(
     'com.clara.miautreino/gymiau_invites',
   );
+  static const _gymiauNoticeChannel = MethodChannel(
+    'com.clara.miautreino/gymiau_notifications',
+  );
+  bool _gymiauRouteReady = false;
+  bool _gymiauRouteBusy = false;
+  bool _gymiauRouteQueued = false;
   int _tab = 0;
   bool _gymiauVisited = false;
   String? _gymiauInvite;
@@ -366,6 +377,77 @@ class _HomeShellState extends State<HomeShell> {
     }
   }
 
+  Future<void> _openGymiauNoticeFromSystem() async {
+    if (!mounted || !_gymiauRouteReady) return;
+    if (_gymiauRouteBusy) {
+      _gymiauRouteQueued = true;
+      return;
+    }
+    _gymiauRouteBusy = true;
+    try {
+      final raw = kIsWeb
+          ? await takeWebGymiauNotice()
+          : isAndroidPlatform
+          ? await _gymiauNoticeChannel.invokeMapMethod<String, dynamic>(
+              'takeGymiauNotice',
+            )
+          : null;
+      final route = GymiauNoticeRoute.parse(raw);
+      if (!mounted || route == null) return;
+      final cloud = trainingCloudClient;
+      await cloud.readSession();
+      if (!mounted || cloud.userId != route.owner) return;
+      setState(() => _tab = 2);
+      try {
+        final notices = GymiauNoticeClient(cloud);
+        final groupId = await notices.resolveGroup(route.owner, route.notice);
+        if (!mounted || cloud.userId != route.owner) return;
+        if (groupId == null) {
+          throw const CloudFailure('Aviso indisponível.');
+        }
+        final groups = await GymiauClient(cloud).load(route.owner);
+        if (!mounted || cloud.userId != route.owner) return;
+        final group = groups.groups.where((g) => g.id == groupId).firstOrNull;
+        if (group == null) throw const CloudFailure('Grupo indisponível.');
+        try {
+          await notices.markRead(route.owner, route.notice);
+        } catch (_) {
+          // The authorized group can still open if marking the notice fails.
+        }
+        if (!mounted || cloud.userId != route.owner) return;
+        unawaited(
+          Navigator.of(context).push<void>(
+            MaterialPageRoute<void>(
+              builder: (_) =>
+                  GymiauFeed(user: route.owner, group: group, cloud: cloud),
+            ),
+          ),
+        );
+      } catch (_) {
+        if (!mounted || cloud.userId != route.owner) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'O aviso ou grupo não está mais disponível. Confira o sino do GymCats.',
+            ),
+          ),
+        );
+      }
+    } on PlatformException {
+      // System navigation is optional.
+    } on MissingPluginException {
+      // System navigation is optional.
+    } catch (_) {
+      // A signed-out or temporarily unavailable session must not open a group.
+    } finally {
+      _gymiauRouteBusy = false;
+      if (mounted && _gymiauRouteQueued) {
+        _gymiauRouteQueued = false;
+        unawaited(_openGymiauNoticeFromSystem());
+      }
+    }
+  }
+
   Future<void> _readNativeGymiauInvite() async {
     try {
       final raw = await _gymiauInviteChannel.invokeMethod<String>(
@@ -392,7 +474,11 @@ class _HomeShellState extends State<HomeShell> {
     _cloudTimer?.cancel();
     _gymiauNoticeTimer?.cancel();
     _gymiauInviteLifecycle?.dispose();
-    if (isAndroidPlatform) _gymiauInviteChannel.setMethodCallHandler(null);
+    if (isAndroidPlatform) {
+      _gymiauInviteChannel.setMethodCallHandler(null);
+      _gymiauNoticeChannel.setMethodCallHandler(null);
+    }
+    setWebGymiauNoticeListener(null);
     super.dispose();
   }
 
@@ -409,9 +495,17 @@ class _HomeShellState extends State<HomeShell> {
     });
     if (isAndroidPlatform) {
       _gymiauInviteLifecycle = AppLifecycleListener(
-        onResume: () => unawaited(_readNativeGymiauInvite()),
+        onResume: () {
+          unawaited(_readNativeGymiauInvite());
+          unawaited(_openGymiauNoticeFromSystem());
+        },
         onStateChange: _onGymiauAppState,
       );
+      _gymiauNoticeChannel.setMethodCallHandler((call) async {
+        if (mounted && call.method == 'gymiauNoticeAvailable') {
+          await _openGymiauNoticeFromSystem();
+        }
+      });
       _gymiauInviteChannel.setMethodCallHandler((call) async {
         if (mounted && call.method == 'gymiauInviteAvailable') {
           await _readNativeGymiauInvite();
@@ -425,9 +519,17 @@ class _HomeShellState extends State<HomeShell> {
         }
       });
     }
+    setWebGymiauNoticeListener(() => unawaited(_openGymiauNoticeFromSystem()));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        unawaited(_runStartup().whenComplete(_syncCloud));
+        unawaited(
+          _runStartup().whenComplete(() {
+            if (!mounted) return;
+            _gymiauRouteReady = true;
+            unawaited(_openGymiauNoticeFromSystem());
+            _syncCloud();
+          }),
+        );
       }
     });
   }
@@ -474,9 +576,8 @@ class _HomeShellState extends State<HomeShell> {
   /// Offers to continue a workout interrupted by the app being closed.
   /// Returns true when the session was resumed.
   Future<bool> _offerResume(ActiveSession session) async {
-    final time = MaterialLocalizations.of(
-      context,
-    ).formatTimeOfDay(TimeOfDay.fromDateTime(session.started));
+    final time = MaterialLocalizations.of(context)
+        .formatTimeOfDay(TimeOfDay.fromDateTime(session.started));
     final resume = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -706,9 +807,8 @@ class _TodayScreen extends StatelessWidget {
         children: [
           Text(
             _greeting(store.userName),
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-              fontFamilyFallback: const ['Noto Color Emoji'],
-            ),
+            style: Theme.of(context).textTheme.headlineSmall
+                ?.copyWith(fontFamilyFallback: const ['Noto Color Emoji']),
           ),
           const SizedBox(height: 4),
           Text(
@@ -1123,15 +1223,14 @@ class _PaymentCard extends StatelessWidget {
       return _InfoCard(
         icon: Icons.notifications_active_outlined,
         title: 'Configure o vencimento',
-        message:
-            'Assim o Miau Treino lembra você de levar o dinheiro da mensalidade.',
+        message: 'Assim o Miau Treino lembra você de levar o dinheiro da mensalidade.',
         action: 'Adicionar lembrete',
         onTap: onEdit,
       );
     }
-    final days = DateUtils.dateOnly(
-      due,
-    ).difference(DateUtils.dateOnly(DateTime.now())).inDays;
+    final days = DateUtils.dateOnly(due)
+        .difference(DateUtils.dateOnly(DateTime.now()))
+        .inDays;
     final message = days < 0
         ? 'A mensalidade venceu há ${days.abs()} ${days.abs() == 1 ? 'dia' : 'dias'}.'
         : days == 0
@@ -1475,8 +1574,7 @@ class _HistoryScreen extends StatelessWidget {
           const _InfoCard(
             icon: Icons.event_note_rounded,
             title: 'Seu primeiro treino está esperando',
-            message:
-                'Quando terminar um treino, ele aparece aqui para você acompanhar sua constância.',
+            message: 'Quando terminar um treino, ele aparece aqui para você acompanhar sua constância.',
             action: 'Vamos começar?',
           ),
       ];
@@ -1873,9 +1971,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          played
-              ? 'Som Miau reproduzido.'
-              : 'O navegador não permitiu o som. Confira o volume e tente novamente.',
+          played ? 'Som Miau reproduzido.' : 'O navegador não permitiu o som. Confira o volume e tente novamente.',
         ),
       ),
     );
@@ -1920,20 +2016,17 @@ class _SettingsScreenState extends State<_SettingsScreen>
         final message = switch (error.code) {
           'missing_apk' =>
             'A release mais recente não contém o APK para Android.',
-          'rate_limited' =>
-            'O serviço de atualizações limitou as consultas. Tente mais tarde ou abra as releases no navegador.',
+          'rate_limited' => 'O serviço de atualizações limitou as consultas. Tente mais tarde ou abra as releases no navegador.',
           'release_unavailable' =>
             'A release está temporariamente indisponível no GitHub.',
-          _ =>
-            'Não foi possível verificar a atualização. Confira sua conexão e tente novamente.',
+          _ => 'Não foi possível verificar a atualização. Confira sua conexão e tente novamente.',
         };
         setState(() => _updateMessage = message);
       }
     } catch (_) {
       if (mounted) {
         setState(
-          () => _updateMessage =
-              'Não foi possível verificar a atualização. Confira sua conexão e tente novamente.',
+          () => _updateMessage = 'Não foi possível verificar a atualização. Confira sua conexão e tente novamente.',
         );
       }
     } finally {
@@ -3142,8 +3235,7 @@ class _ExerciseDialogState extends State<_ExerciseDialog> {
                   !kmh.isFinite ||
                   kmh < 0)) {
             setState(
-              () => _timeError =
-                  'Informe uma duração de até 24 h em segundos e uma velocidade válida, se desejar.',
+              () => _timeError = 'Informe uma duração de até 24 h em segundos e uma velocidade válida, se desejar.',
             );
             return;
           }
@@ -3409,6 +3501,7 @@ class _SessionScreenState extends State<_SessionScreen>
   };
   final _now = clock.now;
   late final DateTime _started;
+  late final ValueNotifier<int> _elapsedSeconds;
   late final String _sessionId;
   Timer? _clock;
   static int _nextRestId = 0;
@@ -3484,6 +3577,7 @@ class _SessionScreenState extends State<_SessionScreen>
         _showList = false;
       }
     }
+    _elapsedSeconds = ValueNotifier(_elapsedAt(_now()));
     if (_supportsWorkoutNotification) {
       _restNotificationChannel.setMethodCallHandler(_handleWorkoutNotice);
     }
@@ -3575,15 +3669,17 @@ class _SessionScreenState extends State<_SessionScreen>
           _workoutNoticeState = null;
           return;
         }
-        final posted = await _restNotificationChannel
-            .invokeMethod<bool>('showWorkoutStatus', {
-              'started': _started.millisecondsSinceEpoch,
-              'rest': rest,
-              'setKey': setKey,
-              'workoutName': workoutName,
-              'exerciseName': exerciseName,
-              'canSkipRest': canSkipRest,
-            });
+        final posted = await _restNotificationChannel.invokeMethod<bool>(
+          'showWorkoutStatus',
+          {
+            'started': _started.millisecondsSinceEpoch,
+            'rest': rest,
+            'setKey': setKey,
+            'workoutName': workoutName,
+            'exerciseName': exerciseName,
+            'canSkipRest': canSkipRest,
+          },
+        );
         if (!mounted || _workoutNoticeState != state) return;
         if (posted == false) {
           _workoutNoticeState = null;
@@ -3699,6 +3795,10 @@ class _SessionScreenState extends State<_SessionScreen>
     }
     final restEndsAt = _restEndsAt;
     final now = _now();
+    _elapsedSeconds.value = _elapsedAt(now);
+    // The two session headers listen independently. Only a rest or timed
+    // exercise needs the rest of the session to rebuild every second.
+    if (restEndsAt == null && _timedDeadlines.isEmpty) return;
     setState(() {
       if (restEndsAt == null) return;
       final remaining = restEndsAt.difference(now);
@@ -3774,6 +3874,7 @@ class _SessionScreenState extends State<_SessionScreen>
     _media?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _clock?.cancel();
+    _elapsedSeconds.dispose();
     _webRestLifecycle?.dispose();
     _endRestNotification('cancelRestFinished');
     super.dispose();
@@ -4154,7 +4255,7 @@ class _SessionScreenState extends State<_SessionScreen>
 
   Future<void> _finish({DateTime? endedAt}) async {
     if (_finishing) return;
-    _finishing = true;
+    setState(() => _finishing = true);
     var end = endedAt ?? _now();
     await _sessionOverlay;
     if (!mounted) return;
@@ -4329,9 +4430,8 @@ class _SessionScreenState extends State<_SessionScreen>
   /// Returns true to end at [lastActivity], false to keep [end], null to
   /// go back to the workout.
   Future<bool?> _askSessionEnd(DateTime lastActivity, DateTime end) {
-    final time = MaterialLocalizations.of(
-      context,
-    ).formatTimeOfDay(TimeOfDay.fromDateTime(lastActivity));
+    final time = MaterialLocalizations.of(context)
+        .formatTimeOfDay(TimeOfDay.fromDateTime(lastActivity));
     final untilLast = _durationMinutes(lastActivity);
     final total = _durationMinutes(end);
     return showDialog<bool>(
@@ -4393,8 +4493,14 @@ class _SessionScreenState extends State<_SessionScreen>
     ),
   );
 
-  String get _time =>
-      _formatTime(math.max(0, _now().difference(_started).inSeconds));
+  int _elapsedAt(DateTime now) =>
+      math.max(0, now.difference(_started).inSeconds);
+
+  Widget _elapsedClock({TextStyle? style}) => ValueListenableBuilder<int>(
+    key: const ValueKey('session-elapsed-clock'),
+    valueListenable: _elapsedSeconds,
+    builder: (_, seconds, _) => Text(_formatTime(seconds), style: style),
+  );
 
   String _formatTime(int totalSeconds) {
     final minutes = (totalSeconds ~/ 60).toString().padLeft(2, '0');
@@ -4486,12 +4592,15 @@ class _SessionScreenState extends State<_SessionScreen>
         }
       });
     }
-    return media == null
-        ? _sessionRoute(context)
-        : AnimatedBuilder(
-            animation: media,
-            builder: (context, _) => _sessionRoute(context),
-          );
+    return WorkoutScreenAwake(
+      active: !_finished && !_finishing && !_returningToToday,
+      child: media == null
+          ? _sessionRoute(context)
+          : AnimatedBuilder(
+              animation: media,
+              builder: (context, _) => _sessionRoute(context),
+            ),
+    );
   }
 
   Widget _sessionRoute(BuildContext context) => PopScope(
@@ -4519,7 +4628,7 @@ class _SessionScreenState extends State<_SessionScreen>
               ),
             Padding(
               padding: const EdgeInsets.only(right: 16),
-              child: Text(_time),
+              child: _elapsedClock(),
             ),
           ],
         ),
@@ -4611,8 +4720,7 @@ class _SessionScreenState extends State<_SessionScreen>
             ),
             const Icon(Icons.timer_outlined, size: 18),
             const SizedBox(width: 4),
-            Text(
-              _time,
+            _elapsedClock(
               style: theme.textTheme.labelLarge?.copyWith(
                 fontFeatures: const [ui.FontFeature.tabularFigures()],
               ),

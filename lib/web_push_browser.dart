@@ -18,6 +18,17 @@ external JSPromise<JSString> _subscribe(String key);
 external JSPromise<JSAny?> _commit(String id, String expires);
 @JS('miauPushStop')
 external JSPromise<JSAny?> _stop();
+@JS('miauPushStopReminder')
+external JSPromise<JSAny?> _stopReminder();
+
+Future<void> _stopOnlyReminder() async {
+  try {
+    await _stopReminder().toDart.timeout(const Duration(seconds: 5));
+  } catch (_) {
+    // Legacy workers have no social consent; fail closed locally.
+    await stopWebPush();
+  }
+}
 
 Future<void> stopWebPush() async {
   try {
@@ -76,8 +87,7 @@ class _WebPushSettingsState extends State<WebPushSettings> {
         await cloud.readSession();
         owner = cloud.userId;
         if (owner == null) {
-          message =
-              'Entre na Conta Miau e atualize este painel para ativar lembretes.';
+          message = 'Entre na Conta Miau e atualize este painel para ativar lembretes.';
         } else if (widget.minute == null) {
           message = 'Configure primeiro o horário habitual de treino.';
         } else {
@@ -94,8 +104,7 @@ class _WebPushSettingsState extends State<WebPushSettings> {
               : 'Lembretes ativos neste dispositivo. A entrega pode atrasar; renove a autorização quando expirar ou alterar o horário.';
         }
       } else {
-        message =
-            'No iPhone/iPad, instale o app na tela inicial (iOS 16.4 ou superior) e abra pelo ícone.';
+        message = 'No iPhone/iPad, instale o app na tela inicial (iOS 16.4 ou superior) e abra pelo ícone.';
       }
     } catch (_) {
       message = 'Serviço de lembretes indisponível ou ainda não configurado.';
@@ -169,7 +178,7 @@ class _WebPushSettingsState extends State<WebPushSettings> {
       message = 'Lembretes ativados por até 30 dias neste dispositivo.';
       if (mounted && generation == _generation) setState(() => _id = id);
     } catch (_) {
-      await stopWebPush();
+      await _stopOnlyReminder();
       message =
           'Não foi possível ativar. Confira a permissão, instalação e conexão.';
     } finally {
@@ -186,13 +195,12 @@ class _WebPushSettingsState extends State<WebPushSettings> {
     final id = _id;
     ++_generation;
     setState(() => _busy = true);
-    await stopWebPush();
+    await _stopOnlyReminder();
     var message = 'Lembretes desativados neste dispositivo.';
     try {
       if (id.isNotEmpty) await _request({'operation': 'disable', 'id': id});
     } catch (_) {
-      message =
-          'Lembretes interrompidos localmente. A autorização remota expira em até 30 dias.';
+      message = 'Lembretes interrompidos localmente. A autorização remota expira em até 30 dias.';
     }
     if (!mounted) return;
     setState(() {

@@ -781,9 +781,7 @@ class _FeedCardState extends State<_FeedCard> {
           if (workout)
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: Text(
-                'Card de treino informado pelo autor (não verificado)',
-              ),
+              child: Text('Card de treino informado pelo autor'),
             ),
           FutureBuilder<Uint8List>(
             future: _image,
