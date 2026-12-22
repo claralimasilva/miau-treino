@@ -1543,6 +1543,70 @@ class _WorkoutRow extends StatelessWidget {
   );
 }
 
+Future<({WorkoutRating? rating})?> _showWorkoutRating(
+  BuildContext context, {
+  required bool finishing,
+}) => showDialog<({WorkoutRating? rating})>(
+  context: context,
+  builder: (dialogContext) => AlertDialog(
+    title: Text(
+      finishing
+          ? 'Como você se sentiu hoje?'
+          : 'Como você se sentiu no treino?',
+    ),
+    scrollable: true,
+    content: Row(
+      children: [
+        for (final (label, rating) in [
+          ('Feliz', WorkoutRating.sofa),
+          ('Neutra', WorkoutRating.stretch),
+          ('Cansada', WorkoutRating.laser),
+        ])
+          Expanded(
+            child: IconButton(
+              tooltip: label,
+              onPressed: () => Navigator.pop(dialogContext, (rating: rating)),
+              icon: Image.asset(
+                'assets/images/gatos/rosto-${rating.energy.index}.webp',
+                height: 58,
+              ),
+            ),
+          ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(dialogContext),
+        child: Text(finishing ? 'Voltar' : 'Cancelar'),
+      ),
+      if (finishing)
+        TextButton(
+          onPressed: () =>
+              Navigator.pop(dialogContext, (rating: null as WorkoutRating?)),
+          child: const Text('Pular avaliação'),
+        ),
+    ],
+  ),
+);
+
+Future<void> _rateHistoryRecord(
+  BuildContext context,
+  TrainingStore store,
+  WorkoutRecord record,
+) async {
+  final result = await _showWorkoutRating(context, finishing: false);
+  final rating = result?.rating;
+  if (rating == null || !context.mounted) return;
+  try {
+    await store.rateRecord(record, rating);
+  } catch (_) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Não foi possível guardar a avaliação.')),
+    );
+  }
+}
+
 class _HistoryScreen extends StatelessWidget {
   const _HistoryScreen({required this.store});
   final TrainingStore store;
@@ -1628,7 +1692,40 @@ class _HistoryScreen extends StatelessWidget {
                           color: context.workoutInk.withValues(alpha: 0.62),
                         ),
                       ),
-                      Text(item.ratingLabel(store.gender)),
+                      if (item.rating case final rating?)
+                        InkWell(
+                          onTap: () => _rateHistoryRecord(context, store, item),
+                          borderRadius: BorderRadius.circular(8),
+                          child: Row(
+                            children: [
+                              Image.asset(
+                                'assets/images/gatos/pose-${rating.energy.index}.webp',
+                                width: 32,
+                                height: 32,
+                                fit: BoxFit.contain,
+                              ),
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: Text(item.ratingLabel(store.gender)),
+                              ),
+                              const Tooltip(
+                                message: 'Alterar avaliação',
+                                child: Icon(Icons.edit_outlined, size: 16),
+                              ),
+                            ],
+                          ),
+                        )
+                      else
+                        TextButton(
+                          onPressed: () =>
+                              _rateHistoryRecord(context, store, item),
+                          style: TextButton.styleFrom(
+                            padding: EdgeInsets.zero,
+                            minimumSize: const Size(0, 40),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: const Text('Avaliar treino'),
+                        ),
                       Text(
                         '${item.minutes} min',
                         style: TextStyle(
@@ -3516,10 +3613,12 @@ class _SessionScreenState extends State<_SessionScreen>
   Timer? _clock;
   static int _nextRestId = 0;
   DateTime? _restEndsAt;
+  String? _restExerciseId;
   String? _restNotificationId;
   bool _restNotificationScheduled = false;
   Future<void>? _restExtension;
   int _restRemaining = 0;
+  DateTime? _blockSetUntil;
   int _exerciseIndex = 0;
   bool _finished = false;
   bool _finishing = false;
@@ -3583,6 +3682,7 @@ class _SessionScreenState extends State<_SessionScreen>
         // The first clock tick either resumes the countdown or, if the rest
         // already ended while the app was closed, moves on.
         _restEndsAt = restEndsAt;
+        _restExerciseId = resume.restExerciseId ?? _exercise.id;
         _restRemaining = 1;
         _showList = false;
       }
@@ -3622,6 +3722,7 @@ class _SessionScreenState extends State<_SessionScreen>
     exerciseIndex: _exerciseIndex,
     lastActivity: _lastActivity,
     restEndsAt: restOverride ?? _restEndsAt,
+    restExerciseId: _restExerciseId,
     restNotificationId: (alarmOverride ?? _restNotificationScheduled)
         ? _restNotificationId
         : null,
@@ -3659,7 +3760,7 @@ class _SessionScreenState extends State<_SessionScreen>
     final rest = _restEndsAt?.millisecondsSinceEpoch ?? 0;
     final setKey = _notificationSetKey;
     final workoutName = _workout.name;
-    final exerciseName = _exercise.name;
+    final exerciseName = _restOrigin?.name ?? _exercise.name;
     final canSkipRest = !_allExercisesDone;
     final state = (rest, setKey, workoutName, exerciseName, canSkipRest);
     if (_workoutNoticeState == state) return;
@@ -3815,9 +3916,11 @@ class _SessionScreenState extends State<_SessionScreen>
         final micros = remaining.inMicroseconds;
         _restRemaining = (micros / Duration.microsecondsPerSecond).ceil();
       } else {
-        _restEndsAt = null;
-        _restRemaining = 0;
-        _advanceAfterRest();
+        if (_restingOnCurrent) {
+          // Avoid a tap meant for Skip turning into Complete at expiry.
+          _blockSetUntil = now.add(const Duration(milliseconds: 650));
+        }
+        _completeRestProgress();
       }
     });
     if (restEndsAt != null && _restEndsAt == null) {
@@ -3904,7 +4007,14 @@ class _SessionScreenState extends State<_SessionScreen>
 
   Exercise get _exercise => _workout.exercises[_exerciseIndex];
   int get _done => _completed[_exerciseIndex];
-  int get _currentSetIndex => (_restRemaining > 0 ? _done - 1 : _done)
+  bool get _restingOnCurrent =>
+      _restRemaining > 0 && _restExerciseId == _exercise.id;
+  Exercise? get _restOrigin => _restRemaining > 0
+      ? _workout.exercises
+            .where((exercise) => exercise.id == _restExerciseId)
+            .firstOrNull
+      : null;
+  int get _currentSetIndex => (_restingOnCurrent ? _done - 1 : _done)
       .clamp(0, _exercise.completionCount - 1)
       .toInt();
 
@@ -3924,7 +4034,7 @@ class _SessionScreenState extends State<_SessionScreen>
   }
 
   String get _primaryActionLabel {
-    if (_restRemaining > 0) return 'Pular descanso';
+    if (_restingOnCurrent) return 'Pular descanso';
     if (_done >= _exercise.completionCount) return 'Exercício concluído';
     if (_done + 1 >= _exercise.completionCount && _nextPending == null) {
       return 'Concluir treino';
@@ -4009,13 +4119,15 @@ class _SessionScreenState extends State<_SessionScreen>
     final nextById = {
       for (final exercise in updated.exercises) exercise.id: exercise,
     };
-    final updatedCurrent = nextById[current.id];
-    if (updatedCurrent == null ||
-        current.isTimed != updatedCurrent.isTimed ||
-        updatedCurrent.isTimed && _done >= updatedCurrent.completionCount) {
+    final restOrigin = _restOrigin;
+    final updatedOrigin = nextById[_restExerciseId];
+    if (restOrigin != null &&
+        (updatedOrigin == null ||
+            restOrigin.isTimed != updatedOrigin.isTimed)) {
       _endRestNotification('cancelRestFinished');
       _restEndsAt = null;
       _restRemaining = 0;
+      _restExerciseId = null;
     }
     for (final old in previous) {
       final next = nextById[old.id];
@@ -4043,7 +4155,7 @@ class _SessionScreenState extends State<_SessionScreen>
       _workout = updated;
       _completed = completed;
       if (currentIndex >= 0 &&
-          (_restRemaining > 0 ||
+          ((_restRemaining > 0 && _restExerciseId == current.id) ||
               completed[currentIndex] <
                   updated.exercises[currentIndex].completionCount)) {
         _exerciseIndex = currentIndex;
@@ -4067,6 +4179,19 @@ class _SessionScreenState extends State<_SessionScreen>
       }
     }
     return null;
+  }
+
+  // Rest belongs to the completed set, not the screen being viewed.
+  void _completeRestProgress() {
+    final wasCurrent = _restExerciseId == _exercise.id;
+    _restEndsAt = null;
+    _restRemaining = 0;
+    _restExerciseId = null;
+    if (_allExercisesDone) {
+      _finished = !_waitForWorkoutFinish;
+    } else if (wasCurrent) {
+      _advanceAfterRest();
+    }
   }
 
   void _advanceAfterRest() {
@@ -4114,12 +4239,65 @@ class _SessionScreenState extends State<_SessionScreen>
     );
   }
 
+  Future<void> _completeSetFromScreen() async {
+    if (_finished ||
+        _finishing ||
+        _sessionOverlay != null ||
+        _restingOnCurrent ||
+        _blockSetUntil?.isAfter(_now()) == true) {
+      return;
+    }
+    if (_primaryActionLabel != 'Concluir treino') {
+      _markSet();
+      return;
+    }
+    final exerciseId = _exercise.id;
+    final done = _done;
+    final confirmation = showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Concluir o treino?'),
+        content: const Text(
+          'Você concluiu a última série? Confirme para encerrar o treino.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Continuar treino'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Confirmar conclusão'),
+          ),
+        ],
+      ),
+    );
+    _sessionOverlay = confirmation.then<void>((_) {});
+    final confirmed = await confirmation;
+    _sessionOverlay = null;
+    if (!mounted ||
+        confirmed != true ||
+        _finished ||
+        _finishing ||
+        _exercise.id != exerciseId ||
+        _done != done ||
+        _primaryActionLabel != 'Concluir treino') {
+      return;
+    }
+    _markSet();
+  }
+
   void _markSet({bool fromNotification = false}) {
     if (_finished ||
         _finishing ||
-        _restRemaining > 0 ||
+        _restingOnCurrent ||
+        _restExtension != null ||
         _done >= _exercise.completionCount) {
       return;
+    }
+    // Completing a set on a different exercise replaces the old alarm.
+    if (_restEndsAt != null) {
+      _endRestNotification('cancelRestFinished');
     }
     final lastSet = _done + 1 >= _exercise.completionCount;
     final restSeconds = _exercise.isTimed && lastSet
@@ -4141,7 +4319,11 @@ class _SessionScreenState extends State<_SessionScreen>
           _waitForWorkoutFinish = true;
         }
       }
+      _restEndsAt = null;
+      _restRemaining = 0;
+      _restExerciseId = null;
       if (restSeconds > 0) {
+        _restExerciseId = _exercise.id;
         _restEndsAt = _now().add(Duration(seconds: restSeconds));
         _restRemaining = restSeconds;
       } else {
@@ -4233,11 +4415,7 @@ class _SessionScreenState extends State<_SessionScreen>
   void _skipRest() {
     if (_finished || _restRemaining == 0 || _restExtension != null) return;
     _endRestNotification('cancelRestFinished');
-    setState(() {
-      _restEndsAt = null;
-      _restRemaining = 0;
-      _advanceAfterRest();
-    });
+    setState(_completeRestProgress);
     if (_finished) {
       unawaited(_finish());
     } else {
@@ -4299,6 +4477,10 @@ class _SessionScreenState extends State<_SessionScreen>
           ),
           actions: [
             TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Continuar treino'),
+            ),
+            TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
               child: const Text('Apagar sessão'),
             ),
@@ -4345,6 +4527,36 @@ class _SessionScreenState extends State<_SessionScreen>
         return;
       }
     }
+    // Keep the session recoverable until the rating is accepted or skipped.
+    // Returning from this dialog must not insert anything in the history.
+    try {
+      await widget.store.saveActiveSession(_sessionSnapshot());
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _finishing = false;
+        _finished = false;
+      });
+      _sessionSaveWarning(error);
+      _startClock();
+      return;
+    }
+    if (!mounted) return;
+    final evaluation = await _showWorkoutRating(context, finishing: true);
+    if (!mounted) return;
+    if (evaluation == null) {
+      setState(() {
+        _finished = false;
+        _finishing = false;
+        _showList = false;
+        _waitForWorkoutFinish = _allExercisesDone;
+      });
+      _refreshClock();
+      _startClock();
+      _persist();
+      return;
+    }
+    final rating = evaluation.rating;
     _clock?.cancel();
     _endRestNotification('cancelRestFinished');
     final minutes = _durationMinutes(end);
@@ -4362,6 +4574,7 @@ class _SessionScreenState extends State<_SessionScreen>
       }.toList(),
       performedSets: [..._performedSets],
       weeklyPlan: widget.weeklyPlan,
+      rating: rating,
       completedWorkout:
           _workout.exercises.isNotEmpty &&
           List.generate(
@@ -4405,23 +4618,6 @@ class _SessionScreenState extends State<_SessionScreen>
       widget.store.forgetSavedSession(record.id);
     }
     await _sessionOverlay;
-    if (!mounted) return;
-    final rating = await _askForRating();
-    if (rating != null) {
-      try {
-        await widget.store.rateRecord(record, rating);
-      } catch (_) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Treino salvo, mas não foi possível guardar a avaliação.',
-              ),
-            ),
-          );
-        }
-      }
-    }
     if (!mounted) return;
     final shareRecord = WorkoutRecord(
       id: record.id,
@@ -4479,39 +4675,6 @@ class _SessionScreenState extends State<_SessionScreen>
     );
   }
 
-  Future<WorkoutRating?> _askForRating() => showDialog<WorkoutRating>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: const Text('Como você se sentiu hoje?'),
-      scrollable: true,
-      content: Row(
-        children: [
-          for (final (label, rating) in [
-            ('Feliz', WorkoutRating.sofa),
-            ('Neutra', WorkoutRating.stretch),
-            ('Cansada', WorkoutRating.laser),
-          ])
-            Expanded(
-              child: IconButton(
-                tooltip: label,
-                onPressed: () => Navigator.pop(dialogContext, rating),
-                icon: Image.asset(
-                  'assets/images/gatos/rosto-${rating.energy.index}.webp',
-                  height: 58,
-                ),
-              ),
-            ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialogContext),
-          child: const Text('Pular avaliação'),
-        ),
-      ],
-    ),
-  );
-
   int _elapsedAt(DateTime now) =>
       math.max(0, now.difference(_started).inSeconds);
 
@@ -4565,13 +4728,70 @@ class _SessionScreenState extends State<_SessionScreen>
               set.ordinal > _completed[index],
         );
       }
-      if (_restRemaining > 0 &&
-          (index == _exerciseIndex ||
-              (_done >= _exercise.completionCount && _nextPending == null))) {
+      if (!checked &&
+          _restRemaining > 0 &&
+          exercise.id == _restExerciseId &&
+          _completed[index] == 0) {
         _endRestNotification('cancelRestFinished');
         _restEndsAt = null;
         _restRemaining = 0;
+        _restExerciseId = null;
       }
+    });
+    _persist();
+  }
+
+  Future<void> _redoExercise() async {
+    if (_finished ||
+        _finishing ||
+        _restExtension != null ||
+        _sessionOverlay != null ||
+        _done < _exercise.completionCount) {
+      return;
+    }
+    final id = _exercise.id;
+    final confirmation = showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Refazer exercício?'),
+        content: const Text(
+          'As séries deste exercício serão zeradas. O restante do treino será mantido.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Refazer'),
+          ),
+        ],
+      ),
+    );
+    _sessionOverlay = confirmation.then<void>((_) {});
+    final confirmed = await confirmation;
+    _sessionOverlay = null;
+    if (!mounted ||
+        confirmed != true ||
+        _finished ||
+        _finishing ||
+        _exercise.id != id) {
+      return;
+    }
+    if (_restExerciseId == id) {
+      _endRestNotification('cancelRestFinished');
+      _restEndsAt = null;
+      _restRemaining = 0;
+      _restExerciseId = null;
+    }
+    setState(() {
+      _completed[_exerciseIndex] = 0;
+      _performedSets.removeWhere((set) => set.exerciseId == id);
+      _timedDeadlines.remove(id);
+      _beforeCheck.remove(id);
+      _waitForWorkoutFinish = false;
+      _blockSetUntil = null;
     });
     _persist();
   }
@@ -4580,12 +4800,7 @@ class _SessionScreenState extends State<_SessionScreen>
 
   void _selectExercise(int index) {
     if (_finished || _finishing || _restExtension != null) return;
-    if (index != _exerciseIndex) _endRestNotification('cancelRestFinished');
     setState(() {
-      if (index != _exerciseIndex) {
-        _restRemaining = 0;
-        _restEndsAt = null;
-      }
       _exerciseIndex = index;
       _showList = false;
       _showDetails = false;
@@ -4593,6 +4808,44 @@ class _SessionScreenState extends State<_SessionScreen>
     });
     _persist();
   }
+
+  Widget _compactRest(BuildContext context) => Card(
+    key: const ValueKey('session-shared-rest'),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      child: Row(
+        children: [
+          const Icon(Icons.timer_outlined),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Descanso · ${_formatTime(_restRemaining)}'),
+                if (_restOrigin case final origin?)
+                  Text(
+                    'Após ${origin.name}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelMedium,
+                  ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: '+15 s',
+            onPressed: _restExtension == null ? _extendRest : null,
+            icon: const Icon(Icons.more_time_rounded),
+          ),
+          IconButton(
+            tooltip: 'Pular descanso',
+            onPressed: _restExtension == null ? _skipRest : null,
+            icon: const Icon(Icons.skip_next_rounded),
+          ),
+        ],
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -4660,40 +4913,49 @@ class _SessionScreenState extends State<_SessionScreen>
           ),
         ),
         body: SafeArea(
-          child: ListView.builder(
-            padding: const EdgeInsets.all(12),
-            itemCount: _workout.exercises.length,
-            itemBuilder: (_, index) {
-              final item = _workout.exercises[index];
-              final done = _completed[index] >= item.completionCount;
-              return Card(
-                child: ListTile(
-                  leading: Icon(
-                    Icons.pets_rounded,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  title: Text(item.name),
-                  subtitle: Text(
-                    item.isTimed
-                        ? '${item.focus} · ${item.timedSummary}'
-                              '${item.showsSets ? '\n${_completed[index]}/${item.completionCount} séries' : ''}'
-                        : '${item.focus} · ${_completed[index]}/${item.completionCount} séries',
-                  ),
-                  trailing: Semantics(
-                    label: 'Exercício feito: ${item.name}',
-                    child: Switch.adaptive(
-                      value: done,
-                      onChanged: _finishing
-                          ? null
-                          : (value) => _toggleExercise(index, value),
-                    ),
-                  ),
-                  onTap: !done || index == _exerciseIndex && _restRemaining > 0
-                      ? () => _selectExercise(index)
-                      : null,
+          child: Column(
+            children: [
+              if (_restRemaining > 0)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                  child: _compactRest(context),
                 ),
-              );
-            },
+              Expanded(
+                child: ListView.builder(
+                  padding: const EdgeInsets.all(12),
+                  itemCount: _workout.exercises.length,
+                  itemBuilder: (_, index) {
+                    final item = _workout.exercises[index];
+                    final done = _completed[index] >= item.completionCount;
+                    return Card(
+                      child: ListTile(
+                        leading: Icon(
+                          Icons.pets_rounded,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                        title: Text(item.name),
+                        subtitle: Text(
+                          item.isTimed
+                              ? '${item.focus} · ${item.timedSummary}'
+                                    '${item.showsSets ? '\n${_completed[index]}/${item.completionCount} séries' : ''}'
+                              : '${item.focus} · ${_completed[index]}/${item.completionCount} séries',
+                        ),
+                        trailing: Semantics(
+                          label: 'Exercício feito: ${item.name}',
+                          child: Switch.adaptive(
+                            value: done,
+                            onChanged: _finishing
+                                ? null
+                                : (value) => _toggleExercise(index, value),
+                          ),
+                        ),
+                        onTap: _finishing ? null : () => _selectExercise(index),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
         ),
       );
@@ -4707,7 +4969,7 @@ class _SessionScreenState extends State<_SessionScreen>
     final exercise = _exercise;
     final weight = exercise.weight;
     final reps = exercise.reps;
-    final resting = _restRemaining > 0;
+    final resting = _restingOnCurrent;
     final media = _media;
     final showMedia = media?.visible == true;
     final sheetExpanded = _expandedExerciseId == exercise.id;
@@ -4783,29 +5045,75 @@ class _SessionScreenState extends State<_SessionScreen>
                   icon: const Icon(Icons.chevron_left_rounded),
                 ),
                 const SizedBox(width: 8),
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed:
-                        _finished ||
-                            _finishing ||
-                            _restExtension != null ||
-                            (!resting && _done >= exercise.completionCount)
-                        ? null
-                        : (resting ? _skipRest : _markSet),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 68),
-                      backgroundColor: const Color(0xFFAE2457),
-                      foregroundColor: Colors.white,
+                if (!resting && _done >= exercise.completionCount)
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton(
+                            onPressed: null,
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(0, 68),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                              ),
+                            ),
+                            child: const Text(
+                              'Exercício\nconcluído',
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: FilledButton(
+                            onPressed:
+                                _finished ||
+                                    _finishing ||
+                                    _restExtension != null
+                                ? null
+                                : _redoExercise,
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(0, 68),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                              ),
+                              backgroundColor: const Color(0xFFAE2457),
+                              foregroundColor: Colors.white,
+                            ),
+                            child: const Text(
+                              'Refazer\nexercício',
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    icon: Icon(
-                      resting ? Icons.skip_next_rounded : Icons.check_rounded,
-                    ),
-                    label: Text(
-                      _primaryActionLabel,
-                      textAlign: TextAlign.center,
+                  )
+                else
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed:
+                          _finished ||
+                              _finishing ||
+                              _restExtension != null ||
+                              (!resting && _done >= exercise.completionCount)
+                          ? null
+                          : (resting ? _skipRest : _completeSetFromScreen),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 68),
+                        backgroundColor: const Color(0xFFAE2457),
+                        foregroundColor: Colors.white,
+                      ),
+                      icon: Icon(
+                        resting ? Icons.skip_next_rounded : Icons.check_rounded,
+                      ),
+                      label: Text(
+                        _primaryActionLabel,
+                        textAlign: TextAlign.center,
+                      ),
                     ),
                   ),
-                ),
                 const SizedBox(width: 8),
                 IconButton.filledTonal(
                   tooltip: 'Próximo exercício',
@@ -4912,6 +5220,8 @@ class _SessionScreenState extends State<_SessionScreen>
                                       ),
                                     ),
                                     SizedBox(height: gap(12)),
+                                    if (_restRemaining > 0 && !resting)
+                                      _compactRest(context),
                                     if (exercise.isTimed &&
                                         !resting &&
                                         _done < exercise.completionCount)

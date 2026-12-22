@@ -475,20 +475,23 @@ class TrainingStore extends ChangeNotifier {
 
   Future<void> rateRecord(WorkoutRecord record, WorkoutRating rating) =>
       _serial(() async {
-        final index = _data.history.indexOf(record);
-        if (index == -1) return;
+        final index = record.id == null
+            ? _data.history.indexOf(record)
+            : _data.history.indexWhere((item) => item.id == record.id);
+        if (index == -1) throw StateError('Treino não encontrado.');
         final history = [..._data.history];
+        final current = history[index];
         history[index] = WorkoutRecord(
-          name: record.name,
-          id: record.id,
-          workoutId: record.workoutId,
-          date: record.date,
-          minutes: record.minutes,
-          muscleGroups: record.muscleGroups,
-          performedExercises: record.performedExercises,
-          performedSets: record.performedSets,
-          weeklyPlan: record.weeklyPlan,
-          completedWorkout: record.completedWorkout,
+          name: current.name,
+          id: current.id,
+          workoutId: current.workoutId,
+          date: current.date,
+          minutes: current.minutes,
+          muscleGroups: current.muscleGroups,
+          performedExercises: current.performedExercises,
+          performedSets: current.performedSets,
+          weeklyPlan: current.weeklyPlan,
+          completedWorkout: current.completedWorkout,
           rating: rating,
         );
         await _saveHistory(history);
