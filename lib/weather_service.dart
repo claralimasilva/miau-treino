@@ -63,7 +63,7 @@ class WeatherSnapshot {
 
   bool freshAt(DateTime now) {
     final age = now.difference(fetchedAt);
-    return !age.isNegative && age <= const Duration(minutes: 30);
+    return !age.isNegative && age <= const Duration(hours: 1);
   }
 }
 

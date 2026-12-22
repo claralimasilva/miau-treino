@@ -1,3 +1,18 @@
+# Novidades — Clima, gatinhos e controle do treino
+
+- Temperatura do bairro ou cidade abaixo da saudação, com localização opcional, atualização de hora em hora apenas com o app aberto.
+- Você escolhe se o card compartilhável mostra a temperatura e o nome do local, ou nenhum deles.
+- Cinco novos gatinhos: agachamento isométrico, leg press horizontal, remada na máquina, rosca Scott e tríceps francês.
+- O descanso continua ao trocar de exercício ou consultar a ficha e reinicia ao concluir uma série de outro exercício.
+- A última série pede confirmação; é possível voltar da avaliação e refazer somente um exercício concluído.
+- Adicione ou edite a avaliação no Histórico e gere o card novamente com o gatinho correspondente.
+
+# Correções — Notificações e GymCats (1.0.67)
+
+- O cronômetro de treino e descanso só aparece na gaveta de notificações quando você sai do app.
+- O fim do descanso gera um aviso breve apenas fora do app.
+- Ao tocar numa notificação do GymCats, o app abre o grupo correspondente.
+
 # Correções — Carga, avisos e Ajustes
 
 - Os botões de carga mudam de 0,5 em 0,5 kg; ainda dá para digitar a carga manualmente.

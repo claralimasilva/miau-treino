@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'weather_controller.dart';
 import 'weather_service.dart';
 
-enum _WeatherAction { automatic, manual, update, disable }
+enum _WeatherAction { automatic, manual, disable }
 
 class WeatherHeader extends StatelessWidget {
   const WeatherHeader({super.key});
@@ -103,15 +103,6 @@ Future<void> _configureWeather(
               ? null
               : () => Navigator.pop(context, _WeatherAction.manual),
         ),
-        if (controller.mode != WeatherMode.off)
-          ListTile(
-            enabled: !controller.loading,
-            leading: const Icon(Icons.refresh_rounded),
-            title: const Text('Atualizar temperatura'),
-            onTap: controller.loading
-                ? null
-                : () => Navigator.pop(context, _WeatherAction.update),
-          ),
         if (controller.mode != WeatherMode.off || controller.loading)
           ListTile(
             leading: const Icon(Icons.visibility_off_outlined),
@@ -135,8 +126,6 @@ Future<void> _configureWeather(
         builder: (_) => _ManualWeatherDialog(controller: controller),
       );
       if (place != null && context.mounted) await controller.useManual(place);
-    case _WeatherAction.update:
-      await controller.refresh(explicit: true);
     case _WeatherAction.disable:
       await controller.disable();
   }

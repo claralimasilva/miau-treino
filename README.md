@@ -131,6 +131,9 @@ Em **Hoje**, abaixo da saudação, toque em **Ver temperatura**. É possível
 usar a localização atual com consentimento no aparelho ou escolher um bairro
 ou cidade manualmente (quando o bairro não consta do catálogo, escolha a cidade).
 A temperatura é uma estimativa meteorológica local, não uma medição na rua.
+O clima é consultado na ativação e atualizado no máximo a cada hora enquanto
+o aplicativo está em primeiro plano. Ao voltar, atualiza apenas se a hora
+já tiver passado; não há consultas em segundo plano.
 
 - Dados meteorológicos de [Open-Meteo](https://open-meteo.com/) (CC BY 4.0,
   acesso gratuito para uso não comercial); busca manual baseada em GeoNames.
@@ -146,3 +149,8 @@ A temperatura é uma estimativa meteorológica local, não uma medição na rua.
 - No card compartilhável, temperatura e nome da localidade são opções
   independentes e vêm desligadas. Quando selecionada, mostra a temperatura
   atual da prévia, não a temperatura histórica do treino.
+### Ilustrações de exercícios
+
+Cinco exercícios ganharam ilustrações específicas do gatinho das avaliações:
+agachamento isométrico na parede, leg press horizontal, remada na máquina,
+rosca Scott na máquina e tríceps francês com halter.

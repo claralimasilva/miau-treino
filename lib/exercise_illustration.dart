@@ -104,6 +104,11 @@ const _illustrationFamilies = <String, List<String>>{
   ],
   'abdutora': ['abdutora', 'cadeira abdutora'],
   'adutora': ['adutora', 'cadeira adutora'],
+  'agachamento-isometrico': ['agachamento isometrico na parede'],
+  'leg-press-horizontal': ['leg press horizontal'],
+  'remada-maquina': ['remada na maquina'],
+  'rosca-scott': ['rosca scott na maquina'],
+  'triceps-frances': ['triceps frances com halter'],
   'agachamento': [
     'agachamento',
     'agachamento livre',

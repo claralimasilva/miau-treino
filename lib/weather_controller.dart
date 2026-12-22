@@ -30,6 +30,9 @@ class WeatherController extends ChangeNotifier with WidgetsBindingObserver {
   int _generation = 0;
   bool _disposed = false;
   bool _observing = false;
+  bool _foreground = true;
+  Timer? _refreshTimer;
+  static const _interval = Duration(hours: 1);
 
   WeatherSnapshot? get freshSnapshot =>
       snapshot?.freshAt(_now()) == true ? snapshot : null;
@@ -38,6 +41,8 @@ class WeatherController extends ChangeNotifier with WidgetsBindingObserver {
     if (_disposed || _observing) return;
     _observing = true;
     WidgetsBinding.instance.addObserver(this);
+    final state = WidgetsBinding.instance.lifecycleState;
+    _foreground = state == null || state == AppLifecycleState.resumed;
     final generation = _generation;
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -67,14 +72,30 @@ class WeatherController extends ChangeNotifier with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      unawaited(refresh());
-    }
+    _foreground = state == AppLifecycleState.resumed;
+    _refreshTimer?.cancel();
+    if (_foreground) unawaited(refresh());
   }
 
   bool _valid(int generation) => !_disposed && generation == _generation;
 
+  void _scheduleRefresh() {
+    _refreshTimer?.cancel();
+    if (_disposed || !_foreground || loading || mode == WeatherMode.off) {
+      return;
+    }
+    final attemptedAt = _attemptedAt;
+    final remaining = attemptedAt == null
+        ? Duration.zero
+        : _interval - _now().difference(attemptedAt);
+    _refreshTimer = Timer(
+      remaining.isNegative ? Duration.zero : remaining,
+      () => unawaited(refresh()),
+    );
+  }
+
   int _start() {
+    _refreshTimer?.cancel();
     final generation = ++_generation;
     loading = true;
     message = null;
@@ -88,6 +109,7 @@ class WeatherController extends ChangeNotifier with WidgetsBindingObserver {
     loading = false;
     message = error;
     notifyListeners();
+    _scheduleRefresh();
   }
 
   Future<void> _save(
@@ -116,6 +138,7 @@ class WeatherController extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> disable() async {
     if (_disposed) return;
     final generation = ++_generation;
+    _refreshTimer?.cancel();
     mode = WeatherMode.off;
     _manual = null;
     snapshot = null;
@@ -131,7 +154,7 @@ class WeatherController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> useAutomatic() async {
-    if (_disposed || loading) return;
+    if (_disposed || !_foreground || loading) return;
     final generation = _start();
     try {
       // This entry point is called only by an explicit, labelled consent
@@ -150,7 +173,13 @@ class WeatherController extends ChangeNotifier with WidgetsBindingObserver {
       mode = WeatherMode.automatic;
       _manual = null;
       snapshot = null;
-      await _loadAutomatic(point, generation);
+      if (_foreground) {
+        await _loadAutomatic(point, generation);
+      } else {
+        // The permission dialog may finish just as the app loses focus.
+        // No request has started; try once when the app is opened again.
+        _attemptedAt = null;
+      }
       _finish(generation);
     } catch (_) {
       _finish(
@@ -162,7 +191,13 @@ class WeatherController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> useManual(WeatherPlace place) async {
-    if (_disposed || loading || !place.valid || place.label == null) return;
+    if (_disposed ||
+        !_foreground ||
+        loading ||
+        !place.valid ||
+        place.label == null) {
+      return;
+    }
     final generation = _start();
     try {
       await _save(WeatherMode.manual, generation, manual: place);
@@ -170,8 +205,12 @@ class WeatherController extends ChangeNotifier with WidgetsBindingObserver {
       mode = WeatherMode.manual;
       _manual = place;
       snapshot = null;
-      final result = await _api.current(place, _now());
-      if (_valid(generation)) snapshot = result;
+      if (_foreground) {
+        final result = await _api.current(place, _now());
+        if (_valid(generation)) snapshot = result;
+      } else {
+        _attemptedAt = null;
+      }
       _finish(generation);
     } catch (_) {
       _finish(
@@ -182,13 +221,18 @@ class WeatherController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> _loadAutomatic(WeatherPlace point, int generation) async {
+    if (!_valid(generation)) return;
+    if (!_foreground) {
+      _attemptedAt = null;
+      return;
+    }
     String? locality;
     try {
       locality = await _api.reverseCurrentDevice(point);
     } catch (_) {
       // The temperature is still useful even if the locality is unavailable.
     }
-    if (!_valid(generation)) return;
+    if (!_valid(generation) || !_foreground) return;
     final result = await _api.current(
       WeatherPlace(point.latitude, point.longitude, locality),
       _now(),
@@ -196,13 +240,13 @@ class WeatherController extends ChangeNotifier with WidgetsBindingObserver {
     if (_valid(generation)) snapshot = result;
   }
 
-  Future<void> refresh({bool explicit = false}) async {
-    if (_disposed || loading || mode == WeatherMode.off) return;
+  Future<void> refresh() async {
+    if (_disposed || !_foreground || loading || mode == WeatherMode.off) {
+      return;
+    }
     final attemptedAt = _attemptedAt;
-    final interval = explicit
-        ? const Duration(minutes: 1)
-        : const Duration(minutes: 30);
-    if (attemptedAt != null && _now().difference(attemptedAt) < interval) {
+    if (attemptedAt != null && _now().difference(attemptedAt) < _interval) {
+      _scheduleRefresh();
       return;
     }
     final generation = _start();
@@ -213,7 +257,7 @@ class WeatherController extends ChangeNotifier with WidgetsBindingObserver {
         if (_valid(generation)) snapshot = result;
       } else if (mode == WeatherMode.automatic) {
         // Refresh on resume never prompts for new permission.
-        final point = await _location.locate(requestPermission: explicit);
+        final point = await _location.locate(requestPermission: false);
         if (!_valid(generation)) return;
         if (point == null) {
           snapshot = null;
@@ -236,6 +280,7 @@ class WeatherController extends ChangeNotifier with WidgetsBindingObserver {
   @override
   void dispose() {
     _disposed = true;
+    _refreshTimer?.cancel();
     _generation++;
     if (_observing) WidgetsBinding.instance.removeObserver(this);
     _api.close();

@@ -399,8 +399,8 @@ class _WorkoutShareDialogState extends State<_WorkoutShareDialog> {
       });
       return;
     }
-    // A workout may outlast the 30-minute cache. Refresh only on demand,
-    // without asking for new location permission from inside the card.
+    // A workout may outlast the hourly cache. The controller enforces the
+    // foreground-only interval, without asking for a new permission.
     final controller = widget.weatherController;
     if (controller == null || controller.mode == WeatherMode.off) return;
     setState(() => _fetchingWeather = true);

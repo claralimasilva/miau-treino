@@ -78,7 +78,7 @@ void main() {
       expect(reading.locality, 'Bairro teste');
       expect(reading.fetchedAt, fetched);
       expect(
-        reading.freshAt(fetched.add(const Duration(minutes: 31))),
+        reading.freshAt(fetched.add(const Duration(minutes: 61))),
         isFalse,
       );
       await expectLater(
@@ -99,6 +99,7 @@ void main() {
     );
     addTearDown(controller.dispose);
     await controller.initialize();
+    controller.didChangeAppLifecycleState(AppLifecycleState.resumed);
     expect(location.prompts, isEmpty);
     expect(calls, isEmpty);
     await controller.useAutomatic();
@@ -122,6 +123,7 @@ void main() {
       );
       addTearDown(controller.dispose);
       await controller.initialize();
+      controller.didChangeAppLifecycleState(AppLifecycleState.resumed);
       await controller.useAutomatic();
       expect(controller.mode, WeatherMode.automatic);
       expect(controller.snapshot!.locality, 'Bairro teste, Cidade teste');
@@ -139,6 +141,9 @@ void main() {
       await controller.refresh();
       expect(calls, hasLength(2));
       now = now.add(const Duration(minutes: 31));
+      await controller.refresh();
+      expect(calls, hasLength(2));
+      now = now.add(const Duration(minutes: 30));
       await controller.refresh();
       expect(location.prompts, [true, false]);
       expect(calls, hasLength(4));
@@ -162,6 +167,7 @@ void main() {
     );
     addTearDown(controller.dispose);
     await controller.initialize();
+    controller.didChangeAppLifecycleState(AppLifecycleState.resumed);
     final places = await controller.search('Cidade teste');
     expect(places, hasLength(1));
     await controller.useManual(places.single);
@@ -192,6 +198,7 @@ void main() {
     );
     addTearDown(controller.dispose);
     await controller.initialize();
+    controller.didChangeAppLifecycleState(AppLifecycleState.resumed);
     final pending = controller.useManual(
       const WeatherPlace(10, 20, 'Cidade teste'),
     );
@@ -211,6 +218,42 @@ void main() {
     );
   });
 
+  testWidgets('hourly refresh runs only in the foreground', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final calls = <Uri>[];
+    var now = DateTime(2026, 12, 22, 17);
+    final controller = WeatherController(
+      api: WeatherApi(client: _server(calls)),
+      location: _Location(null),
+      now: () => now,
+    );
+    await controller.initialize();
+    controller.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    await controller.useManual(const WeatherPlace(10, 20, 'Bairro teste'));
+    expect(calls, hasLength(1));
+    now = now.add(const Duration(minutes: 59));
+    await tester.pump(const Duration(minutes: 59));
+    expect(calls, hasLength(1));
+    now = now.add(const Duration(minutes: 1));
+    await tester.pump(const Duration(minutes: 1));
+    expect(calls, hasLength(2));
+    controller.didChangeAppLifecycleState(AppLifecycleState.paused);
+    now = now.add(const Duration(hours: 3));
+    await tester.pump(const Duration(hours: 3));
+    await controller.refresh();
+    expect(calls, hasLength(2));
+    controller.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(calls, hasLength(3));
+    await controller.refresh();
+    expect(calls, hasLength(3));
+    await controller.disable();
+    now = now.add(const Duration(hours: 2));
+    await tester.pump(const Duration(hours: 2));
+    expect(calls, hasLength(3));
+    controller.dispose();
+  });
+
   testWidgets('weather header offers both choices without making a request', (
     tester,
   ) async {
@@ -221,8 +264,8 @@ void main() {
       api: WeatherApi(client: _server(calls)),
       location: location,
     );
-    addTearDown(controller.dispose);
     await controller.initialize();
+    controller.didChangeAppLifecycleState(AppLifecycleState.resumed);
     await tester.pumpWidget(
       MaterialApp(
         home: WeatherScope(
@@ -254,6 +297,7 @@ void main() {
     );
     expect(find.text('Open-Meteo'), findsOneWidget);
     expect(location.prompts, isEmpty);
+    controller.dispose();
   });
 
   testWidgets('sharing after a long workout refreshes only if selected', (
@@ -269,10 +313,10 @@ void main() {
       location: location,
       now: () => now,
     );
-    addTearDown(controller.dispose);
     await controller.initialize();
+    controller.didChangeAppLifecycleState(AppLifecycleState.resumed);
     await controller.useManual(const WeatherPlace(10, 20, 'Bairro teste'));
-    now = now.add(const Duration(minutes: 45));
+    now = now.add(const Duration(minutes: 61));
     await tester.pumpWidget(
       MaterialApp(
         builder: (_, child) =>
@@ -306,6 +350,7 @@ void main() {
           .weatherTemperature,
       '29°C',
     );
+    controller.dispose();
   });
 
   testWidgets('shared card defaults to neither temperature nor location', (
@@ -313,7 +358,6 @@ void main() {
   ) async {
     await initializeDateFormatting('pt_BR');
     final controller = WeatherController();
-    addTearDown(controller.dispose);
     controller.snapshot = WeatherSnapshot(
       celsius: 29.2,
       fetchedAt: DateTime.now(),
@@ -363,5 +407,6 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('share-weather-temperature')));
     await tester.pumpAndSettle();
     expect(card().weatherLocality, isNull);
+    controller.dispose();
   });
 }

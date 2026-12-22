@@ -1,8 +1,9 @@
 <!-- MIAU:START -->
 ## O que mudou
-- Os atalhos de treino na tela inicial do Android foram retirados.
-- O treino e o descanso continuam dentro do app, com +15 s e Pular descanso.
-- O GymCats reaproveita comentários, feed do grupo e Minhas publicações ao voltar às telas. O card volta a mostrar os comentários mais recentes, e a seção Reações funciona também quando o servidor só disponibiliza contagens.
-- A central do GymCats mostra comentários e reações nas suas publicações, além de novas postagens dos grupos com autor e legenda. No Android, os alertas do GymCats são opcionais e funcionam com o app em uso.
-- Na aba Treinos, o ícone de cada ficha tem um único fundo circular, inclusive no modo escuro.
+- Temperatura do bairro ou cidade abaixo da saudação, com localização opcional, atualização de hora em hora apenas com o app aberto.
+- Você escolhe se o card compartilhável mostra a temperatura e o nome do local, ou nenhum deles.
+- Cinco novos gatinhos: agachamento isométrico, leg press horizontal, remada na máquina, rosca Scott e tríceps francês.
+- O descanso continua ao trocar de exercício ou consultar a ficha e reinicia ao concluir uma série de outro exercício.
+- A última série pede confirmação; é possível voltar da avaliação e refazer somente um exercício concluído.
+- Adicione ou edite a avaliação no Histórico e gere o card novamente com o gatinho correspondente.
 <!-- MIAU:END -->
