@@ -15,6 +15,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.view.WindowManager
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -27,6 +28,22 @@ class MainActivity : FlutterActivity() {
     private val backupPicker = BackupDocumentPicker(this)
     private var fitnessBridge: FitnessBridge? = null
     private var mediaBridge: MiauMediaBridge? = null
+    private var screenAwakeChannel: MethodChannel? = null
+    private var screenAwakeResumed = false
+
+    private fun setWorkoutScreenAwake(active: Boolean) {
+        if (active && screenAwakeResumed) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    override fun onPause() {
+        screenAwakeResumed = false
+        setWorkoutScreenAwake(false)
+        super.onPause()
+    }
 
     @Deprecated("Used by the Android document picker")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -103,6 +120,9 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        setWorkoutScreenAwake(false)
+        screenAwakeChannel?.setMethodCallHandler(null)
+        screenAwakeChannel = null
         mediaBridge?.dispose()
         mediaBridge = null
         fitnessBridge?.unbind()
@@ -124,6 +144,21 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        screenAwakeChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.clara.miautreino/workout_screen_awake",
+        ).apply {
+            setMethodCallHandler { call, result ->
+                if (call.method != "setActive") {
+                    result.notImplemented()
+                } else if (call.arguments !is Boolean) {
+                    result.error("invalid_active", null, null)
+                } else {
+                    setWorkoutScreenAwake(call.arguments as Boolean)
+                    result.success(null)
+                }
+            }
+        }
         workoutStatus.cancel()
         GymiauNoticeDelivery.refreshChannelName(this)
         acceptGymiauInvite(intent)
@@ -633,6 +668,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onResume() {
+        screenAwakeResumed = true
         super.onResume()
         mediaBridge?.refresh()
         try {
