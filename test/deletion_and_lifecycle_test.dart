@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:miau_treino/main.dart';
 import 'package:miau_treino/models.dart';
+import 'package:miau_treino/workout_rating.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -87,6 +88,37 @@ void main() {
     expect(saved.history.single.name, 'Treino B');
   });
 
+  testWidgets('avalia um registro no histórico sem gerar cartão', (
+    tester,
+  ) async {
+    await _pumpApp(tester, _sampleData());
+    await tester.tap(find.text('Histórico').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Avaliar treino'), findsNWidgets(2));
+    await tester.tap(find.text('Avaliar treino').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Como você se sentiu no treino?'), findsOneWidget);
+    await tester.tap(find.byTooltip('Cansada'));
+    await tester.pumpAndSettle();
+    final saved = await _savedData();
+    expect(saved.history, hasLength(2));
+    expect(saved.history.first.rating, WorkoutRating.laser);
+    expect(saved.history.last.rating, isNull);
+    expect(find.text(WorkoutRating.laser.phrase), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Image &&
+            widget.image is AssetImage &&
+            (widget.image as AssetImage).assetName ==
+                'assets/images/gatos/pose-2.webp',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Treino concluído! 🎉'), findsNothing);
+    expect(find.byTooltip('Compartilhar treino'), findsNWidgets(2));
+  });
+
   testWidgets('o descanso continua contando após o app voltar', (tester) async {
     await _pumpApp(tester, _lastSetData());
 
@@ -101,6 +133,9 @@ void main() {
     await tester.scrollUntilVisible(finish, 100);
     await tester.pump();
     await tester.tap(finish);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.tap(find.text('Confirmar conclusão'));
     await tester.pump();
 
     expect(find.text('Pular descanso'), findsOneWidget);

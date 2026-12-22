@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:miau_treino/active_session.dart';
 import 'package:miau_treino/main.dart';
 import 'package:miau_treino/models.dart';
+import 'package:miau_treino/training_store.dart';
 import 'package:miau_treino/workout_rating.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -203,8 +205,10 @@ void main() {
     await initializeDateFormatting('pt_BR');
     await tester.pumpWidget(const MiauTreinoApp());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Começar treino'));
-    await tester.pumpAndSettle();
+    await withClock(tester.binding.clock, () async {
+      await tester.tap(find.text('Começar treino'));
+      await tester.pumpAndSettle();
+    });
     await tester.tap(find.text('Primeiro'));
     await tester.pumpAndSettle();
     await tester.drag(find.text('Primeiro'), const Offset(-180, 0));
@@ -263,42 +267,98 @@ void main() {
     await tester.tap(find.text('Concluir série'));
     await tester.pumpAndSettle();
     expect(find.text('Próxima: série 2'), findsOneWidget);
-    await tester.ensureVisible(find.byTooltip('Próximo exercício'));
-    await tester.pumpAndSettle();
+    final prefs = await SharedPreferences.getInstance();
+    final initial = ActiveSession.tryDecode(
+      prefs.getString(TrainingStore.activeSessionKey),
+    )!;
+    expect(initial.restExerciseId, 'a');
+    expect(commands.single.method, 'scheduleRestFinished');
+    final initialId = commands.single.arguments['id'];
     await tester.tap(find.byTooltip('Próximo exercício'));
     await tester.pumpAndSettle();
-    expect(find.text('Descanso'), findsNothing);
-    expect(commands.last.method, 'cancelRestFinished');
-    await tester.ensureVisible(find.byTooltip('Exercício anterior'));
+    expect(find.byKey(const ValueKey('session-shared-rest')), findsOneWidget);
+    expect(find.text('Após Primeiro'), findsOneWidget);
+    expect(find.text('Concluir série'), findsOneWidget);
+    expect(commands, hasLength(1));
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('session-shared-rest')), findsOneWidget);
+    await tester.tap(find.text('Agachamento sumô'));
+    await tester.pumpAndSettle();
+    final navigated = ActiveSession.tryDecode(
+      prefs.getString(TrainingStore.activeSessionKey),
+    )!;
+    expect(navigated.restEndsAt, initial.restEndsAt);
+    expect(navigated.restExerciseId, 'a');
+    expect(navigated.exerciseIndex, 1);
+    expect(navigated.completed, [1, 0]);
+    expect(commands, hasLength(1));
+
+    // A newly completed set, not navigation, replaces the previous rest.
+    await tester.tap(find.text('Concluir série'));
+    await tester.pumpAndSettle();
+    final replaced = ActiveSession.tryDecode(
+      prefs.getString(TrainingStore.activeSessionKey),
+    )!;
+    expect(replaced.restExerciseId, 'b');
+    expect(replaced.completed, [1, 1]);
+    expect(commands.map((call) => call.method), [
+      'scheduleRestFinished',
+      'cancelRestFinished',
+      'scheduleRestFinished',
+    ]);
+    expect(commands[1].arguments['id'], initialId);
+    expect(commands[2].arguments['id'], isNot(initialId));
+    expect(find.text('Próxima: série 2'), findsOneWidget);
+
     await tester.tap(find.byTooltip('Exercício anterior'));
     await tester.pumpAndSettle();
     expect(find.text('Série 2 de 2'), findsOneWidget);
     expect(_setStatus('Série 1 concluída'), findsOneWidget);
-    await tester.ensureVisible(find.text('Concluir série'));
+    expect(find.text('Após Agachamento sumô'), findsOneWidget);
+
+    // Leaving the new rest to expire must not jump away from this exercise.
+    await tester.pump(const Duration(seconds: 91));
     await tester.pumpAndSettle();
+    expect(find.text('Primeiro'), findsOneWidget);
+    expect(find.text('Série 2 de 2'), findsOneWidget);
+    expect(find.byKey(const ValueKey('session-shared-rest')), findsNothing);
+    expect(_setStatus('Série 1 concluída'), findsOneWidget);
+    expect(commands.last.method, 'deliverRestFinished');
     await tester.tap(find.text('Concluir série'));
     await tester.pumpAndSettle();
     expect(find.text('Próximo exercício: Agachamento sumô'), findsOneWidget);
-    await tester.ensureVisible(find.byTooltip('Próximo exercício'));
-    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Próximo exercício'));
     await tester.pumpAndSettle();
-    expect(find.text('Série 1 de 2'), findsOneWidget);
-    await tester.ensureVisible(find.byTooltip('Exercício anterior'));
+    expect(find.text('Série 2 de 2'), findsOneWidget);
+    expect(find.text('Após Primeiro'), findsOneWidget);
+    await tester.ensureVisible(find.byTooltip('Pular descanso'));
+    await tester.tap(find.byTooltip('Pular descanso'));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('session-shared-rest')), findsNothing);
     await tester.tap(find.byTooltip('Exercício anterior'));
     await tester.pumpAndSettle();
     expect(_setStatus('Série 1 concluída'), findsOneWidget);
     expect(_setStatus('Série 2 concluída'), findsOneWidget);
     final completed = tester.widget<FilledButton>(
-      find.widgetWithText(FilledButton, 'Exercício concluído'),
+      find.widgetWithText(FilledButton, 'Exercício\nconcluído'),
     );
     expect(completed.onPressed, isNull);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.textContaining('2/2 séries'), findsOneWidget);
-    expect(find.textContaining('0/2 séries'), findsOneWidget);
+    expect(find.textContaining('1/2 séries'), findsOneWidget);
+    await tester.tap(find.text('Primeiro'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Refazer\nexercício'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Refazer'));
+    await tester.pumpAndSettle();
+    final redone = ActiveSession.tryDecode(
+      prefs.getString(TrainingStore.activeSessionKey),
+    )!;
+    expect(redone.completed, [0, 1]);
+    expect(redone.performedSets!.map((set) => set.exerciseId), ['b']);
     expect(tester.takeException(), isNull);
   });
 
@@ -428,6 +488,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(lastSet);
     await tester.pump();
+    expect(find.text('Concluir o treino?'), findsOneWidget);
+    await tester.tap(find.text('Confirmar conclusão'));
+    await tester.pump();
     expect(commands.last.method, 'scheduleRestFinished');
     final nextId = (commands.last.arguments as Map)['id'];
     expect(nextId, isNot(firstId));
@@ -451,6 +514,109 @@ void main() {
     await tester.tap(find.text('Pular avaliação'));
     await tester.pumpAndSettle();
     expect(find.text('Treino concluído! 🎉'), findsOneWidget);
+  });
+
+  testWidgets('fim do descanso não confirma a última série por engano', (
+    tester,
+  ) async {
+    await _startRest(tester, sets: 2, notificationsEnabled: false);
+    final finish = find.text('Concluir treino');
+    for (var tick = 0; tick < 40 && finish.evaluate().isEmpty; tick++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(finish, findsOneWidget);
+    await tester.tap(finish);
+    await tester.pump();
+    expect(find.text('Concluir o treino?'), findsNothing);
+    final prefs = await SharedPreferences.getInstance();
+    expect(
+      ActiveSession.tryDecode(
+        prefs.getString(TrainingStore.activeSessionKey),
+      )!.completed,
+      [1],
+    );
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.tap(find.text('Concluir treino'));
+    await tester.pumpAndSettle();
+    expect(find.text('Concluir o treino?'), findsOneWidget);
+    await tester.tap(find.text('Continuar treino'));
+    await tester.pumpAndSettle();
+    expect(
+      ActiveSession.tryDecode(
+        prefs.getString(TrainingStore.activeSessionKey),
+      )!.completed,
+      [1],
+    );
+    expect(find.text('Concluir treino'), findsOneWidget);
+    expect(find.text('Descanso'), findsNothing);
+  });
+
+  testWidgets('voltar da avaliação permite refazer o exercício concluído', (
+    tester,
+  ) async {
+    await _startLastRest(tester);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Salvar no histórico'));
+    await tester.pumpAndSettle();
+    expect(find.text('Como você se sentiu hoje?'), findsOneWidget);
+    await tester.tap(find.text('Voltar'));
+    await tester.pumpAndSettle();
+    final prefs = await SharedPreferences.getInstance();
+    final before = ActiveSession.tryDecode(
+      prefs.getString(TrainingStore.activeSessionKey),
+    )!;
+    expect(before.completed, [1]);
+    expect(before.performedSets, hasLength(1));
+    expect(
+      TrainingData.decode(prefs.getString('miau_treino_data_v1')!).history,
+      isEmpty,
+    );
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpAndSettle();
+    final done = find.text('Exercício\nconcluído');
+    final redo = find.text('Refazer\nexercício');
+    expect(done, findsOneWidget);
+    expect(redo, findsOneWidget);
+    final doneButton = find.ancestor(
+      of: done,
+      matching: find.byType(FilledButton),
+    );
+    final redoButton = find.ancestor(
+      of: redo,
+      matching: find.byType(FilledButton),
+    );
+    expect(tester.getSize(doneButton), tester.getSize(redoButton));
+    expect(tester.getCenter(doneButton).dy, tester.getCenter(redoButton).dy);
+    await tester.tap(redo);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Refazer'));
+    await tester.pumpAndSettle();
+    final reset = ActiveSession.tryDecode(
+      prefs.getString(TrainingStore.activeSessionKey),
+    )!;
+    expect(reset.id, before.id);
+    expect(reset.completed, [0]);
+    expect(reset.performedSets, isEmpty);
+    expect(redo, findsNothing);
+    await tester.tap(find.text('Concluir treino'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirmar conclusão'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Salvar no histórico'));
+    await tester.pumpAndSettle();
+    expect(find.text('Como você se sentiu hoje?'), findsOneWidget);
+    await tester.tap(find.text('Pular avaliação'));
+    await tester.pumpAndSettle();
+    final records = TrainingData.decode(
+      prefs.getString('miau_treino_data_v1')!,
+    ).history;
+    expect(records, hasLength(1));
+    expect(records.single.performedSets, hasLength(1));
+    expect(records.single.id, before.id);
   });
 
   testWidgets('descartar treino curto preserva a ficha e não grava histórico', (
@@ -555,6 +721,10 @@ Future<void> _startRest(
   await tester.pumpAndSettle();
   await tester.tap(finish);
   await tester.pump();
+  if (sets == 1) {
+    await tester.tap(find.text('Confirmar conclusão'));
+    await tester.pump();
+  }
 }
 
 Future<void> _expectOneRecord({WorkoutRating? rating}) async {

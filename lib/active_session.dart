@@ -15,6 +15,7 @@ class ActiveSession {
     this.weeklyPlan,
     this.lastActivity,
     this.restEndsAt,
+    this.restExerciseId,
     this.restNotificationId,
     this.timedDeadlines = const {},
     this.beforeCheck = const {},
@@ -34,6 +35,7 @@ class ActiveSession {
   /// moment when a session was left open for a long time.
   final DateTime? lastActivity;
   final DateTime? restEndsAt;
+  final String? restExerciseId;
 
   /// Id of the native rest-end alarm, so a resumed session can cancel it.
   final String? restNotificationId;
@@ -54,6 +56,8 @@ class ActiveSession {
     if (weeklyPlan != null) 'weeklyPlan': weeklyPlan!.toJson(),
     if (lastActivity != null) 'lastActivity': lastActivity!.toIso8601String(),
     if (restEndsAt != null) 'restEndsAt': restEndsAt!.toIso8601String(),
+    if (restEndsAt != null && restExerciseId != null)
+      'restExerciseId': restExerciseId,
     if (restEndsAt != null)
       'restDeadlineMs': restEndsAt!.millisecondsSinceEpoch,
     if (restNotificationId != null) 'restNotificationId': restNotificationId,
@@ -130,6 +134,13 @@ class ActiveSession {
         weeklyPlan: WeeklyPlanSnapshot.read(json['weeklyPlan']),
         lastActivity: DateTime.tryParse('${json['lastActivity']}'),
         restEndsAt: DateTime.tryParse('${json['restEndsAt']}'),
+        restExerciseId:
+            json['restExerciseId'] is String &&
+                workout.exercises.any(
+                  (exercise) => exercise.id == json['restExerciseId'],
+                )
+            ? json['restExerciseId'] as String
+            : null,
         restNotificationId: json['restNotificationId'] as String?,
         timedDeadlines: timers,
         beforeCheck: before,

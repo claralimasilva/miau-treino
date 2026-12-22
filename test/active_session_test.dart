@@ -96,6 +96,40 @@ void main() {
     expect(decoded.hasProgress, isTrue);
   });
 
+  testWidgets('rest owner survives reopening on a different exercise', (
+    tester,
+  ) async {
+    final started = DateTime.now().subtract(const Duration(minutes: 2));
+    final restEnd = DateTime.now().add(const Duration(minutes: 1));
+    final session = ActiveSession(
+      id: 'rest-navigation',
+      workout: _workout,
+      started: started,
+      completed: const [1, 0, 0],
+      exerciseIndex: 1,
+      restEndsAt: restEnd,
+      restExerciseId: _workout.exercises.first.id,
+      restNotificationId: 'rest-existing',
+    );
+    expect(
+      ActiveSession.tryDecode(session.encode())!.restExerciseId,
+      _workout.exercises.first.id,
+    );
+    await _openApp(tester, saved: session);
+    await tester.tap(find.text('Continuar treino'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('session-shared-rest')), findsOneWidget);
+    expect(find.text('Após ${_workout.exercises.first.name}'), findsOneWidget);
+    expect(find.text(_workout.exercises[1].name), findsOneWidget);
+    final resumed = ActiveSession.tryDecode(
+      (await _prefs()).getString(TrainingStore.activeSessionKey),
+    )!;
+    expect(resumed.exerciseIndex, 1);
+    expect(resumed.restEndsAt, restEnd);
+    expect(resumed.restExerciseId, _workout.exercises.first.id);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('cold start resumes a legacy widget-backed workout', (
     tester,
   ) async {
@@ -279,6 +313,12 @@ void main() {
     await tester.tap(find.text('Finalizar treino'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Salvar no histórico'));
+    await tester.pumpAndSettle();
+    expect(
+      (await _prefs()).getString(TrainingStore.activeSessionKey),
+      isNotNull,
+    );
+    await tester.tap(find.text('Pular avaliação'));
     await tester.pumpAndSettle();
     expect((await _prefs()).getString(TrainingStore.activeSessionKey), isNull);
   });
