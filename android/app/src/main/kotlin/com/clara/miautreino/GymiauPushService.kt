@@ -25,7 +25,7 @@ class GymiauPushService : FirebaseMessagingService() {
         val kind = data["kind"]
         if (kind !in setOf("comment", "reaction", "post")) return
         // No private text is obtained from FCM; the signed-in inbox shows details.
-        GymiauNoticeDelivery.publish(this, listOf(mapOf("id" to data["event"], "kind" to kind)))
+        GymiauNoticeDelivery.publish(this, listOf(mapOf("id" to data["event"], "kind" to kind)), data["recipient"])
     }
 }
 

@@ -25,7 +25,7 @@ self.addEventListener('install', event => {
 // An explicit request may activate the waiting worker only if the requesting
 // tab is the sole window in this app's scope. Other tabs keep the normal
 // close-all-tabs activation behavior.
-self.addEventListener('message', event => {
+function handleApplyUpdate(event) {
   if (event.data?.type !== 'MIAU_APPLY_UPDATE' || !event.ports[0]) return;
   const port = event.ports[0];
   event.waitUntil((async () => {
@@ -43,7 +43,7 @@ self.addEventListener('message', event => {
       await self.skipWaiting();
     } catch (_) { port.postMessage('error'); }
   })());
-});
+}
 
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
@@ -92,7 +92,7 @@ const REMINDER_PHRASES = [
 ];
 let pushQueue = Promise.resolve();
 let phraseRotation = null;
-self.addEventListener('push', event => {
+function handleReminderPush(event) {
   pushQueue = pushQueue.then(async () => {
     try {
       const data = event.data?.json();
@@ -142,8 +142,8 @@ self.addEventListener('push', event => {
     } catch (_) { /* Invalid, revoked or expired messages are ignored. */ }
   });
   event.waitUntil(pushQueue);
-});
-self.addEventListener('notificationclick', event => {
+}
+function handleReminderClick(event) {
   if (event.notification.data?.kind !== 'miau-treino-reminder') return;
   event.notification.close();
   event.waitUntil((async () => {
@@ -157,4 +157,165 @@ self.addEventListener('notificationclick', event => {
     }
     await self.clients.openWindow(BASE.href);
   })());
+}
+
+// Shared navigation contract for social push, independent of reminders.
+// The social consent writer and dispatcher remain gated in the next stage.
+const GYMCATS_CONSENT_KEY = new URL('__gymcats_push_consent_v1__', BASE).href;
+const GYMCATS_CLICK_KEY = new URL('__gymcats_notice_click_v1__', BASE).href;
+const GYMCATS_UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+let gymcatsClickQueue = Promise.resolve();
+function isAppWindow(client) {
+  try {
+    const url = new URL(client.url);
+    return url.origin === BASE.origin && url.pathname.startsWith(BASE.pathname);
+  } catch (_) { return false; }
+}
+function handleGymcatsTake(event) {
+  if (event.data?.type !== 'GYMIAU_TAKE_NOTICE' || !event.ports[0] || !isAppWindow(event.source)) return;
+  const port = event.ports[0];
+  gymcatsClickQueue = gymcatsClickQueue.then(async () => {
+    try {
+      const cache = await caches.open(PUSH_CACHE);
+      const saved = await cache.match(GYMCATS_CLICK_KEY);
+      const pending = saved ? await saved.json() : null;
+      await cache.delete(GYMCATS_CLICK_KEY);
+      const response = await cache.match(GYMCATS_CONSENT_KEY);
+      const consent = response ? await response.json() : null;
+      if (!pending || !consent || pending.owner !== consent.owner ||
+          pending.registration !== consent.id || !(Date.parse(consent.expires) > Date.now()) ||
+          !(pending.expires > Date.now()) || !GYMCATS_UUID.test(pending.owner) ||
+          !GYMCATS_UUID.test(pending.notice)) { port.postMessage(null); return; }
+      port.postMessage({owner: pending.owner, notice: pending.notice});
+    } catch (_) { port.postMessage(null); }
+  });
+  event.waitUntil(gymcatsClickQueue);
+}
+function handleGymcatsClick(event) {
+  const data = event.notification.data;
+  if (data?.kind !== 'gymiau-notice') return;
+  event.notification.close();
+  gymcatsClickQueue = gymcatsClickQueue.then(async () => {
+    try {
+      const cache = await caches.open(PUSH_CACHE);
+      const response = await cache.match(GYMCATS_CONSENT_KEY);
+      const consent = response ? await response.json() : null;
+      if (!consent || consent.id !== data.id || !(Date.parse(consent.expires) > Date.now()) ||
+          !GYMCATS_UUID.test(consent.owner) || !GYMCATS_UUID.test(data.notice)) return;
+      const pending = {owner: consent.owner, registration: consent.id, notice: data.notice,
+        expires: Date.now() + 60000};
+      await cache.put(GYMCATS_CLICK_KEY, new Response(JSON.stringify(pending)));
+      const windows = await self.clients.matchAll({type: 'window', includeUncontrolled: true});
+      for (const client of windows) {
+        if (isAppWindow(client)) {
+          await client.focus();
+          client.postMessage({type: 'GYMIAU_NOTICE_AVAILABLE'});
+          return;
+        }
+      }
+      await self.clients.openWindow(BASE.href);
+    } catch (_) { /* A revoked or expired consent never opens another account. */ }
+  });
+  event.waitUntil(gymcatsClickQueue);
+}
+
+const GYMCATS_EPOCH_KEY = new URL('__gymcats_push_epoch_v1__', BASE).href;
+const GYMCATS_SEEN_KEY = new URL('__gymcats_push_seen_v1__', BASE).href;
+async function readCacheJson(cache,key) {
+  const value=await cache.match(key);
+  return value?await value.json():null;
+}
+async function writeCacheJson(cache,key,value) {
+  await cache.put(key,new Response(JSON.stringify(value),{headers:{'Content-Type':'application/json'}}));
+}
+// Serialize all social consent changes, push delivery and click consumption
+// within the active worker, so a late registration cannot undo local opt-out.
+function handleGymcatsConsent(event) {
+  const data=event.data;
+  if (!['GYMIAU_PREPARE','GYMIAU_COMMIT','GYMIAU_CLEAR','GYMIAU_STATE'].includes(data?.type) ||
+      !event.ports[0] || !isAppWindow(event.source)) return;
+  const port=event.ports[0];
+  gymcatsClickQueue=gymcatsClickQueue.then(async()=>{
+    try {
+      const cache=await caches.open(PUSH_CACHE);
+      const consent=await readCacheJson(cache,GYMCATS_CONSENT_KEY);
+      if(data.type==='GYMIAU_CLEAR'){
+        await writeCacheJson(cache,GYMCATS_EPOCH_KEY,{epoch:crypto.randomUUID(),owner:null});
+        await cache.delete(GYMCATS_CONSENT_KEY);
+        await cache.delete(GYMCATS_CLICK_KEY);
+        await cache.delete(GYMCATS_SEEN_KEY);
+        const notifications=await self.registration.getNotifications();
+        for(const n of notifications)if(n.data?.kind==='gymiau-notice')n.close();
+        port.postMessage(true);return;
+      }
+      if(!GYMCATS_UUID.test(data.owner)){port.postMessage(null);return;}
+      if(data.type==='GYMIAU_STATE'){
+        port.postMessage(consent?.owner===data.owner&&Date.parse(consent.expires)>Date.now()?consent.id:'');return;
+      }
+      if(data.type==='GYMIAU_PREPARE'){
+        if (consent && consent.owner!==data.owner){
+          await cache.delete(GYMCATS_CONSENT_KEY);await cache.delete(GYMCATS_CLICK_KEY);await cache.delete(GYMCATS_SEEN_KEY);
+        }
+        const epoch=crypto.randomUUID();
+        await writeCacheJson(cache,GYMCATS_EPOCH_KEY,{epoch,owner:data.owner});
+        port.postMessage(epoch);return;
+      }
+      const epoch=await readCacheJson(cache,GYMCATS_EPOCH_KEY);
+      const expires=Date.parse(data.expires);
+      if(epoch?.owner!==data.owner||epoch?.epoch!==data.epoch||!GYMCATS_UUID.test(data.id)||
+         !(expires>Date.now())||expires>Date.now()+31*86400000){port.postMessage(false);return;}
+      await writeCacheJson(cache,GYMCATS_CONSENT_KEY,{owner:data.owner,id:data.id,expires:data.expires});
+      port.postMessage(true);
+    } catch (_) { port.postMessage(null); }
+  });
+  event.waitUntil(gymcatsClickQueue);
+}
+function handleGymcatsPush(event) {
+  let data;
+  try {data=event.data?.json();}catch(_){return;}
+  if(data?.kind!=='gymiau-notice')return;
+  gymcatsClickQueue=gymcatsClickQueue.then(async()=>{
+    try {
+      if(!GYMCATS_UUID.test(data.id)||!GYMCATS_UUID.test(data.notice)||
+         !Number.isFinite(data.expires)||data.expires<=Date.now()||data.expires>Date.now()+900000)return;
+      const cache=await caches.open(PUSH_CACHE);
+      const consent=await readCacheJson(cache,GYMCATS_CONSENT_KEY);
+      if(!consent||consent.id!==data.id||!GYMCATS_UUID.test(consent.owner)||!(Date.parse(consent.expires)>Date.now()))return;
+      const old=await readCacheJson(cache,GYMCATS_SEEN_KEY);
+      const seen=old?.id===consent.id&&Array.isArray(old.notices)?old.notices.filter(x=>GYMCATS_UUID.test(x)).slice(-159):[];
+      if(seen.includes(data.notice))return;
+      await self.registration.showNotification('GymCats',{
+        body:'Nova atividade no GymCats. Abra para conferir.',
+        icon:new URL('icons/Icon-192.png',BASE).href,
+        tag:'gymcats-'+data.notice,
+        data:{kind:'gymiau-notice',id:data.id,notice:data.notice},
+      });
+      seen.push(data.notice);
+      await writeCacheJson(cache,GYMCATS_SEEN_KEY,{id:consent.id,notices:seen});
+    }catch(_){/* Revoked, invalid, unsupported, or expired messages are ignored. */}
+  });
+  event.waitUntil(gymcatsClickQueue);
+}
+
+// Exactly one listener per event type. Preserve update broadcasts and reminder
+// handling while routing GymCats messages independently.
+self.addEventListener('message', event => {
+  switch (event.data?.type) {
+    case 'MIAU_APPLY_UPDATE': handleApplyUpdate(event); break;
+    case 'GYMIAU_TAKE_NOTICE': handleGymcatsTake(event); break;
+    case 'GYMIAU_PREPARE':
+    case 'GYMIAU_COMMIT':
+    case 'GYMIAU_CLEAR':
+    case 'GYMIAU_STATE': handleGymcatsConsent(event); break;
+  }
+});
+self.addEventListener('push', event => {
+  let kind;
+  try { kind = event.data?.json()?.kind; } catch (_) { return; }
+  if (kind === 'gymiau-notice') handleGymcatsPush(event);
+  else handleReminderPush(event);
+});
+self.addEventListener('notificationclick', event => {
+  if (event.notification.data?.kind === 'gymiau-notice') handleGymcatsClick(event);
+  else handleReminderClick(event);
 });

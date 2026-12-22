@@ -18,6 +18,17 @@ external JSPromise<JSString> _subscribe(String key);
 external JSPromise<JSAny?> _commit(String id, String expires);
 @JS('miauPushStop')
 external JSPromise<JSAny?> _stop();
+@JS('miauPushStopReminder')
+external JSPromise<JSAny?> _stopReminder();
+
+Future<void> _stopOnlyReminder() async {
+  try {
+    await _stopReminder().toDart.timeout(const Duration(seconds: 5));
+  } catch (_) {
+    // Legacy workers have no social consent; fail closed locally.
+    await stopWebPush();
+  }
+}
 
 Future<void> stopWebPush() async {
   try {
@@ -169,7 +180,7 @@ class _WebPushSettingsState extends State<WebPushSettings> {
       message = 'Lembretes ativados por até 30 dias neste dispositivo.';
       if (mounted && generation == _generation) setState(() => _id = id);
     } catch (_) {
-      await stopWebPush();
+      await _stopOnlyReminder();
       message =
           'Não foi possível ativar. Confira a permissão, instalação e conexão.';
     } finally {
@@ -186,7 +197,7 @@ class _WebPushSettingsState extends State<WebPushSettings> {
     final id = _id;
     ++_generation;
     setState(() => _busy = true);
-    await stopWebPush();
+    await _stopOnlyReminder();
     var message = 'Lembretes desativados neste dispositivo.';
     try {
       if (id.isNotEmpty) await _request({'operation': 'disable', 'id': id});

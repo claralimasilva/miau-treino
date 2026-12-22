@@ -24,11 +24,50 @@ internal class WorkoutStatusNotice(private val context: Context) {
     private var restDeadline = 0L
     private val restHandler = Handler(Looper.getMainLooper())
     private var restEndTask: Runnable? = null
+    private data class Snapshot(
+        val started: Long, val rest: Long, val nextSet: String,
+        val workoutName: String, val exerciseName: String, val canSkipRest: Boolean,
+        val onRestEnd: (Long) -> Unit,
+    )
+    private var snapshot: Snapshot? = null
+
+    /** Keep the latest status while visible; only post it once the app leaves the screen. */
+    fun onVisibilityChanged(visible: Boolean) {
+        if (visible) {
+            restEndTask?.let { restHandler.removeCallbacks(it) }
+            restEndTask = null
+            // Do not invalidate the click nonce here: a finish action may have
+            // launched this Activity just before onStart/onNewIntent.
+            manager.cancel(TAG, ID)
+        } else {
+            snapshot?.let(::post)
+        }
+    }
+
+    /** Importance is immutable on an existing channel; keep the old channel's
+     * opt-out and quiet preferences when creating the replacement. */
+    private fun ensureProgressChannel() {
+        if (manager.getNotificationChannel(CHANNEL) != null) return
+        val previous = manager.getNotificationChannel(LEGACY_CHANNEL)
+        val importance = WorkoutNotificationChannelPolicy.progressImportance(previous?.importance)
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL, "Treino em andamento", importance).apply {
+                description = "Contador do treino e descanso na gaveta, sem alertas."
+                setSound(null, null)
+                enableVibration(false)
+                if (previous != null) {
+                    setShowBadge(previous.canShowBadge())
+                    val visibility = previous.lockscreenVisibility
+                    if (visibility in setOf(Notification.VISIBILITY_PUBLIC, Notification.VISIBILITY_PRIVATE, Notification.VISIBILITY_SECRET)) {
+                        lockscreenVisibility = visibility
+                    }
+                }
+            },
+        )
+    }
 
     fun openSettings() {
-        manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Treino em andamento", NotificationManager.IMPORTANCE_HIGH),
-        )
+        ensureProgressChannel()
         val appIntent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
             .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
         val intent = if (manager.areNotificationsEnabled()) {
@@ -54,17 +93,39 @@ internal class WorkoutStatusNotice(private val context: Context) {
         canSkipRest: Boolean,
         onRestEnd: (Long) -> Unit,
     ): Boolean {
+        if (started <= 0L) {
+            cancel()
+            return false
+        }
+        val next = Snapshot(started, rest, nextSet, workoutName, exerciseName, canSkipRest, onRestEnd)
+        snapshot = next
+        if (WorkoutNotificationVisibility.isVisible) {
+            manager.cancel(TAG, ID)
+            return true // Snapshot accepted; intentionally no notification.
+        }
+        return post(next)
+    }
+
+    private fun post(status: Snapshot): Boolean {
         restEndTask?.let { restHandler.removeCallbacks(it) }
         restEndTask = null
+        if (WorkoutNotificationVisibility.isVisible) return true
+        val (started, rest, nextSet, workoutName, exerciseName, canSkipRest, onRestEnd) = status
         if (started <= 0L || (Build.VERSION.SDK_INT >= 33 &&
                 context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
         ) return false
         if (!manager.areNotificationsEnabled()) return false
-        manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Treino em andamento", NotificationManager.IMPORTANCE_HIGH),
-        )
+        ensureProgressChannel()
+        // Replace only the stale ongoing card from the immutable old channel.
+        if (manager.activeNotifications.any { it.tag == TAG && it.id == ID &&
+                it.notification.channelId == LEGACY_CHANNEL }) manager.cancel(TAG, ID)
         if (manager.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) return false
         val now = System.currentTimeMillis()
+        if (rest > 0L && rest <= now) {
+            // Let Flutter advance an elapsed rest before showing the next state.
+            onRestEnd(rest)
+            return true
+        }
         val resting = rest > now
         val elapsed = DateUtils.formatElapsedTime((now - started).coerceAtLeast(0L) / 1000L)
         val key = UUID.randomUUID().toString()
@@ -89,7 +150,10 @@ internal class WorkoutStatusNotice(private val context: Context) {
         }
         val notice = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(if (resting) "Descanso · $workout" else workout)
+            .setContentTitle(if (resting) "Descanso restante · $workout" else workout)
+            // The system chronometer keeps the actual remaining time live
+            // in the header; don't duplicate a stale countdown in the body.
+            .setSubText(if (resting) "Restante" else null)
             .setContentText(
                 if (resting) listOf(exercise, "Tempo de treino: $elapsed").filter { it.isNotBlank() }.joinToString(" · ")
                 else exercise.ifBlank { "Tempo de treino" },
@@ -148,6 +212,7 @@ internal class WorkoutStatusNotice(private val context: Context) {
     }
 
     fun cancel() {
+        snapshot = null
         restEndTask?.let { restHandler.removeCallbacks(it) }
         restEndTask = null
         nonce = null
@@ -157,7 +222,8 @@ internal class WorkoutStatusNotice(private val context: Context) {
     }
 
     companion object {
-        private const val CHANNEL = "workout_progress"
+        private const val LEGACY_CHANNEL = "workout_progress"
+        private const val CHANNEL = "workout_progress_quiet_v2"
         private const val TAG = "miau.workout.progress"
         private const val ID = 8410
         private const val INTENT_PREFIX = "com.clara.miautreino.WORKOUT_"

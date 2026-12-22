@@ -11,6 +11,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
@@ -83,6 +84,13 @@ class MainActivity : FlutterActivity() {
     private var gymiauInviteChannel: MethodChannel? = null
     private var gymiauNoticeChannel: MethodChannel? = null
     private var pendingGymiauInvite: String? = null
+    private var pendingGymiauNotice: Map<String, String>? = null
+
+    private fun acceptGymiauNotice(incoming: Intent?) {
+        val route = GymiauNoticeDelivery.consumeTap(this, incoming) ?: return
+        pendingGymiauNotice = route
+        gymiauNoticeChannel?.invokeMethod("gymiauNoticeAvailable", null)
+    }
     private var oauthChannel: MethodChannel? = null
     private var pendingOAuthCallback: String? = null
 
@@ -114,6 +122,7 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         acceptGymiauInvite(intent)
+        acceptGymiauNotice(intent)
         acceptOAuthCallback(intent)
         workoutStatus.consume(intent)?.let { workoutChannel?.invokeMethod("workoutAction", it) }
         setIntent(intent)
@@ -162,6 +171,7 @@ class MainActivity : FlutterActivity() {
         workoutStatus.cancel()
         GymiauNoticeDelivery.refreshChannelName(this)
         acceptGymiauInvite(intent)
+        acceptGymiauNotice(intent)
         acceptOAuthCallback(intent)
         oauthChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.clara.miautreino/oauth").apply {
             setMethodCallHandler { call, result ->
@@ -220,13 +230,19 @@ class MainActivity : FlutterActivity() {
                     // Only the explicit GymCats enable button calls this method.
                     "requestPermission" -> requestNotificationsPermission(result)
                     "publish" -> result.success(
-                        GymiauNoticeDelivery.publish(this@MainActivity, call.argument<List<*>>("items").orEmpty()),
+                        GymiauNoticeDelivery.publish(this@MainActivity, call.argument<List<*>>("items").orEmpty(), call.argument<String>("owner")),
                     )
+                    "takeGymiauNotice" -> {
+                        val route = pendingGymiauNotice
+                        pendingGymiauNotice = null
+                        result.success(route)
+                    }
                     "preparePush" -> GymiauPushDevice.prepare(this@MainActivity, call.argument("user"), result)
                     "activatePush" -> result.success(
                         GymiauPushDevice.activate(this@MainActivity, call.argument("user"), call.argument("device")),
                     )
                     "clear" -> {
+                        pendingGymiauNotice = null
                         GymiauPushDevice.clear(this@MainActivity)
                         GymiauNoticeDelivery.clear(this@MainActivity)
                         result.success(null)
@@ -657,7 +673,15 @@ class MainActivity : FlutterActivity() {
         return 0
     }
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        WorkoutNotificationVisibility.started()
+        super.onCreate(savedInstanceState)
+    }
+
     override fun onStart() {
+        WorkoutNotificationVisibility.started()
+        workoutStatus.onVisibilityChanged(true)
+        RestAlarm.dismissNotice(this)
         FitnessWork.setForeground(true)
         super.onStart()
     }
@@ -665,6 +689,9 @@ class MainActivity : FlutterActivity() {
     override fun onStop() {
         super.onStop()
         FitnessWork.setForeground(false)
+        if (WorkoutNotificationVisibility.stopped(isChangingConfigurations)) {
+            workoutStatus.onVisibilityChanged(false)
+        }
     }
 
     override fun onResume() {

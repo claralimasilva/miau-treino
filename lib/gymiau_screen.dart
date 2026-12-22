@@ -1,5 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 
 import 'cloud_auto.dart';
@@ -11,6 +12,7 @@ import 'gymiau_my_posts.dart';
 import 'gymiau_feed.dart';
 import 'gymiau_notices.dart';
 import 'gymiau_system_notices.dart';
+import 'gymiau_web_push.dart';
 import 'gymiau_posts.dart';
 import 'gymiau_view_cache.dart';
 import 'gymiau_avatar.dart';
@@ -604,6 +606,8 @@ class _GymiauScreenState extends State<GymiauScreen> {
                             ).setAndroidPush(user, device, null),
                           ),
                         )
+                      : kIsWeb
+                      ? (_) => GymiauWebPushSettings(user: user)
                       : null,
                 ),
               IconButton(

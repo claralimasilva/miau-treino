@@ -32,8 +32,12 @@ import 'fitness_background.dart';
 import 'data_backup.dart';
 import 'cloud_panel.dart';
 import 'cloud_auto.dart';
+import 'cloud_client.dart' show CloudFailure;
 import 'gymiau_screen.dart';
 import 'gymiau_notices.dart';
+import 'gymiau_client.dart';
+import 'gymiau_feed.dart';
+import 'gymiau_notice_route.dart';
 import 'gymiau_system_notices.dart';
 import 'gymiau_invite.dart';
 import 'exercise_picker.dart';
@@ -246,6 +250,12 @@ class _HomeShellState extends State<HomeShell> {
   static const _gymiauInviteChannel = MethodChannel(
     'com.clara.miautreino/gymiau_invites',
   );
+  static const _gymiauNoticeChannel = MethodChannel(
+    'com.clara.miautreino/gymiau_notifications',
+  );
+  bool _gymiauRouteReady = false;
+  bool _gymiauRouteBusy = false;
+  bool _gymiauRouteQueued = false;
   int _tab = 0;
   bool _gymiauVisited = false;
   String? _gymiauInvite;
@@ -367,6 +377,77 @@ class _HomeShellState extends State<HomeShell> {
     }
   }
 
+  Future<void> _openGymiauNoticeFromSystem() async {
+    if (!mounted || !_gymiauRouteReady) return;
+    if (_gymiauRouteBusy) {
+      _gymiauRouteQueued = true;
+      return;
+    }
+    _gymiauRouteBusy = true;
+    try {
+      final raw = kIsWeb
+          ? await takeWebGymiauNotice()
+          : isAndroidPlatform
+          ? await _gymiauNoticeChannel.invokeMapMethod<String, dynamic>(
+              'takeGymiauNotice',
+            )
+          : null;
+      final route = GymiauNoticeRoute.parse(raw);
+      if (!mounted || route == null) return;
+      final cloud = trainingCloudClient;
+      await cloud.readSession();
+      if (!mounted || cloud.userId != route.owner) return;
+      setState(() => _tab = 2);
+      try {
+        final notices = GymiauNoticeClient(cloud);
+        final groupId = await notices.resolveGroup(route.owner, route.notice);
+        if (!mounted || cloud.userId != route.owner) return;
+        if (groupId == null) {
+          throw const CloudFailure('Aviso indisponível.');
+        }
+        final groups = await GymiauClient(cloud).load(route.owner);
+        if (!mounted || cloud.userId != route.owner) return;
+        final group = groups.groups.where((g) => g.id == groupId).firstOrNull;
+        if (group == null) throw const CloudFailure('Grupo indisponível.');
+        try {
+          await notices.markRead(route.owner, route.notice);
+        } catch (_) {
+          // The authorized group can still open if marking the notice fails.
+        }
+        if (!mounted || cloud.userId != route.owner) return;
+        unawaited(
+          Navigator.of(context).push<void>(
+            MaterialPageRoute<void>(
+              builder: (_) =>
+                  GymiauFeed(user: route.owner, group: group, cloud: cloud),
+            ),
+          ),
+        );
+      } catch (_) {
+        if (!mounted || cloud.userId != route.owner) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'O aviso ou grupo não está mais disponível. Confira o sino do GymCats.',
+            ),
+          ),
+        );
+      }
+    } on PlatformException {
+      // System navigation is optional.
+    } on MissingPluginException {
+      // System navigation is optional.
+    } catch (_) {
+      // A signed-out or temporarily unavailable session must not open a group.
+    } finally {
+      _gymiauRouteBusy = false;
+      if (mounted && _gymiauRouteQueued) {
+        _gymiauRouteQueued = false;
+        unawaited(_openGymiauNoticeFromSystem());
+      }
+    }
+  }
+
   Future<void> _readNativeGymiauInvite() async {
     try {
       final raw = await _gymiauInviteChannel.invokeMethod<String>(
@@ -393,7 +474,11 @@ class _HomeShellState extends State<HomeShell> {
     _cloudTimer?.cancel();
     _gymiauNoticeTimer?.cancel();
     _gymiauInviteLifecycle?.dispose();
-    if (isAndroidPlatform) _gymiauInviteChannel.setMethodCallHandler(null);
+    if (isAndroidPlatform) {
+      _gymiauInviteChannel.setMethodCallHandler(null);
+      _gymiauNoticeChannel.setMethodCallHandler(null);
+    }
+    setWebGymiauNoticeListener(null);
     super.dispose();
   }
 
@@ -410,9 +495,17 @@ class _HomeShellState extends State<HomeShell> {
     });
     if (isAndroidPlatform) {
       _gymiauInviteLifecycle = AppLifecycleListener(
-        onResume: () => unawaited(_readNativeGymiauInvite()),
+        onResume: () {
+          unawaited(_readNativeGymiauInvite());
+          unawaited(_openGymiauNoticeFromSystem());
+        },
         onStateChange: _onGymiauAppState,
       );
+      _gymiauNoticeChannel.setMethodCallHandler((call) async {
+        if (mounted && call.method == 'gymiauNoticeAvailable') {
+          await _openGymiauNoticeFromSystem();
+        }
+      });
       _gymiauInviteChannel.setMethodCallHandler((call) async {
         if (mounted && call.method == 'gymiauInviteAvailable') {
           await _readNativeGymiauInvite();
@@ -426,9 +519,17 @@ class _HomeShellState extends State<HomeShell> {
         }
       });
     }
+    setWebGymiauNoticeListener(() => unawaited(_openGymiauNoticeFromSystem()));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        unawaited(_runStartup().whenComplete(_syncCloud));
+        unawaited(
+          _runStartup().whenComplete(() {
+            if (!mounted) return;
+            _gymiauRouteReady = true;
+            unawaited(_openGymiauNoticeFromSystem());
+            _syncCloud();
+          }),
+        );
       }
     });
   }
@@ -3576,6 +3677,7 @@ class _SessionScreenState extends State<_SessionScreen>
         // notification permission is the source of truth.
         if (preferences.getBool(AppSettings.notificationsKey) == false) {
           _workoutNoticeState = null;
+          await _sendRestCommand('cancelWorkoutStatus', {});
           return;
         }
         final posted = await _restNotificationChannel
@@ -3720,7 +3822,16 @@ class _SessionScreenState extends State<_SessionScreen>
     });
     if (restEndsAt != null && _restEndsAt == null) {
       _endRestNotification('deliverRestFinished');
-      if (kIsWeb) _announceWebRestFinished(restEndsAt, now);
+      if (kIsWeb) {
+        _announceWebRestFinished(restEndsAt, now);
+      } else if (isAndroidPlatform &&
+          !_finished &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+          now.difference(restEndsAt) <= const Duration(seconds: 30)) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('Miau! Descanso concluído.')),
+        );
+      }
       if (_finished) {
         unawaited(_finish(endedAt: restEndsAt));
       } else {

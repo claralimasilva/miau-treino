@@ -197,6 +197,7 @@ class GymiauSystemNotices {
     if (inputs.isEmpty || !isCurrent() || !await permissionAvailable()) return;
     if (!isCurrent()) return;
     final accepted = await _invoke<List<Object?>>('publish', {
+      'owner': user,
       'items': inputs.values.toList(),
     });
     if (accepted == null || !isCurrent()) return;
