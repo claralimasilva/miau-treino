@@ -10,8 +10,9 @@ class GymiauNoticeRoute {
     if (owner is! String ||
         notice is! String ||
         !_uuid.hasMatch(owner) ||
-        !_uuid.hasMatch(notice))
+        !_uuid.hasMatch(notice)) {
       return null;
+    }
     return GymiauNoticeRoute(owner, notice);
   }
 }

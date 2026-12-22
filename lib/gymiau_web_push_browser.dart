@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:js_interop';
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'cloud_auto.dart';
@@ -64,11 +65,13 @@ class _GymiauWebPushSettingsState extends State<GymiauWebPushSettings> {
             .timeout(const Duration(seconds: 20));
     if (cloud.userId != owner ||
         token != 'Bearer ${cloud.session?['access_token']}' ||
-        result.statusCode != 200)
+        result.statusCode != 200) {
       throw const CloudFailure('Não foi possível configurar os avisos.');
+    }
     final value = jsonDecode(result.body);
-    if (value is! Map<String, dynamic>)
+    if (value is! Map<String, dynamic>) {
       throw const FormatException('Resposta inválida.');
+    }
     return value;
   }
 
@@ -84,8 +87,9 @@ class _GymiauWebPushSettingsState extends State<GymiauWebPushSettings> {
         id = (await _state(widget.user).toDart).toDart;
         final result = await _request();
         key = result['publicKey'] as String?;
-        if (key == null || key.isEmpty)
+        if (key == null || key.isEmpty) {
           throw const FormatException('Configuração inválida.');
+        }
         status = id.isEmpty
             ? 'Receba comentários, reações e publicações mesmo com o app fechado.'
             : 'Atividades do GymCats ativadas neste dispositivo. A autorização expira em até 30 dias.';
@@ -147,11 +151,12 @@ class _GymiauWebPushSettingsState extends State<GymiauWebPushSettings> {
       status =
           'Não foi possível ativar. Confira a permissão, instalação e conexão.';
     } finally {
-      if (_current(generation))
+      if (_current(generation)) {
         setState(() {
           _busy = false;
           _status = status;
         });
+      }
     }
   }
 
@@ -162,18 +167,20 @@ class _GymiauWebPushSettingsState extends State<GymiauWebPushSettings> {
     var status = 'Atividades do GymCats desativadas neste dispositivo.';
     try {
       await _stop().toDart;
-      if (id.isNotEmpty && _current(generation))
+      if (id.isNotEmpty && _current(generation)) {
         await _request(body: {'operation': 'disable', 'id': id});
+      }
     } catch (_) {
       status =
           'Avisos interrompidos neste dispositivo. A autorização remota expira em até 30 dias.';
     }
-    if (_current(generation))
+    if (_current(generation)) {
       setState(() {
         _id = '';
         _busy = false;
         _status = status;
       });
+    }
   }
 
   @override

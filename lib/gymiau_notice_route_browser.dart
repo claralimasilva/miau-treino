@@ -19,7 +19,7 @@ Future<Map<String, dynamic>?> takeWebGymiauNotice() async {
 
 void setWebGymiauNoticeListener(void Function()? callback) {
   try {
-    _listen(callback == null ? null : callback.toJS);
+    _listen(callback?.toJS);
   } catch (_) {
     // Old service worker remains supported.
   }
