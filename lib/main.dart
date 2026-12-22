@@ -576,8 +576,9 @@ class _HomeShellState extends State<HomeShell> {
   /// Offers to continue a workout interrupted by the app being closed.
   /// Returns true when the session was resumed.
   Future<bool> _offerResume(ActiveSession session) async {
-    final time = MaterialLocalizations.of(context)
-        .formatTimeOfDay(TimeOfDay.fromDateTime(session.started));
+    final time = MaterialLocalizations.of(
+      context,
+    ).formatTimeOfDay(TimeOfDay.fromDateTime(session.started));
     final resume = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -807,8 +808,9 @@ class _TodayScreen extends StatelessWidget {
         children: [
           Text(
             _greeting(store.userName),
-            style: Theme.of(context).textTheme.headlineSmall
-                ?.copyWith(fontFamilyFallback: const ['Noto Color Emoji']),
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+              fontFamilyFallback: const ['Noto Color Emoji'],
+            ),
           ),
           const SizedBox(height: 4),
           Text(
@@ -1223,14 +1225,15 @@ class _PaymentCard extends StatelessWidget {
       return _InfoCard(
         icon: Icons.notifications_active_outlined,
         title: 'Configure o vencimento',
-        message: 'Assim o Miau Treino lembra você de levar o dinheiro da mensalidade.',
+        message:
+            'Assim o Miau Treino lembra você de levar o dinheiro da mensalidade.',
         action: 'Adicionar lembrete',
         onTap: onEdit,
       );
     }
-    final days = DateUtils.dateOnly(due)
-        .difference(DateUtils.dateOnly(DateTime.now()))
-        .inDays;
+    final days = DateUtils.dateOnly(
+      due,
+    ).difference(DateUtils.dateOnly(DateTime.now())).inDays;
     final message = days < 0
         ? 'A mensalidade venceu há ${days.abs()} ${days.abs() == 1 ? 'dia' : 'dias'}.'
         : days == 0
@@ -1574,7 +1577,8 @@ class _HistoryScreen extends StatelessWidget {
           const _InfoCard(
             icon: Icons.event_note_rounded,
             title: 'Seu primeiro treino está esperando',
-            message: 'Quando terminar um treino, ele aparece aqui para você acompanhar sua constância.',
+            message:
+                'Quando terminar um treino, ele aparece aqui para você acompanhar sua constância.',
             action: 'Vamos começar?',
           ),
       ];
@@ -1971,7 +1975,9 @@ class _SettingsScreenState extends State<_SettingsScreen>
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          played ? 'Som Miau reproduzido.' : 'O navegador não permitiu o som. Confira o volume e tente novamente.',
+          played
+              ? 'Som Miau reproduzido.'
+              : 'O navegador não permitiu o som. Confira o volume e tente novamente.',
         ),
       ),
     );
@@ -2016,17 +2022,20 @@ class _SettingsScreenState extends State<_SettingsScreen>
         final message = switch (error.code) {
           'missing_apk' =>
             'A release mais recente não contém o APK para Android.',
-          'rate_limited' => 'O serviço de atualizações limitou as consultas. Tente mais tarde ou abra as releases no navegador.',
+          'rate_limited' =>
+            'O serviço de atualizações limitou as consultas. Tente mais tarde ou abra as releases no navegador.',
           'release_unavailable' =>
             'A release está temporariamente indisponível no GitHub.',
-          _ => 'Não foi possível verificar a atualização. Confira sua conexão e tente novamente.',
+          _ =>
+            'Não foi possível verificar a atualização. Confira sua conexão e tente novamente.',
         };
         setState(() => _updateMessage = message);
       }
     } catch (_) {
       if (mounted) {
         setState(
-          () => _updateMessage = 'Não foi possível verificar a atualização. Confira sua conexão e tente novamente.',
+          () => _updateMessage =
+              'Não foi possível verificar a atualização. Confira sua conexão e tente novamente.',
         );
       }
     } finally {
@@ -3235,7 +3244,8 @@ class _ExerciseDialogState extends State<_ExerciseDialog> {
                   !kmh.isFinite ||
                   kmh < 0)) {
             setState(
-              () => _timeError = 'Informe uma duração de até 24 h em segundos e uma velocidade válida, se desejar.',
+              () => _timeError =
+                  'Informe uma duração de até 24 h em segundos e uma velocidade válida, se desejar.',
             );
             return;
           }
@@ -3670,17 +3680,15 @@ class _SessionScreenState extends State<_SessionScreen>
           await _sendRestCommand('cancelWorkoutStatus', {});
           return;
         }
-        final posted = await _restNotificationChannel.invokeMethod<bool>(
-          'showWorkoutStatus',
-          {
-            'started': _started.millisecondsSinceEpoch,
-            'rest': rest,
-            'setKey': setKey,
-            'workoutName': workoutName,
-            'exerciseName': exerciseName,
-            'canSkipRest': canSkipRest,
-          },
-        );
+        final posted = await _restNotificationChannel
+            .invokeMethod<bool>('showWorkoutStatus', {
+              'started': _started.millisecondsSinceEpoch,
+              'rest': rest,
+              'setKey': setKey,
+              'workoutName': workoutName,
+              'exerciseName': exerciseName,
+              'canSkipRest': canSkipRest,
+            });
         if (!mounted || _workoutNoticeState != state) return;
         if (posted == false) {
           _workoutNoticeState = null;
@@ -4440,8 +4448,9 @@ class _SessionScreenState extends State<_SessionScreen>
   /// Returns true to end at [lastActivity], false to keep [end], null to
   /// go back to the workout.
   Future<bool?> _askSessionEnd(DateTime lastActivity, DateTime end) {
-    final time = MaterialLocalizations.of(context)
-        .formatTimeOfDay(TimeOfDay.fromDateTime(lastActivity));
+    final time = MaterialLocalizations.of(
+      context,
+    ).formatTimeOfDay(TimeOfDay.fromDateTime(lastActivity));
     final untilLast = _durationMinutes(lastActivity);
     final total = _durationMinutes(end);
     return showDialog<bool>(
