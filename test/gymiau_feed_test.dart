@@ -416,7 +416,7 @@ void main() {
       );
       expect(find.text('Participante'), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.text('Card de treino informado pelo autor (não verificado)'),
+        find.text('Card de treino informado pelo autor'),
         100,
         scrollable: find.byWidgetPredicate(
           (widget) =>
@@ -424,10 +424,7 @@ void main() {
               widget.axisDirection == AxisDirection.down,
         ),
       );
-      expect(
-        find.text('Card de treino informado pelo autor (não verificado)'),
-        findsOneWidget,
-      );
+      expect(find.text('Card de treino informado pelo autor'), findsOneWidget);
       expect(find.byTooltip('Atualizar feed'), findsOneWidget);
       expect(find.byTooltip('Minhas publicações'), findsOneWidget);
       expect(tester.takeException(), isNull);

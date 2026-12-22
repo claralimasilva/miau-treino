@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,6 +11,7 @@ import 'package:miau_treino/exercise_illustration.dart';
 import 'package:miau_treino/main.dart';
 import 'package:miau_treino/models.dart';
 import 'package:miau_treino/workout_media.dart';
+import 'package:miau_treino/workout_screen_awake.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _RouteBridge implements WorkoutMediaBridge {
@@ -264,6 +267,69 @@ void main() {
       },
     );
   }
+
+  testWidgets('active workout keeps screen awake and isolates elapsed ticks', (
+    tester,
+  ) async {
+    final changes = <bool>[];
+    workoutScreenAwakeOverride = changes.add;
+    addTearDown(() => workoutScreenAwakeOverride = null);
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final bridge = _RouteBridge();
+    await withClock(tester.binding.clock, () async {
+      await _open(tester, bridge, enabled: false, size: const Size(400, 760));
+      expect(changes, isEmpty);
+      await tester.tap(find.text('Começar treino').hitTestable());
+      await tester.pumpAndSettle();
+      expect(changes, [true]);
+      await tester.tap(find.text('Isometria na parede'));
+      await tester.pumpAndSettle();
+      expect(changes, [true]);
+
+      final elapsed = find.byKey(const ValueKey('session-elapsed-clock'));
+      final card = find.byKey(const ValueKey('session-exercise-card'));
+      int seconds() => tester
+          .widget<ValueListenableBuilder<int>>(elapsed)
+          .valueListenable
+          .value;
+      final before = seconds();
+      final originalCard = tester.widget(card);
+      await tester.pump(const Duration(seconds: 2));
+      expect(seconds(), greaterThanOrEqualTo(before + 2));
+      expect(tester.widget(card), same(originalCard));
+      expect(changes, [true]);
+
+      await tester.tap(find.text('Iniciar cronômetro'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 21));
+      expect(find.text('Tempo concluído'), findsOneWidget);
+      await tester.tap(find.text('Concluir série').hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text('Descanso'), findsOneWidget);
+      expect(changes, [true]);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      expect(changes, [true, false]);
+      await tester.pump(const Duration(seconds: 61));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(changes, [true, false, true]);
+      expect(find.text('Descanso'), findsNothing);
+      expect(find.text('Concluir série'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Finalizar treino'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(changes.last, isFalse);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      expect(changes.last, isFalse);
+      expect(tester.takeException(), isNull);
+    });
+  });
 
   testWidgets(
     'only Settings enables media without opening permission automatically',

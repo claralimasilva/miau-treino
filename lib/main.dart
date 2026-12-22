@@ -47,6 +47,7 @@ import 'training_oauth_flow.dart';
 import 'workout_media.dart';
 import 'settings_chevron.dart';
 import 'workout_media_guide.dart';
+import 'workout_screen_awake.dart';
 
 // Test the real route and Settings entry point with a synthetic media session.
 @visibleForTesting
@@ -3409,6 +3410,7 @@ class _SessionScreenState extends State<_SessionScreen>
   };
   final _now = clock.now;
   late final DateTime _started;
+  late final ValueNotifier<int> _elapsedSeconds;
   late final String _sessionId;
   Timer? _clock;
   static int _nextRestId = 0;
@@ -3484,6 +3486,7 @@ class _SessionScreenState extends State<_SessionScreen>
         _showList = false;
       }
     }
+    _elapsedSeconds = ValueNotifier(_elapsedAt(_now()));
     if (_supportsWorkoutNotification) {
       _restNotificationChannel.setMethodCallHandler(_handleWorkoutNotice);
     }
@@ -3699,6 +3702,10 @@ class _SessionScreenState extends State<_SessionScreen>
     }
     final restEndsAt = _restEndsAt;
     final now = _now();
+    _elapsedSeconds.value = _elapsedAt(now);
+    // The two session headers listen independently. Only a rest or timed
+    // exercise needs the rest of the session to rebuild every second.
+    if (restEndsAt == null && _timedDeadlines.isEmpty) return;
     setState(() {
       if (restEndsAt == null) return;
       final remaining = restEndsAt.difference(now);
@@ -3774,6 +3781,7 @@ class _SessionScreenState extends State<_SessionScreen>
     _media?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _clock?.cancel();
+    _elapsedSeconds.dispose();
     _webRestLifecycle?.dispose();
     _endRestNotification('cancelRestFinished');
     super.dispose();
@@ -4154,7 +4162,7 @@ class _SessionScreenState extends State<_SessionScreen>
 
   Future<void> _finish({DateTime? endedAt}) async {
     if (_finishing) return;
-    _finishing = true;
+    setState(() => _finishing = true);
     var end = endedAt ?? _now();
     await _sessionOverlay;
     if (!mounted) return;
@@ -4393,8 +4401,14 @@ class _SessionScreenState extends State<_SessionScreen>
     ),
   );
 
-  String get _time =>
-      _formatTime(math.max(0, _now().difference(_started).inSeconds));
+  int _elapsedAt(DateTime now) =>
+      math.max(0, now.difference(_started).inSeconds);
+
+  Widget _elapsedClock({TextStyle? style}) => ValueListenableBuilder<int>(
+    key: const ValueKey('session-elapsed-clock'),
+    valueListenable: _elapsedSeconds,
+    builder: (_, seconds, _) => Text(_formatTime(seconds), style: style),
+  );
 
   String _formatTime(int totalSeconds) {
     final minutes = (totalSeconds ~/ 60).toString().padLeft(2, '0');
@@ -4486,12 +4500,15 @@ class _SessionScreenState extends State<_SessionScreen>
         }
       });
     }
-    return media == null
-        ? _sessionRoute(context)
-        : AnimatedBuilder(
-            animation: media,
-            builder: (context, _) => _sessionRoute(context),
-          );
+    return WorkoutScreenAwake(
+      active: !_finished && !_finishing && !_returningToToday,
+      child: media == null
+          ? _sessionRoute(context)
+          : AnimatedBuilder(
+              animation: media,
+              builder: (context, _) => _sessionRoute(context),
+            ),
+    );
   }
 
   Widget _sessionRoute(BuildContext context) => PopScope(
@@ -4519,7 +4536,7 @@ class _SessionScreenState extends State<_SessionScreen>
               ),
             Padding(
               padding: const EdgeInsets.only(right: 16),
-              child: Text(_time),
+              child: _elapsedClock(),
             ),
           ],
         ),
@@ -4611,8 +4628,7 @@ class _SessionScreenState extends State<_SessionScreen>
             ),
             const Icon(Icons.timer_outlined, size: 18),
             const SizedBox(width: 4),
-            Text(
-              _time,
+            _elapsedClock(
               style: theme.textTheme.labelLarge?.copyWith(
                 fontFeatures: const [ui.FontFeature.tabularFigures()],
               ),
