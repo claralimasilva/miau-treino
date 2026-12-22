@@ -52,6 +52,8 @@ import 'workout_media.dart';
 import 'settings_chevron.dart';
 import 'workout_media_guide.dart';
 import 'workout_screen_awake.dart';
+import 'weather_controller.dart';
+import 'weather_header.dart';
 
 // Test the real route and Settings entry point with a synthetic media session.
 @visibleForTesting
@@ -108,6 +110,7 @@ class MiauTreinoApp extends StatefulWidget {
 
 class _MiauTreinoAppState extends State<MiauTreinoApp> {
   final _store = TrainingStore();
+  final _weather = WeatherController();
   late Future<void> _ready = _loadApp();
   TrainingPalette _palette = TrainingPalette.original;
   ThemeMode _mode = ThemeMode.system;
@@ -132,6 +135,7 @@ class _MiauTreinoAppState extends State<MiauTreinoApp> {
       });
     }
     await _store.load();
+    unawaited(_weather.initialize());
   }
 
   Future<void> _changeAppearance({
@@ -164,6 +168,7 @@ class _MiauTreinoAppState extends State<MiauTreinoApp> {
 
   @override
   void dispose() {
+    _weather.dispose();
     _store.dispose();
     super.dispose();
   }
@@ -175,9 +180,12 @@ class _MiauTreinoAppState extends State<MiauTreinoApp> {
     theme: trainingTheme(Brightness.light, palette: _palette),
     darkTheme: trainingTheme(Brightness.dark, palette: _palette),
     themeMode: _mode,
-    builder: (_, child) => ExerciseIllustrationScope(
-      style: _exerciseIllustrations,
-      child: child ?? const SizedBox.shrink(),
+    builder: (_, child) => WeatherScope(
+      controller: _weather,
+      child: ExerciseIllustrationScope(
+        style: _exerciseIllustrations,
+        child: child ?? const SizedBox.shrink(),
+      ),
     ),
     // ignore: deprecated_member_use
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -817,6 +825,7 @@ class _TodayScreen extends StatelessWidget {
             DateFormat("EEEE, d 'de' MMMM", 'pt_BR').format(now),
             style: TextStyle(color: context.workoutInk.withValues(alpha: 0.62)),
           ),
+          const WeatherHeader(),
           PwaUpdateNotice(store: store),
           const PwaInstallNotice(),
           const SizedBox(height: 18),
@@ -2141,6 +2150,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
   }
 
   Future<void> _confirmReset() async {
+    final weather = WeatherScope.maybeOf(context);
     if (trainingCloudBusy ||
         widget.store.cloudApplying ||
         widget.store.workoutActive) {
@@ -2207,6 +2217,7 @@ class _SettingsScreenState extends State<_SettingsScreen>
                             await trainingCloudClient.signOut();
                             await _settings.clearNativeAppData();
                             await widget.store.reset();
+                            await weather?.disable();
                           } finally {
                             trainingCloudBusy = false;
                           }

@@ -108,6 +108,36 @@ void main() {
     );
   });
 
+  testWidgets(
+    'five new specific illustrations are bundled and fall back safely',
+    (tester) async {
+      const names = {
+        'Agachamento isométrico na parede': 'agachamento-isometrico',
+        'Leg press horizontal': 'leg-press-horizontal',
+        'Remada na máquina': 'remada-maquina',
+        'Rosca Scott na máquina': 'rosca-scott',
+        'Tríceps francês com halter': 'triceps-frances',
+      };
+      for (final entry in names.entries) {
+        final expected =
+            'assets/images/exercicios/avaliacoes/${entry.value}.webp';
+        await tester.pumpWidget(
+          MaterialApp(
+            home: ExerciseIllustrationScope(
+              style: ExerciseIllustrationStyle.gatinhos,
+              child: ExerciseIllustration(exerciseName: entry.key),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final image = tester.widget<Image>(find.byType(Image));
+        expect((image.image as AssetImage).assetName, expected);
+        expect(tester.takeException(), isNull);
+        expect(exerciseIllustrationAsset(entry.key, {expected}), expected);
+      }
+    },
+  );
+
   testWidgets('exercise area displays the exact style bundled in Flutter', (
     tester,
   ) async {

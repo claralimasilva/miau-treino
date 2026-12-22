@@ -11,6 +11,8 @@ import 'models.dart';
 import 'web_card_share.dart';
 import 'gymiau_compose.dart';
 import 'workout_rating.dart';
+import 'weather_controller.dart';
+import 'weather_service.dart';
 
 class ShareWorkoutCard extends StatelessWidget {
   const ShareWorkoutCard({
@@ -20,6 +22,8 @@ class ShareWorkoutCard extends StatelessWidget {
     this.rating,
     this.workoutDate,
     this.showDuration = true,
+    this.weatherTemperature,
+    this.weatherLocality,
     this.gender = GenderPreference.undefined,
     super.key,
   });
@@ -29,6 +33,8 @@ class ShareWorkoutCard extends StatelessWidget {
   final int durationMinutes;
   final DateTime? workoutDate;
   final bool showDuration;
+  final String? weatherTemperature;
+  final String? weatherLocality;
   final WorkoutRating? rating;
   final GenderPreference gender;
 
@@ -43,7 +49,8 @@ class ShareWorkoutCard extends StatelessWidget {
           '$workoutName. Grupos trabalhados: $groups. '
           '${workoutDate == null ? '' : DateFormat('dd/MM/yyyy').format(workoutDate!.toLocal())}. '
           '${showDuration ? 'Tempo de treino: $durationMinutes minutos. ' : ''}'
-          '${rating?.describe(gender) ?? ''}',
+          '${rating?.describe(gender) ?? ''}'
+          '${weatherTemperature == null ? '' : ' Temperatura atual: $weatherTemperature${weatherLocality == null ? '' : ', $weatherLocality'}. Clima: Open-Meteo.'}',
       excludeSemantics: true,
       child: SizedBox(
         width: _cardWidth,
@@ -141,6 +148,38 @@ class ShareWorkoutCard extends StatelessWidget {
                   Text(
                     DateFormat('dd/MM/yyyy').format(workoutDate!.toLocal()),
                     style: const TextStyle(color: Colors.white, fontSize: 12),
+                  ),
+                ],
+                if (weatherTemperature case final temperature?) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.thermostat_outlined,
+                        color: Colors.white,
+                        size: 17,
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          [
+                            'Agora: $temperature',
+                            if (weatherLocality != null) weatherLocality!,
+                          ].join(' · '),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Text(
+                    'Clima: Open-Meteo',
+                    style: TextStyle(color: Colors.white, fontSize: 9),
                   ),
                 ],
                 const SizedBox(height: 12),
@@ -299,26 +338,36 @@ Future<void> showWorkoutShareDialog(
   WorkoutRecord record,
   GenderPreference gender, {
   bool justFinished = false,
-}) => showDialog<void>(
-  context: context,
-  barrierDismissible: !justFinished,
-  builder: (_) => _WorkoutShareDialog(
-    record: record,
-    gender: gender,
-    justFinished: justFinished,
-  ),
-);
+}) {
+  final weatherController = WeatherScope.maybeOf(context);
+  final observation = weatherController?.freshSnapshot;
+  return showDialog<void>(
+    context: context,
+    barrierDismissible: !justFinished,
+    builder: (_) => _WorkoutShareDialog(
+      record: record,
+      gender: gender,
+      justFinished: justFinished,
+      weather: observation,
+      weatherController: weatherController,
+    ),
+  );
+}
 
 class _WorkoutShareDialog extends StatefulWidget {
   const _WorkoutShareDialog({
     required this.record,
     required this.gender,
     required this.justFinished,
+    this.weather,
+    this.weatherController,
   });
 
   final WorkoutRecord record;
   final GenderPreference gender;
   final bool justFinished;
+  final WeatherSnapshot? weather;
+  final WeatherController? weatherController;
 
   @override
   State<_WorkoutShareDialog> createState() => _WorkoutShareDialogState();
@@ -327,7 +376,50 @@ class _WorkoutShareDialog extends StatefulWidget {
 class _WorkoutShareDialogState extends State<_WorkoutShareDialog> {
   final _cardKey = GlobalKey();
   bool _showDuration = true;
+  bool _showWeather = false;
+  bool _showWeatherLocality = false;
+  bool _fetchingWeather = false;
+  late WeatherSnapshot? _weather = widget.weather;
   bool _sharing = false;
+
+  Future<void> _setWeatherVisible(bool value) async {
+    if (_sharing || _fetchingWeather) return;
+    if (!value) {
+      setState(() {
+        _showWeather = false;
+        _showWeatherLocality = false;
+      });
+      return;
+    }
+    final current = widget.weatherController?.freshSnapshot;
+    if (current != null) {
+      setState(() {
+        _weather = current;
+        _showWeather = true;
+      });
+      return;
+    }
+    // A workout may outlast the hourly cache. The controller enforces the
+    // foreground-only interval, without asking for a new permission.
+    final controller = widget.weatherController;
+    if (controller == null || controller.mode == WeatherMode.off) return;
+    setState(() => _fetchingWeather = true);
+    await controller.refresh();
+    if (!mounted) return;
+    final updated = controller.freshSnapshot;
+    setState(() {
+      _fetchingWeather = false;
+      _weather = updated;
+      _showWeather = updated != null;
+    });
+    if (updated == null) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          content: Text('Temperatura indisponível. Confira o clima em Hoje.'),
+        ),
+      );
+    }
+  }
 
   Future<void> _share() async {
     if (_sharing) return;
@@ -439,6 +531,36 @@ class _WorkoutShareDialogState extends State<_WorkoutShareDialog> {
                   ? null
                   : (value) => setState(() => _showDuration = value),
             ),
+            if (_weather != null ||
+                (widget.weatherController?.mode ?? WeatherMode.off) !=
+                    WeatherMode.off)
+              SwitchListTile(
+                key: const ValueKey('share-weather-temperature'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Mostrar temperatura'),
+                subtitle: Text(
+                  _fetchingWeather
+                      ? 'Buscando clima…'
+                      : _weather != null
+                      ? 'Agora: ${_weather!.temperature}'
+                      : 'Consultar temperatura atual',
+                ),
+                value: _showWeather,
+                onChanged: _sharing || _fetchingWeather
+                    ? null
+                    : _setWeatherVisible,
+              ),
+            if (_showWeather && _weather?.locality != null)
+              SwitchListTile(
+                key: const ValueKey('share-weather-locality'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Mostrar localização'),
+                subtitle: Text(_weather!.locality!),
+                value: _showWeatherLocality,
+                onChanged: _sharing
+                    ? null
+                    : (value) => setState(() => _showWeatherLocality = value),
+              ),
             RepaintBoundary(
               key: _cardKey,
               child: ShareWorkoutCard(
@@ -453,6 +575,10 @@ class _WorkoutShareDialogState extends State<_WorkoutShareDialog> {
                 durationMinutes: record.minutes,
                 workoutDate: record.date,
                 showDuration: _showDuration,
+                weatherTemperature: _showWeather ? _weather?.temperature : null,
+                weatherLocality: _showWeather && _showWeatherLocality
+                    ? _weather?.locality
+                    : null,
               ),
             ),
           ],
@@ -465,12 +591,12 @@ class _WorkoutShareDialogState extends State<_WorkoutShareDialog> {
         ),
         if (record.id != null && record.workoutId != null)
           OutlinedButton.icon(
-            onPressed: _sharing ? null : _publishGymiau,
+            onPressed: _sharing || _fetchingWeather ? null : _publishGymiau,
             icon: const Icon(Icons.groups_rounded),
             label: const Text('Compartilhar no GymCats'),
           ),
         FilledButton.icon(
-          onPressed: _sharing ? null : _share,
+          onPressed: _sharing || _fetchingWeather ? null : _share,
           icon: const Icon(Icons.ios_share_rounded),
           label: const Text('Compartilhar card'),
         ),

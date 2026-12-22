@@ -81,6 +81,13 @@ void main() {
       ),
     );
 
+    expect(find.text('Temperatura local'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Recuperação de senha'),
+      280,
+      maxScrolls: 100,
+      scrollable: find.byType(Scrollable),
+    );
     expect(find.text('Recuperação de senha'), findsOneWidget);
     final lastNote = find.text('Versão nos Ajustes');
     await tester.scrollUntilVisible(

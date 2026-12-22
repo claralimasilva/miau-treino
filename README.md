@@ -124,3 +124,33 @@ Desenvolvido por: Clara Cavalcante. [UIcons by Flaticon](https://www.flaticon.co
 
 ### Classificação GymCats
 A aba Classificação mostra dias ativos por participante atual do grupo. Semana começa na segunda-feira; mês e ano são os períodos do calendário corrente, e Geral considera todo o histórico ainda publicado no grupo. O dia é definido pela publicação, ou pela data da atividade para check-ins importados do Samsung Health, no fuso America/Fortaleza (UTC−3), igual para todos. Várias fotos/cards no mesmo dia contam uma vez; exclusão/moderação retira o registro do cálculo. Empates compartilham posição (1, 1, 3). Check-ins são declarados, não comprovação independente de exercício.
+
+### Temperatura local (opcional)
+
+Em **Hoje**, abaixo da saudação, toque em **Ver temperatura**. É possível
+usar a localização atual com consentimento no aparelho ou escolher um bairro
+ou cidade manualmente (quando o bairro não consta do catálogo, escolha a cidade).
+A temperatura é uma estimativa meteorológica local, não uma medição na rua.
+O clima é consultado na ativação e atualizado no máximo a cada hora enquanto
+o aplicativo está em primeiro plano. Ao voltar, atualiza apenas se a hora
+já tiver passado; não há consultas em segundo plano.
+
+- Dados meteorológicos de [Open-Meteo](https://open-meteo.com/) (CC BY 4.0,
+  acesso gratuito para uso não comercial); busca manual baseada em GeoNames.
+- A opção automática usa o serviço cliente
+  [BigDataCloud](https://www.bigdatacloud.com/docs/free-api/free-reverse-geocode-to-city-api)
+  para identificar a localidade a partir da posição atual autorizada. Esse
+  serviço recebe as coordenadas e o IP do aparelho. Não há consulta por IP
+  quando o usuário recusa a localização. Para a previsão, as coordenadas
+  são arredondadas a duas casas decimais.
+- Não se solicita localização em segundo plano. A configuração fica neste
+  dispositivo; coordenadas automáticas não são salvas no app, histórico, Conta
+  Miau ou backup. O usuário pode ocultar a temperatura quando quiser.
+- No card compartilhável, temperatura e nome da localidade são opções
+  independentes e vêm desligadas. Quando selecionada, mostra a temperatura
+  atual da prévia, não a temperatura histórica do treino.
+### Ilustrações de exercícios
+
+Cinco exercícios ganharam ilustrações específicas do gatinho das avaliações:
+agachamento isométrico na parede, leg press horizontal, remada na máquina,
+rosca Scott na máquina e tríceps francês com halter.

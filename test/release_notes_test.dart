@@ -1,5 +1,8 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miau_treino/update_dialog.dart';
+import 'package:miau_treino/whats_new.dart';
 
 void main() {
   test('mostra somente as notas públicas da versão', () {
@@ -35,5 +38,12 @@ void main() {
       ),
       ['Novo lembrete de treino'],
     );
+  });
+
+  testWidgets('as novidades mais recentes aparecem primeiro', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: WhatsNewScreen()));
+    expect(find.text('Temperatura local'), findsOneWidget);
+    expect(find.text('Card compartilhável com clima'), findsOneWidget);
+    expect(find.text('Novos gatinhos de exercícios'), findsOneWidget);
   });
 }

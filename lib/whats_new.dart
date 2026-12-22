@@ -8,6 +8,54 @@ class WhatsNewScreen extends StatelessWidget {
 
   static const _notes = [
     (
+      icon: Icons.thermostat_outlined,
+      title: 'Temperatura local',
+      description:
+          'Temperatura do bairro ou cidade abaixo da saudação, com localização opcional, atualização de hora em hora apenas com o app aberto.',
+    ),
+    (
+      icon: Icons.share_outlined,
+      title: 'Card compartilhável com clima',
+      description:
+          'Você escolhe se o card compartilhável mostra a temperatura e o nome do local, ou nenhum deles.',
+    ),
+    (
+      icon: Icons.pets_rounded,
+      title: 'Novos gatinhos de exercícios',
+      description:
+          'Cinco novos gatinhos: agachamento isométrico, leg press horizontal, remada na máquina, rosca Scott e tríceps francês.',
+    ),
+    (
+      icon: Icons.timer_outlined,
+      title: 'Descanso sem interrupção',
+      description:
+          'O descanso continua ao trocar de exercício ou consultar a ficha e reinicia ao concluir uma série de outro exercício.',
+    ),
+    (
+      icon: Icons.replay_rounded,
+      title: 'Confirme e refaça o exercício',
+      description:
+          'A última série pede confirmação; é possível voltar da avaliação e refazer somente um exercício concluído.',
+    ),
+    (
+      icon: Icons.history_rounded,
+      title: 'Avalie pelo Histórico',
+      description:
+          'Adicione ou edite a avaliação no Histórico e gere o card novamente com o gatinho correspondente.',
+    ),
+    (
+      icon: Icons.notifications_active_outlined,
+      title: 'Avisos durante o treino',
+      description:
+          'O cronômetro fica na gaveta quando você sai do app; o aviso de fim do descanso é breve e não aparece enquanto você está usando o Miau Treino.',
+    ),
+    (
+      icon: Icons.groups_outlined,
+      title: 'GymCats: abra o grupo certo',
+      description:
+          'Ao tocar numa notificação do GymCats, abra diretamente o grupo da publicação.',
+    ),
+    (
       icon: Icons.lock_reset_rounded,
       title: 'Recuperação de senha',
       description:
