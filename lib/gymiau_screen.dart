@@ -309,8 +309,9 @@ class _GymiauScreenState extends State<GymiauScreen> {
     trainingCloudBusy = true;
     List<dynamic>? members;
     try {
-      final data = await GymiauClient(_cloud)
-          .request(user, 'members', {'id': group.id});
+      final data = await GymiauClient(
+        _cloud,
+      ).request(user, 'members', {'id': group.id});
       members = data['members'] as List;
     } catch (error) {
       _error = error is CloudFailure
@@ -600,9 +601,9 @@ class _GymiauScreenState extends State<GymiauScreen> {
                           ),
                           disable: () => gymiauSystemNotices.disable(
                             user,
-                            unregister: (device) =>
-                                GymiauNoticeClient(_cloud)
-                                    .setAndroidPush(user, device, null),
+                            unregister: (device) => GymiauNoticeClient(
+                              _cloud,
+                            ).setAndroidPush(user, device, null),
                           ),
                         )
                       : kIsWeb
@@ -735,9 +736,9 @@ class _GymiauScreenState extends State<GymiauScreen> {
                               children: [
                                 Text(
                                   group.name,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .titleMedium,
+                                  style: Theme.of(
+                                    context,
+                                  ).textTheme.titleMedium,
                                 ),
                                 Text(
                                   group.owner

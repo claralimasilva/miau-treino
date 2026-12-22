@@ -87,7 +87,8 @@ class _WebPushSettingsState extends State<WebPushSettings> {
         await cloud.readSession();
         owner = cloud.userId;
         if (owner == null) {
-          message = 'Entre na Conta Miau e atualize este painel para ativar lembretes.';
+          message =
+              'Entre na Conta Miau e atualize este painel para ativar lembretes.';
         } else if (widget.minute == null) {
           message = 'Configure primeiro o horário habitual de treino.';
         } else {
@@ -104,7 +105,8 @@ class _WebPushSettingsState extends State<WebPushSettings> {
               : 'Lembretes ativos neste dispositivo. A entrega pode atrasar; renove a autorização quando expirar ou alterar o horário.';
         }
       } else {
-        message = 'No iPhone/iPad, instale o app na tela inicial (iOS 16.4 ou superior) e abra pelo ícone.';
+        message =
+            'No iPhone/iPad, instale o app na tela inicial (iOS 16.4 ou superior) e abra pelo ícone.';
       }
     } catch (_) {
       message = 'Serviço de lembretes indisponível ou ainda não configurado.';
@@ -200,7 +202,8 @@ class _WebPushSettingsState extends State<WebPushSettings> {
     try {
       if (id.isNotEmpty) await _request({'operation': 'disable', 'id': id});
     } catch (_) {
-      message = 'Lembretes interrompidos localmente. A autorização remota expira em até 30 dias.';
+      message =
+          'Lembretes interrompidos localmente. A autorização remota expira em até 30 dias.';
     }
     if (!mounted) return;
     setState(() {

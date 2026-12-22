@@ -428,8 +428,9 @@ class _GymiauNoticeBellState extends State<GymiauNoticeBell>
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               Text(
-                                DateFormat('dd/MM • HH:mm')
-                                    .format(item.createdAt.toLocal()),
+                                DateFormat(
+                                  'dd/MM • HH:mm',
+                                ).format(item.createdAt.toLocal()),
                                 style: style.bodySmall,
                               ),
                             ],

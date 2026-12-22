@@ -91,7 +91,8 @@ class _GymiauWebPushSettingsState extends State<GymiauWebPushSettings> {
             : 'Atividades do GymCats ativadas neste dispositivo. A autorização expira em até 30 dias.';
       }
     } catch (_) {
-      status = 'Notificações do GymCats ainda indisponíveis. Confira a instalação e a conexão.';
+      status =
+          'Notificações do GymCats ainda indisponíveis. Confira a instalação e a conexão.';
     }
     if (!_current(generation)) return;
     setState(() {
@@ -164,7 +165,8 @@ class _GymiauWebPushSettingsState extends State<GymiauWebPushSettings> {
       if (id.isNotEmpty && _current(generation))
         await _request(body: {'operation': 'disable', 'id': id});
     } catch (_) {
-      status = 'Avisos interrompidos neste dispositivo. A autorização remota expira em até 30 dias.';
+      status =
+          'Avisos interrompidos neste dispositivo. A autorização remota expira em até 30 dias.';
     }
     if (_current(generation))
       setState(() {
