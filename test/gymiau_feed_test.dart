@@ -424,10 +424,7 @@ void main() {
               widget.axisDirection == AxisDirection.down,
         ),
       );
-      expect(
-        find.text('Card de treino informado pelo autor'),
-        findsOneWidget,
-      );
+      expect(find.text('Card de treino informado pelo autor'), findsOneWidget);
       expect(find.byTooltip('Atualizar feed'), findsOneWidget);
       expect(find.byTooltip('Minhas publicações'), findsOneWidget);
       expect(tester.takeException(), isNull);
