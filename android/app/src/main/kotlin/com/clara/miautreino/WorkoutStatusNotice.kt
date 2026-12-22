@@ -25,10 +25,30 @@ internal class WorkoutStatusNotice(private val context: Context) {
     private val restHandler = Handler(Looper.getMainLooper())
     private var restEndTask: Runnable? = null
 
-    fun openSettings() {
+    /** Importance is immutable on an existing channel; keep the old channel's
+     * opt-out and quiet preferences when creating the replacement. */
+    private fun ensureProgressChannel() {
+        if (manager.getNotificationChannel(CHANNEL) != null) return
+        val previous = manager.getNotificationChannel(LEGACY_CHANNEL)
+        val importance = WorkoutNotificationChannelPolicy.progressImportance(previous?.importance)
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Treino em andamento", NotificationManager.IMPORTANCE_HIGH),
+            NotificationChannel(CHANNEL, "Treino em andamento", importance).apply {
+                description = "Contador do treino e descanso na gaveta, sem alertas."
+                setSound(null, null)
+                enableVibration(false)
+                if (previous != null) {
+                    setShowBadge(previous.canShowBadge())
+                    val visibility = previous.lockscreenVisibility
+                    if (visibility in setOf(Notification.VISIBILITY_PUBLIC, Notification.VISIBILITY_PRIVATE, Notification.VISIBILITY_SECRET)) {
+                        lockscreenVisibility = visibility
+                    }
+                }
+            },
         )
+    }
+
+    fun openSettings() {
+        ensureProgressChannel()
         val appIntent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
             .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
         val intent = if (manager.areNotificationsEnabled()) {
@@ -60,9 +80,10 @@ internal class WorkoutStatusNotice(private val context: Context) {
                 context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
         ) return false
         if (!manager.areNotificationsEnabled()) return false
-        manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Treino em andamento", NotificationManager.IMPORTANCE_HIGH),
-        )
+        ensureProgressChannel()
+        // Replace only the stale ongoing card from the immutable old channel.
+        if (manager.activeNotifications.any { it.tag == TAG && it.id == ID &&
+                it.notification.channelId == LEGACY_CHANNEL }) manager.cancel(TAG, ID)
         if (manager.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) return false
         val now = System.currentTimeMillis()
         val resting = rest > now
@@ -89,7 +110,10 @@ internal class WorkoutStatusNotice(private val context: Context) {
         }
         val notice = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(if (resting) "Descanso · $workout" else workout)
+            .setContentTitle(if (resting) "Descanso restante · $workout" else workout)
+            // The system chronometer keeps the actual remaining time live
+            // in the header; don't duplicate a stale countdown in the body.
+            .setSubText(if (resting) "Restante" else null)
             .setContentText(
                 if (resting) listOf(exercise, "Tempo de treino: $elapsed").filter { it.isNotBlank() }.joinToString(" · ")
                 else exercise.ifBlank { "Tempo de treino" },
@@ -157,7 +181,8 @@ internal class WorkoutStatusNotice(private val context: Context) {
     }
 
     companion object {
-        private const val CHANNEL = "workout_progress"
+        private const val LEGACY_CHANNEL = "workout_progress"
+        private const val CHANNEL = "workout_progress_quiet_v2"
         private const val TAG = "miau.workout.progress"
         private const val ID = 8410
         private const val INTENT_PREFIX = "com.clara.miautreino.WORKOUT_"

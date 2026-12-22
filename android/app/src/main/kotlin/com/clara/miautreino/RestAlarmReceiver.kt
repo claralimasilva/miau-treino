@@ -25,6 +25,8 @@ class RestAlarmReceiver : BroadcastReceiver() {
 internal object RestAlarm {
     private const val LEGACY_CHANNEL_ID = "workout_rest"
     private const val CHANNEL_ID = "workout_rest_miau"
+    private const val ALERT_CHANNEL_ID = "workout_rest_alert_v2"
+    private const val ALERT_TIMEOUT_MS = 15_000L
     private const val NOTIFICATION_ID = 4101
     private const val PENDING_REST = "pending_rest"
     private const val PENDING_DEADLINE = "pending_deadline"
@@ -137,30 +139,55 @@ internal object RestAlarm {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val sound = Uri.parse("android.resource://${context.packageName}/raw/miau_alerta")
         val channelId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val previous = manager.getNotificationChannel(LEGACY_CHANNEL_ID)
-            val keepPrevious = previous != null && (
-                previous.importance == NotificationManager.IMPORTANCE_NONE ||
-                    previous.sound == null ||
-                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && previous.hasUserSetSound())
+            val legacy = manager.getNotificationChannel(LEGACY_CHANNEL_ID)
+            val keepLegacy = legacy != null && (
+                legacy.importance == NotificationManager.IMPORTANCE_NONE ||
+                    legacy.sound == null ||
+                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && legacy.hasUserSetSound())
                 )
-            if (keepPrevious) LEGACY_CHANNEL_ID else CHANNEL_ID
+            val current = manager.getNotificationChannel(CHANNEL_ID)
+            val existingAlert = manager.getNotificationChannel(ALERT_CHANNEL_ID)
+            when {
+                keepLegacy -> LEGACY_CHANNEL_ID
+                existingAlert != null -> ALERT_CHANNEL_ID
+                current == null -> ALERT_CHANNEL_ID
+                WorkoutNotificationChannelPolicy.canUpgradeRest(
+                    current.importance,
+                    canInspectImportance = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q,
+                    userSetImportance = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && current.hasUserSetImportance(),
+                    originalSound = current.sound == sound,
+                    userSetSound = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && current.hasUserSetSound(),
+                ) -> ALERT_CHANNEL_ID
+                else -> CHANNEL_ID
+            }.also { selected ->
+                if (selected == ALERT_CHANNEL_ID && existingAlert == null) {
+                    manager.createNotificationChannel(
+                        NotificationChannel(
+                            ALERT_CHANNEL_ID,
+                            "Descanso do treino",
+                            NotificationManager.IMPORTANCE_HIGH,
+                        ).apply {
+                            description = "Aviso breve quando o descanso entre séries terminar."
+                            setSound(current?.sound ?: sound, current?.audioAttributes ?: AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                                .build())
+                            if (current != null) {
+                                setShowBadge(current.canShowBadge())
+                                current.vibrationPattern?.let { vibrationPattern = it }
+                                enableVibration(current.shouldVibrate())
+                                val visibility = current.lockscreenVisibility
+                                if (visibility in setOf(Notification.VISIBILITY_PUBLIC, Notification.VISIBILITY_PRIVATE, Notification.VISIBILITY_SECRET)) {
+                                    lockscreenVisibility = visibility
+                                }
+                            } else {
+                                enableVibration(true)
+                            }
+                        },
+                    )
+                }
+            }
         } else {
             CHANNEL_ID
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && channelId == CHANNEL_ID) {
-            manager.createNotificationChannel(
-                NotificationChannel(
-                    CHANNEL_ID,
-                    "Descanso do treino",
-                    NotificationManager.IMPORTANCE_DEFAULT,
-                ).apply {
-                    description = "Avisos quando o descanso entre séries terminar."
-                    setSound(sound, AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-                        .build())
-                    enableVibration(true)
-                },
-            )
         }
 
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -188,6 +215,8 @@ internal object RestAlarm {
                 .setContentText("Hora de continuar o treino!")
                 .setContentIntent(openAppOnTap)
                 .setAutoCancel(true)
+                .setOngoing(false)
+                .setTimeoutAfter(ALERT_TIMEOUT_MS)
                 .setCategory(Notification.CATEGORY_STATUS)
                 .build(),
         )

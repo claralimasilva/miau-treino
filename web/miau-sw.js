@@ -25,7 +25,7 @@ self.addEventListener('install', event => {
 // An explicit request may activate the waiting worker only if the requesting
 // tab is the sole window in this app's scope. Other tabs keep the normal
 // close-all-tabs activation behavior.
-self.addEventListener('message', event => {
+function handleApplyUpdate(event) {
   if (event.data?.type !== 'MIAU_APPLY_UPDATE' || !event.ports[0]) return;
   const port = event.ports[0];
   event.waitUntil((async () => {
@@ -43,7 +43,7 @@ self.addEventListener('message', event => {
       await self.skipWaiting();
     } catch (_) { port.postMessage('error'); }
   })());
-});
+}
 
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
@@ -92,7 +92,7 @@ const REMINDER_PHRASES = [
 ];
 let pushQueue = Promise.resolve();
 let phraseRotation = null;
-self.addEventListener('push', event => {
+function handleReminderPush(event) {
   pushQueue = pushQueue.then(async () => {
     try {
       const data = event.data?.json();
@@ -142,8 +142,8 @@ self.addEventListener('push', event => {
     } catch (_) { /* Invalid, revoked or expired messages are ignored. */ }
   });
   event.waitUntil(pushQueue);
-});
-self.addEventListener('notificationclick', event => {
+}
+function handleReminderClick(event) {
   if (event.notification.data?.kind !== 'miau-treino-reminder') return;
   event.notification.close();
   event.waitUntil((async () => {
@@ -157,7 +157,7 @@ self.addEventListener('notificationclick', event => {
     }
     await self.clients.openWindow(BASE.href);
   })());
-});
+}
 
 // Shared navigation contract for social push, independent of reminders.
 // The social consent writer and dispatcher remain gated in the next stage.
@@ -171,7 +171,7 @@ function isAppWindow(client) {
     return url.origin === BASE.origin && url.pathname.startsWith(BASE.pathname);
   } catch (_) { return false; }
 }
-self.addEventListener('message', event => {
+function handleGymcatsTake(event) {
   if (event.data?.type !== 'GYMIAU_TAKE_NOTICE' || !event.ports[0] || !isAppWindow(event.source)) return;
   const port = event.ports[0];
   gymcatsClickQueue = gymcatsClickQueue.then(async () => {
@@ -190,8 +190,8 @@ self.addEventListener('message', event => {
     } catch (_) { port.postMessage(null); }
   });
   event.waitUntil(gymcatsClickQueue);
-});
-self.addEventListener('notificationclick', event => {
+}
+function handleGymcatsClick(event) {
   const data = event.notification.data;
   if (data?.kind !== 'gymiau-notice') return;
   event.notification.close();
@@ -217,7 +217,7 @@ self.addEventListener('notificationclick', event => {
     } catch (_) { /* A revoked or expired consent never opens another account. */ }
   });
   event.waitUntil(gymcatsClickQueue);
-});
+}
 
 const GYMCATS_EPOCH_KEY = new URL('__gymcats_push_epoch_v1__', BASE).href;
 const GYMCATS_SEEN_KEY = new URL('__gymcats_push_seen_v1__', BASE).href;
@@ -230,7 +230,7 @@ async function writeCacheJson(cache,key,value) {
 }
 // Serialize all social consent changes, push delivery and click consumption
 // within the active worker, so a late registration cannot undo local opt-out.
-self.addEventListener('message',event=>{
+function handleGymcatsConsent(event) {
   const data=event.data;
   if (!['GYMIAU_PREPARE','GYMIAU_COMMIT','GYMIAU_CLEAR','GYMIAU_STATE'].includes(data?.type) ||
       !event.ports[0] || !isAppWindow(event.source)) return;
@@ -269,8 +269,8 @@ self.addEventListener('message',event=>{
     } catch (_) { port.postMessage(null); }
   });
   event.waitUntil(gymcatsClickQueue);
-});
-self.addEventListener('push',event=>{
+}
+function handleGymcatsPush(event) {
   let data;
   try {data=event.data?.json();}catch(_){return;}
   if(data?.kind!=='gymiau-notice')return;
@@ -295,4 +295,27 @@ self.addEventListener('push',event=>{
     }catch(_){/* Revoked, invalid, unsupported, or expired messages are ignored. */}
   });
   event.waitUntil(gymcatsClickQueue);
+}
+
+// Exactly one listener per event type. Preserve update broadcasts and reminder
+// handling while routing GymCats messages independently.
+self.addEventListener('message', event => {
+  switch (event.data?.type) {
+    case 'MIAU_APPLY_UPDATE': handleApplyUpdate(event); break;
+    case 'GYMIAU_TAKE_NOTICE': handleGymcatsTake(event); break;
+    case 'GYMIAU_PREPARE':
+    case 'GYMIAU_COMMIT':
+    case 'GYMIAU_CLEAR':
+    case 'GYMIAU_STATE': handleGymcatsConsent(event); break;
+  }
+});
+self.addEventListener('push', event => {
+  let kind;
+  try { kind = event.data?.json()?.kind; } catch (_) { return; }
+  if (kind === 'gymiau-notice') handleGymcatsPush(event);
+  else handleReminderPush(event);
+});
+self.addEventListener('notificationclick', event => {
+  if (event.notification.data?.kind === 'gymiau-notice') handleGymcatsClick(event);
+  else handleReminderClick(event);
 });
