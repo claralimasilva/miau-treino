@@ -1,5 +1,26 @@
 # Auditoria incremental do Miau Treino
 
+## Lote 3 · Notificações Web do Miau Treino
+
+Implementação sobre a main `440932b`, em PR independente da revisão do treino. O escopo aprovado foi `treino-170-lembretes` e `gymcats-ios`.
+
+| Tarefa | Evidência e impacto | Antes e depois |
+| --- | --- | --- |
+| `treino-170-lembretes` | A [issue #170] registra o preflight real em que a Vercel recebeu a origem do Pages. A função `supabase/functions/miau-treino-web-push/index.ts` confirmava a mesma restrição no código. | Antes, o navegador oficial não conseguia concluir o cadastro. A função agora permite Vercel e Pages por igualdade exata, responde com `Vary: Origin` e rejeita outras origens. O cron autenticado sem Origin mantém seu fluxo. |
+| `gymcats-ios` | Em `web/miau-sw.js`, falhar ao focar a primeira janela interrompia a abertura. Uma notificação já exibida também perdia a validade do evento ao preparar o clique. | Se a janela do app fechar ou falhar ao focar, o worker tenta outra janela válida ou abre o endereço do app. O ticket vence com o aviso e fica reservado à janela escolhida quando o navegador fornece seu identificador. O grupo é resolvido pelo aviso e pela conta, conforme o fluxo Flutter já existente. |
+
+### Validação e próximos passos
+
+No HEAD original do lote 3 (`87a3eb7`), passaram 10 testes Flutter na VM e 2 no Chromium headless em Fedora, com Flutter 3.50.1. Na VM e no Chromium, respostas simuladas validaram a resolução de dois grupos distintos e o descarte da rota ao trocar de conta. Passaram três fixtures Node 24 (`test/miau_treino_web_push_edge_fixture.mjs`, `test/gymiau_web_push_sw_fixture.mjs` e `test/gymiau_web_push_edge_fixture.mjs`), além da checagem de sintaxe do worker e da análise e formatação do teste Dart.
+
+O sandbox usou notificações e respostas HTTP simuladas. Não houve disparo real, medição de desempenho ou mudança de migração, cron, VAPID, consentimentos, assinatura e atualizador. A validade do aviso passa a ser necessária ao tocar, inclusive para avisos criados com o worker novo. Para avisos antigos sem esse dado, a central do GymCats continua sendo o caminho para consultar os avisos ainda disponíveis.
+
+Com autorização para implantação, publicar a função de lembretes e verificar o preflight da Vercel e do Pages. A entrega do GymCats depende da verificação dos gates existentes e de um piloto autorizado em iPhone com PWA instalado. Nesse piloto, conferir permissão explícita, app fechado, app aberto em outra aba, grupo correto e aviso com acesso removido. O lote 2 foi integrado pela main `c7285f6`, preservando o relatório e o changelog dos lotes anteriores.
+
+Na integração, a Jade confirmou uma falha de escopo: uma janela selecionada que navegasse para outra página da mesma origem podia consumir o ticket. O worker agora exige o shell do app também na leitura do ticket. A regressão reproduziu o erro no worker anterior e passou após a correção, inclusive sem ID de janela retornado pelo navegador. As três fixtures Node 24 foram executadas com dados simulados, sem chamadas externas ou disparos reais. Os testes Flutter do HEAD integrado serão confirmados pelo CI.
+
+[issue #170]: https://github.com/claralimasilva/miau-treino/issues/170
+
 ## Lote 1 · Interface e usabilidade
 
 Triagem de 23/12/2026. Implementação aprovada por Clara e isolada em `fix/lote-1-interface`, a partir de `origin/main` (`876d253`). A edição local preexistente de `analysis_options.yaml` em `fix/revisao-geral` foi preservada.

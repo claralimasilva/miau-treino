@@ -9,17 +9,23 @@ const subject = Deno.env.get("MIAU_TREINO_VAPID_SUBJECT") ?? "";
 const cronSecret = Deno.env.get("MIAU_TREINO_PUSH_CRON_SECRET") ?? "";
 const enabled = Deno.env.get("MIAU_TREINO_PUSH_ENABLED") === "true" &&
   !!publicKey && !!privateKey && !!subject && cronSecret.length >= 32;
-const origin = "https://claralimasilva.github.io";
-const cors = {
-  "Access-Control-Allow-Origin": origin,
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, prefer",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Cache-Control": "no-store",
-};
+const origins = new Set([
+  "https://miau-treino.vercel.app",
+  "https://claralimasilva.github.io",
+]);
+
+function responseHeaders(origin: string | null): Headers {
+  const headers = new Headers({"Cache-Control": "no-store", "Vary": "Origin"});
+  if (origin !== null && origins.has(origin)) {
+    headers.set("Access-Control-Allow-Origin", origin);
+    headers.set("Access-Control-Allow-Headers", "authorization, apikey, content-type, prefer");
+    headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  }
+  return headers;
+}
 const admin = {apikey: service, Authorization: "Bearer " + service, "Content-Type": "application/json"};
 const table = base + "/rest/v1/miau_treino_web_push";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const reply = (data: unknown, status = 200) => Response.json(data, {status, headers: cors});
 type Job = {id: string; endpoint: string; p256dh: string; auth_key: string};
 
 function safeEndpoint(value: unknown): value is string {
@@ -96,11 +102,18 @@ async function dispatch() {
       }
     }));
   }
-  return reply({sent, failed});
+  return {sent, failed};
 }
 
 Deno.serve(async request => {
-  if (request.method === "OPTIONS") return new Response(null, {status: 204, headers: cors});
+  const origin = request.headers.get("Origin");
+  const headers = responseHeaders(origin);
+  const reply = (data: unknown, status = 200) => Response.json(data, {status, headers});
+  const allowedOrigin = origin !== null && origins.has(origin);
+  if (origin !== null && !allowedOrigin) return reply({error: "forbidden"}, 403);
+  if (request.method === "OPTIONS") {
+    return new Response(null, {status: 204, headers});
+  }
   if (!enabled) return reply({error: "unavailable"}, 503);
   if (request.method === "GET") return reply({publicKey});
   if (request.method !== "POST") return reply({error: "method"}, 405);
@@ -108,9 +121,9 @@ Deno.serve(async request => {
     const cron = request.headers.get("x-miau-treino-push-cron");
     if (cron !== null) {
       if (!equalSecret(cron, cronSecret)) return reply({error: "forbidden"}, 403);
-      return await dispatch();
+      return reply(await dispatch());
     }
-    if (request.headers.get("Origin") !== origin) return reply({error: "forbidden"}, 403);
+    if (!allowedOrigin) return reply({error: "forbidden"}, 403);
     const user = await actor(request);
     if (!user) return reply({error: "unauthorized"}, 401);
     // Bound even chunked requests; never log or echo subscription secrets.

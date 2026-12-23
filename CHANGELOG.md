@@ -1,3 +1,8 @@
+# Correções — Notificações Web
+
+- Os lembretes Web passam a aceitar o endereço oficial da Vercel e o endereço anterior.
+- Avisos do GymCats tentam outra janela ou abrem o aplicativo quando a primeira janela falha. A central do GymCats permite consultar avisos ainda disponíveis.
+
 # Correções — Sessão de treino
 
 - Use “Iniciar exercício” antes da primeira série. O app lembra quais exercícios foram iniciados, inclusive após retomar uma sessão.

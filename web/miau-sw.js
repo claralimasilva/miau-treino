@@ -172,49 +172,82 @@ function isAppWindow(client) {
   } catch (_) { return false; }
 }
 function handleGymcatsTake(event) {
-  if (event.data?.type !== 'GYMIAU_TAKE_NOTICE' || !event.ports[0] || !isAppWindow(event.source)) return;
+  if (event.data?.type !== 'GYMIAU_TAKE_NOTICE' || !event.ports[0]) return;
   const port = event.ports[0];
+  if (!isGymcatsAppShell(event.source)) {
+    port.postMessage(null);
+    return;
+  }
   gymcatsClickQueue = gymcatsClickQueue.then(async () => {
     try {
       const cache = await caches.open(PUSH_CACHE);
       const saved = await cache.match(GYMCATS_CLICK_KEY);
       const pending = saved ? await saved.json() : null;
-      await cache.delete(GYMCATS_CLICK_KEY);
       const response = await cache.match(GYMCATS_CONSENT_KEY);
       const consent = response ? await response.json() : null;
       if (!pending || !consent || pending.owner !== consent.owner ||
           pending.registration !== consent.id || !(Date.parse(consent.expires) > Date.now()) ||
           !(pending.expires > Date.now()) || !GYMCATS_UUID.test(pending.owner) ||
-          !GYMCATS_UUID.test(pending.notice)) { port.postMessage(null); return; }
+          !GYMCATS_UUID.test(pending.notice)) {
+        await cache.delete(GYMCATS_CLICK_KEY);
+        port.postMessage(null);
+        return;
+      }
+      if (pending.clientId && pending.clientId !== event.source.id) {
+        port.postMessage(null);
+        return;
+      }
+      await cache.delete(GYMCATS_CLICK_KEY);
       port.postMessage({owner: pending.owner, notice: pending.notice});
     } catch (_) { port.postMessage(null); }
   });
   event.waitUntil(gymcatsClickQueue);
 }
+function isGymcatsAppShell(client) {
+  if (!isAppWindow(client)) return false;
+  const path = new URL(client.url).pathname;
+  return path === BASE.pathname || path === new URL('index.html', BASE).pathname;
+}
+
+async function openGymcatsApp(saveClick) {
+  const windows = await self.clients.matchAll({type: 'window', includeUncontrolled: true})
+    .catch(() => []);
+  for (const client of windows) {
+    if (!isGymcatsAppShell(client)) continue;
+    try {
+      const focused = await client.focus();
+      if (!isGymcatsAppShell(focused)) continue;
+      await saveClick(focused.id);
+      focused.postMessage({type: 'GYMIAU_NOTICE_AVAILABLE'});
+      return;
+    } catch (_) { /* This client may have closed or navigated while focusing. */ }
+  }
+  // A cold app reads the saved ticket during startup.
+  await saveClick();
+  const opened = await self.clients.openWindow(BASE.href);
+  if (isGymcatsAppShell(opened)) await saveClick(opened.id);
+}
+
 function handleGymcatsClick(event) {
   const data = event.notification.data;
   if (data?.kind !== 'gymiau-notice') return;
   event.notification.close();
   gymcatsClickQueue = gymcatsClickQueue.then(async () => {
     try {
+      const now = Date.now();
+      if (!Number.isFinite(data.expires) || data.expires <= now) return;
       const cache = await caches.open(PUSH_CACHE);
       const response = await cache.match(GYMCATS_CONSENT_KEY);
       const consent = response ? await response.json() : null;
-      if (!consent || consent.id !== data.id || !(Date.parse(consent.expires) > Date.now()) ||
+      if (!consent || consent.id !== data.id || !(Date.parse(consent.expires) > now) ||
           !GYMCATS_UUID.test(consent.owner) || !GYMCATS_UUID.test(data.notice)) return;
       const pending = {owner: consent.owner, registration: consent.id, notice: data.notice,
-        expires: Date.now() + 60000};
-      await cache.put(GYMCATS_CLICK_KEY, new Response(JSON.stringify(pending)));
-      const windows = await self.clients.matchAll({type: 'window', includeUncontrolled: true});
-      for (const client of windows) {
-        if (isAppWindow(client)) {
-          await client.focus();
-          client.postMessage({type: 'GYMIAU_NOTICE_AVAILABLE'});
-          return;
-        }
-      }
-      await self.clients.openWindow(BASE.href);
-    } catch (_) { /* A revoked or expired consent never opens another account. */ }
+        expires: Math.min(now + 60000, data.expires)};
+      await openGymcatsApp(clientId => cache.put(
+        GYMCATS_CLICK_KEY,
+        new Response(JSON.stringify({...pending, clientId})),
+      ));
+    } catch (_) { /* A failed open leaves only the short-lived ticket. */ }
   });
   event.waitUntil(gymcatsClickQueue);
 }
@@ -288,7 +321,7 @@ function handleGymcatsPush(event) {
         body:'Nova atividade no GymCats. Abra para conferir.',
         icon:new URL('icons/Icon-192.png',BASE).href,
         tag:'gymcats-'+data.notice,
-        data:{kind:'gymiau-notice',id:data.id,notice:data.notice},
+        data:{kind:'gymiau-notice',id:data.id,notice:data.notice,expires:data.expires},
       });
       seen.push(data.notice);
       await writeCacheJson(cache,GYMCATS_SEEN_KEY,{id:consent.id,notices:seen});

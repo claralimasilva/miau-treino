@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:miau_treino/cloud_client.dart';
+import 'package:miau_treino/gymiau_notice_route_model.dart';
 import 'package:miau_treino/gymiau_notices.dart';
 import 'package:miau_treino/gymiau_screen.dart';
 import 'package:miau_treino/training_store.dart';
@@ -47,6 +48,58 @@ void main() {
       expect(calls, 1);
     },
   );
+
+  test(
+    'a notificação resolve somente seu grupo pela conta e pelo aviso',
+    () async {
+      final routes = <String>[];
+      const otherNotice = '00000000-0000-4000-8000-000000000002';
+      const otherGroup = '00000000-0000-4000-8000-000000000003';
+      final mock = MockClient((request) async {
+        expect(request.url.path, endsWith('/gymiau_notice_group'));
+        final args = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(args['p_expected_user'], user);
+        final noticeId = args['p_notice_id'] as String;
+        routes.add(noticeId);
+        return switch (noticeId) {
+          draft => http.Response(jsonEncode(draft), 200),
+          otherNotice => http.Response(jsonEncode(otherGroup), 200),
+          _ => http.Response('null', 200),
+        };
+      });
+      addTearDown(mock.close);
+      final cloud = MiauCloud(mock, persistSession: false)..session = session();
+      final notices = GymiauNoticeClient(cloud);
+      final route = GymiauNoticeRoute.parse({
+        'owner': user,
+        'notice': otherNotice,
+      })!;
+      expect(await notices.resolveGroup(route.owner, route.notice), otherGroup);
+      expect(await notices.resolveGroup(user, draft), draft);
+      expect(await notices.resolveGroup(user, 'revogado'), isNull);
+      expect(routes, [otherNotice, draft, 'revogado']);
+    },
+  );
+
+  test('trocar de conta durante a resolução descarta o grupo', () async {
+    final resolving = Completer<void>();
+    final response = Completer<http.Response>();
+    final mock = MockClient((request) {
+      expect(request.url.path, endsWith('/gymiau_notice_group'));
+      resolving.complete();
+      return response.future;
+    });
+    addTearDown(mock.close);
+    final cloud = MiauCloud(mock, persistSession: false)..session = session();
+    final result = GymiauNoticeClient(cloud).resolveGroup(user, draft);
+    await resolving.future;
+    cloud.session = {
+      ...session(),
+      'user': {'id': 'outra-conta'},
+    };
+    response.complete(jsonResponse(draft));
+    expect(await result, isNull);
+  });
 
   testWidgets('system notification permission requires an explicit opt-in', (
     tester,

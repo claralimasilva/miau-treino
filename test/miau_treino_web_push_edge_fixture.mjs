@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {stripTypeScriptTypes} from 'node:module';
+import vm from 'node:vm';
+
+const vercel = 'https://miau-treino.vercel.app';
+const pages = 'https://claralimasilva.github.io';
+const cronHeader = 'x-miau-treino-push-cron';
+const user = '00000000-0000-4000-8000-000000000001';
+const registration = '00000000-0000-4000-8000-000000000002';
+const env = {
+  SUPABASE_URL: 'https://db.invalid',
+  SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service',
+  MIAU_TREINO_VAPID_PUBLIC: 'synthetic-public',
+  MIAU_TREINO_VAPID_PRIVATE: 'synthetic-private',
+  MIAU_TREINO_VAPID_SUBJECT: 'mailto:test@example.com',
+  MIAU_TREINO_PUSH_CRON_SECRET: 'synthetic-cron'.repeat(3),
+  MIAU_TREINO_PUSH_ENABLED: 'true',
+};
+
+let handler;
+const calls = [];
+const mockFetch = async (input, options) => {
+  const url = new URL(input);
+  calls.push({url, options});
+  if (url.pathname === '/auth/v1/user') {
+    return options.headers.Authorization === 'Bearer synthetic-user'
+      ? Response.json({id: user})
+      : Response.json({}, {status: 401});
+  }
+  if (url.pathname.endsWith('/miau_treino_register_push')) {
+    assert.equal(JSON.parse(options.body).actor, user);
+    return Response.json({id: registration});
+  }
+  if (url.pathname.endsWith('/miau_treino_claim_push')) return Response.json([]);
+  if (options.method === 'DELETE') {
+    assert.equal(url.searchParams.get('id'), 'eq.' + registration);
+    assert.equal(url.searchParams.get('user_id'), 'eq.' + user);
+    return new Response(null, {status: 204});
+  }
+  assert.fail('Unexpected service request to ' + url.pathname);
+};
+
+const source = readFileSync(new URL('../supabase/functions/miau-treino-web-push/index.ts', import.meta.url), 'utf8')
+  .replace('import webpush from "npm:web-push@3.6.7";', '');
+const js = stripTypeScriptTypes(source, {mode: 'transform'});
+const sandbox = vm.createContext({
+  Deno: {env: {get: key => env[key]}, serve: fn => { handler = fn; }},
+  webpush: {sendNotification() { assert.fail('No delivery in this fixture'); }},
+  fetch: mockFetch, Request, Response, Headers, URL, AbortSignal, TextDecoder,
+});
+vm.runInContext(js, sandbox);
+
+function request(method, headers = {}, body) {
+  return handler(new Request('https://edge.invalid/', {
+    method, headers, ...(body ? {body: JSON.stringify(body)} : {}),
+  }));
+}
+function expectOrigin(response, origin) {
+  assert.equal(response.headers.get('Access-Control-Allow-Origin'), origin);
+  assert.equal(response.headers.get('Vary'), 'Origin');
+  assert.equal(response.headers.get('Cache-Control'), 'no-store');
+}
+
+const workoutReminder = {
+  operation: 'register', expected_user: user, minute: 480, days: [1, 4],
+  timezone: 'America/Fortaleza',
+  subscription: {
+    endpoint: 'https://web.push.apple.com/test',
+    keys: {p256dh: 'A'.repeat(87), auth: 'B'.repeat(22)},
+  },
+};
+
+for (const origin of [vercel, pages]) {
+  const before = calls.length;
+  const options = await request('OPTIONS', {
+    Origin: origin,
+    'Access-Control-Request-Method': 'POST',
+    'Access-Control-Request-Headers': 'authorization,apikey,content-type',
+  });
+  assert.equal(options.status, 204);
+  expectOrigin(options, origin);
+  assert.match(options.headers.get('Access-Control-Allow-Headers'), /authorization, apikey, content-type/);
+  assert.match(options.headers.get('Access-Control-Allow-Methods'), /POST/);
+  const get = await request('GET', {Origin: origin});
+  assert.equal(get.status, 200);
+  expectOrigin(get, origin);
+  assert.equal((await get.json()).publicKey, env.MIAU_TREINO_VAPID_PUBLIC);
+  assert.equal(calls.length, before);
+
+  const headers = {Origin: origin, Authorization: 'Bearer synthetic-user'};
+  const register = await request('POST', headers, workoutReminder);
+  assert.equal(register.status, 200);
+  expectOrigin(register, origin);
+  const disable = await request('POST', headers, {
+    operation: 'disable', expected_user: user, id: registration,
+  });
+  assert.equal(disable.status, 200);
+  expectOrigin(disable, origin);
+}
+
+const beforeRejected = calls.length;
+for (const origin of ['https://miau-treino.vercel.app.example.com', 'null', 'http://miau-treino.vercel.app']) {
+  for (const method of ['OPTIONS', 'GET', 'POST']) {
+    const rejected = await request(method, {Origin: origin});
+    assert.equal(rejected.status, 403);
+    expectOrigin(rejected, null);
+  }
+}
+const originlessPost = await request('POST', {Authorization: 'Bearer synthetic-user'}, workoutReminder);
+assert.equal(originlessPost.status, 403);
+expectOrigin(originlessPost, null);
+const badCron = await request('POST', {[cronHeader]: 'wrong'});
+assert.equal(badCron.status, 403);
+assert.equal(calls.length, beforeRejected);
+
+const unauthenticated = await request('POST', {Origin: vercel}, workoutReminder);
+assert.equal(unauthenticated.status, 401);
+expectOrigin(unauthenticated, vercel);
+const dispatch = await request('POST', {[cronHeader]: env.MIAU_TREINO_PUSH_CRON_SECRET});
+assert.equal(dispatch.status, 200);
+expectOrigin(dispatch, null);
+assert.deepEqual(await dispatch.json(), {sent: 0, failed: 0});
+assert.equal(calls.at(-1).url.pathname, '/rest/v1/rpc/miau_treino_claim_push');
+
+console.log('Reminder Edge fixture passed: exact origin policy, registration, revocation, authentication and originless cron.');
