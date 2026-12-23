@@ -1,3 +1,8 @@
+# Correções — Notificações Web
+
+- Os lembretes Web passam a aceitar o endereço oficial da Vercel e o endereço anterior.
+- Avisos do GymCats tentam outra janela ou abrem o aplicativo quando a primeira janela falha. A central do GymCats permite consultar avisos ainda disponíveis.
+
 # Correções — Compartilhamento e GymCats
 
 - O botão Começar treino acompanha o tema escuro. Cards de treino usam a paleta ativa e avisos de publicação aparecem no próprio resumo.
