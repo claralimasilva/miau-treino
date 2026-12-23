@@ -396,10 +396,22 @@ void main() {
     await tester.ensureVisible(nextAchievement);
     await tester.pumpAndSettle();
     expect(nextAchievement.hitTestable(), findsOneWidget);
-    expect(find.textMatching(RegExp(r'^1/\d+$')), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Text && RegExp(r'^1/\d+$').hasMatch(widget.data ?? ''),
+      ),
+      findsOneWidget,
+    );
     await tester.tap(nextAchievement);
     await tester.pumpAndSettle();
-    expect(find.textMatching(RegExp(r'^2/\d+$')), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Text && RegExp(r'^2/\d+$').hasMatch(widget.data ?? ''),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Conquista desbloqueada!'), findsOneWidget);
     await tester.tap(find.text('Fechar'));
     await tester.pumpAndSettle();
