@@ -8,6 +8,30 @@ class WhatsNewScreen extends StatelessWidget {
 
   static const _notes = [
     (
+      icon: Icons.palette_outlined,
+      title: 'Treino com as suas cores',
+      description:
+          'Começar treino acompanha o tema escuro, e os cards compartilhados usam a paleta que você escolheu.',
+    ),
+    (
+      icon: Icons.emoji_events_rounded,
+      title: 'Compartilhe suas conquistas',
+      description:
+          'Compartilhe pela lista de conquistas, com fundo opaco e formato vertical para Stories.',
+    ),
+    (
+      icon: Icons.groups_outlined,
+      title: 'Fotos do GymCats',
+      description:
+          'O espaço da foto fica reservado durante o carregamento, e novos convites abrem no endereço oficial do app.',
+    ),
+    (
+      icon: Icons.location_on_outlined,
+      title: 'Mais bairros na busca de clima',
+      description:
+          'Pesquise bairros do IBGE por município e estado ou use a temperatura aproximada da cidade.',
+    ),
+    (
       icon: Icons.history_rounded,
       title: 'Histórico organizado',
       description:
