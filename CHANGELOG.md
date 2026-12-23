@@ -1,3 +1,9 @@
+# Correções — Sessão de treino
+
+- Use “Iniciar exercício” antes da primeira série. O app lembra quais exercícios foram iniciados, inclusive após retomar uma sessão.
+- Ao confirmar a última série do treino, o app segue para salvar e avaliar sem agendar descanso extra.
+- Toques repetidos e ações antigas de notificação não concluem outra série. Refazer exercício volta ao início daquele exercício.
+
 # Correções — Compartilhamento e GymCats
 
 - O botão Começar treino acompanha o tema escuro. Cards de treino usam a paleta ativa e avisos de publicação aparecem no próprio resumo.

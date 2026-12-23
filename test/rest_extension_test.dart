@@ -57,6 +57,9 @@ Future<SharedPreferences> _startRest(
   await tester.tap(find.text('Flexão'));
   await tester.pumpAndSettle();
   expect(find.text('+15 s'), findsNothing);
+  await tester.tap(find.text('Iniciar exercício'));
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pumpAndSettle();
   await tester.tap(find.text('Concluir série'));
   await tester.pumpAndSettle();
   expect(find.text('Descanso'), findsOneWidget);
@@ -104,6 +107,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('+15 s'), findsNothing);
       expect(calls.last.method, 'cancelRestFinished');
+      await tester.pump(const Duration(milliseconds: 350));
       await tester.tap(find.text('Concluir série'));
       await tester.pumpAndSettle();
       final next = DateTime.parse(_snapshot(prefs)['restEndsAt'] as String);
