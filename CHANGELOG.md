@@ -1,3 +1,7 @@
+# Correções — Notas de atualização
+
+- A atualização mostra as mudanças daquela versão, com as mesmas notas no Android e na web, sem repetir novidades de versões antigas.
+
 # Correções — Notificações Web
 
 - Os lembretes Web passam a aceitar o endereço oficial da Vercel e o endereço anterior.

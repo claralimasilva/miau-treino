@@ -69,7 +69,7 @@ jobs:
           set -euo pipefail
           git fetch origin main
           target_sha="$(git rev-parse origin/main)"
-          if git diff --quiet "$TESTED_SHA" "$target_sha" -- lib android assets pubspec.yaml pubspec.lock docs/release-notes.md scripts/android_version_manifest.py .github/workflows/automatic-android-release.yml; then
+          if git diff --quiet "$TESTED_SHA" "$target_sha" -- CHANGELOG.md lib android assets pubspec.yaml pubspec.lock docs/release-notes.md scripts/android_version_manifest.py .github/workflows/automatic-android-release.yml; then
             echo "current=true" >> "$GITHUB_OUTPUT"
             echo "target_sha=$target_sha" >> "$GITHUB_OUTPUT"
           else
@@ -240,7 +240,7 @@ jobs:
           set -euo pipefail
           git fetch origin main
           target_sha="$(git rev-parse origin/main)"
-          if git diff --quiet HEAD "$target_sha" -- lib android assets pubspec.yaml pubspec.lock docs/release-notes.md scripts/android_version_manifest.py .github/workflows/automatic-android-release.yml; then
+          if git diff --quiet HEAD "$target_sha" -- CHANGELOG.md lib android assets pubspec.yaml pubspec.lock docs/release-notes.md scripts/android_version_manifest.py .github/workflows/automatic-android-release.yml; then
             echo "current=true" >> "$GITHUB_OUTPUT"
             echo "target_sha=$target_sha" >> "$GITHUB_OUTPUT"
           else
@@ -254,11 +254,8 @@ jobs:
           LAST_TAG: ${{ steps.scope.outputs.last_tag }}
         run: |
           set -euo pipefail
-          if [[ -f docs/release-notes.md ]] && { [[ -z "$LAST_TAG" ]] || ! git diff --quiet "$LAST_TAG" HEAD -- docs/release-notes.md; }; then
-            cp docs/release-notes.md "$RUNNER_TEMP/miau-release-notes.md"
-          else
-            printf '%s\n' '<!-- MIAU:START -->' '## O que mudou' '- Melhorias de estabilidade e manutenção do Miau Treino.' '<!-- MIAU:END -->' > "$RUNNER_TEMP/miau-release-notes.md"
-          fi
+          python3 scripts/android_version_manifest.py notes \
+            --last-tag "$LAST_TAG" --output "$RUNNER_TEMP/miau-release-notes.md"
 
       - name: Generate Android version manifest
         if: steps.scope.outputs.publish == 'true' && steps.target.outputs.current == 'true' && steps.signing.outputs.configured == 'true' && steps.final_target.outputs.current == 'true'

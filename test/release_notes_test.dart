@@ -42,8 +42,22 @@ void main() {
 
   testWidgets('as novidades mais recentes aparecem primeiro', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: WhatsNewScreen()));
-    expect(find.text('Temperatura local'), findsOneWidget);
-    expect(find.text('Card compartilhável com clima'), findsOneWidget);
-    expect(find.text('Novos gatinhos de exercícios'), findsOneWidget);
+    expect(find.text('Notas de atualização mais claras'), findsOneWidget);
+    for (final title in [
+      'Avisos do GymCats na web',
+      'Inicie cada exercício',
+      'Fim do treino sem descanso extra',
+      'Treino com as suas cores',
+      'Compartilhe suas conquistas',
+      'Fotos do GymCats',
+      'Mais bairros na busca de clima',
+      'Temperatura local',
+      'Card compartilhável com clima',
+      'Novos gatinhos de exercícios',
+    ]) {
+      final item = find.text(title);
+      await tester.scrollUntilVisible(item, 120);
+      expect(item, findsOneWidget);
+    }
   });
 }

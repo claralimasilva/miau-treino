@@ -8,6 +8,54 @@ class WhatsNewScreen extends StatelessWidget {
 
   static const _notes = [
     (
+      icon: Icons.info_outline_rounded,
+      title: 'Notas de atualização mais claras',
+      description:
+          'A atualização mostra as mudanças daquela versão, com as mesmas notas no Android e na web.',
+    ),
+    (
+      icon: Icons.notifications_active_outlined,
+      title: 'Avisos do GymCats na web',
+      description:
+          'Ao tocar em um aviso válido já recebido, o app tenta outra janela se a primeira falhar ou abre o aplicativo.',
+    ),
+    (
+      icon: Icons.play_arrow_rounded,
+      title: 'Inicie cada exercício',
+      description:
+          'A primeira série aguarda seu toque em Iniciar exercício. Ao retomar a sessão, o app lembra quais exercícios você iniciou.',
+    ),
+    (
+      icon: Icons.timer_off_outlined,
+      title: 'Fim do treino sem descanso extra',
+      description:
+          'Após confirmar a última série pendente, o app segue direto para salvar e avaliar, mesmo fora da ordem da ficha.',
+    ),
+    (
+      icon: Icons.palette_outlined,
+      title: 'Treino com as suas cores',
+      description:
+          'Começar treino acompanha o tema escuro, e os cards compartilhados usam a paleta que você escolheu.',
+    ),
+    (
+      icon: Icons.emoji_events_rounded,
+      title: 'Compartilhe suas conquistas',
+      description:
+          'Compartilhe pela lista de conquistas, com fundo opaco e formato vertical para Stories.',
+    ),
+    (
+      icon: Icons.groups_outlined,
+      title: 'Fotos do GymCats',
+      description:
+          'O espaço da foto fica reservado durante o carregamento, e novos convites abrem no endereço oficial do app.',
+    ),
+    (
+      icon: Icons.location_on_outlined,
+      title: 'Mais bairros na busca de clima',
+      description:
+          'Pesquise bairros do IBGE por município e estado ou use a temperatura aproximada da cidade.',
+    ),
+    (
       icon: Icons.history_rounded,
       title: 'Histórico organizado',
       description:
