@@ -1,5 +1,26 @@
 # Auditoria incremental do Miau Treino
 
+## Lote 3 · Notificações Web do Miau Treino
+
+Implementação sobre a main `440932b`, em PR independente da revisão do treino. O escopo aprovado foi `treino-170-lembretes` e `gymcats-ios`.
+
+| Tarefa | Evidência e impacto | Antes e depois |
+| --- | --- | --- |
+| `treino-170-lembretes` | A [issue #170] registra o preflight real em que a Vercel recebeu a origem do Pages. A função `supabase/functions/miau-treino-web-push/index.ts` confirmava a mesma restrição no código. | Antes, o navegador oficial não conseguia concluir o cadastro. A função agora permite Vercel e Pages por igualdade exata, responde com `Vary: Origin` e rejeita outras origens. O cron autenticado sem Origin mantém seu fluxo. |
+| `gymcats-ios` | Em `web/miau-sw.js`, falhar ao focar a primeira janela interrompia a abertura. Uma notificação já exibida também perdia a validade do evento ao preparar o clique. | Se a janela do app fechar ou falhar ao focar, o worker tenta outra janela válida ou abre o endereço do app. O ticket vence com o aviso e fica reservado à janela escolhida quando o navegador fornece seu identificador. O grupo é resolvido pelo aviso e pela conta, conforme o fluxo Flutter já existente. |
+
+### Validação e próximos passos
+
+No HEAD original do lote 3 (`87a3eb7`), passaram 10 testes Flutter na VM e 2 no Chromium headless em Fedora, com Flutter 3.50.1. Na VM e no Chromium, respostas simuladas validaram a resolução de dois grupos distintos e o descarte da rota ao trocar de conta. Passaram três fixtures Node 24 (`test/miau_treino_web_push_edge_fixture.mjs`, `test/gymiau_web_push_sw_fixture.mjs` e `test/gymiau_web_push_edge_fixture.mjs`), além da checagem de sintaxe do worker e da análise e formatação do teste Dart.
+
+O sandbox usou notificações e respostas HTTP simuladas. Não houve disparo real, medição de desempenho ou mudança de migração, cron, VAPID, consentimentos, assinatura e atualizador. A validade do aviso passa a ser necessária ao tocar, inclusive para avisos criados com o worker novo. Para avisos antigos sem esse dado, a central do GymCats continua sendo o caminho para consultar os avisos ainda disponíveis.
+
+Com autorização para implantação, publicar a função de lembretes e verificar o preflight da Vercel e do Pages. A entrega do GymCats depende da verificação dos gates existentes e de um piloto autorizado em iPhone com PWA instalado. Nesse piloto, conferir permissão explícita, app fechado, app aberto em outra aba, grupo correto e aviso com acesso removido. O lote 2 foi integrado pela main `c7285f6`, preservando o relatório e o changelog dos lotes anteriores.
+
+Na integração, a Jade confirmou uma falha de escopo: uma janela selecionada que navegasse para outra página da mesma origem podia consumir o ticket. O worker agora exige o shell do app também na leitura do ticket. A regressão reproduziu o erro no worker anterior e passou após a correção, inclusive sem ID de janela retornado pelo navegador. As três fixtures Node 24 foram executadas com dados simulados, sem chamadas externas ou disparos reais. Os testes Flutter do HEAD integrado serão confirmados pelo CI.
+
+[issue #170]: https://github.com/claralimasilva/miau-treino/issues/170
+
 ## Lote 1 · Interface e usabilidade
 
 Triagem de 23/12/2026. Implementação aprovada por Clara e isolada em `fix/lote-1-interface`, a partir de `origin/main` (`876d253`). A edição local preexistente de `analysis_options.yaml` em `fix/revisao-geral` foi preservada.
@@ -41,3 +62,32 @@ Pendente em aparelho: rolar para baixo e voltar com fotos retrato/paisagem no An
 [Miau SDK]: https://github.com/claralimasilva/miau-sdk/blob/main/docs/padroes-tecnicos.md
 [ponte do Miau Tarefas]: https://github.com/claralimasilva/miau-tarefas/issues/1
 [IBGE]: https://geoftp.ibge.gov.br/organizacao_do_territorio/malhas_territoriais/malhas_de_setores_censitarios__divisoes_intramunicipais/censo_2022/bairros/shp/BR/
+
+## Lote 2 · Fluxo do treino
+
+Triagem sobre `876d253`. Clara aprovou o escopo e a triagem foi enviada à Nana pela [ponte]. A implementação usa `fix/lote-2-fluxo` sobre o [PR #176], que contém as mudanças de compartilhamento e a primeira seção deste relatório. O PR do lote 2 pode ser direcionado à main após o lote 1.
+
+| Prioridade | Evidência e impacto | Comportamento proposto |
+| --- | --- | --- |
+| `treino-175-descanso-final` | Em `lib/main.dart`, `_markSet` só zera o descanso no último set cronometrado do exercício. Em força, a confirmação da última série do treino ainda pode agendar repouso. O teste atual de descanso final codifica esse comportamento antigo. | Detectar a última série efetivamente pendente, inclusive fora da ordem. Cancelar eventual alarme anterior, registrar uma vez e ir direto ao fluxo de salvar e avaliar. |
+| `treino-175-iniciar` | `_primaryActionLabel` oferece conclusão desde a primeira série. `lib/active_session.dart` persiste repetições concluídas e prazos dos cronômetros, mas não distingue exercício aguardando início de exercício iniciado sem série concluída. | Exibir “Iniciar exercício” com patinha pausada e persistir o início por ID. O primeiro toque inicia o cronômetro quando aplicável e não registra série. Navegação e retomada preservam o estado. |
+| Proteção de ações e descanso | Já existem proteção de modal, bloqueio breve ao vencer descanso, prazo de descanso associado ao exercício e nonce do Android. O identificador da ação Flutter usa índice e contagem, que podem voltar ao mesmo valor após “Refazer”. Trata-se de um risco estático para ações atrasadas, sem reprodução física nesta triagem. | Encaminhar tela e notificação pelas mesmas condições de validade. Bloquear ação anterior depois de refazer ou trocar de série e manter o descanso ao navegar pela lista ou setas. |
+| Refazer, avaliação e cards | “Refazer” já zera apenas o exercício escolhido e conserva os demais. O Histórico já grava avaliação preservando os dados do registro e abre o diálogo compartilhado de card. Não foi encontrada regressão comprovada nesses caminhos. | Fazer “Refazer” voltar a “Aguardando início”. Verificar cancelamento da avaliação e geração do card a partir do registro correto, mantendo as correções do #168 e do lote 1. |
+
+### Implementação e evidências
+
+- Em `lib/main.dart`, “Iniciar exercício” substitui a conclusão até o início explícito. A primeira série fica aguardando com a patinha estática. No cronometrado, a mesma ação inicia o prazo. Antes, abrir a ficha já oferecia conclusão. `lib/active_session.dart` guarda os IDs iniciados e lê sessões antigas, incluindo cronômetros já ativos.
+- A última série pendente, mesmo fora da sequência da ficha, cancela o descanso anterior e entra no fluxo de salvar e avaliar. O progresso é gravado antes dos diálogos para permitir retomada. Os descansos intermediários continuam associados à série que os iniciou. Refazer limpa apenas o progresso e o estado de início daquele exercício.
+- O rodapé rejeita ações de uma revisão anterior do estado. O Android continua transportando uma chave opaca. A revisão confirmada no Dart acompanha a sessão atual e invalida ações antigas após terminar uma série ou refazer. O Kotlin existente mantém sua validação de nonce e não precisou ser alterado.
+- A verificação do Histórico usa os fluxos já existentes de avaliação e card. Nenhuma regressão confirmada nesses fluxos exigiu alterar seus dados. Cargas planejadas, relatórios e navegação paralela permanecem no escopo dos lotes seguintes.
+
+### Validação e próximos passos
+
+No HEAD original do lote 2 (`a758730`), passaram 51 testes Flutter na VM e 7 no Chromium headless em Fedora com Flutter 3.50.1. Análise estática e formatação dos arquivos Dart tocados passaram. Os testes cobrem início sem contabilizar série, retomada sem reiniciar, descarte de comandos de outra etapa, descanso intermediário ao navegar, retorno da avaliação, última série de força ou cronometrada sem alarme novo e card do Histórico com tela estreita e fonte ampliada. As ações Android foram simuladas pela mesma interface de canal usada em produção.
+
+Em aparelho, repetir o avanço por descanso natural e pulado, alternar exercícios com um descanso em andamento, retomar após bloquear a tela e confirmar a última série enquanto outro descanso estiver ativo. No Android, usar a ação de notificação durante uma troca de série e conferir cancelamento do aviso. No iPhone, conferir a patinha, a ação no rodapé e a avaliação em Safari e PWA. Sem medições de CPU, memória, bateria ou tempo, sem SDK alterado e sem mudança no atualizador ou na assinatura.
+
+Na integração com o lote 1, o teste de navegação entre conquistas mantém as verificações de alvo tocável e do avanço de 1/N para 2/N. A revisão adicional aplica o bloqueio transitório também à ação de notificação e limpa o início quando desmarcar devolve o exercício a zero séries. Foram acrescentadas verificações de retomada após reabrir o app, chave antiga de uma instância anterior, prazo do cronômetro preservado e desmarcação. Esses testes novos aguardam execução no HEAD integrado; os resultados acima não se referem a essa versão.
+
+[ponte]: https://github.com/claralimasilva/miau-tarefas/issues/1#issuecomment-8009253907
+[PR #176]: https://github.com/claralimasilva/miau-treino/pull/176

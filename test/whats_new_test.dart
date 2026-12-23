@@ -81,7 +81,13 @@ void main() {
       ),
     );
 
-    expect(find.text('Histórico organizado'), findsOneWidget);
+    expect(find.text('Notas de atualização mais claras'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Histórico organizado'),
+      200,
+      scrollable: find.byType(Scrollable),
+    );
+    expect(find.text('Histórico organizado').hitTestable(), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Temperatura local'),
       200,

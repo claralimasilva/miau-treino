@@ -1,3 +1,18 @@
+# Correções — Notas de atualização
+
+- A atualização mostra as mudanças daquela versão, com as mesmas notas no Android e na web, sem repetir novidades de versões antigas.
+
+# Correções — Notificações Web
+
+- Os lembretes Web passam a aceitar o endereço oficial da Vercel e o endereço anterior.
+- Avisos do GymCats tentam outra janela ou abrem o aplicativo quando a primeira janela falha. A central do GymCats permite consultar avisos ainda disponíveis.
+
+# Correções — Sessão de treino
+
+- Use “Iniciar exercício” antes da primeira série. O app lembra quais exercícios foram iniciados, inclusive após retomar uma sessão.
+- Ao confirmar a última série do treino, o app segue para salvar e avaliar sem agendar descanso extra.
+- Toques repetidos e ações antigas de notificação não concluem outra série. Refazer exercício volta ao início daquele exercício.
+
 # Correções — Compartilhamento e GymCats
 
 - O botão Começar treino acompanha o tema escuro. Cards de treino usam a paleta ativa e avisos de publicação aparecem no próprio resumo.

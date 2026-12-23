@@ -8,7 +8,12 @@ import 'package:miau_treino/models.dart';
 import 'package:miau_treino/workout_rating.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/backup_pwa_host_stub.dart'
+    if (dart.library.js_interop) 'support/backup_pwa_host_web.dart';
+
 void main() {
+  setUp(() => addTearDown(installBackupPwaHost()));
+
   setUpAll(() => initializeDateFormatting('pt_BR'));
 
   testWidgets('exclui uma ficha sem apagar os treinos do histórico', (
@@ -198,7 +203,12 @@ void main() {
     expect((await _savedData()).history.single.rating, WorkoutRating.sofa);
   });
 
-  testWidgets('o descanso continua contando após o app voltar', (tester) async {
+  testWidgets('a última série não recria descanso ao voltar ao app', (
+    tester,
+  ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     await _pumpApp(tester, _lastSetData());
 
     await withClock(tester.binding.clock, () async {
@@ -208,6 +218,9 @@ void main() {
       await tester.tap(find.text('Agachamento'));
       await tester.pump();
     });
+    await tester.tap(find.text('Iniciar exercício'));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
     final finish = find.text('Concluir treino');
     await tester.scrollUntilVisible(finish, 100);
     await tester.pump();
@@ -217,7 +230,7 @@ void main() {
     await tester.tap(find.text('Confirmar conclusão'));
     await tester.pump();
 
-    expect(find.text('Pular descanso'), findsOneWidget);
+    expect(find.text('Pular descanso'), findsNothing);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     await tester.pump(const Duration(seconds: 4));

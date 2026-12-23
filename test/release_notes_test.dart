@@ -42,8 +42,12 @@ void main() {
 
   testWidgets('as novidades mais recentes aparecem primeiro', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: WhatsNewScreen()));
-    expect(find.text('Treino com as suas cores'), findsOneWidget);
+    expect(find.text('Notas de atualização mais claras'), findsOneWidget);
     for (final title in [
+      'Avisos do GymCats na web',
+      'Inicie cada exercício',
+      'Fim do treino sem descanso extra',
+      'Treino com as suas cores',
       'Compartilhe suas conquistas',
       'Fotos do GymCats',
       'Mais bairros na busca de clima',
