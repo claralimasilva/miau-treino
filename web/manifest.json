@@ -4,8 +4,8 @@
   "start_url": ".",
   "scope": ".",
   "display": "standalone",
-  "background_color": "#FFF5F8",
-  "theme_color": "#D84678",
+  "background_color": "#FFF3F7",
+  "theme_color": "#FFF3F7",
   "description": "Organize seus treinos e acompanhe sua evolução.",
   "lang": "pt-BR",
   "icons": [

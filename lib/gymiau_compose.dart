@@ -100,9 +100,21 @@ Uint8List _photoJpeg(Uint8List bytes) {
 
 Future<void> showGymiauComposer(
   BuildContext context, {
-  Uint8List? source,
+  Future<Uint8List> Function()? captureWorkoutCard,
   String? sessionId,
+  ValueChanged<String>? onMessage,
 }) async {
+  void showMessage(String message) {
+    if (!context.mounted) return;
+    if (onMessage != null) {
+      onMessage(message);
+    } else {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
   final cloud = trainingCloudClient;
   try {
     if (trainingCloudBusy) {
@@ -130,7 +142,8 @@ Future<void> showGymiauComposer(
       );
     }
     if (!context.mounted || cloud.userId != user) return;
-    Uint8List? input = source;
+    Uint8List? input = await captureWorkoutCard?.call();
+    if (!context.mounted || cloud.userId != user) return;
     if (input == null) {
       final choice = await showModalBottomSheet<String>(
         context: context,
@@ -181,24 +194,15 @@ Future<void> showGymiauComposer(
         groupCount: state.groups.length,
       ),
     );
-    if (published == true && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Publicação enviada ao GymCats.')),
-      );
-    }
+    if (published == true) showMessage('Publicação enviada ao GymCats.');
   } catch (error) {
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          error is CloudFailure
-              ? error.message
-              : error is FormatException
-              ? error.message
-              : 'Não foi possível preparar a imagem. Use JPG ou PNG de até 12 MB.',
-        ),
-      ),
-    );
+    showMessage(switch (error) {
+      CloudFailure(:final message) => message,
+      FormatException(:final message) => message,
+      _ when captureWorkoutCard != null =>
+        'Não foi possível preparar o card para o GymCats.',
+      _ => 'Não foi possível preparar a imagem. Use JPG ou PNG de até 12 MB.',
+    });
   }
 }
 

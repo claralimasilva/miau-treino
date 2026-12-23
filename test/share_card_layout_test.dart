@@ -1,11 +1,132 @@
+import 'dart:ui' as ui;
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:miau_treino/achievements_screen.dart';
+import 'package:miau_treino/cloud_auto.dart';
 import 'package:miau_treino/models.dart';
 import 'package:miau_treino/share_workout_card.dart';
 import 'package:miau_treino/workout_rating.dart';
 
 void main() {
+  testWidgets('erro de visitante fica visível dentro do resumo do treino', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    trainingCloudClient.session = null;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showWorkoutShareDialog(
+                context,
+                WorkoutRecord(
+                  id: 'sessao',
+                  workoutId: 'treino',
+                  name: 'Treino A',
+                  date: DateTime(2026, 12, 23),
+                  minutes: 25,
+                ),
+                GenderPreference.undefined,
+              ),
+              child: const Text('Abrir card'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Abrir card'));
+    await tester.pumpAndSettle();
+    final publish = find.ancestor(
+      of: find.text('Compartilhar no GymCats'),
+      matching: find.byWidgetPredicate((widget) => widget is OutlinedButton),
+    );
+    expect(tester.widget<OutlinedButton>(publish).onPressed, isNotNull);
+    await tester.tap(publish);
+    await tester.pumpAndSettle();
+    final warning = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.text(
+        'Entre na Conta Miau pelo GymCats antes de publicar.',
+      ),
+    );
+    expect(
+      warning,
+      findsOneWidget,
+      reason: tester
+          .widgetList<Text>(find.byType(Text))
+          .map((text) => text.data)
+          .join(' | '),
+    );
+    expect(
+      tester
+          .getRect(find.byType(AlertDialog))
+          .contains(tester.getCenter(warning)),
+      isTrue,
+    );
+    expect(find.byType(ShareWorkoutCard), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testWidgets('Story de conquista tem proporção 9:16 e cantos opacos', (
+    tester,
+  ) async {
+    const award = Achievement(
+      'first',
+      'Primeiras patinhas',
+      'Salve o primeiro treino.',
+      1,
+      1,
+      Icons.pets,
+      completedDescription: 'O primeiro treino foi salvo!',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showUnlockedAchievements(context, [award]),
+              child: const Text('Ver conquista'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Ver conquista'));
+    await tester.pumpAndSettle();
+    expect(find.text(award.earnedDescription), findsOneWidget);
+    await tester.tap(find.text('Formato Story (9:16)'));
+    await tester.pumpAndSettle();
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find
+          .ancestor(
+            of: find.byType(AchievementShareCard),
+            matching: find.byType(RepaintBoundary),
+          )
+          .first,
+    );
+    expect(boundary.size, const Size(270, 480));
+    await tester.runAsync(() async {
+      final image = await boundary.toImage();
+      final bytes = (await image.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      ))!;
+      for (final offset in [
+        0,
+        image.width - 1,
+        (image.height - 1) * image.width,
+        image.width * image.height - 1,
+      ]) {
+        expect(bytes.getUint8(offset * 4 + 3), 255);
+      }
+      image.dispose();
+    });
+  });
+
   testWidgets(
     'compartilhamento do histórico alterna duração sem alterar a data',
     (tester) async {

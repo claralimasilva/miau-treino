@@ -34,6 +34,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/weather/ibge-bairros-2022.json
     - assets/images/gatos/
     - assets/images/exercicios/avaliacoes/
     - assets/images/exercicios/gatinhos/

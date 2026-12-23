@@ -5,7 +5,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Organize seus treinos e acompanhe sua evolução.">
-  <meta name="theme-color" content="#D84678">
+  <meta name="color-scheme" content="light dark">
+  <meta id="theme-light" name="theme-color" content="#FFF3F7" media="(prefers-color-scheme: light)">
+  <meta id="theme-dark" name="theme-color" content="#191419" media="(prefers-color-scheme: dark)">
+  <style>
+    html { background-color: #FFF3F7; }
+    @media (prefers-color-scheme: dark) { html { background-color: #191419; } }
+  </style>
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Miau Treino">

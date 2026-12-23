@@ -11,6 +11,7 @@ import 'package:miau_treino/models.dart';
 import 'package:miau_treino/share_workout_card.dart';
 import 'package:miau_treino/weather_controller.dart';
 import 'package:miau_treino/weather_header.dart';
+import 'package:miau_treino/weather_neighborhoods.dart';
 import 'package:miau_treino/weather_service.dart';
 import 'package:miau_treino/workout_rating.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -58,6 +59,28 @@ MockClient _server(List<Uri> calls) => MockClient((request) async {
 });
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('IBGE encontra o bairro com município e UF, sem homônimos', () async {
+    for (final query in ['Vila Velha Fortaleza', 'VÍLA-VELHA, Fortaleza/CE']) {
+      final places = await searchWeatherNeighborhoods(query);
+      final fortaleza = places.first;
+      expect(fortaleza.label, 'Vila Velha, Fortaleza/CE');
+      expect(fortaleza.latitude, closeTo(-3.72, .03));
+      expect(fortaleza.longitude, closeTo(-38.59, .04));
+      expect(
+        places.every((place) => place.label!.contains('Fortaleza/CE')),
+        isTrue,
+      );
+    }
+    final homonyms = await searchWeatherNeighborhoods('Vila Velha');
+    expect(
+      homonyms.map((place) => place.label).toSet(),
+      hasLength(greaterThan(1)),
+    );
+    expect(await searchWeatherNeighborhoods('bairro inexistente xyz'), isEmpty);
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test(
@@ -284,17 +307,16 @@ void main() {
     await tester.tap(find.text('Escolher bairro ou cidade'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Cidade teste');
+    await tester.runAsync(() => searchWeatherNeighborhoods('Cidade teste'));
     await tester.tap(find.text('Buscar local'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).last, 'Bairro manual');
+    expect(find.byType(TextField), findsOneWidget);
+    expect(find.text('Temperatura aproximada da cidade'), findsOneWidget);
     final result = find.text('Cidade teste, Estado, Brasil');
     await tester.ensureVisible(result);
     await tester.tap(result);
     await tester.pumpAndSettle();
-    expect(
-      find.text('29°C · Bairro manual, Cidade teste, Estado, Brasil (aprox.)'),
-      findsOneWidget,
-    );
+    expect(find.text('29°C · Cidade teste, Estado, Brasil'), findsOneWidget);
     expect(find.text('Open-Meteo'), findsOneWidget);
     expect(location.prompts, isEmpty);
     controller.dispose();

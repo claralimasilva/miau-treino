@@ -7,8 +7,14 @@ void main() {
   test('link de convite preserva o código do grupo', () {
     final link = GymiauInvite.link(code);
     expect(link.scheme, 'https');
-    expect(link.host, 'claralimasilva.github.io');
-    expect(link.path, '/miau-treino/gymiau-invite.html');
+    expect(link.host, 'miau-treino.vercel.app');
+    expect(link.path, '/gymiau-invite.html');
+    expect(
+      GymiauInvite.parse(
+        'https://claralimasilva.github.io/miau-treino/gymiau-invite.html?gymiau=$code',
+      ),
+      code,
+    );
     expect(
       GymiauInvite.parse(
         'https://claralimasilva.github.io/miau-treino/?gymiau=$code',

@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'cloud_payload.dart';
 import 'fitness_work.dart';
 import 'gymiau_system_notices.dart';
+import 'gymiau_view_cache.dart';
 import 'web_push.dart';
 import 'miau_oauth_client.dart';
 import 'miau_oauth_config.dart';
@@ -162,6 +163,9 @@ class MiauCloud {
           'Não foi possível guardar a sessão. Permita o armazenamento do aplicativo e tente novamente.',
         );
       }
+    }
+    if (previousUser != null && previousUser != (data['user'] as Map)['id']) {
+      gymiauFeedMedia.invalidate(this, previousUser);
     }
     session = data;
     if (persistSession && previousUser != userId) {
@@ -333,6 +337,7 @@ class MiauCloud {
         // On the test host only; no persisted session exists there.
       }
     }
+    if (userId case final user?) gymiauFeedMedia.invalidate(this, user);
     session = null;
     if (persistSession) await gymiauSystemNotices.clear();
   }

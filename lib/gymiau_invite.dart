@@ -40,11 +40,12 @@ class GymiauInvite {
       (uri.host == _vercelHost &&
           (uri.path == '/' || uri.path == '/gymiau-invite.html'));
 
-  // Keep generating legacy links until the new origin is validated.
   static Uri link(String token) {
     if (!_token.hasMatch(token)) {
       throw ArgumentError('Código de convite inválido.');
     }
-    return Uri.https(_host, _landing, {_parameter: token.toLowerCase()});
+    return Uri.https(_vercelHost, '/gymiau-invite.html', {
+      _parameter: token.toLowerCase(),
+    });
   }
 }
