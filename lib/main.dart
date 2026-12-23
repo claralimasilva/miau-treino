@@ -1567,9 +1567,9 @@ Future<({WorkoutRating? rating})?> _showWorkoutRating(
     content: Row(
       children: [
         for (final (label, rating) in [
-          ('Feliz', WorkoutRating.sofa),
-          ('Neutra', WorkoutRating.stretch),
           ('Cansada', WorkoutRating.laser),
+          ('Neutra', WorkoutRating.stretch),
+          ('Feliz', WorkoutRating.sofa),
         ])
           Expanded(
             child: IconButton(
@@ -1668,97 +1668,149 @@ class _HistoryScreen extends StatelessWidget {
               color: context.workoutCard,
               borderRadius: BorderRadius.circular(18),
             ),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: context.workoutTint,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    Icons.check_rounded,
-                    color: context.workoutPrimary,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.name,
-                        style: const TextStyle(fontWeight: FontWeight.w800),
+                Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: context.workoutTint,
+                        shape: BoxShape.circle,
                       ),
-                      Text(
-                        DateFormat(
-                          "d MMM · HH:mm",
-                          'pt_BR',
-                        ).format(item.date.toLocal()),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: context.workoutInk.withValues(alpha: 0.62),
-                        ),
+                      child: Icon(
+                        Icons.check_rounded,
+                        color: context.workoutPrimary,
                       ),
-                      if (item.rating case final rating?)
-                        InkWell(
-                          onTap: () => _rateHistoryRecord(context, store, item),
-                          borderRadius: BorderRadius.circular(8),
-                          child: Row(
-                            children: [
-                              Image.asset(
-                                'assets/images/gatos/pose-${rating.energy.index}.webp',
-                                width: 32,
-                                height: 32,
-                                fit: BoxFit.contain,
-                              ),
-                              const SizedBox(width: 4),
-                              Expanded(
-                                child: Text(item.ratingLabel(store.gender)),
-                              ),
-                              const Tooltip(
-                                message: 'Alterar avaliação',
-                                child: Icon(Icons.edit_outlined, size: 16),
-                              ),
-                            ],
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.name,
+                            style: const TextStyle(fontWeight: FontWeight.w800),
                           ),
-                        )
-                      else
-                        TextButton(
+                          Text(
+                            DateFormat(
+                              "d MMM · HH:mm",
+                              'pt_BR',
+                            ).format(item.date.toLocal()),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: context.workoutInk.withValues(alpha: 0.62),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (item.rating case final rating?)
+                  Row(
+                    children: [
+                      Image.asset(
+                        'assets/images/gatos/pose-${rating.energy.index}.webp',
+                        width: 32,
+                        height: 32,
+                        fit: BoxFit.contain,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(item.ratingLabel(store.gender))),
+                    ],
+                  )
+                else
+                  Text(
+                    'Sem avaliação',
+                    style: TextStyle(
+                      color: context.workoutInk.withValues(alpha: 0.62),
+                    ),
+                  ),
+                const SizedBox(height: 4),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final duration = Text(
+                      '${item.minutes} min',
+                      style: TextStyle(
+                        color: context.workoutPrimary,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    );
+                    final actions = Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.end,
+                      children: [
+                        IconButton(
+                          tooltip: item.rating == null
+                              ? 'Avaliar treino'
+                              : 'Alterar avaliação',
                           onPressed: () =>
                               _rateHistoryRecord(context, store, item),
-                          style: TextButton.styleFrom(
-                            padding: EdgeInsets.zero,
-                            minimumSize: const Size(0, 40),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          constraints: const BoxConstraints.tightFor(
+                            width: 48,
+                            height: 48,
                           ),
-                          child: const Text('Avaliar treino'),
+                          icon: const Icon(Icons.edit_outlined),
                         ),
-                      Text(
-                        '${item.minutes} min',
-                        style: TextStyle(
-                          color: context.workoutPrimary,
-                          fontWeight: FontWeight.w800,
+                        IconButton(
+                          tooltip: 'Compartilhar treino',
+                          onPressed: () => showWorkoutShareDialog(
+                            context,
+                            item,
+                            store.gender,
+                          ),
+                          constraints: const BoxConstraints.tightFor(
+                            width: 48,
+                            height: 48,
+                          ),
+                          icon: const Icon(Icons.share_rounded),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Compartilhar treino',
-                  onPressed: () =>
-                      showWorkoutShareDialog(context, item, store.gender),
-                  icon: const Icon(Icons.share_rounded),
-                ),
-                IconButton(
-                  tooltip: 'Excluir registro',
-                  onPressed: () =>
-                      unawaited(_confirmDeleteRecord(context, store, item)),
-                  icon: Icon(
-                    Icons.delete_outline_rounded,
-                    color: Theme.of(context).colorScheme.error,
-                  ),
+                        IconButton(
+                          tooltip: 'Excluir registro',
+                          onPressed: () => unawaited(
+                            _confirmDeleteRecord(context, store, item),
+                          ),
+                          constraints: const BoxConstraints.tightFor(
+                            width: 48,
+                            height: 48,
+                          ),
+                          icon: Icon(
+                            Icons.delete_outline_rounded,
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      ],
+                    );
+                    // 3 alvos de 48 dp, 2 espaços de 8 dp e espaço para
+                    // a duração. Em telas estreitas, as ações descem juntas.
+                    final minRowWidth =
+                        168 + MediaQuery.textScalerOf(context).scale(64);
+                    if (constraints.maxWidth < minRowWidth) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          duration,
+                          const SizedBox(height: 4),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: actions,
+                          ),
+                        ],
+                      );
+                    }
+                    return Row(
+                      children: [
+                        Expanded(child: duration),
+                        const SizedBox(width: 8),
+                        actions,
+                      ],
+                    );
+                  },
                 ),
               ],
             ),
