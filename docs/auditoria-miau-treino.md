@@ -21,6 +21,12 @@ Na integração, a Jade confirmou uma falha de escopo: uma janela selecionada qu
 
 [issue #170]: https://github.com/claralimasilva/miau-treino/issues/170
 
+### Reconciliação com produção
+
+A implantação da função de lembretes foi bloqueada antes de qualquer alteração em produção porque a versão 38 ativa já exige uma sessão tradicional. O candidato restaurou a mesma função `isTraditionalSession`, sem modificar a regra: primeiro a Auth valida o bearer, depois são exigidos JWT com três partes, `sub` igual ao usuário verificado e ausência de `client_id` (ou valor nulo). A política de origens do lote 3, o cron autenticado sem Origin e `verify_jwt: false` da Edge Function devem permanecer como estão.
+
+A fixture Node 24 com Auth simulada reproduziu o defeito no candidato anterior (token OAuth aceito) e passou após restaurar a validação. Verificou cadastro e revogação de sessões tradicionais, rejeição de OAuth, usuário divergente, JWT malformado e token não validado pela Auth antes de qualquer operação privilegiada. Nenhum envio ou deploy real foi feito. A decisão de implantação e o piloto físico no iPhone continuam separados.
+
 ## Lote 1 · Interface e usabilidade
 
 Triagem de 23/12/2026. Implementação aprovada por Clara e isolada em `fix/lote-1-interface`, a partir de `origin/main` (`876d253`). A edição local preexistente de `analysis_options.yaml` em `fix/revisao-geral` foi preservada.

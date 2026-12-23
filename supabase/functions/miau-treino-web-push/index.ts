@@ -61,6 +61,17 @@ async function remove(id: string, owner?: string) {
   const response = await fetch(url, {method: "DELETE", headers: admin, signal: AbortSignal.timeout(10000)});
   if (!response.ok) throw new Error("delete failed");
 }
+// Call only AFTER Auth has verified the same bearer token and returned its user.
+function isTraditionalSession(authorization: string, userId: string): boolean {
+  try {
+    const parts = authorization.slice(7).split('.');
+    if (parts.length !== 3) return false;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const payload = JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')));
+    return payload.sub === userId && payload.client_id == null;
+  } catch { return false; }
+}
+
 async function actor(request: Request): Promise<string | null> {
   const authorization = request.headers.get("Authorization") ?? "";
   if (!authorization.startsWith("Bearer ") || authorization.length > 8192) return null;
@@ -70,7 +81,7 @@ async function actor(request: Request): Promise<string | null> {
   });
   if (!response.ok) return null;
   const user = await response.json();
-  return typeof user.id === "string" && uuid.test(user.id) ? user.id : null;
+  return typeof user.id === "string" && uuid.test(user.id) && isTraditionalSession(authorization, user.id) ? user.id : null;
 }
 async function dispatch() {
   const jobs = await rpc("miau_treino_claim_push", {}) as Job[];
