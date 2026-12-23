@@ -172,8 +172,12 @@ function isAppWindow(client) {
   } catch (_) { return false; }
 }
 function handleGymcatsTake(event) {
-  if (event.data?.type !== 'GYMIAU_TAKE_NOTICE' || !event.ports[0] || !isAppWindow(event.source)) return;
+  if (event.data?.type !== 'GYMIAU_TAKE_NOTICE' || !event.ports[0]) return;
   const port = event.ports[0];
+  if (!isGymcatsAppShell(event.source)) {
+    port.postMessage(null);
+    return;
+  }
   gymcatsClickQueue = gymcatsClickQueue.then(async () => {
     try {
       const cache = await caches.open(PUSH_CACHE);

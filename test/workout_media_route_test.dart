@@ -161,12 +161,12 @@ void main() {
         final card = find.byKey(const ValueKey('session-exercise-card'));
         final body = find.byKey(const ValueKey('session-exercise-content'));
         final appBar = find.byType(AppBar);
-        final footer = find.text('Concluir série');
+        final footer = find.text('Iniciar exercício');
         final initialFooterPosition = tester.getCenter(footer);
         final initialHeaderPosition = tester.getCenter(appBar);
         final exerciseCardElement = tester.element(card);
         final sessionBodyElement = tester.element(body);
-        final marker = find.bySemanticsLabel('Série 1 em andamento');
+        final marker = find.bySemanticsLabel('Série 1 aguardando início');
         final series = find.text('Série 1 de 3');
         final illustration = find.descendant(
           of: card,
@@ -225,8 +225,10 @@ void main() {
         await tapOnCard('Fechar ajustes');
         expect(bridge.cancels, 0);
 
-        await tapOnCard('Iniciar cronômetro');
         await tester.tap(footer);
+        await tester.pump(const Duration(milliseconds: 350));
+        await settleFrame();
+        await tester.tap(find.text('Concluir série'));
         await settleFrame();
         expect(find.text('Descanso'), findsOneWidget);
         expect(find.text('Próxima: série 2'), findsOneWidget);
@@ -257,7 +259,7 @@ void main() {
         await tapOnCard('Alterar carga');
         expect(find.text('Repetições'), findsOneWidget);
         expect(find.text('Carga'), findsOneWidget);
-        expect(find.text('Concluir série').hitTestable(), findsOneWidget);
+        expect(find.text('Iniciar exercício').hitTestable(), findsOneWidget);
         expect(find.byTooltip('Pausar música').hitTestable(), findsOneWidget);
         expect(bridge.commands, isEmpty);
         expect(tester.takeException(), isNull);
@@ -301,7 +303,7 @@ void main() {
       expect(tester.widget(card), same(originalCard));
       expect(changes, [true]);
 
-      await tester.tap(find.text('Iniciar cronômetro'));
+      await tester.tap(find.text('Iniciar exercício'));
       await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 21));
       expect(find.text('Tempo concluído'), findsOneWidget);

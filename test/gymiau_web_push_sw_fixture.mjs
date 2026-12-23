@@ -20,10 +20,11 @@ const client = appWindow('window');
 const other = appWindow('other');
 const cold = appWindow('cold');
 let windows = [client];
+let openedClient = cold;
 const cache={match:async key=>{const value=entries.get(key);return value?new Response(value):undefined;},
  put:async(key,response)=>{entries.set(key,await response.text());},delete:async key=>entries.delete(key)};
 const self={registration:{scope:client.url,showNotification:async(title,opts)=>notifications.push({title,...opts}),getNotifications:async()=>[]},
- clients:{matchAll:async()=>windows,openWindow:async url=>{opens.push(url);return cold;}},addEventListener:(type,fn)=>(handlers[type]??=[]).push(fn)};
+ clients:{matchAll:async()=>windows,openWindow:async url=>{opens.push(url);return openedClient;}},addEventListener:(type,fn)=>(handlers[type]??=[]).push(fn)};
 const source=readFileSync(new URL('../web/miau-sw.js',import.meta.url),'utf8').replace('__MIAU_BUILD__','fixture').replace('__MIAU_FILES__','[]');
 const ctx=vm.createContext({self,caches:{open:async()=>cache},Response,Request,URL,Date,JSON,Number,Array,Set,Promise,Math,crypto:{randomUUID},fetch:async()=>new Response('')});
 vm.runInContext(source,ctx);
@@ -50,6 +51,12 @@ await click();
 assert.deepEqual(focused, ['window']);
 assert.deepEqual(messages, ['window']);
 assert.equal(await message({type: 'GYMIAU_TAKE_NOTICE'}, other), null);
+// The selected window may navigate away before requesting its ticket.
+// A matching client id alone must not authorize a page outside the app shell.
+assert.equal(
+  await message({type: 'GYMIAU_TAKE_NOTICE'}, appWindow(client.id, appUrl + 'gymiau-invite.html')),
+  null,
+);
 let route = await message({type: 'GYMIAU_TAKE_NOTICE'});
 assert.equal(route.owner, a);
 assert.equal(route.notice, notice);
@@ -79,8 +86,23 @@ for (const candidates of [[], [appWindow('closed', appUrl, true)]]) {
 }
 assert.equal(opens.length, 2);
 
+// Some browsers cannot return a WindowClient for a newly opened app.
+// An unbound ticket is still restricted to the actual app shell.
+windows = [];
+openedClient = null;
+await click();
+assert.equal(opens.at(-1), appUrl);
+assert.equal(
+  await message({type: 'GYMIAU_TAKE_NOTICE'}, appWindow('invite', appUrl + 'gymiau-invite.html')),
+  null,
+);
+route = await message({type: 'GYMIAU_TAKE_NOTICE'}, cold);
+assert.equal(route.notice, notice);
+openedClient = cold;
+assert.equal(opens.length, 3);
+
 await click({...notificationData, expires: Date.now() - 1});
-assert.equal(opens.length, 2);
+assert.equal(opens.length, 3);
 assert.equal(await message({type: 'GYMIAU_TAKE_NOTICE'}, cold), null);
 
 await click();
