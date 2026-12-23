@@ -163,12 +163,13 @@ class WeatherApi {
     return cleanWeatherLabel('$locality, $city') ?? locality;
   }
 
-  Future<List<WeatherPlace>> search(String query) async {
+  Future<List<WeatherPlace>> search(String query, {String? countryCode}) async {
     final name = query.trim();
     if (name.length < 2 || name.length > 100) return const [];
     final data = await _json(
       Uri.https('geocoding-api.open-meteo.com', '/v1/search', {
         'name': name,
+        if (countryCode != null) 'countryCode': countryCode,
         'count': '8',
         'language': 'pt',
         'format': 'json',

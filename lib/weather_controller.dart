@@ -275,7 +275,8 @@ class WeatherController extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<List<WeatherPlace>> search(String query) => _api.search(query);
+  Future<List<WeatherPlace>> search(String query, {String? countryCode}) =>
+      _api.search(query, countryCode: countryCode);
 
   @override
   void dispose() {

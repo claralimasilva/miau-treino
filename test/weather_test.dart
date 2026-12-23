@@ -11,6 +11,7 @@ import 'package:miau_treino/models.dart';
 import 'package:miau_treino/share_workout_card.dart';
 import 'package:miau_treino/weather_controller.dart';
 import 'package:miau_treino/weather_header.dart';
+import 'package:miau_treino/weather_neighborhoods.dart';
 import 'package:miau_treino/weather_service.dart';
 import 'package:miau_treino/workout_rating.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -59,6 +60,57 @@ MockClient _server(List<Uri> calls) => MockClient((request) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('IBGE encontra o bairro com município e UF, sem homônimos', () async {
+    for (final query in ['Vila Velha Fortaleza', 'VÍLA-VELHA, Fortaleza/CE']) {
+      final places = await searchWeatherNeighborhoods(query);
+      final fortaleza = places.first;
+      expect(fortaleza.label, 'Vila Velha, Fortaleza/CE');
+      expect(fortaleza.latitude, closeTo(-3.72, .03));
+      expect(fortaleza.longitude, closeTo(-38.59, .04));
+      expect(
+        places.every((place) => place.label!.contains('Fortaleza/CE')),
+        isTrue,
+      );
+    }
+    final homonyms = await searchWeatherNeighborhoods('Vila Velha');
+    expect(
+      homonyms.map((place) => place.label).toSet(),
+      hasLength(greaterThan(1)),
+    );
+    expect(await searchWeatherNeighborhoods('bairro inexistente xyz'), isEmpty);
+  });
+
+  test('fallback de cidade preserva UF e país sem nova busca', () async {
+    for (final query in [
+      'Fortaleza, CE',
+      'Vila Velha, Fortaleza/CE',
+      'bairro inexistente Fortaleza/CE',
+    ]) {
+      final city = await resolveWeatherCitySearch(query);
+      expect(city.name, 'Fortaleza, CE');
+      expect(city.countryCode, 'BR');
+    }
+    final cityOnly = await resolveWeatherCitySearch('bairro, Fortaleza');
+    expect(cityOnly.name, 'Fortaleza');
+    expect(cityOnly.countryCode, 'BR');
+
+    final paris = await resolveWeatherCitySearch('Paris, France');
+    expect(paris.name, 'Paris, France');
+    expect(paris.countryCode, isNull);
+
+    final apiCalls = <Uri>[];
+    final api = WeatherApi(client: _server(apiCalls));
+    addTearDown(api.close);
+    final fortaleza = await resolveWeatherCitySearch('Fortaleza, CE');
+    await api.search(fortaleza.name, countryCode: fortaleza.countryCode);
+    expect(apiCalls.single.queryParameters['name'], 'Fortaleza, CE');
+    expect(apiCalls.single.queryParameters['countryCode'], 'BR');
+    apiCalls.clear();
+    await api.search(paris.name, countryCode: paris.countryCode);
+    expect(apiCalls.single.queryParameters['name'], 'Paris, France');
+    expect(apiCalls.single.queryParameters['countryCode'], isNull);
+  });
 
   test(
     'weather rounds coordinates, parses the model, rejects invalid points',
@@ -284,17 +336,16 @@ void main() {
     await tester.tap(find.text('Escolher bairro ou cidade'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Cidade teste');
+    await tester.runAsync(() => searchWeatherNeighborhoods('Cidade teste'));
     await tester.tap(find.text('Buscar local'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).last, 'Bairro manual');
+    expect(find.byType(TextField), findsOneWidget);
+    expect(find.text('Temperatura aproximada da cidade'), findsOneWidget);
     final result = find.text('Cidade teste, Estado, Brasil');
     await tester.ensureVisible(result);
     await tester.tap(result);
     await tester.pumpAndSettle();
-    expect(
-      find.text('29°C · Bairro manual, Cidade teste, Estado, Brasil (aprox.)'),
-      findsOneWidget,
-    );
+    expect(find.text('29°C · Cidade teste, Estado, Brasil'), findsOneWidget);
     expect(find.text('Open-Meteo'), findsOneWidget);
     expect(location.prompts, isEmpty);
     controller.dispose();

@@ -51,10 +51,26 @@ class _GymiauFeedState extends State<GymiauFeed> {
   int _tab = 0;
   bool _busy = false;
   bool _more = false;
+  final _postIndices = <Key, int>{};
   String? _error;
   int _generation = 0;
 
   bool get _valid => _api.cloud.userId == widget.user;
+
+  Key _postKey(Map<String, dynamic> row) => ValueKey((
+    widget.user,
+    _group.id,
+    _generation,
+    row['id'],
+    row['object_path'],
+  ));
+
+  void _indexPosts() {
+    _postIndices.clear();
+    for (var index = 0; index < _rows.length; index++) {
+      _postIndices[_postKey(_rows[index])] = index + 1;
+    }
+  }
 
   @override
   void initState() {
@@ -63,6 +79,7 @@ class _GymiauFeedState extends State<GymiauFeed> {
     if (cached != null) {
       _group = cached.value.group;
       _rows = List.of(cached.value.rows);
+      _indexPosts();
       _more = _rows.length == 20;
       _verified = true;
     }
@@ -78,6 +95,7 @@ class _GymiauFeedState extends State<GymiauFeed> {
         _rows = [];
         _more = false;
         _generation++;
+        _indexPosts();
         _verified = false;
         _members = null;
         _membersError = null;
@@ -131,20 +149,30 @@ class _GymiauFeedState extends State<GymiauFeed> {
         _group = result.group;
         _verified = true;
         _rows = unique.values.toList();
+        _indexPosts();
         _more = page.length == 20;
       });
     } catch (error) {
-      if (!append) {
+      final canKeepRows =
+          append &&
+          _valid &&
+          !(error is CloudFailure &&
+              error.code == GymiauPosts.feedAccessDenied);
+      if (!canKeepRows) {
         gymiauFeedViews.invalidate(_api.cloud, widget.user, _group.id);
         gymiauCommentViews.invalidate(_api.cloud, widget.user);
+        gymiauFeedMedia.invalidate(_api.cloud, widget.user);
       }
       if (mounted) {
         setState(() {
-          _rows = [];
-          _verified = false;
-          _members = null;
-          _ranking = null;
-          _more = false;
+          if (!canKeepRows) {
+            _rows = [];
+            _indexPosts();
+            _verified = false;
+            _members = null;
+            _ranking = null;
+            _more = false;
+          }
           _error = error is CloudFailure
               ? error.message
               : 'Não foi possível carregar o feed.';
@@ -189,7 +217,14 @@ class _GymiauFeedState extends State<GymiauFeed> {
         row['id'] as String,
       ));
       if (mounted && _valid) {
-        setState(() => _rows.removeWhere((item) => item['id'] == row['id']));
+        gymiauFeedMedia.invalidate(_api.cloud, widget.user, (
+          _group.id,
+          row['object_path'],
+        ));
+        setState(() {
+          _rows.removeWhere((item) => item['id'] == row['id']);
+          _indexPosts();
+        });
       }
     } catch (_) {
       if (mounted) {
@@ -564,7 +599,9 @@ class _GymiauFeedState extends State<GymiauFeed> {
         children: [
           Text(_error!, textAlign: TextAlign.center),
           TextButton(
-            onPressed: _reloadGroup,
+            onPressed: _verified && _more
+                ? () => _load(append: true)
+                : _reloadGroup,
             child: const Text('Tentar novamente'),
           ),
         ],
@@ -652,19 +689,22 @@ class _GymiauFeedState extends State<GymiauFeed> {
               child: RefreshIndicator(
                 onRefresh: _reloadGroup,
                 child: ListView.builder(
+                  key: PageStorageKey((widget.user, _group.id, _tab)),
+                  findChildIndexCallback: (key) =>
+                      _tab == 0 && _verified ? _postIndices[key] : null,
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
                   itemCount: _tab == 0 && _verified ? _rows.length + 2 : 2,
                   itemBuilder: (context, position) {
                     if (position == 0) return _header(context);
-                    if (!_verified || _error != null) return _status();
+                    if (!_verified) return _status();
                     if (_tab == 1) return _rankingView();
                     if (_tab == 2) return _details();
                     final index = position - 1;
                     if (index == _rows.length) return _status();
                     final row = _rows[index];
                     return _FeedCard(
-                      key: ValueKey('$_generation:${row['id']}'),
+                      key: _postKey(row),
                       row: row,
                       user: widget.user,
                       api: _api,
@@ -726,11 +766,58 @@ class _FeedCardState extends State<_FeedCard> {
   }
 
   void _download() {
-    _image = widget.api.download(
-      widget.user,
-      widget.row['object_path'] as String,
-    );
+    final path = widget.row['object_path'] as String;
+    final api = widget.api;
+    final user = widget.user;
+    if (widget.detail) {
+      _image = api.download(user, path);
+      return;
+    }
+    final key = (widget.group, path);
+    final cached = gymiauFeedMedia.peek(api.cloud, user, key);
+    _image = cached?.fresh == true
+        ? Future.value(cached!.value)
+        : gymiauFeedMedia.read(
+            api.cloud,
+            user,
+            key,
+            () => api.download(user, path),
+          );
   }
+
+  Widget _media(bool workout) => FutureBuilder<Uint8List>(
+    future: _image,
+    builder: (context, snapshot) {
+      if (widget.api.cloud.userId != widget.user) {
+        return const SizedBox.shrink();
+      }
+      if (snapshot.hasError) {
+        return Center(
+          child: TextButton(
+            onPressed: () => setState(_download),
+            child: const Text('Imagem indisponível. Tentar novamente'),
+          ),
+        );
+      }
+      if (!snapshot.hasData) {
+        return const SizedBox(
+          height: 160,
+          child: Center(child: CircularProgressIndicator()),
+        );
+      }
+      final image = Image.memory(
+        snapshot.data!,
+        cacheWidth: workout ? null : 1000,
+        fit: BoxFit.contain,
+        semanticLabel: workout ? 'Card de treino' : 'Foto de treino',
+        errorBuilder: (_, error, stackTrace) =>
+            const Center(child: Text('Imagem indisponível. Atualize o feed.')),
+      );
+      return widget.detail
+          ? InteractiveViewer(minScale: 1, maxScale: 4, child: image)
+          : image;
+    },
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -783,37 +870,15 @@ class _FeedCardState extends State<_FeedCard> {
               padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               child: Text('Card de treino informado pelo autor'),
             ),
-          FutureBuilder<Uint8List>(
-            future: _image,
-            builder: (context, snapshot) {
-              if (widget.api.cloud.userId != widget.user) {
-                return const SizedBox.shrink();
-              }
-              if (snapshot.hasError) {
-                return TextButton(
-                  onPressed: () => setState(_download),
-                  child: const Text('Imagem indisponível. Tentar novamente'),
-                );
-              }
-              if (!snapshot.hasData) {
-                return const SizedBox(
-                  height: 160,
-                  child: Center(child: CircularProgressIndicator()),
-                );
-              }
-              final image = Image.memory(
-                snapshot.data!,
-                cacheWidth: workout ? null : 1000,
-                fit: BoxFit.contain,
-                semanticLabel: workout ? 'Card de treino' : 'Foto de treino',
-                errorBuilder: (_, error, stackTrace) =>
-                    const Text('Imagem indisponível. Atualize o feed.'),
-              );
-              return widget.detail
-                  ? InteractiveViewer(minScale: 1, maxScale: 4, child: image)
-                  : image;
-            },
-          ),
+          if (widget.detail)
+            _media(workout)
+          else
+            LayoutBuilder(
+              builder: (context, constraints) => SizedBox(
+                height: (constraints.maxWidth * .7).clamp(160.0, 320.0),
+                child: _media(workout),
+              ),
+            ),
           // Older deployments omit this field; keep the existing feed usable.
           if (row['interactions'] case final Map<String, dynamic> summary)
             GymiauInteractionBar(

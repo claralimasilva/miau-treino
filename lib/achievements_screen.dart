@@ -24,11 +24,15 @@ class Achievement {
     this.icon, {
     this.date,
     this.familyKey,
+    this.completedDescription,
   });
   final String id, title, description;
   final int progress, target;
   final IconData icon;
   final DateTime? date;
+  final String? completedDescription;
+  String get earnedDescription => completedDescription ?? description;
+  String get shareCaption => '$earnedDescription $title no Miau Treino. 🐾🏅';
 
   /// Stable progression identity; unrelated awards may share a title.
   final String? familyKey;
@@ -73,6 +77,7 @@ List<Achievement> buildAchievements(TrainingData data, {DateTime? now}) {
       records.length,
       1,
       Icons.pets_rounded,
+      completedDescription: 'O primeiro treino foi salvo!',
       date: records.isEmpty ? null : records.first.date,
     ),
   );
@@ -105,6 +110,7 @@ List<Achievement> buildAchievements(TrainingData data, {DateTime? now}) {
         items.length,
         1,
         Icons.calendar_month_rounded,
+        completedDescription: 'O primeiro check-in do mês foi feito!',
         date: items.isEmpty ? null : items.first.date,
       ),
     );
@@ -138,6 +144,7 @@ List<Achievement> buildAchievements(TrainingData data, {DateTime? now}) {
         records.length,
         n,
         Icons.directions_run_rounded,
+        completedDescription: 'Você completou $n treinos!',
         familyKey: 'workout-count',
         date: records.length >= n ? records[n - 1].date : null,
       ),
@@ -152,6 +159,7 @@ List<Achievement> buildAchievements(TrainingData data, {DateTime? now}) {
         exercises.length,
         n,
         Icons.explore_rounded,
+        completedDescription: 'Você fez $n exercícios diferentes!',
         familyKey: 'exercise-variety',
         date: exercises.length >= n
             ? exercises.values.elementAt(n - 1).date
@@ -188,6 +196,7 @@ List<Achievement> buildAchievements(TrainingData data, {DateTime? now}) {
         count,
         data.workouts.length,
         Icons.loop_rounded,
+        completedDescription: 'Você completou todas as fichas atuais!',
         date: count == data.workouts.length
             ? data.workouts
                   .map((w) => completed[w.id]!.date)
@@ -217,6 +226,7 @@ List<Achievement> buildAchievements(TrainingData data, {DateTime? now}) {
         minutes,
         n * 60,
         Icons.timer_rounded,
+        completedDescription: 'Você acumulou $n horas de treino!',
         familyKey: 'training-hours',
         date: hourDates[n],
       ),
@@ -245,6 +255,7 @@ List<Achievement> buildAchievements(TrainingData data, {DateTime? now}) {
       comeback == null ? 0 : 1,
       1,
       Icons.favorite_rounded,
+      completedDescription: 'Você retomou os treinos depois de uma pausa!',
       date: comeback,
     ),
   );
@@ -316,6 +327,8 @@ List<Achievement> _weeklyAchievements(
           matchingDays.length,
           plannedDays.length,
           Icons.calendar_month_rounded,
+          completedDescription:
+              'Você cumpriu os dias planejados na semana de ${DateFormat('dd/MM').format(week)}.',
           date: date,
         ),
       );
@@ -373,6 +386,8 @@ List<Achievement> _weeklyAchievements(
           matchingGroups.length,
           plannedGroups.length,
           Icons.balance_rounded,
+          completedDescription:
+              'Todos os grupos previstos na semana de ${DateFormat('dd/MM').format(week)} foram treinados!',
           date: date,
         ),
       );
@@ -583,7 +598,6 @@ class AchievementsScreen extends StatefulWidget {
 }
 
 class _AchievementsScreenState extends State<AchievementsScreen> {
-  final _cardKey = GlobalKey();
   String? selectedId;
   bool sharing = false;
   final _visibleByMonth = <String, int>{};
@@ -611,48 +625,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     if (sharing) return;
     setState(() => sharing = true);
     try {
-      await WidgetsBinding.instance.endOfFrame;
-      if (!mounted || selectedId != award.id) return;
-      final boundary = _cardKey.currentContext?.findRenderObject();
-      if (boundary is! RenderRepaintBoundary) return;
-      final image = await boundary.toImage(pixelRatio: 3);
-      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      image.dispose();
-      if (bytes == null) throw StateError('PNG indisponível');
-      if (kIsWeb) {
-        if (!mounted) return;
-        await showPreparedWebCard(
-          context,
-          bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
-          filename: 'miau-conquista.png',
-          text: '${award.title} — Miau Treino',
-        );
-        return;
-      }
-      await SharePlus.instance.share(
-        ShareParams(
-          files: [
-            XFile.fromData(
-              bytes.buffer.asUint8List(
-                bytes.offsetInBytes,
-                bytes.lengthInBytes,
-              ),
-              mimeType: 'image/png',
-            ),
-          ],
-          fileNameOverrides: ['miau-conquista.png'],
-          downloadFallbackEnabled: true,
-          text: '${award.title} — Miau Treino',
-        ),
-      );
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Não foi possível compartilhar a conquista.'),
-          ),
-        );
-      }
+      await showUnlockedAchievements(context, [award], shareOnOpen: true);
     } finally {
       if (mounted) setState(() => sharing = false);
     }
@@ -675,7 +648,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
         leading: _medal(award),
         title: Text(award.title),
         subtitle: Text(
-          award.description +
+          award.earnedDescription +
               (award.date == null
                   ? ''
                   : '\n${DateFormat('dd/MM/yyyy').format(award.date!.toLocal())}'),
@@ -683,9 +656,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
         trailing: IconButton(
           tooltip: 'Compartilhar ${award.title}',
           icon: const Icon(Icons.share_rounded),
-          onPressed: sharing
-              ? null
-              : () => setState(() => selectedId = award.id),
+          onPressed: sharing ? null : () => _share(award),
         ),
         selected: selectedId == award.id,
         onTap: sharing
@@ -696,10 +667,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
       ),
     ),
     if (selectedId == award.id) ...[
-      RepaintBoundary(
-        key: _cardKey,
-        child: AchievementShareCard(award: award),
-      ),
+      AchievementShareCard(award: award),
       FilledButton.icon(
         onPressed: sharing ? null : () => _share(award),
         icon: const Icon(Icons.share_rounded),
@@ -858,6 +826,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
 }
 
 class AchievementShareCard extends StatelessWidget {
+  static const _logoAsset = 'assets/images/miau-treino-logo.webp';
   const AchievementShareCard({super.key, required this.award});
   final Achievement award;
 
@@ -881,7 +850,7 @@ class AchievementShareCard extends StatelessWidget {
               const SizedBox(width: 8),
               Flexible(
                 child: Image.asset(
-                  'assets/images/miau-treino-logo.webp',
+                  _logoAsset,
                   height: 42,
                   fit: BoxFit.contain,
                   semanticLabel: 'Miau Treino',
@@ -890,7 +859,7 @@ class AchievementShareCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 4),
-          Icon(award.icon, color: scheme.primary, size: 30),
+          Icon(award.icon, color: scheme.onPrimaryContainer, size: 30),
           Text(
             'Conquista desbloqueada!',
             textAlign: TextAlign.center,
@@ -909,7 +878,7 @@ class AchievementShareCard extends StatelessWidget {
             ),
           ),
           Text(
-            award.description,
+            award.earnedDescription,
             textAlign: TextAlign.center,
             style: TextStyle(color: scheme.onPrimaryContainer),
           ),
@@ -921,18 +890,24 @@ class AchievementShareCard extends StatelessWidget {
 
 Future<void> showUnlockedAchievements(
   BuildContext context,
-  List<Achievement> awards,
-) async {
+  List<Achievement> awards, {
+  bool shareOnOpen = false,
+}) async {
   if (awards.isEmpty) return;
   await showDialog<void>(
     context: context,
-    builder: (_) => _UnlockedAchievementsDialog(awards: awards),
+    builder: (_) =>
+        _UnlockedAchievementsDialog(awards: awards, shareOnOpen: shareOnOpen),
   );
 }
 
 class _UnlockedAchievementsDialog extends StatefulWidget {
-  const _UnlockedAchievementsDialog({required this.awards});
+  const _UnlockedAchievementsDialog({
+    required this.awards,
+    required this.shareOnOpen,
+  });
   final List<Achievement> awards;
+  final bool shareOnOpen;
 
   @override
   State<_UnlockedAchievementsDialog> createState() =>
@@ -944,25 +919,55 @@ class _UnlockedAchievementsDialogState
   final _key = GlobalKey();
   int _index = 0;
   bool _sharing = false;
+  bool _story = false;
+  String? _message;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.shareOnOpen) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _share();
+      });
+    }
+  }
 
   Future<void> _share() async {
     if (_sharing) return;
     final award = widget.awards[_index];
-    setState(() => _sharing = true);
+    setState(() {
+      _sharing = true;
+      _message = null;
+    });
     try {
+      await Future.wait([
+        precacheImage(const AssetImage(AchievementMascot.assetName), context),
+        precacheImage(
+          const AssetImage(AchievementShareCard._logoAsset),
+          context,
+        ),
+      ]);
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
       final boundary =
           _key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-      final image = await boundary.toImage(pixelRatio: 3);
-      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      image.dispose();
+      final image = await boundary.toImage(pixelRatio: _story ? 4 : 3);
+      final bytes = await image
+          .toByteData(format: ui.ImageByteFormat.png)
+          .whenComplete(image.dispose);
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
       if (bytes == null) throw StateError('PNG indisponível');
+      final filename = _story
+          ? 'miau-conquista-story.png'
+          : 'miau-conquista.png';
       if (kIsWeb) {
         if (!mounted) return;
         await showPreparedWebCard(
           context,
           bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
-          filename: 'miau-conquista.png',
-          text: '${award.title} — Miau Treino',
+          filename: filename,
+          text: award.shareCaption,
         );
         return;
       }
@@ -977,17 +982,13 @@ class _UnlockedAchievementsDialogState
               mimeType: 'image/png',
             ),
           ],
-          fileNameOverrides: ['miau-conquista.png'],
-          text: '${award.title} — Miau Treino',
+          fileNameOverrides: [filename],
+          text: award.shareCaption,
         ),
       );
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Não foi possível compartilhar a conquista.'),
-          ),
-        );
+        setState(() => _message = 'Não foi possível compartilhar a conquista.');
       }
     } finally {
       if (mounted) setState(() => _sharing = false);
@@ -998,16 +999,55 @@ class _UnlockedAchievementsDialogState
   Widget build(BuildContext context) => AlertDialog(
     title: Text(
       widget.awards.length == 1
-          ? 'Miau! Nova conquista!'
+          ? (widget.shareOnOpen
+                ? 'Compartilhar conquista'
+                : 'Miau! Nova conquista!')
           : 'Miau! ${widget.awards.length} novas conquistas!',
     ),
     scrollable: true,
     content: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        RepaintBoundary(
-          key: _key,
-          child: AchievementShareCard(award: widget.awards[_index]),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: RepaintBoundary(
+            key: _key,
+            child: ColoredBox(
+              color: context.workoutTint,
+              child: _story
+                  ? SizedBox(
+                      width: 270,
+                      height: 480,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 50,
+                        ),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: SizedBox(
+                            width: 238,
+                            child: AchievementShareCard(
+                              award: widget.awards[_index],
+                            ),
+                          ),
+                        ),
+                      ),
+                    )
+                  : SizedBox(
+                      width: 270,
+                      child: AchievementShareCard(award: widget.awards[_index]),
+                    ),
+            ),
+          ),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Formato Story (9:16)'),
+          value: _story,
+          onChanged: _sharing
+              ? null
+              : (value) => setState(() => _story = value),
         ),
         if (widget.awards.length > 1)
           Row(
@@ -1032,7 +1072,10 @@ class _UnlockedAchievementsDialogState
           ),
       ],
     ),
+    actionsOverflowButtonSpacing: 8,
     actions: [
+      if (_message case final message?)
+        Semantics(liveRegion: true, child: Text(message)),
       TextButton(
         onPressed: _sharing ? null : () => Navigator.pop(context),
         child: const Text('Fechar'),

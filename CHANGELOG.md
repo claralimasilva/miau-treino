@@ -1,3 +1,9 @@
+# Correções — Compartilhamento e GymCats
+
+- O botão Começar treino acompanha o tema escuro. Cards de treino usam a paleta ativa e avisos de publicação aparecem no próprio resumo.
+- Conquistas podem ser compartilhadas pela lista, com fundo opaco e opção vertical para Story.
+- Convites novos abrem no endereço oficial. As imagens do GymCats mantêm o espaço ao carregar e a busca de clima aceita bairros do índice do IBGE.
+
 # Correções — Histórico e avaliação
 
 - Ações de editar avaliação, compartilhar e excluir alinhadas no rodapé dos cartões, sem espremer a frase.

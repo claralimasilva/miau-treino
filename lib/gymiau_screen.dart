@@ -115,6 +115,7 @@ class _GymiauScreenState extends State<GymiauScreen> {
       final data = await GymiauClient(_cloud).load(user, operation, payload);
       if (operation != 'list') {
         gymiauFeedViews.invalidate(_cloud, user);
+        gymiauFeedMedia.invalidate(_cloud, user);
         gymiauCommentViews.invalidate(_cloud, user);
       }
       if (mounted && _cloud.userId == user) {
@@ -558,6 +559,7 @@ class _GymiauScreenState extends State<GymiauScreen> {
           admin: group.owner,
           onChanged: (summary) {
             gymiauFeedViews.invalidate(_cloud, user, group.id);
+            gymiauFeedMedia.invalidate(_cloud, user);
           },
           onOpenGroup: () => openGroup(context),
         ),

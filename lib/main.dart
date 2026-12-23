@@ -23,6 +23,7 @@ import 'exercise_illustration.dart';
 import 'achievements_screen.dart';
 import 'training_store.dart';
 import 'training_theme.dart';
+import 'training_browser_theme.dart';
 import 'whats_new.dart';
 import 'reports_screen.dart';
 import 'share_workout_card.dart';
@@ -180,13 +181,20 @@ class _MiauTreinoAppState extends State<MiauTreinoApp> {
     theme: trainingTheme(Brightness.light, palette: _palette),
     darkTheme: trainingTheme(Brightness.dark, palette: _palette),
     themeMode: _mode,
-    builder: (_, child) => WeatherScope(
-      controller: _weather,
-      child: ExerciseIllustrationScope(
-        style: _exerciseIllustrations,
-        child: child ?? const SizedBox.shrink(),
-      ),
-    ),
+    builder: (context, child) {
+      final theme = Theme.of(context);
+      updateTrainingBrowserTheme(
+        theme.scaffoldBackgroundColor,
+        theme.brightness,
+      );
+      return WeatherScope(
+        controller: _weather,
+        child: ExerciseIllustrationScope(
+          style: _exerciseIllustrations,
+          child: child ?? const SizedBox.shrink(),
+        ),
+      );
+    },
     // ignore: deprecated_member_use
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     supportedLocales: const [Locale('pt', 'BR')],
@@ -1055,13 +1063,14 @@ class _HeroWorkoutCard extends StatelessWidget {
               icon: const Icon(Icons.play_arrow_rounded),
               label: const Text('Começar treino'),
               style: FilledButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: context.workoutHeader,
+                backgroundColor: context.workoutStartBackground,
+                foregroundColor: context.workoutStartInk,
+                minimumSize: const Size(48, 48),
                 padding: const EdgeInsets.symmetric(vertical: 13),
               ),
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
           IconButton.filledTonal(
             onPressed: onAll,
             tooltip: 'Ver treinos',
@@ -1069,6 +1078,7 @@ class _HeroWorkoutCard extends StatelessWidget {
             style: IconButton.styleFrom(
               backgroundColor: Colors.white.withValues(alpha: 0.18),
               foregroundColor: Colors.white,
+              minimumSize: const Size(48, 48),
             ),
           ),
         ],

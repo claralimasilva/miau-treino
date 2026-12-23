@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import 'weather_controller.dart';
 import 'weather_service.dart';
+import 'weather_neighborhoods.dart';
 
 enum _WeatherAction { automatic, manual, disable }
 
@@ -147,23 +148,42 @@ class _ManualWeatherDialog extends StatefulWidget {
 
 class _ManualWeatherDialogState extends State<_ManualWeatherDialog> {
   final _query = TextEditingController();
-  final _neighborhood = TextEditingController();
   List<WeatherPlace> _results = const [];
   bool _loading = false;
   String? _message;
+  bool _cityResults = false;
+  bool _searched = false;
 
-  Future<void> _search() async {
+  Future<void> _search({bool citiesOnly = false}) async {
     if (_loading || _query.text.trim().length < 2) return;
     setState(() {
       _loading = true;
       _message = null;
       _results = const [];
+      _searched = true;
+      _cityResults = false;
     });
+    final query = _query.text.trim();
     try {
-      final results = await widget.controller.search(_query.text);
+      final neighborhoods = citiesOnly
+          ? const <WeatherPlace>[]
+          : await searchWeatherNeighborhoods(query).onError((_, _) => const []);
+
+      final useCityResults = neighborhoods.isEmpty;
+      final List<WeatherPlace> results;
+      if (useCityResults) {
+        final city = await resolveWeatherCitySearch(query);
+        results = await widget.controller.search(
+          city.name,
+          countryCode: city.countryCode,
+        );
+      } else {
+        results = neighborhoods;
+      }
       if (!mounted) return;
       setState(() {
         _results = results;
+        _cityResults = useCityResults;
         if (results.isEmpty) {
           _message = 'Não encontrei esse local. Tente a cidade.';
         }
@@ -180,7 +200,6 @@ class _ManualWeatherDialogState extends State<_ManualWeatherDialog> {
   @override
   void dispose() {
     _query.dispose();
-    _neighborhood.dispose();
     super.dispose();
   }
 
@@ -194,6 +213,15 @@ class _ManualWeatherDialogState extends State<_ManualWeatherDialog> {
         children: [
           TextField(
             controller: _query,
+            enabled: !_loading,
+            onChanged: (_) {
+              if (!_searched) return;
+              setState(() {
+                _searched = false;
+                _results = const [];
+                _message = null;
+              });
+            },
             maxLength: 100,
             textInputAction: TextInputAction.search,
             onSubmitted: (_) => _search(),
@@ -202,39 +230,30 @@ class _ManualWeatherDialogState extends State<_ManualWeatherDialog> {
               hintText: 'Ex.: Meireles, Fortaleza',
             ),
           ),
+          const SizedBox(height: 8),
           FilledButton(
-            onPressed: _loading ? null : _search,
+            onPressed: _loading ? null : () => _search(),
             child: const Text('Buscar local'),
           ),
           if (_loading) const LinearProgressIndicator(),
           if (_message != null) Text(_message!),
-          if (_results.isNotEmpty)
-            TextField(
-              controller: _neighborhood,
-              maxLength: 45,
-              decoration: const InputDecoration(
-                labelText: 'Nome do bairro (opcional)',
-                helperText:
-                    'Se a busca encontrou só a cidade, o clima é aproximado.',
-                helperMaxLines: 2,
+          if (_results.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            for (final place in _results)
+              ListTile(
+                title: Text(place.label!),
+                subtitle: Text(
+                  _cityResults
+                      ? 'Temperatura aproximada da cidade'
+                      : 'Bairro · IBGE, Censo 2022',
+                ),
+                onTap: () => Navigator.pop(context, place),
               ),
-            ),
-          for (final place in _results)
-            ListTile(
-              title: Text(place.label!),
-              onTap: () {
-                final neighborhood = cleanWeatherLabel(_neighborhood.text);
-                final label = neighborhood == null
-                    ? place.label
-                    : cleanWeatherLabel(
-                            '$neighborhood, ${place.label} (aprox.)',
-                          ) ??
-                          place.label;
-                Navigator.pop(
-                  context,
-                  WeatherPlace(place.latitude, place.longitude, label),
-                );
-              },
+          ],
+          if (_searched && !_loading && !_cityResults)
+            TextButton(
+              onPressed: () => _search(citiesOnly: true),
+              child: const Text('Buscar pela cidade'),
             ),
         ],
       ),

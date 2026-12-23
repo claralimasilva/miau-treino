@@ -32,7 +32,8 @@
     const code = values.length === 1 ? values[0] : '';
     if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(code)) {
       const token = code.toLowerCase();
-      const web = new URL('./?gymiau=' + token, location.href);
+      const web = new URL('https://miau-treino.vercel.app/');
+      web.searchParams.set('gymiau', token);
       const native = document.getElementById('native');
       native.href = 'intent://gymiau?gymiau=' + token + '#Intent;scheme=miau-treino;package=com.clara.miautreino;S.browser_fallback_url=' + encodeURIComponent(web.href) + ';end';
       native.hidden = !/Android/i.test(navigator.userAgent);

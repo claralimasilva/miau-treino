@@ -93,6 +93,7 @@ class _GymiauMyPostsState extends State<GymiauMyPosts> {
 
   void _invalidatePublicationViews() {
     gymiauFeedViews.invalidate(_api.cloud, widget.user);
+    gymiauFeedMedia.invalidate(_api.cloud, widget.user);
     gymiauCommentViews.invalidate(_api.cloud, widget.user);
     gymiauMyPostViews.invalidate(_api.cloud, widget.user, 'mine');
   }

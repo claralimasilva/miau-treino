@@ -100,6 +100,15 @@ extension TrainingColors on BuildContext {
   Color get workoutTint => _scheme.primaryContainer;
   Color get workoutPrimary => _scheme.primary;
   Color get workoutHeader => Theme.of(this).primaryColor;
+  Color get workoutStartBackground => _dark ? _scheme.primary : Colors.white;
+  Color get workoutStartInk => _dark ? _scheme.onPrimary : workoutHeader;
+
+  // Keep a single foreground that passes contrast at both ends of the gradient.
+  Color get workoutArtworkTop => _dark
+      ? _scheme.primaryContainer
+      : Color.lerp(workoutHeader, Colors.black, .19)!;
+  Color get workoutArtworkBottom =>
+      Color.lerp(workoutArtworkTop, Colors.black, _dark ? .24 : .34)!;
   Color get workoutAttention =>
       _dark ? const Color(0xFF4B342A) : const Color(0xFFFFF0E4);
   Color get workoutRest =>

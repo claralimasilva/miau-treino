@@ -1,12 +1,33 @@
+import 'dart:typed_data';
+
 import 'cloud_client.dart';
 import 'gymiau_client.dart';
 
 /// Volatile, session-scoped snapshots of first pages. Session replacement
 /// (including token rotation) deliberately starts a cold cache.
 class GymiauViewCache<T> {
-  GymiauViewCache({this.capacity = 24});
+  GymiauViewCache({this.capacity = 24, this.maxBytes});
 
   final int capacity;
+  final int? maxBytes;
+
+  int _bytes(T value) => value is Uint8List ? value.lengthInBytes : 0;
+
+  void _trim(_Views<T> scope) {
+    final limit = maxBytes;
+    var bytes = limit == null
+        ? 0
+        : scope.entries.values.fold(
+            0,
+            (sum, entry) => sum + _bytes(entry.value),
+          );
+    while (scope.entries.length > capacity ||
+        (limit != null && bytes > limit)) {
+      final removed = scope.entries.remove(scope.entries.keys.first)!;
+      if (limit != null) bytes -= _bytes(removed.value);
+    }
+  }
+
   final _sessions = Expando<_Views<T>>();
   static const freshFor = Duration(seconds: 15);
   static const retainFor = Duration(minutes: 1);
@@ -72,9 +93,7 @@ class GymiauViewCache<T> {
               cloud.userId == user) {
             scope.entries.remove(key);
             scope.entries[key] = (value: value, time: DateTime.now());
-            if (scope.entries.length > capacity) {
-              scope.entries.remove(scope.entries.keys.first);
-            }
+            _trim(scope);
           }
           return value;
         })
@@ -106,3 +125,9 @@ final gymiauCommentViews = GymiauViewCache<Map<String, dynamic>>();
 final gymiauFeedViews =
     GymiauViewCache<({GymiauGroup group, List<Map<String, dynamic>> rows})>();
 final gymiauMyPostViews = GymiauViewCache<List<Map<String, dynamic>>>();
+
+/// Reuse private image bytes briefly only within the same session and group.
+final gymiauFeedMedia = GymiauViewCache<Uint8List>(
+  capacity: 16,
+  maxBytes: 4 * 1024 * 1024,
+);

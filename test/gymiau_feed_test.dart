@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 // ignore: deprecated_member_use
@@ -5,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:image/image.dart' as img;
 import 'package:miau_treino/cloud_client.dart';
 import 'package:miau_treino/gymiau_client.dart';
 import 'package:miau_treino/gymiau_feed.dart';
@@ -22,6 +24,167 @@ http.Response groupHeader() => http.Response(
 );
 
 void main() {
+  testWidgets(
+    'mídia atrasada ou com erro mantém a altura e o scroll reutiliza bytes',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 1100);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final portrait = Completer<http.Response>();
+      final landscape = img.encodePng(img.Image(width: 40, height: 10));
+      final reads = <String, int>{};
+      String object(int index) => index == 0
+          ? '$draft.png'
+          : '${draft.substring(0, draft.length - 1)}${index + 1}.png';
+      final transport = MockClient((request) async {
+        final endpoint = request.url.path;
+        if (endpoint.endsWith('gymiau_group_view')) return groupHeader();
+        if (endpoint.contains('/storage/')) {
+          final object = request.url.pathSegments.last;
+          reads.update(object, (count) => count + 1, ifAbsent: () => 1);
+          if (object == '$draft.png') return portrait.future;
+          if (object == '${draft.substring(0, draft.length - 1)}2.png') {
+            return http.Response('{}', 404);
+          }
+          return http.Response.bytes(landscape, 200);
+        }
+        return http.Response(
+          jsonEncode({
+            'posts': [
+              for (var index = 0; index < 9; index++)
+                {
+                  'id': '$draft-$index',
+                  'published_at': '2026-12-16T00:00:00Z',
+                  'object_path': '$user/${object(index)}',
+                  'caption': 'Foto $index',
+                  'kind': 'photo',
+                  'author_name': 'Membro',
+                  'mine': false,
+                },
+            ],
+          }),
+          200,
+        );
+      });
+      addTearDown(transport.close);
+      final cloud = MiauCloud(transport, persistSession: false)
+        ..session = session();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: GymiauFeed(
+            user: user,
+            group: const GymiauGroup(id: draft, name: 'Grupo', owner: true),
+            cloud: cloud,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      final second = find.text('Foto 1');
+      final third = find.text('Foto 2', skipOffstage: false);
+      final nextOffset = tester.getTopLeft(second).dy;
+      portrait.complete(
+        http.Response.bytes(
+          img.encodePng(img.Image(width: 10, height: 40)),
+          200,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(second).dy, nextOffset);
+      expect(
+        find.text('Imagem indisponível. Tentar novamente'),
+        findsOneWidget,
+      );
+      expect(reads['$draft.png'], 1);
+
+      final scrollable = find.byWidgetPredicate(
+        (widget) =>
+            widget is Scrollable && widget.axisDirection == AxisDirection.down,
+      );
+      await tester.scrollUntilVisible(
+        find.text('Foto 8'),
+        450,
+        scrollable: scrollable,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Foto 0'), findsNothing);
+      await tester.scrollUntilVisible(
+        find.text('Foto 0'),
+        -450,
+        scrollable: scrollable,
+      );
+      await tester.pumpAndSettle();
+      expect(third, findsOneWidget);
+      expect(reads['$draft.png'], 1);
+    },
+  );
+
+  testWidgets('paginação mantém as linhas em erro transitório e limpa em 403', (
+    tester,
+  ) async {
+    var appendStatus = 500;
+    final transport = MockClient((request) async {
+      final endpoint = request.url.path;
+      if (endpoint.endsWith('gymiau_group_view')) return groupHeader();
+      if (endpoint.contains('/storage/')) return http.Response('{}', 404);
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      if (body['before_id'] != null) return http.Response('{}', appendStatus);
+      return http.Response(
+        jsonEncode({
+          'posts': [
+            for (var i = 0; i < 20; i++)
+              {
+                'id': '$draft-$i',
+                'published_at': '2026-12-16T00:00:00Z',
+                'object_path': path,
+                'caption': 'Página inicial $i',
+                'kind': 'photo',
+                'author_name': 'Membro',
+                'mine': false,
+              },
+          ],
+        }),
+        200,
+      );
+    });
+    addTearDown(transport.close);
+    final cloud = MiauCloud(transport, persistSession: false)
+      ..session = session();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GymiauFeed(
+          user: user,
+          group: const GymiauGroup(id: draft, name: 'Grupo', owner: true),
+          cloud: cloud,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final scroller = find.byWidgetPredicate(
+      (widget) =>
+          widget is Scrollable && widget.axisDirection == AxisDirection.down,
+    );
+    final loadMore = find.text('Carregar mais');
+    await tester.scrollUntilVisible(loadMore, 460, scrollable: scroller);
+    await tester.ensureVisible(loadMore);
+    await tester.tap(loadMore);
+    await tester.pumpAndSettle();
+    expect(find.text('Página inicial 19'), findsOneWidget);
+    expect(
+      find.textContaining('Não foi possível carregar as publicações'),
+      findsOneWidget,
+    );
+
+    appendStatus = 403;
+    final retry = find.text('Tentar novamente');
+    await tester.ensureVisible(retry);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(find.text('Página inicial 19'), findsNothing);
+    expect(find.text('Você não tem mais acesso a este grupo.'), findsOneWidget);
+  });
+
   testWidgets('ranking switches all four periods and displays server ties', (
     tester,
   ) async {

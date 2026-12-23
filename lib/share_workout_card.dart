@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 // ignore: deprecated_member_use
@@ -9,6 +10,7 @@ import 'package:share_plus/share_plus.dart';
 
 import 'models.dart';
 import 'web_card_share.dart';
+import 'training_theme.dart';
 import 'gymiau_compose.dart';
 import 'workout_rating.dart';
 import 'weather_controller.dart';
@@ -56,21 +58,21 @@ class ShareWorkoutCard extends StatelessWidget {
         width: _cardWidth,
         child: FittedBox(
           fit: BoxFit.scaleDown,
-          child: MediaQuery.withNoTextScaling(child: _buildArtwork()),
+          child: MediaQuery.withNoTextScaling(child: _buildArtwork(context)),
         ),
       ),
     );
   }
 
-  Widget _buildArtwork() => SizedBox(
+  Widget _buildArtwork(BuildContext context) => SizedBox(
     width: _cardWidth,
     child: DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(28),
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFFDF4E83), Color(0xFF9E285C)],
+          colors: [context.workoutArtworkTop, context.workoutArtworkBottom],
         ),
       ),
       child: Stack(
@@ -381,6 +383,7 @@ class _WorkoutShareDialogState extends State<_WorkoutShareDialog> {
   bool _fetchingWeather = false;
   late WeatherSnapshot? _weather = widget.weather;
   bool _sharing = false;
+  String? _message;
 
   Future<void> _setWeatherVisible(bool value) async {
     if (_sharing || _fetchingWeather) return;
@@ -411,33 +414,40 @@ class _WorkoutShareDialogState extends State<_WorkoutShareDialog> {
       _fetchingWeather = false;
       _weather = updated;
       _showWeather = updated != null;
+      _message = updated == null
+          ? 'Temperatura indisponível. Confira o clima em Hoje.'
+          : null;
     });
-    if (updated == null) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        const SnackBar(
-          content: Text('Temperatura indisponível. Confira o clima em Hoje.'),
-        ),
-      );
+  }
+
+  Future<Uint8List> _captureCard() async {
+    await WidgetsBinding.instance.endOfFrame;
+    final boundary = _cardKey.currentContext?.findRenderObject();
+    if (boundary is! RenderRepaintBoundary) {
+      throw StateError('Card indisponível');
     }
+    final image = await boundary.toImage(pixelRatio: 3);
+    final bytes = await image
+        .toByteData(format: ui.ImageByteFormat.png)
+        .whenComplete(image.dispose);
+    if (bytes == null) throw StateError('PNG indisponível');
+    return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
   }
 
   Future<void> _share() async {
     if (_sharing) return;
-    setState(() => _sharing = true);
+    setState(() {
+      _sharing = true;
+      _message = null;
+    });
     try {
-      await WidgetsBinding.instance.endOfFrame;
-      if (!mounted) return;
-      final boundary = _cardKey.currentContext?.findRenderObject();
-      if (boundary is! RenderRepaintBoundary) return;
-      final image = await boundary.toImage(pixelRatio: 3);
-      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      image.dispose();
-      if (bytes == null) throw StateError('PNG indisponível');
+      final bytes = await _captureCard();
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
       if (kIsWeb) {
         if (!mounted) return;
         await showPreparedWebCard(
           context,
-          bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+          bytes,
           filename: 'miau-treino.png',
           text: 'Treino concluído no Miau Treino',
         );
@@ -445,15 +455,7 @@ class _WorkoutShareDialogState extends State<_WorkoutShareDialog> {
       }
       await SharePlus.instance.share(
         ShareParams(
-          files: [
-            XFile.fromData(
-              bytes.buffer.asUint8List(
-                bytes.offsetInBytes,
-                bytes.lengthInBytes,
-              ),
-              mimeType: 'image/png',
-            ),
-          ],
+          files: [XFile.fromData(bytes, mimeType: 'image/png')],
           fileNameOverrides: ['miau-treino.png'],
           downloadFallbackEnabled: true,
           text: 'Treino concluído no Miau Treino 🐾',
@@ -462,11 +464,7 @@ class _WorkoutShareDialogState extends State<_WorkoutShareDialog> {
       );
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Não foi possível preparar o card agora.'),
-          ),
-        );
+        setState(() => _message = 'Não foi possível preparar o card agora.');
       }
     } finally {
       if (mounted) setState(() => _sharing = false);
@@ -476,32 +474,17 @@ class _WorkoutShareDialogState extends State<_WorkoutShareDialog> {
   Future<void> _publishGymiau() async {
     final id = widget.record.id;
     if (_sharing || id == null) return;
-    setState(() => _sharing = true);
+    setState(() {
+      _sharing = true;
+      _message = null;
+    });
     try {
-      await WidgetsBinding.instance.endOfFrame;
-      if (!mounted) return;
-      final boundary = _cardKey.currentContext?.findRenderObject();
-      if (boundary is! RenderRepaintBoundary) return;
-      final image = await boundary.toImage(pixelRatio: 3);
-      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      image.dispose();
-      if (!mounted || bytes == null) return;
       await showGymiauComposer(
         context,
-        source: bytes.buffer.asUint8List(
-          bytes.offsetInBytes,
-          bytes.lengthInBytes,
-        ),
+        captureWorkoutCard: _captureCard,
         sessionId: id,
+        onMessage: (message) => setState(() => _message = message),
       );
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Não foi possível preparar o card para o GymCats.'),
-          ),
-        );
-      }
     } finally {
       if (mounted) setState(() => _sharing = false);
     }
@@ -584,21 +567,41 @@ class _WorkoutShareDialogState extends State<_WorkoutShareDialog> {
           ],
         ),
       ),
+      actionsPadding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
       actions: [
-        TextButton(
-          onPressed: _sharing ? null : () => Navigator.pop(context),
-          child: const Text('Feito'),
-        ),
-        if (record.id != null && record.workoutId != null)
-          OutlinedButton.icon(
-            onPressed: _sharing || _fetchingWeather ? null : _publishGymiau,
-            icon: const Icon(Icons.groups_rounded),
-            label: const Text('Compartilhar no GymCats'),
-          ),
-        FilledButton.icon(
-          onPressed: _sharing || _fetchingWeather ? null : _share,
-          icon: const Icon(Icons.ios_share_rounded),
-          label: const Text('Compartilhar card'),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_message case final message?) ...[
+              Semantics(liveRegion: true, child: Text(message)),
+              const SizedBox(height: 12),
+            ],
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                TextButton(
+                  onPressed: _sharing ? null : () => Navigator.pop(context),
+                  child: const Text('Feito'),
+                ),
+                if (record.id != null && record.workoutId != null)
+                  OutlinedButton.icon(
+                    onPressed: _sharing || _fetchingWeather
+                        ? null
+                        : _publishGymiau,
+                    icon: const Icon(Icons.groups_rounded),
+                    label: const Text('Compartilhar no GymCats'),
+                  ),
+                FilledButton.icon(
+                  onPressed: _sharing || _fetchingWeather ? null : _share,
+                  icon: const Icon(Icons.ios_share_rounded),
+                  label: const Text('Compartilhar card'),
+                ),
+              ],
+            ),
+          ],
         ),
       ],
     );
