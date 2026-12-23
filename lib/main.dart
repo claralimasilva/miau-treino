@@ -3672,6 +3672,9 @@ class _SessionScreenState extends State<_SessionScreen>
   late List<int> _completed;
   final _performedSets = <PerformedSet>[];
   final _timedDeadlines = <String, DateTime>{};
+  final _startedExerciseIds = <String>{};
+  late final String _notificationRunId;
+  int _actionRevision = 0;
   final _beforeCheck = <String, int>{};
   Set<String> get _trainedMuscleGroups => {
     for (final set in _performedSets) ...muscleGroupsFromFocus(set.focus),
@@ -3728,6 +3731,10 @@ class _SessionScreenState extends State<_SessionScreen>
     WidgetsBinding.instance.addObserver(this);
     final resume = widget.resume;
     final random = math.Random.secure();
+    _notificationRunId = List.generate(
+      8,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
     _sessionId =
         resume?.id ??
         List.generate(
@@ -3745,6 +3752,8 @@ class _SessionScreenState extends State<_SessionScreen>
       _completed = [...resume.completed];
       _performedSets.addAll(resume.performedSets ?? const []);
       _timedDeadlines.addAll(resume.timedDeadlines);
+      _startedExerciseIds.addAll(resume.startedExerciseIds);
+      _startedExerciseIds.addAll(resume.timedDeadlines.keys);
       _beforeCheck.addAll(resume.beforeCheck);
       _exerciseIndex = resume.exerciseIndex;
       if (widget.openExercise) _showList = _allExercisesDone;
@@ -3800,6 +3809,7 @@ class _SessionScreenState extends State<_SessionScreen>
         ? _restNotificationId
         : null,
     timedDeadlines: Map.of(_timedDeadlines),
+    startedExerciseIds: Set.of(_startedExerciseIds),
     beforeCheck: Map.of(_beforeCheck),
   );
 
@@ -3821,11 +3831,12 @@ class _SessionScreenState extends State<_SessionScreen>
         _allExercisesDone ||
         _restRemaining > 0 ||
         !_exercise.showsSets ||
+        _waitingToStart ||
         _done >= _exercise.completionCount ||
-        _primaryActionLabel == 'Concluir treino') {
+        _lastSetOfWorkout) {
       return '';
     }
-    return '$_sessionId:$_exerciseIndex:$_done';
+    return '$_sessionId:$_notificationRunId:$_actionRevision';
   }
 
   void _publishWorkoutStatus() {
@@ -3935,7 +3946,7 @@ class _SessionScreenState extends State<_SessionScreen>
     } else if (action is String &&
         action.isNotEmpty &&
         action == _notificationSetKey) {
-      _markSet(fromNotification: true);
+      _markSet();
     }
   }
 
@@ -4080,6 +4091,40 @@ class _SessionScreenState extends State<_SessionScreen>
 
   Exercise get _exercise => _workout.exercises[_exerciseIndex];
   int get _done => _completed[_exerciseIndex];
+  bool get _waitingToStart =>
+      _done == 0 && !_startedExerciseIds.contains(_exercise.id);
+  bool get _lastSetOfWorkout =>
+      _done + 1 == _exercise.completionCount && _nextPending == null;
+  bool get _sessionActionBlocked =>
+      _finished ||
+      _finishing ||
+      _returningToToday ||
+      _restExtension != null ||
+      _sessionOverlay != null;
+  bool get _setTransitionBlocked => _blockSetUntil?.isAfter(_now()) == true;
+
+  void _startTimedSet(Exercise exercise) {
+    _timedDeadlines[exercise.id] = _now().add(
+      Duration(seconds: exercise.durationSeconds),
+    );
+  }
+
+  void _startExercise() {
+    if (_sessionActionBlocked ||
+        _setTransitionBlocked ||
+        !_waitingToStart ||
+        _restingOnCurrent) {
+      return;
+    }
+    setState(() {
+      _startedExerciseIds.add(_exercise.id);
+      _actionRevision++;
+      _blockSetUntil = _now().add(const Duration(milliseconds: 300));
+      if (_exercise.isTimed) _startTimedSet(_exercise);
+    });
+    _persist();
+  }
+
   bool get _restingOnCurrent =>
       _restRemaining > 0 && _restExerciseId == _exercise.id;
   Exercise? get _restOrigin => _restRemaining > 0
@@ -4108,8 +4153,9 @@ class _SessionScreenState extends State<_SessionScreen>
 
   String get _primaryActionLabel {
     if (_restingOnCurrent) return 'Pular descanso';
+    if (_waitingToStart) return 'Iniciar exercício';
     if (_done >= _exercise.completionCount) return 'Exercício concluído';
-    if (_done + 1 >= _exercise.completionCount && _nextPending == null) {
+    if (_lastSetOfWorkout) {
       return 'Concluir treino';
     }
     return _exercise.showsSets ? 'Concluir série' : 'Concluir exercício';
@@ -4208,6 +4254,7 @@ class _SessionScreenState extends State<_SessionScreen>
         _timedDeadlines.remove(old.id);
       }
       if (next == null || old.isTimed != next.isTimed) {
+        _startedExerciseIds.remove(old.id);
         _beforeCheck.remove(old.id);
       }
     }
@@ -4225,6 +4272,7 @@ class _SessionScreenState extends State<_SessionScreen>
       (exercise) => exercise.id == current.id,
     );
     setState(() {
+      _actionRevision++;
       _workout = updated;
       _completed = completed;
       if (currentIndex >= 0 &&
@@ -4257,6 +4305,7 @@ class _SessionScreenState extends State<_SessionScreen>
   // Rest belongs to the completed set, not the screen being viewed.
   void _completeRestProgress() {
     final wasCurrent = _restExerciseId == _exercise.id;
+    _actionRevision++;
     _restEndsAt = null;
     _restRemaining = 0;
     _restExerciseId = null;
@@ -4313,14 +4362,13 @@ class _SessionScreenState extends State<_SessionScreen>
   }
 
   Future<void> _completeSetFromScreen() async {
-    if (_finished ||
-        _finishing ||
-        _sessionOverlay != null ||
+    if (_sessionActionBlocked ||
+        _waitingToStart ||
         _restingOnCurrent ||
-        _blockSetUntil?.isAfter(_now()) == true) {
+        _setTransitionBlocked) {
       return;
     }
-    if (_primaryActionLabel != 'Concluir treino') {
+    if (!_lastSetOfWorkout) {
       _markSet();
       return;
     }
@@ -4354,17 +4402,16 @@ class _SessionScreenState extends State<_SessionScreen>
         _finishing ||
         _exercise.id != exerciseId ||
         _done != done ||
-        _primaryActionLabel != 'Concluir treino') {
+        !_lastSetOfWorkout) {
       return;
     }
     _markSet();
   }
 
-  void _markSet({bool fromNotification = false}) {
-    if (_finished ||
-        _finishing ||
+  void _markSet() {
+    if (_sessionActionBlocked ||
+        _waitingToStart ||
         _restingOnCurrent ||
-        _restExtension != null ||
         _done >= _exercise.completionCount) {
       return;
     }
@@ -4372,34 +4419,36 @@ class _SessionScreenState extends State<_SessionScreen>
     if (_restEndsAt != null) {
       _endRestNotification('cancelRestFinished');
     }
-    final lastSet = _done + 1 >= _exercise.completionCount;
-    final restSeconds = _exercise.isTimed && lastSet
+    final finishesWorkout = _lastSetOfWorkout;
+    final lastTimedSet =
+        _exercise.isTimed && _done + 1 == _exercise.completionCount;
+    final restSeconds = finishesWorkout || lastTimedSet
         ? 0
         : _exercise.restSeconds;
     final timerDeadline = _timedDeadlines.remove(_exercise.id);
-    _lastActivity = _now();
+    final now = _now();
+    _lastActivity = now;
     setState(() {
-      if (_done < _exercise.completionCount) {
-        _recordSet(
-          _exercise,
-          _done + 1,
-          detailed: true,
-          timerCompleted:
-              timerDeadline != null && !timerDeadline.isAfter(_now()),
-        );
-        _completed[_exerciseIndex] = _done + 1;
-        if (fromNotification && _allExercisesDone) {
-          _waitForWorkoutFinish = true;
-        }
-      }
+      _actionRevision++;
+      _recordSet(
+        _exercise,
+        _done + 1,
+        detailed: true,
+        timerCompleted: timerDeadline != null && !timerDeadline.isAfter(now),
+      );
+      _completed[_exerciseIndex] = _done + 1;
       _restEndsAt = null;
       _restRemaining = 0;
       _restExerciseId = null;
-      if (restSeconds > 0) {
+      if (finishesWorkout) {
+        _finished = true;
+        _waitForWorkoutFinish = false;
+      } else if (restSeconds > 0) {
         _restExerciseId = _exercise.id;
-        _restEndsAt = _now().add(Duration(seconds: restSeconds));
+        _restEndsAt = now.add(Duration(seconds: restSeconds));
         _restRemaining = restSeconds;
       } else {
+        _blockSetUntil = now.add(const Duration(milliseconds: 300));
         _advanceAfterRest();
       }
     });
@@ -4410,7 +4459,7 @@ class _SessionScreenState extends State<_SessionScreen>
       unawaited(_scheduleRestNotification(id, deadline));
     }
     if (_finished) {
-      unawaited(_finish());
+      unawaited(_finish(endedAt: now));
     } else {
       _persist();
     }
@@ -4486,9 +4535,12 @@ class _SessionScreenState extends State<_SessionScreen>
   }
 
   void _skipRest() {
-    if (_finished || _restRemaining == 0 || _restExtension != null) return;
+    if (_sessionActionBlocked || _restRemaining == 0) return;
     _endRestNotification('cancelRestFinished');
-    setState(_completeRestProgress);
+    setState(() {
+      _blockSetUntil = _now().add(const Duration(milliseconds: 300));
+      _completeRestProgress();
+    });
     if (_finished) {
       unawaited(_finish());
     } else {
@@ -4525,8 +4577,27 @@ class _SessionScreenState extends State<_SessionScreen>
   Future<void> _finish({DateTime? endedAt}) async {
     if (_finishing) return;
     setState(() => _finishing = true);
+    if (_supportsWorkoutNotification && _allExercisesDone) {
+      _workoutNoticeState = null;
+      unawaited(_sendRestCommand('cancelWorkoutStatus', {}));
+    }
     var end = endedAt ?? _now();
     await _sessionOverlay;
+    if (!mounted) return;
+    // Keep the session recoverable until the rating is accepted or skipped.
+    // Returning from this dialog must not insert anything in the history.
+    try {
+      await widget.store.saveActiveSession(_sessionSnapshot());
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _finishing = false;
+        _finished = false;
+      });
+      _sessionSaveWarning(error);
+      _startClock();
+      return;
+    }
     if (!mounted) return;
     final lastActivity = _lastActivity;
     if (lastActivity != null &&
@@ -4600,21 +4671,6 @@ class _SessionScreenState extends State<_SessionScreen>
         return;
       }
     }
-    // Keep the session recoverable until the rating is accepted or skipped.
-    // Returning from this dialog must not insert anything in the history.
-    try {
-      await widget.store.saveActiveSession(_sessionSnapshot());
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _finishing = false;
-        _finished = false;
-      });
-      _sessionSaveWarning(error);
-      _startClock();
-      return;
-    }
-    if (!mounted) return;
     final evaluation = await _showWorkoutRating(context, finishing: true);
     if (!mounted) return;
     if (evaluation == null) {
@@ -4775,9 +4831,10 @@ class _SessionScreenState extends State<_SessionScreen>
   }
 
   void _toggleExercise(int index, bool checked) {
-    if (_finishing) return;
+    if (_sessionActionBlocked) return;
     final exercise = _workout.exercises[index];
     setState(() {
+      _actionRevision++;
       if (checked) {
         _lastActivity = _now();
         _timedDeadlines.remove(exercise.id);
@@ -4859,7 +4916,9 @@ class _SessionScreenState extends State<_SessionScreen>
       _restExerciseId = null;
     }
     setState(() {
+      _actionRevision++;
       _completed[_exerciseIndex] = 0;
+      _startedExerciseIds.remove(id);
       _performedSets.removeWhere((set) => set.exerciseId == id);
       _timedDeadlines.remove(id);
       _beforeCheck.remove(id);
@@ -4872,8 +4931,9 @@ class _SessionScreenState extends State<_SessionScreen>
   double _swipeDistance = 0;
 
   void _selectExercise(int index) {
-    if (_finished || _finishing || _restExtension != null) return;
+    if (_sessionActionBlocked) return;
     setState(() {
+      _actionRevision++;
       _exerciseIndex = index;
       _showList = false;
       _showDetails = false;
@@ -5043,6 +5103,8 @@ class _SessionScreenState extends State<_SessionScreen>
     final weight = exercise.weight;
     final reps = exercise.reps;
     final resting = _restingOnCurrent;
+    final waiting = _waitingToStart;
+    final actionRevision = _actionRevision;
     final media = _media;
     final showMedia = media?.visible == true;
     final sheetExpanded = _expandedExerciseId == exercise.id;
@@ -5172,14 +5234,27 @@ class _SessionScreenState extends State<_SessionScreen>
                               _restExtension != null ||
                               (!resting && _done >= exercise.completionCount)
                           ? null
-                          : (resting ? _skipRest : _completeSetFromScreen),
+                          : () {
+                              if (actionRevision != _actionRevision) return;
+                              if (resting) {
+                                _skipRest();
+                              } else if (waiting) {
+                                _startExercise();
+                              } else {
+                                _completeSetFromScreen();
+                              }
+                            },
                       style: FilledButton.styleFrom(
                         minimumSize: const Size(0, 68),
                         backgroundColor: const Color(0xFFAE2457),
                         foregroundColor: Colors.white,
                       ),
                       icon: Icon(
-                        resting ? Icons.skip_next_rounded : Icons.check_rounded,
+                        resting
+                            ? Icons.skip_next_rounded
+                            : waiting
+                            ? Icons.play_arrow_rounded
+                            : Icons.check_rounded,
                       ),
                       label: Text(
                         _primaryActionLabel,
@@ -5292,7 +5367,13 @@ class _SessionScreenState extends State<_SessionScreen>
                                             : 116,
                                       ),
                                     ),
-                                    SizedBox(height: gap(12)),
+                                    if (waiting)
+                                      Text(
+                                        'Aguardando início',
+                                        textAlign: TextAlign.center,
+                                        style: theme.textTheme.labelMedium,
+                                      ),
+                                    SizedBox(height: gap(waiting ? 4 : 12)),
                                     if (_restRemaining > 0 && !resting)
                                       _compactRest(context),
                                     if (exercise.isTimed &&
@@ -5332,6 +5413,7 @@ class _SessionScreenState extends State<_SessionScreen>
                                               number: index + 1,
                                               active: active,
                                               resting: active && resting,
+                                              waiting: active && waiting,
                                               completed:
                                                   index < _done && !active,
                                             );
@@ -5654,12 +5736,20 @@ class _SessionScreenState extends State<_SessionScreen>
           ? Theme.of(context).textTheme.headlineMedium
           : Theme.of(context).textTheme.headlineLarge,
     );
+    if (_waitingToStart) return Center(child: timer);
+    final stateRevision = _actionRevision;
     final start = TextButton.icon(
       onPressed: () {
+        if (_sessionActionBlocked ||
+            _actionRevision != stateRevision ||
+            _exercise.id != exercise.id ||
+            _restingOnCurrent ||
+            _done >= exercise.completionCount) {
+          return;
+        }
         setState(() {
-          _timedDeadlines[exercise.id] = _now().add(
-            Duration(seconds: exercise.durationSeconds),
-          );
+          _actionRevision++;
+          _startTimedSet(exercise);
         });
         _persist();
       },
@@ -5735,12 +5825,14 @@ class _SessionSetMarker extends StatelessWidget {
     required this.number,
     required this.active,
     required this.resting,
+    required this.waiting,
     required this.completed,
   });
 
   final int number;
   final bool active;
   final bool resting;
+  final bool waiting;
   final bool completed;
 
   @override
@@ -5761,6 +5853,8 @@ class _SessionSetMarker extends StatelessWidget {
         : scheme.onPrimaryContainer;
     final status = resting
         ? 'em descanso'
+        : waiting
+        ? 'aguardando início'
         : active
         ? 'em andamento'
         : completed
@@ -5808,8 +5902,9 @@ class _SessionSetMarker extends StatelessWidget {
             ),
             if (active)
               _SessionPaw(
-                key: ValueKey(resting),
+                key: ValueKey((resting, waiting)),
                 resting: resting,
+                paused: waiting,
                 color: resting ? restInk : scheme.primary,
               ),
           ],
@@ -5820,9 +5915,15 @@ class _SessionSetMarker extends StatelessWidget {
 }
 
 class _SessionPaw extends StatefulWidget {
-  const _SessionPaw({super.key, required this.resting, required this.color});
+  const _SessionPaw({
+    super.key,
+    required this.resting,
+    required this.paused,
+    required this.color,
+  });
 
   final bool resting;
+  final bool paused;
   final Color color;
 
   @override
@@ -5839,7 +5940,8 @@ class _SessionPawState extends State<_SessionPaw>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context) ||
+    if (widget.paused ||
+        MediaQuery.disableAnimationsOf(context) ||
         !TickerMode.valuesOf(context).enabled) {
       _motion.stop();
       _motion.value = 0;

@@ -18,6 +18,7 @@ class ActiveSession {
     this.restExerciseId,
     this.restNotificationId,
     this.timedDeadlines = const {},
+    this.startedExerciseIds = const {},
     this.beforeCheck = const {},
   });
 
@@ -40,6 +41,7 @@ class ActiveSession {
   /// Id of the native rest-end alarm, so a resumed session can cancel it.
   final String? restNotificationId;
   final Map<String, DateTime> timedDeadlines;
+  final Set<String> startedExerciseIds;
   final Map<String, int> beforeCheck;
 
   bool get hasProgress => completed.any((sets) => sets > 0);
@@ -62,6 +64,8 @@ class ActiveSession {
       'restDeadlineMs': restEndsAt!.millisecondsSinceEpoch,
     if (restNotificationId != null) 'restNotificationId': restNotificationId,
     if (beforeCheck.isNotEmpty) 'beforeCheck': beforeCheck,
+    if (startedExerciseIds.isNotEmpty)
+      'startedExerciseIds': startedExerciseIds.toList(),
     if (timedDeadlines.isNotEmpty)
       'timedDeadlines': {
         for (final entry in timedDeadlines.entries)
@@ -106,6 +110,12 @@ class ActiveSession {
           }
         }
       }
+      final rawStarted = json['startedExerciseIds'];
+      final startedIds = {
+        if (rawStarted is List) ...rawStarted.whereType<String>(),
+        // Timed exercises from older snapshots may already be ticking.
+        ...timers.keys,
+      };
       final rawBefore = json['beforeCheck'];
       final before = <String, int>{};
       if (rawBefore is Map) {
@@ -143,6 +153,10 @@ class ActiveSession {
             : null,
         restNotificationId: json['restNotificationId'] as String?,
         timedDeadlines: timers,
+        startedExerciseIds: {
+          for (final exercise in workout.exercises)
+            if (startedIds.contains(exercise.id)) exercise.id,
+        },
         beforeCheck: before,
       );
     } on FormatException {
