@@ -1,3 +1,8 @@
+# Correções — Histórico e avaliação
+
+- Ações de editar avaliação, compartilhar e excluir alinhadas no rodapé dos cartões, sem espremer a frase.
+- Gatinhos de avaliação ordenados do mais cansado ao mais feliz; avaliações antigas preservadas.
+
 # Novidades — Clima, gatinhos e controle do treino
 
 - Temperatura do bairro ou cidade abaixo da saudação, com localização opcional, atualização de hora em hora apenas com o app aberto.

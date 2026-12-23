@@ -8,6 +8,12 @@ class WhatsNewScreen extends StatelessWidget {
 
   static const _notes = [
     (
+      icon: Icons.history_rounded,
+      title: 'Histórico organizado',
+      description:
+          'Editar avaliação, compartilhar e excluir agora ficam alinhados; a escala dos gatinhos vai do mais cansado ao mais feliz.',
+    ),
+    (
       icon: Icons.thermostat_outlined,
       title: 'Temperatura local',
       description:

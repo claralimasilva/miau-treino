@@ -376,6 +376,14 @@ void main() {
 
     await tester.tap(find.text('Salvar no histórico'));
     await tester.pumpAndSettle();
+    expect(
+      tester.getCenter(find.byTooltip('Cansada')).dx,
+      lessThan(tester.getCenter(find.byTooltip('Neutra')).dx),
+    );
+    expect(
+      tester.getCenter(find.byTooltip('Neutra')).dx,
+      lessThan(tester.getCenter(find.byTooltip('Feliz')).dx),
+    );
     await tester.tap(find.byTooltip('Feliz'));
     await tester.pumpAndSettle();
     expect(find.text('Treino concluído! 🎉'), findsOneWidget);
