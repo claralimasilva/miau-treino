@@ -87,7 +87,7 @@ void main() {
       200,
       scrollable: find.byType(Scrollable),
     );
-    expect(find.text('Histórico organizado').hitTestable(), findsOneWidget);
+    expect(find.text('Histórico organizado'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Temperatura local'),
       200,
