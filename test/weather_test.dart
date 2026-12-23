@@ -81,7 +81,36 @@ void main() {
     expect(await searchWeatherNeighborhoods('bairro inexistente xyz'), isEmpty);
   });
 
-  TestWidgetsFlutterBinding.ensureInitialized();
+  test('fallback de cidade preserva UF e país sem nova busca', () async {
+    for (final query in [
+      'Fortaleza, CE',
+      'Vila Velha, Fortaleza/CE',
+      'bairro inexistente Fortaleza/CE',
+    ]) {
+      final city = await resolveWeatherCitySearch(query);
+      expect(city.name, 'Fortaleza, CE');
+      expect(city.countryCode, 'BR');
+    }
+    final cityOnly = await resolveWeatherCitySearch('bairro, Fortaleza');
+    expect(cityOnly.name, 'Fortaleza');
+    expect(cityOnly.countryCode, 'BR');
+
+    final paris = await resolveWeatherCitySearch('Paris, France');
+    expect(paris.name, 'Paris, France');
+    expect(paris.countryCode, isNull);
+
+    final apiCalls = <Uri>[];
+    final api = WeatherApi(client: _server(apiCalls));
+    addTearDown(api.close);
+    final fortaleza = await resolveWeatherCitySearch('Fortaleza, CE');
+    await api.search(fortaleza.name, countryCode: fortaleza.countryCode);
+    expect(apiCalls.single.queryParameters['name'], 'Fortaleza, CE');
+    expect(apiCalls.single.queryParameters['countryCode'], 'BR');
+    apiCalls.clear();
+    await api.search(paris.name, countryCode: paris.countryCode);
+    expect(apiCalls.single.queryParameters['name'], 'Paris, France');
+    expect(apiCalls.single.queryParameters['countryCode'], isNull);
+  });
 
   test(
     'weather rounds coordinates, parses the model, rejects invalid points',

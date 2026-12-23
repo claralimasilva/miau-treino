@@ -62,9 +62,11 @@ Triagem sobre `876d253`. Clara aprovou o escopo e a triagem foi enviada à Nana 
 
 ### Validação e próximos passos
 
-Passaram 51 testes Flutter na VM e 7 no Chromium headless em Fedora com Flutter 3.50.1. Análise estática e formatação dos arquivos Dart tocados passaram. Os testes cobrem início sem contabilizar série, retomada sem reiniciar, descarte de comandos de outra etapa, descanso intermediário ao navegar, retorno da avaliação, última série de força ou cronometrada sem alarme novo e card do Histórico com tela estreita e fonte ampliada. As ações Android foram simuladas pela mesma interface de canal usada em produção.
+No HEAD original do lote 2 (`a758730`), passaram 51 testes Flutter na VM e 7 no Chromium headless em Fedora com Flutter 3.50.1. Análise estática e formatação dos arquivos Dart tocados passaram. Os testes cobrem início sem contabilizar série, retomada sem reiniciar, descarte de comandos de outra etapa, descanso intermediário ao navegar, retorno da avaliação, última série de força ou cronometrada sem alarme novo e card do Histórico com tela estreita e fonte ampliada. As ações Android foram simuladas pela mesma interface de canal usada em produção.
 
 Em aparelho, repetir o avanço por descanso natural e pulado, alternar exercícios com um descanso em andamento, retomar após bloquear a tela e confirmar a última série enquanto outro descanso estiver ativo. No Android, usar a ação de notificação durante uma troca de série e conferir cancelamento do aviso. No iPhone, conferir a patinha, a ação no rodapé e a avaliação em Safari e PWA. Sem medições de CPU, memória, bateria ou tempo, sem SDK alterado e sem mudança no atualizador ou na assinatura.
+
+Na integração com o lote 1, o teste de navegação entre conquistas mantém as verificações de alvo tocável e do avanço de 1/N para 2/N. A revisão adicional aplica o bloqueio transitório também à ação de notificação e limpa o início quando desmarcar devolve o exercício a zero séries. Foram acrescentadas verificações de retomada após reabrir o app, chave antiga de uma instância anterior, prazo do cronômetro preservado e desmarcação. Esses testes novos aguardam execução no HEAD integrado; os resultados acima não se referem a essa versão.
 
 [ponte]: https://github.com/claralimasilva/miau-tarefas/issues/1#issuecomment-8009253907
 [PR #176]: https://github.com/claralimasilva/miau-treino/pull/176

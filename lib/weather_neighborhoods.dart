@@ -8,6 +8,108 @@ const _asset = 'assets/weather/ibge-bairros-2022.json';
 List<_Neighborhood>? _index;
 Future<List<_Neighborhood>>? _loadingIndex;
 
+typedef WeatherCityQuery = ({String name, String? countryCode});
+
+const _brazilianStates = {
+  'AC',
+  'AL',
+  'AP',
+  'AM',
+  'BA',
+  'CE',
+  'DF',
+  'ES',
+  'GO',
+  'MA',
+  'MT',
+  'MS',
+  'MG',
+  'PA',
+  'PB',
+  'PR',
+  'PE',
+  'PI',
+  'RJ',
+  'RN',
+  'RS',
+  'RO',
+  'RR',
+  'SC',
+  'SP',
+  'SE',
+  'TO',
+};
+
+/// Preserve geo qualifiers, including a municipality following a neighborhood.
+/// Open-Meteo accepts "city, country/admin1" and an optional countryCode.
+Future<WeatherCityQuery> resolveWeatherCitySearch(String query) async {
+  final value = query.trim();
+  final parts = value
+      .split(',')
+      .map((part) => part.trim())
+      .where((part) => part.isNotEmpty)
+      .toList();
+  final slash = RegExp(r'^(.*)/\s*([a-zA-Z]{2})$').firstMatch(value);
+  final qualifier = slash?.group(2) ?? (parts.length > 1 ? parts.last : '');
+  final state = qualifier.toUpperCase();
+
+  if (slash == null && parts.length < 2) {
+    return (name: value, countryCode: null);
+  }
+
+  List<_Neighborhood> index = const [];
+  try {
+    index = _index ?? await (_loadingIndex ??= _loadIndex());
+  } catch (_) {
+    // A missing local index must not prevent ordinary geocoding.
+  }
+
+  if (_brazilianStates.contains(state)) {
+    final candidate = slash != null
+        ? slash.group(1)!.split(',').last.trim()
+        : parts[parts.length - 2];
+    final city = _cityFromIndex(index, candidate, state: state);
+    // A slash is explicit. For a comma, recognize a Brazilian municipality
+    // before interpreting an ambiguous two-letter token as a UF.
+    if (slash != null || city != null || parts.length > 2) {
+      return (name: '${city ?? candidate}, $state', countryCode: 'BR');
+    }
+  }
+
+  if (parts.length == 2) {
+    final city = _cityFromIndex(index, parts.last, exact: true);
+    final firstCity = _cityFromIndex(index, parts.first, exact: true);
+    if (city != null && firstCity == null) {
+      return (name: city, countryCode: 'BR');
+    }
+  }
+  // A foreign city/region pair (e.g. Paris, France) belongs to the provider.
+  return (name: value, countryCode: null);
+}
+
+String? _cityFromIndex(
+  List<_Neighborhood> index,
+  String candidate, {
+  String? state,
+  bool exact = false,
+}) {
+  final normalized = _normalize(candidate);
+  _Neighborhood? best;
+  for (final entry in index) {
+    if (state != null && entry.normalizedState != state.toLowerCase()) {
+      continue;
+    }
+    final city = entry.normalizedCity;
+    if (normalized != city && (exact || !normalized.endsWith(' $city'))) {
+      continue;
+    }
+    if (best == null || city.length > best.normalizedCity.length) {
+      best = entry;
+    }
+  }
+  return best?.city;
+}
+
 Future<List<WeatherPlace>> searchWeatherNeighborhoods(String query) async {
   final normalized = _normalize(query);
   if (normalized.length < 2) return const [];
@@ -56,7 +158,7 @@ Future<List<_Neighborhood>> _loadIndex() async {
 class _Neighborhood {
   _Neighborhood({
     required String name,
-    required String city,
+    required this.city,
     required String state,
     required double latitude,
     required double longitude,
@@ -66,7 +168,7 @@ class _Neighborhood {
        normalizedCity = _normalize(city),
        normalizedState = state.toLowerCase();
 
-  final String label, normalizedName, normalizedCity, normalizedState;
+  final String city, label, normalizedName, normalizedCity, normalizedState;
   final WeatherPlace place;
 
   int score(String query, Set<String> terms) {

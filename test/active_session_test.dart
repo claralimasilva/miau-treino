@@ -377,13 +377,110 @@ void main() {
       await tester.pumpAndSettle();
       expect(keys.last, isEmpty);
       await tester.tap(find.text('Iniciar exercício'));
-      await tester.pumpAndSettle();
-      expect(keys.last, isNot(firstAction));
+      await tester.pump();
+      final transitionKey = keys.last;
+      expect(transitionKey, isNotEmpty);
+      expect(transitionKey, isNot(firstAction));
+      await notify(transitionKey);
+      expect(snapshot().completed, [0, 0]);
+      expect(keys.last, isNot(transitionKey));
+      await tester.pump(const Duration(milliseconds: 350));
       await notify(firstAction);
       expect(snapshot().completed, [0, 0]);
       expect(snapshot().performedSets, isEmpty);
+
+      final oldRunKey = keys.last;
+      final resumed = snapshot();
+      expect(oldRunKey, isNotEmpty);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await withClock(tester.binding.clock, () async {
+        await _openApp(tester, saved: resumed, notificationsEnabled: true);
+        await _resumeExercise(tester, 'Primeiro');
+      });
+      final newRunKey = keys.last;
+      expect(newRunKey, isNotEmpty);
+      expect(newRunKey, isNot(oldRunKey));
+      await notify(oldRunKey);
+      final reopenedPrefs = await _prefs();
+      ActiveSession reopened() => ActiveSession.tryDecode(
+        reopenedPrefs.getString(TrainingStore.activeSessionKey),
+      )!;
+      expect(reopened().id, resumed.id);
+      expect(reopened().completed, [0, 0]);
+      expect(reopened().performedSets, isEmpty);
+      await notify(newRunKey);
+      await notify(newRunKey);
+      expect(reopened().completed, [1, 0]);
+      expect(reopened().performedSets, hasLength(1));
     },
   );
+
+  testWidgets('cronômetro iniciado mantém prazo ao reabrir e desmarcar zera', (
+    tester,
+  ) async {
+    final saved = ActiveSession(
+      id: 'timed-recovery',
+      workout: const Workout(
+        id: 'timed',
+        name: 'Treino por tempo',
+        exercises: [
+          Exercise(
+            id: 'wall',
+            name: 'Prancha',
+            focus: 'Abdômen',
+            timedSets: 2,
+            durationSeconds: 60,
+            restSeconds: 10,
+          ),
+        ],
+      ),
+      started: tester.binding.clock.now().subtract(const Duration(minutes: 5)),
+      completed: const [0],
+      exerciseIndex: 0,
+    );
+    await withClock(tester.binding.clock, () async {
+      await _openApp(tester, saved: saved);
+      await _resumeExercise(tester, 'Prancha');
+    });
+    await tester.tap(find.text('Iniciar exercício'));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    final raw = (await _prefs()).getString(TrainingStore.activeSessionKey)!;
+    final started = ActiveSession.tryDecode(raw)!;
+    final deadline = started.timedDeadlines['wall'];
+    expect(deadline, isNotNull);
+    expect(started.completed, [0]);
+    expect(started.startedExerciseIds, {'wall'});
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 5));
+    await withClock(tester.binding.clock, () async {
+      await _openApp(tester, savedRaw: raw);
+      await _resumeExercise(tester, 'Prancha');
+    });
+    final prefs = await _prefs();
+    ActiveSession snapshot() => ActiveSession.tryDecode(
+      prefs.getString(TrainingStore.activeSessionKey),
+    )!;
+    expect(snapshot().timedDeadlines['wall'], deadline);
+    expect(snapshot().startedExerciseIds, {'wall'});
+    expect(find.text('Concluir série'), findsOneWidget);
+    expect(find.text('Iniciar cronômetro'), findsNothing);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Switch).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Switch).first);
+    await tester.pumpAndSettle();
+    expect(snapshot().completed, [0]);
+    expect(snapshot().startedExerciseIds, isEmpty);
+    expect(snapshot().timedDeadlines, isEmpty);
+    expect(snapshot().performedSets, isEmpty);
+    await tester.tap(find.text('Prancha'));
+    await tester.pumpAndSettle();
+    expect(find.text('Iniciar exercício'), findsOneWidget);
+  });
 
   testWidgets('quick load buttons adjust by half a kilogram', (tester) async {
     tester.view.devicePixelRatio = 1;

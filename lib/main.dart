@@ -3946,6 +3946,13 @@ class _SessionScreenState extends State<_SessionScreen>
     } else if (action is String &&
         action.isNotEmpty &&
         action == _notificationSetKey) {
+      if (_setTransitionBlocked) {
+        // The native action consumes its key. Issue a fresh key without
+        // completing a set during the same transition guard as the screen.
+        setState(() => _actionRevision++);
+        _persist();
+        return;
+      }
       _markSet();
     }
   }
@@ -4411,6 +4418,7 @@ class _SessionScreenState extends State<_SessionScreen>
   void _markSet() {
     if (_sessionActionBlocked ||
         _waitingToStart ||
+        _setTransitionBlocked ||
         _restingOnCurrent ||
         _done >= _exercise.completionCount) {
       return;
@@ -4851,6 +4859,10 @@ class _SessionScreenState extends State<_SessionScreen>
         _completed[index] = (_beforeCheck.remove(exercise.id) ?? 0)
             .clamp(0, exercise.completionCount - 1)
             .toInt();
+        if (_completed[index] == 0) {
+          _startedExerciseIds.remove(exercise.id);
+          _timedDeadlines.remove(exercise.id);
+        }
         _performedSets.removeWhere(
           (set) =>
               set.exerciseId == exercise.id &&

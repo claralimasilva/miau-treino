@@ -170,14 +170,16 @@ class _ManualWeatherDialogState extends State<_ManualWeatherDialog> {
           : await searchWeatherNeighborhoods(query).onError((_, _) => const []);
 
       final useCityResults = neighborhoods.isEmpty;
-      final parts = query.split(',').map((part) => part.trim()).toList();
-      if (parts.length > 1 && RegExp(r'^[a-zA-Z]{2}$').hasMatch(parts.last)) {
-        parts.removeLast();
+      final List<WeatherPlace> results;
+      if (useCityResults) {
+        final city = await resolveWeatherCitySearch(query);
+        results = await widget.controller.search(
+          city.name,
+          countryCode: city.countryCode,
+        );
+      } else {
+        results = neighborhoods;
       }
-      final cityQuery = parts.last.split('/').first.trim();
-      final results = useCityResults
-          ? await widget.controller.search(cityQuery)
-          : neighborhoods;
       if (!mounted) return;
       setState(() {
         _results = results;

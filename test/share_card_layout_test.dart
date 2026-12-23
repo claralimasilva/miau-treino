@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -125,6 +126,54 @@ void main() {
       }
       image.dispose();
     });
+  });
+
+  testWidgets('cancelar conquista durante preparo não abre compartilhamento', (
+    tester,
+  ) async {
+    const channel = MethodChannel('dev.fluttercommunity.plus/share');
+    var shareCalls = 0;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      shareCalls++;
+      return 'dismissed';
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    const award = Achievement(
+      'first',
+      'Primeiras patinhas',
+      'Salve o primeiro treino.',
+      1,
+      1,
+      Icons.pets,
+    );
+    final navigatorKey = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorKey: navigatorKey,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showUnlockedAchievements(context, [award]),
+              child: const Text('Ver conquista'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Ver conquista'));
+    await tester.pumpAndSettle();
+    final dialogContext = tester.element(find.byType(AchievementShareCard));
+    await tester.tap(find.text('Compartilhar'));
+    navigatorKey.currentState!.pop();
+    expect(dialogContext.mounted, isTrue);
+    expect(ModalRoute.of(dialogContext)?.isCurrent, isFalse);
+    await tester.pumpAndSettle();
+    expect(find.text('Card pronto'), findsNothing);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(shareCalls, 0);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets(

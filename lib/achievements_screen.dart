@@ -947,16 +947,16 @@ class _UnlockedAchievementsDialogState
           context,
         ),
       ]);
-      if (!mounted) return;
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
       await WidgetsBinding.instance.endOfFrame;
-      if (!mounted) return;
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
       final boundary =
           _key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
       final image = await boundary.toImage(pixelRatio: _story ? 4 : 3);
       final bytes = await image
           .toByteData(format: ui.ImageByteFormat.png)
           .whenComplete(image.dispose);
-      if (!mounted) return;
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
       if (bytes == null) throw StateError('PNG indisponível');
       final filename = _story
           ? 'miau-conquista-story.png'
