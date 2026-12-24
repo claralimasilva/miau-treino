@@ -1,0 +1,110 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:miau_treino/cloud_payload.dart';
+import 'package:miau_treino/models.dart';
+import 'package:miau_treino/training_store.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('compatibilidade dos serializadores V1 e V2', () async {
+    final directory = Platform.environment['BACKUP_COMPAT_DIR']!;
+    final legacyFile = File('$directory/v1.json');
+    final modernFile = File('$directory/v2.json');
+    CloudMap read(File file) => jsonDecode(file.readAsStringSync()) as CloudMap;
+
+    SharedPreferences.setMockInitialValues({});
+    switch (Platform.environment['BACKUP_COMPAT_PHASE']) {
+      case 'legacy-write':
+        final store = TrainingStore();
+        await store.load();
+        await store.addRecord(
+          WorkoutRecord(
+            id: 'legacy',
+            name: 'Treino legado',
+            date: DateTime.utc(2026, 12, 22),
+            minutes: 25,
+            performedSets: const [
+              PerformedSet(
+                exerciseId: 'leg-press',
+                name: 'Leg press',
+                focus: 'pernas',
+                ordinal: 1,
+                timed: false,
+                weight: 12.5,
+                reps: 8,
+              ),
+            ],
+          ),
+        );
+        final payload = await trainingCloudPayload(store);
+        expect(payload['version'], 1);
+        expect(validateTrainingCloud(payload).data.history.single.id, 'legacy');
+        await legacyFile.writeAsString(jsonEncode(payload));
+        break;
+      case 'modern-upgrade':
+        final legacy = read(legacyFile);
+        final store = TrainingStore();
+        await store.load();
+        await validateTrainingCloud(legacy).restore(store);
+        expect(store.data.history.single.performedSets!.single.weight, 12.5);
+        await store.addRecord(
+          WorkoutRecord(
+            id: 'modern',
+            name: 'Treino com cargas reais',
+            date: DateTime.utc(2026, 12, 23),
+            minutes: 30,
+            performedSets: [
+              // Both source revisions must compile this test harness.
+              PerformedSet.fromJson({
+                'exerciseId': 'leg-press',
+                'name': 'Leg press',
+                'focus': 'pernas',
+                'ordinal': 1,
+                'timed': false,
+                'measured': true,
+                'weight': 17.5,
+                'reps': 0,
+              }),
+              const PerformedSet(
+                exerciseId: 'leg-press',
+                name: 'Leg press',
+                focus: 'pernas',
+                ordinal: 2,
+                timed: false,
+              ),
+            ],
+          ),
+        );
+        final payload = await trainingCloudPayload(store);
+        expect(payload['version'], 2);
+        final history = validateTrainingCloud(payload).data.history;
+        expect(history.map((record) => record.id), ['modern', 'legacy']);
+        final sets = history.first.performedSets!;
+        expect(sets.first.toJson(), containsPair('measured', true));
+        expect(sets.first.weight, 17.5);
+        expect(sets.first.reps, 0);
+        expect(sets.last.weight, isNull);
+        expect(sets.last.reps, isNull);
+        await modernFile.writeAsString(jsonEncode(payload));
+        break;
+      case 'legacy-read':
+        expect(
+          validateTrainingCloud(read(legacyFile)).data.history,
+          hasLength(1),
+        );
+        // The legacy cloud fetch validates this envelope before returning
+        // the revision used by the explicit delete flow.
+        expect(
+          () => validateTrainingCloud(read(modernFile)),
+          throwsFormatException,
+        );
+        break;
+      default:
+        fail('BACKUP_COMPAT_PHASE ausente ou inválida');
+    }
+  });
+}

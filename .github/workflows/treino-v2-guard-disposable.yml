@@ -9,7 +9,7 @@ permissions:
 jobs:
   pg17-postgrest:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 18
     services:
       postgres:
         image: postgres:17
@@ -25,9 +25,37 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Check out V1 serializer
+        uses: actions/checkout@v4
+        with:
+          ref: 799325ccf47eef87676c1c81623c28ff76b00c6e
+          path: compat-v1
+          persist-credentials: false
+      - name: Check out V2 serializer from PR #181
+        uses: actions/checkout@v4
+        with:
+          ref: f210c2c307838796be35ea477dd44427759ab021
+          path: compat-v2
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+      - name: Generate backups with the pinned client serializers
+        run: |
+          export BACKUP_COMPAT_DIR="$RUNNER_TEMP/backup-compat"
+          mkdir -p "$BACKUP_COMPAT_DIR"
+          for client in compat-v1 compat-v2; do
+            cp docs/candidato/treino-181-v2-guard/backup_compat_test.dart "$client/test/"
+            (cd "$client" && flutter pub get)
+          done
+          (cd compat-v1 && BACKUP_COMPAT_PHASE=legacy-write flutter test --no-pub test/backup_compat_test.dart)
+          (cd compat-v2 && BACKUP_COMPAT_PHASE=modern-upgrade flutter test --no-pub test/backup_compat_test.dart)
+          (cd compat-v1 && BACKUP_COMPAT_PHASE=legacy-read flutter test --no-pub test/backup_compat_test.dart)
       - name: Verify and exercise audited SQL on disposable PG17 + PostgREST
         working-directory: docs/candidato/treino-181-v2-guard
         env:
+          BACKUP_COMPAT_DIR: ${{ runner.temp }}/backup-compat
           PGHOST: 127.0.0.1
           PGPORT: '5432'
           PGCONNECT_TIMEOUT: '5'

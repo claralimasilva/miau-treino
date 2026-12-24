@@ -5,6 +5,7 @@ import hashlib
 import hmac
 import json
 import os
+from pathlib import Path
 import secrets
 import subprocess as sp
 import time
@@ -82,6 +83,50 @@ def rev(result):
     n = rows[0]['revision']
     assert type(n) is int and 2**52 <= n <= 2**53 - 1
     return n
+
+
+def check_client_payloads(revision):
+    directory = Path(os.environ['BACKUP_COMPAT_DIR'])
+    legacy = json.loads((directory / 'v1.json').read_text(encoding='utf-8'))
+    modern = json.loads((directory / 'v2.json').read_text(encoding='utf-8'))
+    assert legacy['version'] == 1 and modern['version'] == 2
+    [legacy_record] = legacy['data']['history']
+    modern_record, carried_record = modern['data']['history']
+    assert carried_record == legacy_record
+    measured, unmeasured = modern_record['performedSets']
+    assert (measured['weight'], measured['reps'], measured['measured']) == (17.5, 0, True)
+    assert 'weight' not in unmeasured and 'reps' not in unmeasured
+
+    # Start a fresh V1 history after the original synthetic V2 cases.
+    assert len(call('DELETE', path(revision))[1]) == 1
+    legacy_revision = rev(call('POST', '/miau_backups', {
+        'user_id': U1, 'app_id': APP, 'payload': legacy}))
+    assert row()['payload'] == legacy
+    modern_revision = rev(call('PATCH', path(legacy_revision), {'payload': modern}))
+    assert modern_revision > legacy_revision
+    saved = row()
+    assert saved['revision'] == modern_revision and saved['payload'] == modern
+
+    assert call('PATCH', path(legacy_revision), {'payload': legacy}) == (200, [])
+    code, err = call('PATCH', path(modern_revision), {'payload': legacy})
+    assert code >= 400 and err['code'] == '23514'
+    assert call('DELETE', path(legacy_revision)) == (200, [])
+    code, err = call('POST', '/miau_backups', {
+        'user_id': U1, 'app_id': APP, 'payload': legacy})
+    assert code == 409 and err['code'] == '23505'
+    assert row() == saved
+
+    # An explicit delete with the current revision is allowed. After an
+    # explicit recreate, even the last valid V2 revision is stale.
+    assert call('DELETE', path(modern_revision)) == (200, [saved])
+    recreated = rev(call('POST', '/miau_backups', {
+        'user_id': U1, 'app_id': APP, 'payload': modern}))
+    assert recreated > modern_revision
+    assert call('DELETE', path(modern_revision)) == (200, [])
+    assert call('PATCH', path(modern_revision), {'payload': legacy}) == (200, [])
+    assert row()['revision'] == recreated and row()['payload'] == modern
+    print('PASS: client-generated V1/V2 payloads, downgrade and stale delete/recreate')
+    return recreated
 
 
 def wait_for(predicate, seconds=5):
@@ -233,6 +278,8 @@ try:
             "not has_sequence_privilege('" + role +
             "','miau_treino_backup_private.revision','USAGE'))::int") == '1'
     print('PASS: rollback gap, other app isolation, private ACL')
+
+    committed = check_client_payloads(committed)
 
     # Last check: force sequence exhaustion only in disposable fixture.
     sql("select setval('miau_treino_backup_private.revision',9007199254740990,true)")
