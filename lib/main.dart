@@ -759,6 +759,33 @@ class _HomeShellState extends State<HomeShell> {
     return true;
   }
 
+  Future<void> _openReminderAccount() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: const Text('Conta Miau')),
+          body: SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    CloudPanel(
+                      store: widget.store,
+                      authOnly: true,
+                      onRestored: () async {},
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   void _restartAfterReset() {
     setState(() {
       _tab = 0;
@@ -776,6 +803,8 @@ class _HomeShellState extends State<HomeShell> {
       _TodayScreen(
         store: widget.store,
         onTrainings: () => setState(() => _tab = 1),
+        onOpenAccount: _openReminderAccount,
+        onOpenReminderSettings: () => setState(() => _tab = 4),
       ),
       _TrainingsScreen(store: widget.store),
       const SizedBox.shrink(),
@@ -956,9 +985,16 @@ class _HomeShellState extends State<HomeShell> {
 }
 
 class _TodayScreen extends StatelessWidget {
-  const _TodayScreen({required this.store, required this.onTrainings});
+  const _TodayScreen({
+    required this.store,
+    required this.onTrainings,
+    required this.onOpenAccount,
+    required this.onOpenReminderSettings,
+  });
   final TrainingStore store;
   final VoidCallback onTrainings;
+  final VoidCallback onOpenAccount;
+  final VoidCallback onOpenReminderSettings;
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
@@ -987,6 +1023,11 @@ class _TodayScreen extends StatelessWidget {
           const WeatherHeader(),
           PwaUpdateNotice(store: store),
           const PwaInstallNotice(),
+          if (kIsWeb)
+            WebReminderNotice(
+              onOpenAccount: onOpenAccount,
+              onOpenReminderSettings: onOpenReminderSettings,
+            ),
           const SizedBox(height: 18),
           if (workout == null)
             _InfoCard(

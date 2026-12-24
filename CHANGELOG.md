@@ -4,6 +4,10 @@
 - O cronômetro já em uso registra também o tempo parcial. A sessão mantém os dados na retomada e no backup local. Refazer exercício remove as séries e o rascunho daquela tentativa.
 - Consulte “Exercícios realizados” no Histórico. Em Relatórios, filtre as séries por exercício e período e exporte CSV detalhado ou PDF paginado. Valores antigos de origem não confirmada são identificados.
 
+# Lembretes na web
+
+- Aviso dispensável na tela Hoje para entrar na Conta Miau ou conferir e ativar lembretes no navegador. Explica o caminho no iPhone sem solicitar permissões automaticamente.
+
 # Treino em paralelo
 
 - Minimize o treino para navegar pelo app, incluindo o GymCats. Toque no indicador de patinha para voltar ao exercício e ao descanso ou cronômetro em andamento.
