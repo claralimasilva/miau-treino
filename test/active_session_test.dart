@@ -557,6 +557,136 @@ void main() {
     expect(find.text('Iniciar exercício'), findsOneWidget);
   });
 
+  group('checklist com dados reais de carga e repetições', () {
+    const exercise = Exercise(
+      id: 'checklist-squat',
+      name: 'Agachamento de teste',
+      focus: 'Pernas',
+      sets: 3,
+      weight: 25,
+      reps: 12,
+    );
+    const workout = Workout(
+      id: 'checklist-workout',
+      name: 'Treino do checklist',
+      exercises: [exercise],
+    );
+    final checklist = find.byType(Switch);
+
+    Future<void> tap(WidgetTester tester, Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    ActiveSession snapshot(SharedPreferences prefs) => ActiveSession.tryDecode(
+      prefs.getString(TrainingStore.activeSessionKey),
+    )!;
+
+    List<(int, double?, int?, bool)> values(List<PerformedSet> sets) => [
+      for (final set in sets) (set.ordinal, set.weight, set.reps, set.measured),
+    ];
+
+    Future<void> resume(WidgetTester tester, ActiveSession saved) async {
+      await _openApp(tester, saved: saved);
+      await tap(
+        tester,
+        kIsWeb
+            ? find.byType(ActiveWorkoutIndicator)
+            : find.text('Continuar treino'),
+      );
+    }
+
+    Future<SharedPreferences> completeThroughChecklist(
+      WidgetTester tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(430, 900);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      await resume(
+        tester,
+        ActiveSession(
+          id: 'checklist-session',
+          workout: workout,
+          started: clock.now().subtract(const Duration(minutes: 5)),
+          completed: const [1],
+          exerciseIndex: 0,
+          showList: true,
+          performedSets: [
+            PerformedSet(
+              exerciseId: exercise.id,
+              name: exercise.name,
+              focus: exercise.focus,
+              ordinal: 1,
+              timed: false,
+              measured: true,
+              weight: 14.5,
+              reps: 8,
+            ),
+          ],
+        ),
+      );
+      await tap(tester, find.text(exercise.name));
+      await tap(tester, find.text('Dados da série'));
+      await tester.enterText(find.byType(TextFormField).at(0), '0');
+      await tester.enterText(find.byType(TextFormField).at(1), '7');
+      await tap(tester, find.text('Salvar dados'));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tap(tester, checklist);
+      return _prefs();
+    }
+
+    testWidgets('salva o rascunho só na série correspondente', (tester) async {
+      await withClock(tester.binding.clock, () async {
+        final prefs = await completeThroughChecklist(tester);
+        final session = snapshot(prefs);
+        expect(session.completed, [3]);
+        expect(session.setDrafts, isEmpty);
+        const expected = [
+          (1, 14.5, 8, true),
+          (2, 0.0, 7, true),
+          (3, null, null, false),
+        ];
+        expect(values(session.performedSets!), expected);
+
+        await tap(tester, find.text('Finalizar treino'));
+        await tap(tester, find.text('Salvar no histórico'));
+        await tap(tester, find.text('Pular avaliação'));
+        expect(values(_history(prefs).single.performedSets!), expected);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    });
+
+    testWidgets('desmarcar após retomar devolve o rascunho', (tester) async {
+      await withClock(tester.binding.clock, () async {
+        final checked = snapshot(await completeThroughChecklist(tester));
+        await tester.pumpWidget(const SizedBox.shrink());
+        await resume(tester, checked);
+        final prefs = await _prefs();
+        await tap(tester, checklist);
+
+        final undone = snapshot(prefs);
+        expect(undone.completed, [1]);
+        expect(values(undone.performedSets!), [(1, 14.5, 8, true)]);
+        expect(values(undone.setDrafts.values.toList()), [(2, 0.0, 7, true)]);
+
+        await tap(tester, find.text(exercise.name));
+        expect(find.text('0 kg · 7 rep.'), findsOneWidget);
+        await tap(tester, find.text('Concluir série'));
+        final completed = snapshot(prefs);
+        expect(completed.completed, [2]);
+        expect(values(completed.performedSets!), [
+          (1, 14.5, 8, true),
+          (2, 0.0, 7, true),
+        ]);
+        expect(completed.setDrafts, isEmpty);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    });
+  });
+
   testWidgets('carga fracionada e zero retomam sem mudar a ficha', (
     tester,
   ) async {

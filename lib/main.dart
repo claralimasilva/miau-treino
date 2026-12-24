@@ -5040,34 +5040,55 @@ class _SessionScreenState extends State<_SessionScreen>
   void _toggleExercise(int index, bool checked) {
     if (_sessionActionBlocked) return;
     final exercise = _workout.exercises[index];
+    if (checked == (_completed[index] >= exercise.completionCount)) return;
     setState(() {
       _actionRevision++;
       if (checked) {
         _lastActivity = _now();
         _timedDeadlines.remove(exercise.id);
-        _setDrafts.remove(exercise.id);
+        final draft = _setDrafts.remove(exercise.id);
         _beforeCheck[exercise.id] = _completed[index];
         for (
           var ordinal = _completed[index] + 1;
           ordinal <= exercise.completionCount;
           ordinal++
         ) {
-          _recordSet(exercise, ordinal);
+          _recordSet(
+            exercise,
+            ordinal,
+            draft: draft?.ordinal == ordinal ? draft : null,
+          );
         }
         _completed[index] = exercise.completionCount;
       } else {
-        _completed[index] = (_beforeCheck.remove(exercise.id) ?? 0)
+        final beforeCheck = _beforeCheck.remove(exercise.id);
+        final completed = (beforeCheck ?? 0)
             .clamp(0, exercise.completionCount - 1)
             .toInt();
-        if (_completed[index] == 0) {
+        _completed[index] = completed;
+        if (completed == 0) {
           _startedExerciseIds.remove(exercise.id);
           _timedDeadlines.remove(exercise.id);
+        }
+        if (beforeCheck != null) {
+          // The checklist only promotes the draft of the first pending set.
+          final draft = _performedSets
+              .where(
+                (set) =>
+                    set.exerciseId == exercise.id &&
+                    set.timed == exercise.isTimed &&
+                    set.ordinal == completed + 1 &&
+                    set.measured &&
+                    set.hasValues,
+              )
+              .firstOrNull;
+          if (draft != null) _setDrafts[exercise.id] = draft;
         }
         _performedSets.removeWhere(
           (set) =>
               set.exerciseId == exercise.id &&
               set.timed == exercise.isTimed &&
-              set.ordinal > _completed[index],
+              set.ordinal > completed,
         );
       }
       if (!checked &&
