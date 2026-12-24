@@ -115,6 +115,7 @@ jobs:
           node --check build/web/miau-push.js
           node scripts/test_web_worker.cjs
           node scripts/test_pwa_install.cjs
+          node test/miau_reminder_notice_fixture.mjs
       - uses: actions/upload-artifact@v4
         if: steps.scope.outputs.build == 'true'
         with:

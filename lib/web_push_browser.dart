@@ -7,15 +7,28 @@ import 'package:http/http.dart' as http;
 
 import 'cloud_auto.dart';
 import 'cloud_client.dart';
+import 'reminder_onboarding_card.dart';
 
 @JS('miauPushSupported')
 external bool _supported();
 @JS('miauPushState')
 external JSPromise<JSString> _state();
+@JS('miauReminderNoticeState')
+external JSPromise<JSString> _noticeState(String owner);
 @JS('miauPushSubscribe')
 external JSPromise<JSString> _subscribe(String key);
+@JS('miauPrepareReminder')
+external JSPromise<JSString> _prepareReminder(String owner);
 @JS('miauPushCommit')
-external JSPromise<JSAny?> _commit(String id, String expires);
+external JSPromise<JSAny?> _commit(
+  String id,
+  String expires,
+  String? revision,
+  String owner,
+  String epoch,
+);
+@JS('miauCancelReminder')
+external JSPromise<JSAny?> _cancelReminder(String owner, String epoch);
 @JS('miauPushStop')
 external JSPromise<JSAny?> _stop();
 @JS('miauPushStopReminder')
@@ -36,6 +49,30 @@ Future<void> stopWebPush() async {
   } catch (_) {
     // Older builds and unavailable browser storage must not block logout.
   }
+}
+
+class WebReminderNotice extends StatelessWidget {
+  const WebReminderNotice({
+    super.key,
+    required this.onOpenAccount,
+    required this.onOpenReminderSettings,
+  });
+
+  final VoidCallback onOpenAccount;
+  final VoidCallback onOpenReminderSettings;
+
+  @override
+  Widget build(BuildContext context) => ReminderOnboardingNotice(
+    accountRevision: trainingCloudClient.accountRevision,
+    readOwner: () async {
+      await trainingCloudClient.readSession();
+      return trainingCloudClient.userId;
+    },
+    readRegistered: (owner) async =>
+        _supported() && (await _noticeState(owner).toDart).toDart.isNotEmpty,
+    onOpenAccount: onOpenAccount,
+    onOpenReminderSettings: onOpenReminderSettings,
+  );
 }
 
 class WebPushSettings extends StatefulWidget {
@@ -156,9 +193,16 @@ class _WebPushSettingsState extends State<WebPushSettings> {
     final generation = ++_generation;
     setState(() => _busy = true);
     var message = '';
+    String? epoch;
     try {
       final raw = (await _subscribe(key).toDart).toDart;
       final data = jsonDecode(raw) as Map<String, dynamic>;
+      if (!mounted ||
+          generation != _generation ||
+          trainingCloudClient.userId != owner) {
+        throw const CloudFailure('Configuração alterada. Tente novamente.');
+      }
+      epoch = (await _prepareReminder(owner).toDart).toDart;
       if (!mounted ||
           generation != _generation ||
           trainingCloudClient.userId != owner) {
@@ -176,11 +220,32 @@ class _WebPushSettingsState extends State<WebPushSettings> {
         throw const CloudFailure('Configuração alterada. Tente novamente.');
       }
       final id = result['id'] as String;
-      await _commit(id, result['expires'] as String).toDart;
+      await _commit(
+        id,
+        result['expires'] as String,
+        result['registration_revision'] as String?,
+        owner,
+        epoch,
+      ).toDart;
+      if (!mounted ||
+          generation != _generation ||
+          trainingCloudClient.userId != owner) {
+        throw const CloudFailure('Configuração alterada. Tente novamente.');
+      }
       message = 'Lembretes ativados por até 30 dias neste dispositivo.';
       if (mounted && generation == _generation) setState(() => _id = id);
     } catch (_) {
-      await _stopOnlyReminder();
+      // Cancel only this pending generation. A stale request must not remove
+      // another owner's or newer activation's receipt.
+      if (epoch != null) {
+        try {
+          await _cancelReminder(owner, epoch).toDart;
+        } catch (_) {}
+      } else if (mounted &&
+          generation == _generation &&
+          trainingCloudClient.userId == owner) {
+        await _stopOnlyReminder();
+      }
       message =
           'Não foi possível ativar. Confira a permissão, instalação e conexão.';
     } finally {

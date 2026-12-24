@@ -6,13 +6,69 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:image/image.dart' as img;
 import 'package:miau_treino/achievements_screen.dart';
 import 'package:miau_treino/cloud_auto.dart';
 import 'package:miau_treino/models.dart';
 import 'package:miau_treino/share_workout_card.dart';
+import 'package:miau_treino/training_theme.dart';
 import 'package:miau_treino/workout_rating.dart';
 
 void main() {
+  for (final brightness in Brightness.values) {
+    testWidgets(
+      'PNG de treino tem quatro cantos transparentes em ${brightness.name}',
+      (tester) async {
+        final key = GlobalKey();
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: trainingTheme(brightness, palette: TrainingPalette.lavender),
+            home: Scaffold(
+              body: Center(
+                child: RepaintBoundary(
+                  key: key,
+                  child: const ShareWorkoutCard(
+                    workoutName: 'Treino A',
+                    muscleGroups: ['Pernas'],
+                    durationMinutes: 25,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.runAsync(() async {
+          final boundary = tester.renderObject<RenderRepaintBoundary>(
+            find.byKey(key),
+          );
+          final image = await boundary.toImage(pixelRatio: 3);
+          try {
+            final bytes = (await image.toByteData(
+              format: ui.ImageByteFormat.png,
+            ))!;
+            final png = img.decodePng(
+              bytes.buffer.asUint8List(
+                bytes.offsetInBytes,
+                bytes.lengthInBytes,
+              ),
+            )!;
+            for (final x in [1, png.width - 2]) {
+              for (final y in [1, png.height - 2]) {
+                expect(png.getPixel(x, y).a, 0);
+              }
+              expect(png.getPixel(x, png.height ~/ 2).a, 255);
+            }
+            for (final y in [1, png.height - 2]) {
+              expect(png.getPixel(png.width ~/ 2, y).a, 255);
+            }
+          } finally {
+            image.dispose();
+          }
+        });
+      },
+    );
+  }
+
   testWidgets('erro de visitante fica visível dentro do resumo do treino', (
     tester,
   ) async {

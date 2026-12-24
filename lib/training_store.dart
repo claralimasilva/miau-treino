@@ -279,16 +279,41 @@ class TrainingStore extends ChangeNotifier {
     } else {
       workouts[index] = updated;
     }
-    await _commitData(
-      TrainingData(
-        workouts: workouts,
-        history: _data.history,
-        paymentDue: _data.paymentDue,
-        paymentDay: _data.paymentDay,
-        monthlyAmount: _data.monthlyAmount,
-      ),
-    );
+    await _saveWorkouts(workouts);
   });
+
+  /// A session keeps its own exercise order and values. Apply a load edit
+  /// to the latest saved plan without restoring a removed exercise or plan.
+  Future<void> saveSessionLoad(
+    String workoutId,
+    String exerciseId, {
+    double? weight,
+    int? reps,
+  }) => _serial(() async {
+    final workouts = [..._data.workouts];
+    final index = workouts.indexWhere((workout) => workout.id == workoutId);
+    if (index < 0) return;
+    final workout = workouts[index];
+    final exercises = [...workout.exercises];
+    final exerciseIndex = exercises.indexWhere((item) => item.id == exerciseId);
+    if (exerciseIndex < 0) return;
+    exercises[exerciseIndex] = exercises[exerciseIndex].copyWith(
+      weight: weight,
+      reps: reps,
+    );
+    workouts[index] = workout.copyWith(exercises: exercises);
+    await _saveWorkouts(workouts);
+  });
+
+  Future<void> _saveWorkouts(List<Workout> workouts) => _commitData(
+    TrainingData(
+      workouts: workouts,
+      history: _data.history,
+      paymentDue: _data.paymentDue,
+      paymentDay: _data.paymentDay,
+      monthlyAmount: _data.monthlyAmount,
+    ),
+  );
 
   Future<void> addWorkout(String name) async {
     final id = DateTime.now().microsecondsSinceEpoch.toString();
@@ -386,7 +411,9 @@ class TrainingStore extends ChangeNotifier {
         : await AppSettings().backupReminder();
     final values = <String, Object?>{
       if (reminder != null)
-        AppSettings.reminderBackupKey: jsonEncode(reminder.toJson()),
+        AppSettings.reminderBackupKey: kIsWeb
+            ? await AppSettings().webReminderStorageValue(reminder)
+            : jsonEncode(reminder.toJson()),
       _storageKey: data.encode(),
       _userNameKey: userName,
       _namePromptedKey: namePrompted,

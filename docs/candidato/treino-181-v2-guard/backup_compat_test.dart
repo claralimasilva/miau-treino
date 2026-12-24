@@ -16,6 +16,8 @@ void main() {
     final modernFile = File('$directory/v2.json');
     CloudMap read(File file) => jsonDecode(file.readAsStringSync()) as CloudMap;
 
+    // This fixture is copied into each pinned client's test directory.
+    // ignore: invalid_use_of_visible_for_testing_member
     SharedPreferences.setMockInitialValues({});
     switch (Platform.environment['BACKUP_COMPAT_PHASE']) {
       case 'legacy-write':
