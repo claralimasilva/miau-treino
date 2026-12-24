@@ -188,7 +188,7 @@ void main() {
       },
     );
     final report = TrainingReport(
-      TrainingData(workouts: [], history: []),
+      const TrainingData(workouts: [], history: []),
       now: DateTime(2026, 12, 17),
       attendance: attendance,
     );
@@ -197,7 +197,7 @@ void main() {
     expect(report.attendanceDays['2026-12-16'], WorkoutDayStatus.rest);
     expect(report.attendanceDays['2026-12-17'], isNull);
     final previous = TrainingReport(
-      TrainingData(workouts: [], history: []),
+      const TrainingData(workouts: [], history: []),
       now: DateTime(2026, 12, 16),
       attendance: attendance,
     );
