@@ -35,6 +35,7 @@ const calls = [];
 const delivered = [];
 let jobs = [];
 let activeVersion=true;
+let rowOwner=user,expectedPilotSelect=false;
 let failAfterRenewal=0,storedRevision=revision,cleanupDeletes=0;
 const renewedRevision='00000000-0000-4000-8000-000000000005';
 const mockFetch = async (input, options) => {
@@ -52,9 +53,9 @@ const mockFetch = async (input, options) => {
   if (url.pathname.endsWith('/miau_treino_claim_push_with_day')) return Response.json(jobs);
   if (url.pathname.endsWith('/miau_treino_web_push') && !options.method) {
     assert.equal(url.searchParams.get('id'), 'eq.' + registration);
-    assert.equal(url.searchParams.get('select'), 'id');
+    assert.equal(url.searchParams.get('select'), expectedPilotSelect?'id,user_id':'id');
     assert.equal(url.searchParams.get('registration_revision'), jobs[0].registration_revision===null?'is.null':'eq.'+revision);
-    return Response.json(activeVersion ? [{id: registration}] : []);
+    return Response.json(activeVersion ? [{id: registration,...(expectedPilotSelect?{user_id:rowOwner}:{})}] : []);
   }
   if (options.method === 'DELETE') {
     assert.equal(url.searchParams.get('id'), 'eq.' + registration);
@@ -75,8 +76,10 @@ const mockFetch = async (input, options) => {
 const source = readFileSync(new URL('../supabase/functions/miau-treino-web-push/index.ts', import.meta.url), 'utf8')
   .replace('import webpush from "npm:web-push@3.6.7";', '');
 const js = stripTypeScriptTypes(source, {mode: 'transform'});
-const sandbox = vm.createContext({
-  Deno: {env: {get: key => env[key]}, serve: fn => { handler = fn; }},
+function loadEdge(overrides={},pilotSelect=false){
+ expectedPilotSelect=pilotSelect;
+ const sandbox = vm.createContext({
+  Deno: {env: {get: key => overrides[key]??env[key]}, serve: fn => { handler = fn; }},
   webpush: {async sendNotification(_, body) {
     if(failAfterRenewal){storedRevision=renewedRevision;throw Object.assign(new Error('synthetic expired delivery'),{statusCode:failAfterRenewal})}
     delivered.push(JSON.parse(body));
@@ -84,6 +87,8 @@ const sandbox = vm.createContext({
   fetch: mockFetch, Request, Response, Headers, URL, AbortSignal, TextDecoder, atob,
 });
 vm.runInContext(js, sandbox);
+}
+loadEdge();
 
 function request(method, headers = {}, body) {
   return handler(new Request('https://edge.invalid/', {
@@ -177,17 +182,35 @@ jobs = [{
   p256dh: 'A'.repeat(87), auth_key: 'B'.repeat(22), workout_day: '2027-01-01',
   workout_day_end: '2027-01-02T03:00:00Z', registration_revision:revision,
 }];
-const dispatchWithDay = await request('POST', {[cronHeader]: env.MIAU_TREINO_PUSH_CRON_SECRET});
-assert.deepEqual(await dispatchWithDay.json(), {sent: 1, failed: 0});
-assert.deepEqual(delivered, [{kind: 'miau-treino-reminder', id: registration,
-  attendanceDay: '2027-01-01', attendanceExpiry: '2027-01-02T03:00:00Z', registrationRevision:revision}]);
+const callCron=()=>request('POST', {[cronHeader]:env.MIAU_TREINO_PUSH_CRON_SECRET});
+const legacy={kind:'miau-treino-reminder',id:registration};
+const dated={...legacy,attendanceDay:'2027-01-01',attendanceExpiry:'2027-01-02T03:00:00Z',registrationRevision:revision};
+let r=await callCron();assert.deepEqual(await r.json(),{sent:1,failed:0});assert.deepEqual(delivered.at(-1),legacy);
+const pilot={MIAU_TREINO_ATTENDANCE_MODE:'pilot',MIAU_TREINO_ATTENDANCE_PILOT_UIDS:user};
+loadEdge(pilot,true);
+r=await callCron();assert.deepEqual(await r.json(),{sent:1,failed:0});assert.deepEqual(delivered.at(-1),dated);
+rowOwner=anotherUser;r=await callCron();assert.deepEqual(delivered.at(-1),legacy);
+rowOwner=user;
+for(const setting of [
+ {MIAU_TREINO_ATTENDANCE_MODE:'off',MIAU_TREINO_ATTENDANCE_PILOT_UIDS:user},
+ {MIAU_TREINO_ATTENDANCE_MODE:'all',MIAU_TREINO_ATTENDANCE_PILOT_UIDS:user},
+ {MIAU_TREINO_ATTENDANCE_MODE:'pilot',MIAU_TREINO_ATTENDANCE_PILOT_UIDS:''},
+ {MIAU_TREINO_ATTENDANCE_MODE:'pilot',MIAU_TREINO_ATTENDANCE_PILOT_UIDS:user+',bad'},
+ {MIAU_TREINO_ATTENDANCE_MODE:'pilot',MIAU_TREINO_ATTENDANCE_PILOT_UIDS:Array(9).fill(user).join(',')},
+]){
+ loadEdge(setting,false);await callCron();assert.deepEqual(delivered.at(-1),legacy);
+}
+// Rotate the pilot allowlist: previous UID is immediately legacy for new sends.
+loadEdge({...pilot,MIAU_TREINO_ATTENDANCE_PILOT_UIDS:anotherUser},true);
+await callCron();assert.deepEqual(delivered.at(-1),legacy);
+rowOwner=anotherUser;await callCron();assert.deepEqual(delivered.at(-1),dated);
+rowOwner=user;loadEdge(pilot,true);
 activeVersion=false;
-assert.deepEqual(await (await request('POST',{[cronHeader]:env.MIAU_TREINO_PUSH_CRON_SECRET})).json(),{sent:0,failed:0});
-assert.equal(delivered.length,1);
+const previous=delivered.length;
+assert.deepEqual(await (await callCron()).json(),{sent:0,failed:0});
+assert.equal(delivered.length,previous);
 activeVersion=true;jobs[0].registration_revision=null;
-await request('POST',{[cronHeader]:env.MIAU_TREINO_PUSH_CRON_SECRET});
-assert.deepEqual(delivered.at(-1),{kind:'miau-treino-reminder',id:registration});
-
+await callCron();assert.deepEqual(delivered.at(-1),legacy);
 // A send starts under one version, then the endpoint renews under the same ID
 // and upstream reports expiration. CAS cleanup must preserve the current row.
 for(const [prior,status] of [[revision,410],[null,404]]) {
@@ -198,4 +221,4 @@ for(const [prior,status] of [[revision,410],[null,404]]) {
   assert.equal(calls.at(-1).options.method,'DELETE');
 }
 failAfterRenewal=0;
-console.log('Reminder Edge fixture passed: exact origin policy, registration, revocation, authentication and originless cron.');
+console.log('Reminder Edge fixture passed: policy, registration, revocation, authentication, originless cron, pilot off/allowlist/rotation and CAS cleanup.');

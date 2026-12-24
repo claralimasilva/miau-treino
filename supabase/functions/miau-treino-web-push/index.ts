@@ -26,6 +26,14 @@ function responseHeaders(origin: string | null): Headers {
 const admin = {apikey: service, Authorization: "Bearer " + service, "Content-Type": "application/json"};
 const table = base + "/rest/v1/miau_treino_web_push";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Dated/interactive reminders remain OFF unless a small explicit server-side
+// pilot allowlist is valid. No general-enable mode in this release.
+const pilotValue = Deno.env.get("MIAU_TREINO_ATTENDANCE_PILOT_UIDS") ?? "";
+const pilotIds = pilotValue.split(",").map(value => value.trim().toLowerCase());
+const pilotEnabled = Deno.env.get("MIAU_TREINO_ATTENDANCE_MODE") === "pilot" &&
+  pilotIds.length <= 8 && pilotIds.every(value => uuid.test(value));
+const pilotAllowlist = new Set(pilotEnabled ? pilotIds : []);
+
 type Job = {id: string; endpoint: string; p256dh: string; auth_key: string; workout_day: string; workout_day_end?: string; registration_revision: string | null};
 
 function safeEndpoint(value: unknown): value is string {
@@ -100,12 +108,19 @@ async function dispatch() {
         url.searchParams.set("id", "eq." + job.id);
         url.searchParams.set("expires_at", "gt." + new Date().toISOString());
         url.searchParams.set("registration_revision", job.registration_revision === null ? "is.null" : "eq." + job.registration_revision);
-        url.searchParams.set("select", "id");
+        url.searchParams.set("select", pilotEnabled ? "id,user_id" : "id");
         const active = await fetch(url, {headers: admin, signal: AbortSignal.timeout(10000)});
-        if (!active.ok || !(await active.json()).length) return;
+        if (!active.ok) return;
+        const rows = await active.json();
+        if (!Array.isArray(rows) || rows.length !== 1 || rows[0]?.id !== job.id) return;
+        const owner = rows[0].user_id;
+        const dated = !!job.registration_revision && pilotEnabled &&
+          typeof owner === "string" && pilotAllowlist.has(owner.toLowerCase());
+        // Never expose the pilot UID in payloads or logs. Non-pilot, gate-off,
+        // legacy rows and unrecognized configuration always get plain reminders.
         await webpush.sendNotification(
           {endpoint: job.endpoint, keys: {p256dh: job.p256dh, auth: job.auth_key}},
-          JSON.stringify({kind: "miau-treino-reminder", id: job.id, ...(job.registration_revision ? {attendanceDay: job.workout_day,
+          JSON.stringify({kind: "miau-treino-reminder", id: job.id, ...(dated ? {attendanceDay: job.workout_day,
             attendanceExpiry: job.workout_day_end, registrationRevision: job.registration_revision} : {})}),
           {vapidDetails: {subject, publicKey, privateKey}, TTL: 600, urgency: "normal", timeout: 8000},
         );
