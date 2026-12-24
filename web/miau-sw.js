@@ -76,6 +76,10 @@ self.addEventListener('fetch', event => {
 
 const PUSH_CACHE = 'miau-treino-push-consent-v1';
 const PUSH_KEY = new URL('__push_consent__', BASE).href;
+const REMINDER_EPOCH_KEY = new URL('__push_reminder_epoch_v2__', BASE).href;
+const REMINDER_REVOKED_PREFIX=new URL('__push_reminder_revoked_v2__/',BASE).href;
+const revokedKey=epoch=>REMINDER_REVOKED_PREFIX+epoch;
+const REMINDER_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PHRASE_KEY = new URL('__last_workout_phrase__', BASE).href;
 const ROTATION_KEY = new URL('__workout_phrase_rotation_v2__', BASE).href;
 const ATTENDANCE_CACHE = 'miau-treino-attendance-v1:' + BASE.href;
@@ -90,7 +94,15 @@ function isWorkoutDay(day) {
 async function reminderConsent(id, cache) {
   const response = await cache.match(PUSH_KEY);
   const consent = response ? await response.json() : null;
-  return consent?.id === id && Date.parse(consent.expires) > Date.now() ? consent : null;
+  if (consent?.id !== id || !(Date.parse(consent.expires) > Date.now())) return null;
+  // A revised receipt is valid only while the worker-owned generation matches.
+  // Legacy receipts can show ordinary reminders without the skip action.
+  if(REMINDER_UUID.test(consent.epoch||'')&&await cache.match(revokedKey(consent.epoch)))return null;
+  if (consent.owner || REMINDER_UUID.test(consent.revision || '')) {
+    const marker = await readCacheJson(cache, REMINDER_EPOCH_KEY);
+    if (!marker || marker.epoch !== consent.epoch || marker.owner !== consent.owner) return null;
+  }
+  return consent;
 }
 const REMINDER_PHRASES = [
   'Seu horário habitual de treino está chegando.',
@@ -105,6 +117,61 @@ const REMINDER_PHRASES = [
   'Seu gatinho já está de olho no relógio. Treino chegando!'
 ];
 let pushQueue = Promise.resolve();
+function handleReminderCommand(event) {
+  const data=event.data,port=event.ports?.[0];
+  if(!port || !isAppWindow(event.source))return;
+  pushQueue=pushQueue.then(async()=>{
+    try {
+      const cache=await caches.open(PUSH_CACHE);
+      const marker=await readCacheJson(cache,REMINDER_EPOCH_KEY);
+      if(data.type==='MIAU_REMINDER_PREPARE'){
+        if(!REMINDER_UUID.test(data.owner||'')){port.postMessage(null);return;}
+        const epoch=crypto.randomUUID();
+        for(const entry of await cache.keys?.()||[]){
+          if(!entry.url.startsWith(REMINDER_REVOKED_PREFIX))continue;
+          const until=await readCacheJson(cache,entry.url);
+          if(typeof until==='number'&&until<=Date.now())await cache.delete(entry.url);
+        }
+        await writeCacheJson(cache,REMINDER_EPOCH_KEY,{owner:data.owner,epoch});
+        await cache.delete(PUSH_KEY);
+        port.postMessage(epoch);return;
+      }
+      if(data.type==='MIAU_REMINDER_CLEAR'||data.type==='MIAU_REMINDER_CANCEL'){
+        if(data.type==='MIAU_REMINDER_CANCEL'&&(marker?.owner!==data.owner||marker?.epoch!==data.epoch)){
+          port.postMessage(false);return;
+        }
+        if(REMINDER_UUID.test(marker?.epoch||''))await writeCacheJson(cache,revokedKey(marker.epoch),Date.now()+31*86400000);
+        await writeCacheJson(cache,REMINDER_EPOCH_KEY,{owner:null,epoch:crypto.randomUUID()});
+        await cache.delete(PUSH_KEY);
+        port.postMessage(true);return;
+      }
+      if(data.type==='MIAU_ATTENDANCE_CLEAR'){
+        await caches.delete(ATTENDANCE_CACHE);port.postMessage(true);return;
+      }
+      if(data.type==='MIAU_ATTENDANCE_CORRECT'){
+        if(!isWorkoutDay(data.day)){port.postMessage(false);return;}
+        await (await caches.open(ATTENDANCE_CACHE)).put(attendanceKey('corrected',data.day),new Response('1'));
+        port.postMessage(true);return;
+      }
+      const expiry=Date.parse(data.expires);
+      if(marker?.owner!==data.owner||marker?.epoch!==data.epoch||!REMINDER_UUID.test(data.owner||'')||
+        !REMINDER_UUID.test(data.id||'')||!REMINDER_UUID.test(data.epoch||'')||
+        (data.revision!==null&&!REMINDER_UUID.test(data.revision||''))||
+        !(expiry>Date.now())||expiry>Date.now()+31*86400000||await cache.match(revokedKey(data.epoch))){port.postMessage(false);return;}
+      await writeCacheJson(cache,PUSH_KEY,{id:data.id,expires:data.expires,revision:data.revision,owner:data.owner,epoch:data.epoch});
+      // Direct legacy revocation/timeout fallback may run outside the worker.
+      const after=await readCacheJson(cache,REMINDER_EPOCH_KEY);
+      const receipt=await readCacheJson(cache,PUSH_KEY);
+      if(after?.epoch!==data.epoch||after?.owner!==data.owner||receipt?.epoch!==data.epoch||await cache.match(revokedKey(data.epoch))){
+        if(receipt?.epoch===data.epoch)await cache.delete(PUSH_KEY);
+        port.postMessage(false);return;
+      }
+      port.postMessage(true);
+    }catch(_){port.postMessage(null);}
+  }).catch(()=>{});
+  event.waitUntil(pushQueue);
+}
+
 let phraseRotation = null;
 function handleReminderPush(event) {
   pushQueue = pushQueue.then(async () => {
@@ -114,9 +181,14 @@ function handleReminderPush(event) {
       const cache = await caches.open(PUSH_CACHE);
       const consent = await reminderConsent(data.id, cache);
       if (!consent) return;
-      const day = isWorkoutDay(data.workoutDay) ? data.workoutDay : null;
-      const expiry = typeof data.workoutExpiry === 'string'
-        ? Date.parse(data.workoutExpiry) : NaN;
+      // Newly dated reminders bind to the exact server registration receipt.
+      // Older workers see no workoutDay/workoutExpiry and show a normal reminder.
+      const validRevision = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+      const hasRevision = validRevision(data.registrationRevision) && validRevision(consent.revision);
+      if (hasRevision && data.registrationRevision !== consent.revision) return;
+      const day = hasRevision && isWorkoutDay(data.attendanceDay) ? data.attendanceDay : null;
+      const expiry = typeof data.attendanceExpiry === 'string'
+        ? Date.parse(data.attendanceExpiry) : NaN;
       const validAction = day && Number.isFinite(expiry) &&
         expiry > Date.now() && expiry - Date.now() <= 28 * 3600000;
       let canSkip = false;
@@ -170,7 +242,7 @@ function handleReminderPush(event) {
         body: message,
         icon: new URL('icons/Icon-192.png', BASE).href,
         tag: reminderTag(day),
-        data: {kind: 'miau-treino-reminder', id: data.id, epoch: consent.epoch, day, actionExpiry: validAction ? expiry : 0},
+        data: {kind: 'miau-treino-reminder', id: data.id, epoch: consent.epoch, registrationRevision: data.registrationRevision, day, actionExpiry: validAction ? expiry : 0},
         ...(canSkip ? {actions: [{action: SKIP_WORKOUT_DAY, title: 'Não vou hoje'}]} : {})
       });
     } catch (_) { /* Invalid, revoked or expired messages are ignored. */ }
@@ -181,28 +253,35 @@ function handleReminderClick(event) {
   const data = event.notification.data;
   if (data?.kind !== 'miau-treino-reminder') return;
   if (event.action === SKIP_WORKOUT_DAY) {
-    if (!isWorkoutDay(data.day) || typeof data.id !== 'string' ||
+    if (!isWorkoutDay(data.day) || typeof data.id !== 'string' || typeof data.registrationRevision !== 'string' ||
         !(Date.now() < data.actionExpiry) || event.notification.tag !== reminderTag(data.day)) return;
     pushQueue = pushQueue.then(async () => {
       if (!(Date.now() < data.actionExpiry)) return;
       let changed = false;
       try {
         const attendance = await caches.open(ATTENDANCE_CACHE);
-        const consent = await reminderConsent(data.id, await caches.open(PUSH_CACHE));
-        if (!consent || consent.epoch !== data.epoch ||
-            !(Date.now() < data.actionExpiry) ||
-            await attendance.match(attendanceKey('corrected', data.day))) return;
+        const cache=await caches.open(PUSH_CACHE);
+        const stillValid=async()=>{
+          const consent=await reminderConsent(data.id,cache);
+          return !!consent&&consent.epoch===data.epoch&&consent.revision===data.registrationRevision&&Date.now()<data.actionExpiry;
+        };
+        if (!await stillValid() || await attendance.match(attendanceKey('corrected', data.day))) return;
         if (!await attendance.match(attendanceKey('absent', data.day))) {
-          // A correction from an open app can race this queued worker action.
-          if (await attendance.match(attendanceKey('corrected', data.day)) ||
-              !(Date.now() < data.actionExpiry)) return;
-          await attendance.put(attendanceKey('absent', data.day), new Response('1'));
-          if (await attendance.match(attendanceKey('corrected', data.day))) return;
-          changed = true;
-        }
+          // New clients serialize correction/revocation in pushQueue. Recheck
+          // after cache reads for legacy clients and offline timeout fallback.
+          if (await attendance.match(attendanceKey('corrected', data.day)) || !await stillValid()) return;
+          const absent=attendanceKey('absent',data.day);
+          await attendance.put(absent,new Response('1'));
+          if (await attendance.match(attendanceKey('corrected',data.day)) || !await stillValid()){
+            await attendance.delete(absent);return;
+          }
+          changed=true;
+        } else if(!await stillValid())return;
       } catch (_) {
         // Do not dismiss on storage failure. Some platforms close action
         // notifications automatically, so offer a visible retry there as well.
+        const current=await reminderConsent(data.id,await caches.open(PUSH_CACHE)).catch(()=>null);
+        if(!current||current.epoch!==data.epoch||current.revision!==data.registrationRevision||!(Date.now()<data.actionExpiry))return;
         await self.registration.showNotification('Miau Treino', {
           body: 'Não foi possível salvar a falta. Tente novamente.',
           tag: reminderTag(data.day),
@@ -413,6 +492,12 @@ self.addEventListener('message', event => {
   switch (event.data?.type) {
     case 'MIAU_APPLY_UPDATE': handleApplyUpdate(event); break;
     case 'GYMIAU_TAKE_NOTICE': handleGymcatsTake(event); break;
+    case 'MIAU_REMINDER_PREPARE':
+    case 'MIAU_REMINDER_COMMIT':
+    case 'MIAU_REMINDER_CLEAR':
+    case 'MIAU_REMINDER_CANCEL':
+    case 'MIAU_ATTENDANCE_CLEAR':
+    case 'MIAU_ATTENDANCE_CORRECT': handleReminderCommand(event); break;
     case 'GYMIAU_PREPARE':
     case 'GYMIAU_COMMIT':
     case 'GYMIAU_CLEAR':
