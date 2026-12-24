@@ -55,8 +55,8 @@ class WorkoutAttendance {
   bool? plannedOn(String key) {
     final date = parseWorkoutDay(key);
     if (date == null) return null;
-    final revisions = plans.keys.where((day) => day.compareTo(key) <= 0).toList()
-      ..sort();
+    final revisions =
+        plans.keys.where((day) => day.compareTo(key) <= 0).toList()..sort();
     if (revisions.isEmpty) return null;
     return plans[revisions.last]!.contains(date.weekday);
   }
@@ -104,7 +104,8 @@ class WorkoutAttendance {
         ? null
         : updated[previousKey.last]?.toSet();
     final next = minute == null ? <int>[] : days;
-    if (keepsToday || previous?.length != next.length ||
+    if (keepsToday ||
+        previous?.length != next.length ||
         !next.every((day) => previous!.contains(day))) {
       updated[key] = next;
     }

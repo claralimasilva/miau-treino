@@ -140,13 +140,18 @@ void main() {
 
   test('duas mudanças no mesmo dia não retiram um treino já planejado', () {
     final first = WorkoutAttendance.revise(
-      plans: const {'2026-12-14': [1, 2]},
+      plans: const {
+        '2026-12-14': [1, 2],
+      },
       now: DateTime(2026, 12, 14, 10),
       previousMinute: 8 * 60,
       minute: 18 * 60,
       days: const [1, 2],
     );
-    expect(first, {'2026-12-14': [1, 2], '2026-12-15': [1, 2]});
+    expect(first, {
+      '2026-12-14': [1, 2],
+      '2026-12-15': [1, 2],
+    });
     final second = WorkoutAttendance.revise(
       plans: first,
       now: DateTime(2026, 12, 14, 11),
@@ -154,18 +159,27 @@ void main() {
       minute: 18 * 60,
       days: const [3],
     );
-    expect(second, {'2026-12-14': [1, 2], '2026-12-15': [3]});
+    expect(second, {
+      '2026-12-14': [1, 2],
+      '2026-12-15': [3],
+    });
     final attendance = WorkoutAttendance(plans: second);
     expect(attendance.plannedOn('2026-12-14'), isTrue);
     expect(attendance.plannedOn('2026-12-15'), isFalse);
-    expect(attendance.daysThrough(
-      today: DateTime(2026, 12, 15), trainedDays: {},
-    )['2026-12-14'], WorkoutDayStatus.absent);
+    expect(
+      attendance.daysThrough(
+        today: DateTime(2026, 12, 15),
+        trainedDays: {},
+      )['2026-12-14'],
+      WorkoutDayStatus.absent,
+    );
   });
 
   test('lembrete obsoleto não transforma descanso em falta', () {
     const attendance = WorkoutAttendance(
-      plans: {'2026-12-14': [1]},
+      plans: {
+        '2026-12-14': [1],
+      },
       decisions: {
         '2026-12-14': true,
         '2026-12-15': true,
