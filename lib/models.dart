@@ -176,6 +176,7 @@ class PerformedSet {
     required this.focus,
     required this.ordinal,
     required this.timed,
+    this.measured = false,
     this.weight,
     this.reps,
     this.seconds,
@@ -185,6 +186,11 @@ class PerformedSet {
   final String exerciseId, name, focus;
   final int ordinal;
   final bool timed;
+
+  /// Older snapshots could copy values from the plan.
+  final bool measured;
+  bool get hasValues =>
+      weight != null || reps != null || seconds != null || speed != null;
   final double? weight, speed;
   final int? reps, seconds;
 
@@ -194,6 +200,7 @@ class PerformedSet {
     'focus': focus,
     'ordinal': ordinal,
     'timed': timed,
+    if (measured) 'measured': true,
     if (weight != null) 'weight': weight,
     if (reps != null) 'reps': reps,
     if (seconds != null) 'seconds': seconds,
@@ -203,6 +210,7 @@ class PerformedSet {
   static bool valid(Object? value) {
     if (value is! Map) return false;
     bool positiveInt(Object? n) => n is int && n > 0;
+    bool nonnegativeInt(Object? n) => n is int && n >= 0;
     bool nonnegative(Object? n) => n is num && n.isFinite && n >= 0;
     return value['exerciseId'] is String &&
         (value['exerciseId'] as String).trim().isNotEmpty &&
@@ -210,9 +218,10 @@ class PerformedSet {
         value['focus'] is String &&
         positiveInt(value['ordinal']) &&
         value['timed'] is bool &&
+        (value['measured'] == null || value['measured'] is bool) &&
         (value['weight'] == null || nonnegative(value['weight'])) &&
-        (value['reps'] == null || positiveInt(value['reps'])) &&
-        (value['seconds'] == null || positiveInt(value['seconds'])) &&
+        (value['reps'] == null || nonnegativeInt(value['reps'])) &&
+        (value['seconds'] == null || nonnegativeInt(value['seconds'])) &&
         (value['speed'] == null || nonnegative(value['speed'])) &&
         (value['timed'] == true
             ? value['weight'] == null && value['reps'] == null
@@ -227,6 +236,7 @@ class PerformedSet {
       focus: json['focus'] as String,
       ordinal: json['ordinal'] as int,
       timed: json['timed'] as bool,
+      measured: json['measured'] == true,
       weight: _double(json['weight']),
       reps: json['reps'] as int?,
       seconds: json['seconds'] as int?,

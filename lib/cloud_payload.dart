@@ -6,10 +6,27 @@ import 'training_store.dart';
 typedef CloudMap = Map<String, dynamic>;
 
 Future<CloudMap> trainingCloudPayload(TrainingStore store) async =>
-    jsonDecode(await TrainingBackup.encode(store)) as CloudMap;
+    jsonDecode(await TrainingBackup.encode(store, forCloud: true)) as CloudMap;
+
+bool _containsActiveDraft(Object? value) {
+  if (value is Map) {
+    return value.keys.any(
+          (key) => key == 'activeSession' || key == 'setDrafts',
+        ) ||
+        value.values.any(_containsActiveDraft);
+  }
+  return value is List && value.any(_containsActiveDraft);
+}
 
 TrainingBackup validateTrainingCloud(CloudMap payload) {
+  final version = payload['version'];
+  if ((version != 1 && version != 2) || _containsActiveDraft(payload)) {
+    throw const FormatException('Versão ou sessão de backup na nuvem incompatível.');
+  }
   final backup = TrainingBackup.decode(jsonEncode(payload));
+  if (version == 1 && TrainingBackup.requiresV2Metrics(backup.data)) {
+    throw const FormatException('Dados por série exigem backup V2.');
+  }
   final history = (payload['data'] as Map)['history'] as List;
   final identities = <String>{};
   for (final row in history) {
@@ -34,6 +51,29 @@ Object? canonicalCloud(Object? value) {
 bool cloudEqual(Object? a, Object? b) =>
     jsonEncode(canonicalCloud(a)) == jsonEncode(canonicalCloud(b));
 
+/// Envelope negotiation does not change the user's data or require a restore.
+bool cloudDataEqual(CloudMap a, CloudMap b) => cloudEqual(
+  {...a}..remove('version'),
+  {...b}..remove('version'),
+);
+
+/// A V2 backup remains V2 after its last measured record is removed. A base
+/// or remote already using V2 is evidence of the negotiated envelope version.
+CloudMap preserveCloudVersion(
+  CloudMap payload, {
+  CloudMap? remote,
+  CloudMap? base,
+}) {
+  validateTrainingCloud(payload);
+  if (remote != null) validateTrainingCloud(remote);
+  if (base != null) validateTrainingCloud(base);
+  final version =
+      payload['version'] == 2 || remote?['version'] == 2 || base?['version'] == 2
+      ? 2
+      : 1;
+  return {...payload, 'version': version};
+}
+
 String recordIdentity(CloudMap row) => row['id'] is String
     ? jsonEncode(['id', row['id']])
     : jsonEncode(['legacy', row['workoutId'] ?? row['name'], row['date']]);
@@ -48,10 +88,16 @@ class TrainingMerge {
 
   CloudMap resolve(Set<String> useRemote) {
     conflicts.clear();
-    validateTrainingCloud(local);
-    validateTrainingCloud(remote);
-    if (base != null) validateTrainingCloud(base!);
-    final result = _mergeMap('', local, remote, base, useRemote);
+    final normalized = preserveCloudVersion(local, remote: remote, base: base);
+    final version = normalized['version'];
+    final previous = base;
+    final result = _mergeMap(
+      '',
+      normalized,
+      {...remote, 'version': version},
+      previous == null ? null : {...previous, 'version': version},
+      useRemote,
+    );
     validateTrainingCloud(result);
     return result;
   }

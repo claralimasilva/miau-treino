@@ -506,6 +506,7 @@ class _CloudPanelState extends State<CloudPanel> {
           }
         }
       }
+      next = preserveCloudVersion(next, remote: remote?.payload, base: base);
       if (!mounted ||
           _cloud.userId != user ||
           widget.store.workoutActive ||
@@ -528,7 +529,7 @@ class _CloudPanelState extends State<CloudPanel> {
           !cloudEqual(local, await trainingCloudPayload(widget.store))) {
         throw const CloudFailure('Dados locais mudaram. Sincronize novamente.');
       }
-      if (!cloudEqual(local, next)) {
+      if (!cloudDataEqual(local, next)) {
         await backup.restore(widget.store);
       }
       if (!await prefs.setString(key, jsonEncode(next)) ||
@@ -540,7 +541,7 @@ class _CloudPanelState extends State<CloudPanel> {
           'Dados preservados, mas não foi possível registrar a sincronização. Tente novamente.',
         );
       }
-      if (mounted && !cloudEqual(local, next)) await widget.onRestored();
+      if (mounted && !cloudDataEqual(local, next)) await widget.onRestored();
       _message = restoreOnly ? 'Backup restaurado.' : 'Dados sincronizados.';
     } finally {
       widget.store.cloudApplying = false;

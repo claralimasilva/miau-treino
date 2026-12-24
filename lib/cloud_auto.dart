@@ -70,7 +70,7 @@ Future<void> automaticTrainingSync(
           !cloudEqual(local, await trainingCloudPayload(store))) {
         return;
       }
-      if (!cloudEqual(local, next)) {
+      if (!cloudDataEqual(local, next)) {
         await validateTrainingCloud(next).restore(store);
       }
       if (!await prefs.setString(key, jsonEncode(next))) {

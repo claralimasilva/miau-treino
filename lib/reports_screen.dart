@@ -8,6 +8,8 @@ import 'browser_download.dart';
 
 import 'models.dart';
 import 'report_exports.dart';
+import 'performed_set_history.dart';
+import 'performed_set_widgets.dart';
 import 'training_report.dart';
 import 'training_store.dart';
 
@@ -24,6 +26,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
   bool _showWorkouts = true;
   TrainingPeriod _period = TrainingPeriod.all;
   int _visibleRecords = 40;
+  int _visibleSets = 40;
+  ExerciseHistoryKey? _exerciseKey;
   TrainingData? _cachedData;
   DateTime? _cachedDay;
   TrainingPeriod? _cachedPeriod;
@@ -53,6 +57,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
       final report = _workoutReport();
       final plan = _cachedPlan!;
       final muscles = plan.muscleCounts;
+      final exercise = report.exerciseOptions.containsKey(_exerciseKey)
+          ? _exerciseKey
+          : null;
+      final sets = _showWorkouts
+          ? report.setsForExercise(exercise)
+          : const <PerformedSetEntry>[];
 
       return Scaffold(
         appBar: AppBar(
@@ -64,15 +74,25 @@ class _ReportsScreenState extends State<ReportsScreen> {
               tooltip: 'Exportar relatório',
               icon: const Icon(Icons.ios_share_rounded),
               onSelected: (file) => _export(context, file, _showWorkouts),
-              itemBuilder: (_) => const [
-                PopupMenuItem(
+              itemBuilder: (_) => [
+                const PopupMenuItem(
                   value: _ReportFile.csv,
                   child: Text('Exportar CSV'),
                 ),
-                PopupMenuItem(
+                const PopupMenuItem(
                   value: _ReportFile.pdf,
                   child: Text('Exportar PDF'),
                 ),
+                if (_showWorkouts) ...[
+                  const PopupMenuItem(
+                    value: _ReportFile.setCsv,
+                    child: Text('Exportar séries em CSV'),
+                  ),
+                  const PopupMenuItem(
+                    value: _ReportFile.setPdf,
+                    child: Text('Exportar séries em PDF'),
+                  ),
+                ],
               ],
             ),
           ],
@@ -129,6 +149,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     setState(() {
                       _period = period;
                       _visibleRecords = 40;
+                      _visibleSets = 40;
                     });
                   }
                 },
@@ -232,6 +253,54 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   ),
                 ),
               ],
+              const SizedBox(height: 18),
+              Text(
+                'Séries realizadas',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<ExerciseHistoryKey>(
+                key: ValueKey(exercise),
+                initialValue: exercise,
+                decoration: const InputDecoration(labelText: 'Exercício'),
+                isExpanded: true,
+                items: [
+                  const DropdownMenuItem(child: Text('Todos os exercícios')),
+                  for (final option in report.exerciseOptions.entries)
+                    DropdownMenuItem(
+                      value: option.key,
+                      child: Text(
+                        '${option.value.set.name} · ${option.value.record.name}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: (value) => setState(() {
+                  _exerciseKey = value;
+                  _visibleSets = 40;
+                }),
+              ),
+              if (sets.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: Text('Nenhuma série disponível para este filtro.'),
+                ),
+              for (final entry in sets.take(_visibleSets))
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('${entry.set.name} · Série ${entry.set.ordinal}'),
+                  subtitle: Text(
+                    '${DateFormat('dd/MM/yyyy HH:mm').format(entry.record.date.toLocal())}'
+                    ' · ${entry.record.name}\n${performedSetDetails(entry.set)}',
+                  ),
+                ),
+              if (sets.length > _visibleSets)
+                OutlinedButton(
+                  onPressed: () => setState(() => _visibleSets += 40),
+                  child: Text(
+                    'Ver mais séries (${sets.length - _visibleSets})',
+                  ),
+                ),
               if (report.records.isNotEmpty) ...[
                 const SizedBox(height: 14),
                 Text(
@@ -311,7 +380,18 @@ class _ReportsScreenState extends State<ReportsScreen> {
     bool showWorkouts,
   ) async {
     try {
+      final report = _workoutReport();
+      final key = report.exerciseOptions.containsKey(_exerciseKey)
+          ? _exerciseKey
+          : null;
       final bytes = switch ((showWorkouts, file)) {
+        (_, _ReportFile.setCsv) => buildSetReportCsv(
+          report.setsForExercise(key),
+        ),
+        (_, _ReportFile.setPdf) => await buildSetReportPdf(
+          report.setsForExercise(key),
+          periodLabel: report.periodLabel,
+        ),
         (true, _ReportFile.csv) => buildReportCsv(
           _workoutReport(),
           gender: widget.store.gender,
@@ -328,8 +408,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
         ),
       };
       if (!context.mounted) return;
-      final type = showWorkouts ? 'treinos-realizados' : 'fichas-de-treino';
-      final name = 'miau-treino-$type.${file.name}';
+      final type = switch (file) {
+        _ReportFile.setCsv || _ReportFile.setPdf => 'series-realizadas',
+        _ => showWorkouts ? 'treinos-realizados' : 'fichas-de-treino',
+      };
+      final name = 'miau-treino-$type.${file.extension}';
       if (kIsWeb) {
         downloadBrowserFile(bytes, name, file.mimeType);
         return;
@@ -396,12 +479,15 @@ class _PlanWorkout extends StatelessWidget {
 }
 
 enum _ReportFile {
-  csv('text/csv'),
-  pdf('application/pdf');
+  csv('text/csv', 'csv'),
+  pdf('application/pdf', 'pdf'),
+  setCsv('text/csv', 'csv'),
+  setPdf('application/pdf', 'pdf');
 
-  const _ReportFile(this.mimeType);
+  const _ReportFile(this.mimeType, this.extension);
 
   final String mimeType;
+  final String extension;
 }
 
 class _ReportMetric extends StatelessWidget {
