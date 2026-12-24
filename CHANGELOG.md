@@ -4,7 +4,7 @@
 
 # Correções — Notificações Web
 
-- Os lembretes Web passam a aceitar o endereço oficial da Vercel e o endereço anterior.
+- A correção do cadastro de lembretes para os endereços da Vercel e do Pages está preparada. A implantação do serviço será feita separadamente.
 - Avisos do GymCats tentam outra janela ou abrem o aplicativo quando a primeira janela falha. A central do GymCats permite consultar avisos ainda disponíveis.
 
 # Correções — Sessão de treino

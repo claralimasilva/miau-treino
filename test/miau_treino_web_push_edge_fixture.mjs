@@ -8,6 +8,17 @@ const pages = 'https://claralimasilva.github.io';
 const cronHeader = 'x-miau-treino-push-cron';
 const user = '00000000-0000-4000-8000-000000000001';
 const registration = '00000000-0000-4000-8000-000000000002';
+const anotherUser = '00000000-0000-4000-8000-000000000003';
+function token(payload, signature = 'synthetic-signature') {
+  const claims = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  return 'synthetic-header.' + claims + '.' + signature;
+}
+const traditionalToken = token({sub: user});
+const oauthToken = token({sub: user, client_id: 'synthetic-oauth-client'});
+const mismatchedToken = token({sub: anotherUser});
+const malformedToken = 'synthetic-malformed';
+const forgedToken = token({sub: user}, 'synthetic-forged-signature');
+const authVerified = new Set([traditionalToken, oauthToken, mismatchedToken, malformedToken]);
 const env = {
   SUPABASE_URL: 'https://db.invalid',
   SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service',
@@ -24,7 +35,7 @@ const mockFetch = async (input, options) => {
   const url = new URL(input);
   calls.push({url, options});
   if (url.pathname === '/auth/v1/user') {
-    return options.headers.Authorization === 'Bearer synthetic-user'
+    return authVerified.has(options.headers.Authorization?.slice(7)) && options.headers.Authorization.startsWith('Bearer ')
       ? Response.json({id: user})
       : Response.json({}, {status: 401});
   }
@@ -47,7 +58,7 @@ const js = stripTypeScriptTypes(source, {mode: 'transform'});
 const sandbox = vm.createContext({
   Deno: {env: {get: key => env[key]}, serve: fn => { handler = fn; }},
   webpush: {sendNotification() { assert.fail('No delivery in this fixture'); }},
-  fetch: mockFetch, Request, Response, Headers, URL, AbortSignal, TextDecoder,
+  fetch: mockFetch, Request, Response, Headers, URL, AbortSignal, TextDecoder, atob,
 });
 vm.runInContext(js, sandbox);
 
@@ -88,7 +99,7 @@ for (const origin of [vercel, pages]) {
   assert.equal((await get.json()).publicKey, env.MIAU_TREINO_VAPID_PUBLIC);
   assert.equal(calls.length, before);
 
-  const headers = {Origin: origin, Authorization: 'Bearer synthetic-user'};
+  const headers = {Origin: origin, Authorization: 'Bearer ' + traditionalToken};
   const register = await request('POST', headers, workoutReminder);
   assert.equal(register.status, 200);
   expectOrigin(register, origin);
@@ -107,7 +118,7 @@ for (const origin of ['https://miau-treino.vercel.app.example.com', 'null', 'htt
     expectOrigin(rejected, null);
   }
 }
-const originlessPost = await request('POST', {Authorization: 'Bearer synthetic-user'}, workoutReminder);
+const originlessPost = await request('POST', {Authorization: 'Bearer ' + traditionalToken}, workoutReminder);
 assert.equal(originlessPost.status, 403);
 expectOrigin(originlessPost, null);
 const badCron = await request('POST', {[cronHeader]: 'wrong'});
@@ -117,6 +128,22 @@ assert.equal(calls.length, beforeRejected);
 const unauthenticated = await request('POST', {Origin: vercel}, workoutReminder);
 assert.equal(unauthenticated.status, 401);
 expectOrigin(unauthenticated, vercel);
+// Auth's result is necessary but not sufficient: the bearer must also
+// represent that returned user's traditional session, not an OAuth client.
+for (const bearer of [oauthToken, mismatchedToken, malformedToken, forgedToken]) {
+  for (const body of [workoutReminder, {
+    operation: 'disable', expected_user: user, id: registration,
+  }]) {
+    const before = calls.length;
+    const rejected = await request('POST', {
+      Origin: vercel, Authorization: 'Bearer ' + bearer,
+    }, body);
+    assert.equal(rejected.status, 401);
+    expectOrigin(rejected, vercel);
+    assert.equal(calls.length, before + 1);
+    assert.equal(calls.at(-1).url.pathname, '/auth/v1/user');
+  }
+}
 const dispatch = await request('POST', {[cronHeader]: env.MIAU_TREINO_PUSH_CRON_SECRET});
 assert.equal(dispatch.status, 200);
 expectOrigin(dispatch, null);
