@@ -7,11 +7,14 @@ import 'package:http/http.dart' as http;
 
 import 'cloud_auto.dart';
 import 'cloud_client.dart';
+import 'reminder_onboarding_card.dart';
 
 @JS('miauPushSupported')
 external bool _supported();
 @JS('miauPushState')
 external JSPromise<JSString> _state();
+@JS('miauReminderNoticeState')
+external JSPromise<JSString> _noticeState(String owner);
 @JS('miauPushSubscribe')
 external JSPromise<JSString> _subscribe(String key);
 @JS('miauPrepareReminder')
@@ -46,6 +49,30 @@ Future<void> stopWebPush() async {
   } catch (_) {
     // Older builds and unavailable browser storage must not block logout.
   }
+}
+
+class WebReminderNotice extends StatelessWidget {
+  const WebReminderNotice({
+    super.key,
+    required this.onOpenAccount,
+    required this.onOpenReminderSettings,
+  });
+
+  final VoidCallback onOpenAccount;
+  final VoidCallback onOpenReminderSettings;
+
+  @override
+  Widget build(BuildContext context) => ReminderOnboardingNotice(
+    accountRevision: trainingCloudClient.accountRevision,
+    readOwner: () async {
+      await trainingCloudClient.readSession();
+      return trainingCloudClient.userId;
+    },
+    readRegistered: (owner) async =>
+        _supported() && (await _noticeState(owner).toDart).toDart.isNotEmpty,
+    onOpenAccount: onOpenAccount,
+    onOpenReminderSettings: onOpenReminderSettings,
+  );
 }
 
 class WebPushSettings extends StatefulWidget {
