@@ -1,0 +1,252 @@
+"""Synthetic-only PG17 and PostgREST test; requires disposable CI service."""
+import base64
+import concurrent.futures as cf
+import hashlib
+import hmac
+import json
+import os
+import secrets
+import subprocess as sp
+import time
+import urllib.error
+import urllib.request
+
+U1 = '11111111-1111-1111-1111-111111111111'
+U2 = '22222222-2222-2222-2222-222222222222'
+APP = 'miau-treino'
+BASE = 'http://127.0.0.1:3000'
+OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+JWT_SECRET = secrets.token_hex(32)
+IMAGE = ('ghcr.io/postgrest/postgrest:v16.8@'
+         'sha256:5098cf05ce4a0fbbccff855f8d3c05238187db1698267e5d8af0281e24533337')
+PSQL = ['psql', '-X', '-qAt', '-v', 'ON_ERROR_STOP=1']
+assert (os.environ.get('PGHOST'), os.environ.get('PGDATABASE'),
+        os.environ.get('PGUSER'), os.environ.get('PGPASSWORD')) == (
+        '127.0.0.1', 'guard_fixture', 'postgres', 'fixture-only')
+
+
+def sql(query):
+    return sp.check_output(PSQL + ['-c', query], text=True, timeout=15).strip()
+
+
+def b64(value):
+    return base64.urlsafe_b64encode(value).rstrip(b'=')
+
+
+def jwt(owner, apps=APP + ',miau-croche', role='authenticated'):
+    msg = b'.'.join(b64(json.dumps(x, separators=(',', ':')).encode()) for x in (
+        {'alg': 'HS256', 'typ': 'JWT'},
+        {'role': role, 'sub': owner, 'allowed_apps': apps,
+         'exp': int(time.time()) + 600}))
+    return (msg + b'.' + b64(hmac.new(JWT_SECRET.encode(), msg,
+                                      hashlib.sha256).digest())).decode()
+
+
+def call(method, path, payload=None, owner=U1, apps=APP + ',miau-croche',
+         role='authenticated'):
+    req = urllib.request.Request(BASE + path, method=method,
+        data=None if payload is None else json.dumps(payload).encode(),
+        headers={'Authorization': 'Bearer ' + jwt(owner, apps, role),
+                 'Content-Type': 'application/json',
+                 'Prefer': 'return=representation'})
+    try:
+        with OPENER.open(req, timeout=15) as response:
+            return response.status, json.loads(response.read() or b'null')
+    except urllib.error.HTTPError as err:
+        return err.code, json.loads(err.read() or b'null')
+
+
+def path(revision=None, owner=U1, app=APP):
+    return ('/miau_backups?user_id=eq.' + owner + '&app_id=eq.' + app +
+            ('' if revision is None else '&revision=eq.' + str(revision)))
+
+
+def backup(version, history=None):
+    return {'format': 'miau-treino-backup', 'version': version,
+            'data': {'history': [] if history is None else history}}
+
+
+def patch(revision, version, history=None):
+    return call('PATCH', path(revision), {'payload': backup(version, history)})
+
+
+def row(owner=U1, app=APP):
+    code, rows = call('GET', path(owner=owner, app=app), owner=owner)
+    assert code == 200 and len(rows) == 1, (code, 'expected one row')
+    return rows[0]
+
+
+def rev(result):
+    code, rows = result
+    assert code in (200, 201) and len(rows) == 1, (code, 'one winner expected')
+    n = rows[0]['revision']
+    assert type(n) is int and 2**52 <= n <= 2**53 - 1
+    return n
+
+
+def wait_for(predicate, seconds=5):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if predicate():
+            return
+        time.sleep(.05)
+    raise AssertionError('timed out waiting for explicit readiness/lock proof')
+
+
+def race(first, second):
+    # Hold the exact row in a third connection until both REST transactions
+    # have reached PG and are waiting on its lock (not just started threads).
+    locker = sp.Popen(PSQL, stdin=sp.PIPE, stdout=sp.PIPE,
+                      stderr=sp.DEVNULL, text=True, bufsize=1)
+    def send(statement):
+        locker.stdin.write(statement + '\n')
+        locker.stdin.flush()
+    futures = []
+    pool = cf.ThreadPoolExecutor(max_workers=2)
+    reader = cf.ThreadPoolExecutor(max_workers=1)
+    try:
+        send("begin; select pg_backend_pid(); select 1 from public.miau_backups "
+             "where user_id='" + U1 + "' and app_id='miau-treino' for update;")
+        def read_lock():
+            return int(locker.stdout.readline().strip()), locker.stdout.readline().strip()
+        pid, locked_row = reader.submit(read_lock).result(timeout=10)
+        assert locked_row == '1'
+        futures = [pool.submit(first), pool.submit(second)]
+        def locked():
+            # PostgreSQL queue can chain waiter 2 behind waiter 1. Verify both
+            # authenticator PIDs are waiting and at least one directly on us.
+            return sql("select (count(*)=2 and bool_or(" + str(pid) +
+                "=any(pg_blocking_pids(pid))))::int from pg_stat_activity "
+                "where usename='authenticator' and wait_event_type='Lock' "
+                "and cardinality(pg_blocking_pids(pid))>0") == '1'
+        wait_for(locked, seconds=10)
+        send('commit;\n\\q')
+        locker.wait(timeout=5)
+        assert locker.returncode == 0
+        results = [f.result(timeout=15) for f in futures]
+        assert all(x[0] == 200 for x in results), [x[0] for x in results]
+        assert sorted(len(x[1]) for x in results) == [0, 1]
+        print('PASS: two proven concurrent REST CAS statements, one winner')
+        return results
+    finally:
+        if locker.poll() is None:
+            locker.kill()
+            locker.wait(timeout=3)
+        reader.shutdown(wait=True)
+        pool.shutdown(wait=True)
+
+
+assert int(sql('show server_version_num')) // 10000 == 17
+sql("""
+create role authenticator login noinherit password 'fixture-rest-only';
+grant anon,authenticated to authenticator;
+alter role authenticator set statement_timeout='12s';
+create function public.fixture_claims() returns void language plpgsql
+security invoker set search_path='' as $$
+declare c jsonb:=coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb;
+begin
+ perform set_config('request.jwt.claim.sub',coalesce(c->>'sub',''),true);
+ perform set_config('test.allowed_apps',coalesce(c->>'allowed_apps',''),true);
+end;$$;
+revoke all on function public.fixture_claims() from public;
+grant execute on function public.fixture_claims() to anon,authenticated;
+""")
+container = None
+try:
+    container = sp.check_output(['docker', 'run', '--rm', '-d', '--network', 'host',
+        '-e', 'PGRST_DB_URI=postgres://authenticator:fixture-rest-only@127.0.0.1:5432/guard_fixture',
+        '-e', 'PGRST_DB_SCHEMAS=public', '-e', 'PGRST_DB_ANON_ROLE=anon',
+        '-e', 'PGRST_DB_PRE_REQUEST=public.fixture_claims',
+        '-e', 'PGRST_DB_POOL=4', '-e', 'PGRST_SERVER_HOST=127.0.0.1',
+        '-e', 'PGRST_SERVER_PORT=3000', '-e', 'PGRST_JWT_SECRET=' + JWT_SECRET,
+        IMAGE], text=True, timeout=90).strip()
+    def ready():
+        try:
+            return call('GET', path())[0] == 200
+        except (OSError, urllib.error.URLError, json.JSONDecodeError):
+            return False
+    wait_for(ready, seconds=30)
+
+    assert row()['revision'] == 1
+    assert call('GET', path(owner=U2)) == (200, [])
+    assert call('PATCH', path(owner=U2), {'payload': backup(2)}) == (200, [])
+    assert call('DELETE', path(owner=U2)) == (200, [])
+    assert call('GET', path(), apps='miau-croche') == (200, [])
+    assert call('GET', path(), role='anon')[0] in (401, 403)
+    assert call('POST', '/miau_backups', {'user_id': U2, 'app_id': 'miau-notas',
+        'payload': backup(1)}, apps='miau-notas')[0] == 403
+    print('PASS: owner, restrictive app scope and anonymous ACL')
+
+    a, b = race(lambda: patch(1, 1, [{'id': 'A'}]),
+                lambda: patch(1, 1, [{'id': 'B'}]))
+    winner = a if a[1] else b
+    original = rev(winner)
+    assert row()['payload'] == winner[1][0]['payload']
+    assert patch(1, 1) == (200, [])
+    assert call('DELETE', path(1)) == (200, [])
+    a, b = race(lambda: patch(original, 1, [{'id': 'update'}]),
+                lambda: call('DELETE', path(original)))
+    if a[1]:
+        current = rev(a)
+        assert row()['revision'] == current
+        assert len(call('DELETE', path(current))[1]) == 1
+    else:
+        assert call('GET', path()) == (200, [])
+    recreated = rev(call('POST', '/miau_backups', {'user_id': U1,
+        'app_id': APP, 'payload': backup(1)}))
+    assert recreated > original
+    assert patch(original, 1) == (200, [])
+    assert call('DELETE', path(original)) == (200, [])
+    assert patch(1, 1) == (200, [])
+    print('PASS: explicit delete/recreate cannot revive stale revisions')
+
+    history = [{'id': 'modern', 'performedSets': [{'measured': True, 'reps': 0}]}]
+    promoted = rev(patch(recreated, 2, history))
+    assert promoted > recreated and row()['payload']['data']['history'] == history
+    assert patch(recreated, 1) == (200, [])
+    code, err = patch(promoted, 1)
+    assert code >= 400 and err['code'] == '23514'
+    sticky = rev(patch(promoted, 2))
+    assert row()['payload'] == backup(2)
+    code, err = patch(sticky, 1)
+    assert code >= 400 and err['code'] == '23514'
+    code, err = call('POST', '/miau_backups', {'user_id': U1,
+        'app_id': APP, 'payload': backup(1)})
+    assert code == 409 and err['code'] == '23505'
+    assert row()['revision'] == sticky
+    print('PASS: V2 promotion, zero, sticky version, duplicate POST')
+
+    aborted = int(sql("begin; update public.miau_backups set payload=payload "
+        "where user_id='" + U1 + "' and app_id='miau-treino' "
+        "returning revision; rollback"))
+    assert aborted > sticky and row()['revision'] == sticky
+    committed = rev(patch(sticky, 2))
+    assert committed > aborted
+    assert row(app='miau-croche')['revision'] == 1
+    code, rows = call('PATCH', path(1, app='miau-croche'), {'payload': {'version': 2}})
+    assert code == 200 and rows[0]['revision'] == 2
+    assert row(U2)['revision'] == 1
+    for role in ('anon', 'authenticated', 'service_role'):
+        assert sql("select (not has_schema_privilege('" + role +
+            "','miau_treino_backup_private','USAGE') and not has_function_privilege('" + role +
+            "','miau_treino_backup_private.guard_and_revision()','EXECUTE') and "
+            "not has_sequence_privilege('" + role +
+            "','miau_treino_backup_private.revision','USAGE'))::int") == '1'
+    print('PASS: rollback gap, other app isolation, private ACL')
+
+    # Last check: force sequence exhaustion only in disposable fixture.
+    sql("select setval('miau_treino_backup_private.revision',9007199254740990,true)")
+    last = rev(patch(committed, 2))
+    assert last == 2**53 - 1
+    code, err = patch(last, 2)
+    assert code >= 400 and err['code'] == '2200H'
+    assert row()['revision'] == last
+    sql("delete from auth.users where id='" + U1 + "'")
+    assert call('GET', path()) == (200, [])
+    assert call('GET', path(app='miau-croche')) == (200, [])
+    assert row(U2)['revision'] == 1
+    print('PASS: sequence exhaustion fails closed; account FK cascade preserved')
+finally:
+    if container:
+        sp.run(['docker', 'rm', '-f', container], check=True,
+               stdout=sp.DEVNULL, timeout=15)

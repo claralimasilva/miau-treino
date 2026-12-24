@@ -1,0 +1,42 @@
+name: Treino V2 guard disposable
+on:
+  pull_request:
+    paths:
+      - 'docs/candidato/treino-181-v2-guard/**'
+      - '.github/workflows/treino-v2-guard-disposable.yml'
+permissions:
+  contents: read
+jobs:
+  pg17-postgrest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: guard_fixture
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd 'pg_isready -U postgres -d guard_fixture'
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify and exercise audited SQL on disposable PG17 + PostgREST
+        working-directory: docs/candidato/treino-181-v2-guard
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: '5432'
+          PGCONNECT_TIMEOUT: '5'
+          PGUSER: postgres
+          PGPASSWORD: fixture-only
+          PGDATABASE: guard_fixture
+        run: |
+          echo 'bdc3a0a0e686032b5d7533f46ba9c6bd6bab7292dccb813216d78ce2fa73a4ad  GUARD_CANDIDATE.sql' | sha256sum -c -
+          echo 'd47911f56cf98d4789480260f302053fb1637314be2e5a005d9d4ce6d3473f62  fixture.sql' | sha256sum -c -
+          psql -X -v ON_ERROR_STOP=1 -f fixture.sql
+          psql -X -v ON_ERROR_STOP=1 -f GUARD_CANDIDATE.sql
+          python3 test_postgrest.py
