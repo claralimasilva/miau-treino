@@ -91,6 +91,20 @@
       return value.id;
     } catch (_) { return ''; }
   };
+  // Read-only account-scoped status for the optional onboarding notice.
+  // Legacy receipts have no owner; do not infer their account.
+  window.miauReminderNoticeState = async owner => {
+    if (!reminderUuid.test(owner || '')) return '';
+    try {
+      const reg = await registration();
+      const value = await consent();
+      const sub = await reg.pushManager.getSubscription();
+      if (!sub || Notification.permission !== 'granted' ||
+          !value || value.owner !== owner || !reminderUuid.test(value.id || '') ||
+          !(Date.parse(value.expires) > Date.now())) return '';
+      return value.id;
+    } catch (_) { return ''; }
+  };
   window.miauPushSubscribe = async publicKey => {
     // requestPermission is called before any await, directly from the tap.
     if (!supported()) throw new Error('unsupported');
