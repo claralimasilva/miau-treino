@@ -100,8 +100,8 @@ void main() {
   test('reader novo aceita v1 e v2 preserva zero e ausência', () async {
     final store = TrainingStore();
     await store.load();
-    final legacy = jsonDecode(await TrainingBackup.encode(store))
-        as Map<String, dynamic>;
+    final legacy =
+        jsonDecode(await TrainingBackup.encode(store)) as Map<String, dynamic>;
     legacy['version'] = 1;
     final restoredLegacy = TrainingBackup.decode(jsonEncode(legacy));
     expect(restoredLegacy.data.encode(), store.data.encode());
@@ -173,7 +173,12 @@ void main() {
     final cloud = await trainingCloudPayload(store);
     expect(cloud['version'], 2);
     expect(cloud.containsKey('activeSession'), isFalse);
-    expect(validateTrainingCloud(cloud).data.history.single.performedSets!.first.reps, 0);
+    expect(
+      validateTrainingCloud(
+        cloud,
+      ).data.history.single.performedSets!.first.reps,
+      0,
+    );
     expect(
       () => validateTrainingCloud({...cloud, 'version': 1}),
       throwsFormatException,
@@ -211,64 +216,75 @@ void main() {
     expect(local.activeSession!.setDrafts[exercise.id]!.weight, 0);
   });
 
-  test('backup ativo inválido é rejeitado antes de substituir os dados', () async {
-    final store = TrainingStore();
-    await store.load();
-    await store.saveUserName('Manter');
-    final before = store.data.encode();
-    final raw = jsonDecode(await TrainingBackup.encode(store))
-        as Map<String, dynamic>;
-    final workout = store.data.workouts.first;
-    final exercise = workout.exercises.first;
-    final snapshot = ActiveSession(
-      id: 'fixture',
-      workout: workout,
-      started: DateTime(2026, 12, 24),
-      completed: [1, for (final _ in workout.exercises.skip(1)) 0],
-      exerciseIndex: 0,
-      performedSets: [
-        PerformedSet(
-          exerciseId: exercise.id,
-          name: exercise.name,
-          focus: exercise.focus,
-          ordinal: 1,
-          timed: false,
-          measured: true,
-          reps: 0,
-        ),
-      ],
-    );
-    Map<String, dynamic> fresh() {
-      final copy = jsonDecode(jsonEncode(raw)) as Map<String, dynamic>;
-      copy['activeSession'] = jsonDecode(snapshot.encode());
-      return copy;
-    }
-    final zero = fresh();
-    zero['activeSession']['workout']['exercises'][0]['sets'] = 0;
-    final duplicate = fresh();
-    duplicate['activeSession']['workout']['exercises'][1]['id'] = exercise.id;
-    final pastOrdinal = fresh();
-    pastOrdinal['activeSession']['performedSets'][0]['ordinal'] = 2;
-    final duplicateDraft = fresh();
-    final draft = {
-      ...Map<String, dynamic>.from(
-        duplicateDraft['activeSession']['performedSets'][0] as Map,
-      ),
-      'ordinal': 2,
-    };
-    duplicateDraft['activeSession']['setDrafts'] = [draft, draft];
-    final wrongKind = fresh();
-    wrongKind['activeSession']['performedSets'][0]['timed'] = true;
-    for (final invalid in [zero, duplicate, pastOrdinal, duplicateDraft, wrongKind]) {
-      expect(
-        () => TrainingBackup.decode(jsonEncode(invalid)),
-        throwsFormatException,
+  test(
+    'backup ativo inválido é rejeitado antes de substituir os dados',
+    () async {
+      final store = TrainingStore();
+      await store.load();
+      await store.saveUserName('Manter');
+      final before = store.data.encode();
+      final raw =
+          jsonDecode(await TrainingBackup.encode(store))
+              as Map<String, dynamic>;
+      final workout = store.data.workouts.first;
+      final exercise = workout.exercises.first;
+      final snapshot = ActiveSession(
+        id: 'fixture',
+        workout: workout,
+        started: DateTime(2026, 12, 24),
+        completed: [1, for (final _ in workout.exercises.skip(1)) 0],
+        exerciseIndex: 0,
+        performedSets: [
+          PerformedSet(
+            exerciseId: exercise.id,
+            name: exercise.name,
+            focus: exercise.focus,
+            ordinal: 1,
+            timed: false,
+            measured: true,
+            reps: 0,
+          ),
+        ],
       );
-    }
-    expect(store.data.encode(), before);
-    expect(store.userName, 'Manter');
-    expect(store.activeSession, isNull);
-  });
+      Map<String, dynamic> fresh() {
+        final copy = jsonDecode(jsonEncode(raw)) as Map<String, dynamic>;
+        copy['activeSession'] = jsonDecode(snapshot.encode());
+        return copy;
+      }
+
+      final zero = fresh();
+      zero['activeSession']['workout']['exercises'][0]['sets'] = 0;
+      final duplicate = fresh();
+      duplicate['activeSession']['workout']['exercises'][1]['id'] = exercise.id;
+      final pastOrdinal = fresh();
+      pastOrdinal['activeSession']['performedSets'][0]['ordinal'] = 2;
+      final duplicateDraft = fresh();
+      final draft = {
+        ...Map<String, dynamic>.from(
+          duplicateDraft['activeSession']['performedSets'][0] as Map,
+        ),
+        'ordinal': 2,
+      };
+      duplicateDraft['activeSession']['setDrafts'] = [draft, draft];
+      final wrongKind = fresh();
+      wrongKind['activeSession']['performedSets'][0]['timed'] = true;
+      for (final invalid in [
+        zero,
+        duplicate,
+        pastOrdinal,
+        duplicateDraft,
+        wrongKind,
+      ]) {
+        expect(
+          () => TrainingBackup.decode(jsonEncode(invalid)),
+          throwsFormatException,
+        );
+      }
+      expect(store.data.encode(), before);
+      expect(store.userName, 'Manter');
+      expect(store.activeSession, isNull);
+    },
+  );
 
   test('falha ao restaurar backup ativo reverte o journal completo', () async {
     final source = TrainingStore();

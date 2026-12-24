@@ -21,7 +21,9 @@ bool _containsActiveDraft(Object? value) {
 TrainingBackup validateTrainingCloud(CloudMap payload) {
   final version = payload['version'];
   if ((version != 1 && version != 2) || _containsActiveDraft(payload)) {
-    throw const FormatException('Versão ou sessão de backup na nuvem incompatível.');
+    throw const FormatException(
+      'Versão ou sessão de backup na nuvem incompatível.',
+    );
   }
   final backup = TrainingBackup.decode(jsonEncode(payload));
   if (version == 1 && TrainingBackup.requiresV2Metrics(backup.data)) {
@@ -52,10 +54,8 @@ bool cloudEqual(Object? a, Object? b) =>
     jsonEncode(canonicalCloud(a)) == jsonEncode(canonicalCloud(b));
 
 /// Envelope negotiation does not change the user's data or require a restore.
-bool cloudDataEqual(CloudMap a, CloudMap b) => cloudEqual(
-  {...a}..remove('version'),
-  {...b}..remove('version'),
-);
+bool cloudDataEqual(CloudMap a, CloudMap b) =>
+    cloudEqual({...a}..remove('version'), {...b}..remove('version'));
 
 /// A V2 backup remains V2 after its last measured record is removed. A base
 /// or remote already using V2 is evidence of the negotiated envelope version.
@@ -68,7 +68,9 @@ CloudMap preserveCloudVersion(
   if (remote != null) validateTrainingCloud(remote);
   if (base != null) validateTrainingCloud(base);
   final version =
-      payload['version'] == 2 || remote?['version'] == 2 || base?['version'] == 2
+      payload['version'] == 2 ||
+          remote?['version'] == 2 ||
+          base?['version'] == 2
       ? 2
       : 1;
   return {...payload, 'version': version};

@@ -240,109 +240,125 @@ void main() {
     expect(cloud.userId, isNull);
   });
 
-  test('V2 snapshot rejects legacy fetch/delete flow and stale CAS writes', () async {
-    SharedPreferences.setMockInitialValues({});
-    final store = TrainingStore();
-    addTearDown(store.dispose);
-    await store.load();
-    var remote = await trainingCloudPayload(store);
-    var revision = 3;
-    final methods = <String>[];
-    final server = MockClient((request) async {
-      methods.add(request.method);
-      expect(request.url.queryParameters['app_id'], 'eq.miau-treino');
-      expect(request.url.queryParameters['user_id'], 'eq.a');
-      if (request.method == 'GET') {
-        return http.Response(jsonEncode([
-          {'revision': revision, 'payload': remote},
-        ]), 200);
+  test(
+    'V2 snapshot rejects legacy fetch/delete flow and stale CAS writes',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final store = TrainingStore();
+      addTearDown(store.dispose);
+      await store.load();
+      var remote = await trainingCloudPayload(store);
+      var revision = 3;
+      final methods = <String>[];
+      final server = MockClient((request) async {
+        methods.add(request.method);
+        expect(request.url.queryParameters['app_id'], 'eq.miau-treino');
+        expect(request.url.queryParameters['user_id'], 'eq.a');
+        if (request.method == 'GET') {
+          return http.Response(
+            jsonEncode([
+              {'revision': revision, 'payload': remote},
+            ]),
+            200,
+          );
+        }
+        if (request.url.queryParameters['revision'] != 'eq.$revision') {
+          return http.Response('[]', 200);
+        }
+        if (request.method == 'PATCH') {
+          remote =
+              (jsonDecode(request.body) as Map<String, dynamic>)['payload']
+                  as CloudMap;
+          revision++;
+          return http.Response(
+            jsonEncode([
+              {'revision': revision},
+            ]),
+            200,
+          );
+        }
+        fail('A stale or incompatible client must not delete the V2 backup');
+      });
+      addTearDown(server.close);
+      final modern = MiauCloud(server, persistSession: false)
+        ..session = sessionFor('a');
+      final legacyTransport = MiauCloud(server, persistSession: false)
+        ..session = sessionFor('a');
+      // Mirrors the audited older V1 decoder: reject every other envelope
+      // before returning a revision to manual/automatic sync or delete.
+      Future<CloudSnapshot?> legacyFetch() async {
+        final snapshot = await legacyTransport.fetch();
+        if (snapshot != null && snapshot.payload['version'] != 1) {
+          throw const FormatException('Formato de backup incompatível.');
+        }
+        return snapshot;
       }
-      if (request.url.queryParameters['revision'] != 'eq.$revision') {
-        return http.Response('[]', 200);
-      }
-      if (request.method == 'PATCH') {
-        remote = (jsonDecode(request.body) as Map<String, dynamic>)['payload']
-            as CloudMap;
-        revision++;
-        return http.Response(jsonEncode([{'revision': revision}]), 200);
-      }
-      fail('A stale or incompatible client must not delete the V2 backup');
-    });
-    addTearDown(server.close);
-    final modern = MiauCloud(server, persistSession: false)
-      ..session = sessionFor('a');
-    final legacyTransport = MiauCloud(server, persistSession: false)
-      ..session = sessionFor('a');
-    // Mirrors the audited older V1 decoder: reject every other envelope
-    // before returning a revision to manual/automatic sync or delete.
-    Future<CloudSnapshot?> legacyFetch() async {
-      final snapshot = await legacyTransport.fetch();
-      if (snapshot != null && snapshot.payload['version'] != 1) {
-        throw const FormatException('Formato de backup incompatível.');
-      }
-      return snapshot;
-    }
 
-    final old = (await legacyFetch())!;
-    expect(old.revision, 3);
-    await store.addRecord(
-      WorkoutRecord(
-        id: 'measured',
-        name: 'A',
-        date: DateTime(2026, 12, 24),
-        minutes: 2,
-        performedSets: const [
-          PerformedSet(
-            exerciseId: 'a1',
-            name: 'A',
-            focus: '',
-            ordinal: 1,
-            timed: false,
-            measured: true,
-            reps: 0,
-          ),
-        ],
-      ),
-    );
-    final next = await trainingCloudPayload(store);
-    expect(next['version'], 2);
-    expect(await modern.upload(next, expectedRevision: old.revision), 4);
-    final received = (await modern.fetch())!;
-    expect(
-      validateTrainingCloud(received.payload)
-          .data.history.single.performedSets!.single.reps,
-      0,
-    );
+      final old = (await legacyFetch())!;
+      expect(old.revision, 3);
+      await store.addRecord(
+        WorkoutRecord(
+          id: 'measured',
+          name: 'A',
+          date: DateTime(2026, 12, 24),
+          minutes: 2,
+          performedSets: const [
+            PerformedSet(
+              exerciseId: 'a1',
+              name: 'A',
+              focus: '',
+              ordinal: 1,
+              timed: false,
+              measured: true,
+              reps: 0,
+            ),
+          ],
+        ),
+      );
+      final next = await trainingCloudPayload(store);
+      expect(next['version'], 2);
+      expect(await modern.upload(next, expectedRevision: old.revision), 4);
+      final received = (await modern.fetch())!;
+      expect(
+        validateTrainingCloud(
+          received.payload,
+        ).data.history.single.performedSets!.single.reps,
+        0,
+      );
 
-    await expectLater(
-      legacyTransport.upload(old.payload, expectedRevision: old.revision),
-      throwsA(isA<CloudFailure>()),
-    );
-    await expectLater(
-      legacyTransport.delete(old.revision),
-      throwsA(isA<CloudFailure>()),
-    );
-    expect(revision, 4);
-    // Both official old sync and delete use fetch before attempting a write.
-    final before = methods.length;
-    await expectLater(() async {
-      final current = await legacyFetch();
-      if (current != null) await legacyTransport.delete(current.revision);
-    }(), throwsFormatException);
-    expect(methods.skip(before), ['GET']);
+      await expectLater(
+        legacyTransport.upload(old.payload, expectedRevision: old.revision),
+        throwsA(isA<CloudFailure>()),
+      );
+      await expectLater(
+        legacyTransport.delete(old.revision),
+        throwsA(isA<CloudFailure>()),
+      );
+      expect(revision, 4);
+      // Both official old sync and delete use fetch before attempting a write.
+      final before = methods.length;
+      await expectLater(() async {
+        final current = await legacyFetch();
+        if (current != null) await legacyTransport.delete(current.revision);
+      }(), throwsFormatException);
+      expect(methods.skip(before), ['GET']);
 
-    final noMetrics = jsonDecode(jsonEncode(received.payload)) as CloudMap;
-    noMetrics['data']['history'] = [];
-    noMetrics['version'] = 1;
-    final upgraded = preserveCloudVersion(
-      noMetrics,
-      remote: received.payload,
-    );
-    expect(await modern.upload(upgraded, expectedRevision: received.revision), 5);
-    expect(remote['version'], 2);
-    expect(validateTrainingCloud(remote).data.history, isEmpty);
-    await expectLater(legacyFetch(), throwsFormatException);
-  });
+      final noMetrics = jsonDecode(jsonEncode(received.payload)) as CloudMap;
+      noMetrics['data']['history'] = [];
+      noMetrics['version'] = 1;
+      final upgraded = preserveCloudVersion(
+        noMetrics,
+        remote: received.payload,
+      );
+      expect(
+        await modern.upload(upgraded, expectedRevision: received.revision),
+        5,
+      );
+      expect(remote['version'], 2);
+      expect(validateTrainingCloud(remote).data.history, isEmpty);
+      await expectLater(legacyFetch(), throwsFormatException);
+    },
+  );
 
   test(
     'upload is scoped to the current user, app and expected revision',

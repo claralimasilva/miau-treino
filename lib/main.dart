@@ -4240,7 +4240,11 @@ class _SessionScreenState extends State<_SessionScreen>
     );
     final previous = _workout.exercises;
     final current = previous[_exerciseIndex];
-    final reconciliation = reconcileSessionWorkout(_workout, _completed, edited);
+    final reconciliation = reconcileSessionWorkout(
+      _workout,
+      _completed,
+      edited,
+    );
     final updated = reconciliation.workout;
     final nextById = {
       for (final exercise in updated.exercises) exercise.id: exercise,

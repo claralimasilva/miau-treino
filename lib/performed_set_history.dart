@@ -47,9 +47,12 @@ int? measuredTimedSeconds({
   final startedAt = deadline.subtract(Duration(seconds: plannedSeconds));
   // The existing countdown measures through its deadline. Extra time can be
   // entered manually because the countdown cannot observe it.
-  return completedAt.difference(startedAt).inSeconds.clamp(0, plannedSeconds).toInt();
+  return completedAt
+      .difference(startedAt)
+      .inSeconds
+      .clamp(0, plannedSeconds)
+      .toInt();
 }
-
 
 /// Apply edits to the current snapshot without changing the recorded attempt.
 /// A removed or type-changed exercise with progress stays in this session at

@@ -254,6 +254,7 @@ class TrainingBackup {
       }
       return true;
     }
+
     if (!validateSets(raw['performedSets'], draft: false) ||
         !validateSets(raw['setDrafts'], draft: true) ||
         (raw['weeklyPlan'] != null &&
@@ -276,7 +277,8 @@ class TrainingBackup {
         (restMillis != null &&
             (rest == null ||
                 restMillis is! int ||
-                restMillis != DateTime.parse(rest as String).millisecondsSinceEpoch))) {
+                restMillis !=
+                    DateTime.parse(rest as String).millisecondsSinceEpoch))) {
       return false;
     }
     final timers = raw['timedDeadlines'];
@@ -296,7 +298,9 @@ class TrainingBackup {
     if (started != null &&
         (started is! List ||
             started.toSet().length != started.length ||
-            started.any((value) => value is! String || !byId.containsKey(value)))) {
+            started.any(
+              (value) => value is! String || !byId.containsKey(value),
+            ))) {
       return false;
     }
     final before = raw['beforeCheck'];

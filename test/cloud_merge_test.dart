@@ -68,50 +68,55 @@ void main() {
     expect(preserveCloudVersion(base, remote: remote)['version'], 1);
   });
 
-  test('cloud rejects live session drafts and V1 disguised as measured data', () async {
-    SharedPreferences.setMockInitialValues({});
-    final store = TrainingStore();
-    addTearDown(store.dispose);
-    await store.load();
-    final payload = await trainingCloudPayload(store);
-    expect(
-      () => validateTrainingCloud({...payload, 'activeSession': null}),
-      throwsFormatException,
-    );
-    expect(
-      () => validateTrainingCloud({...payload, 'setDrafts': []}),
-      throwsFormatException,
-    );
-    final nested = jsonDecode(jsonEncode(payload)) as CloudMap;
-    nested['data']['setDrafts'] = [];
-    expect(() => validateTrainingCloud(nested), throwsFormatException);
-    final wrongVersion = jsonDecode(jsonEncode(payload)) as CloudMap;
-    wrongVersion['data']['history'] = [
-      {
-        'id': 'new',
-        'name': 'Treino',
-        'date': DateTime(2026, 12, 24).toIso8601String(),
-        'minutes': 1,
-        'performedSets': [
-          {
-            'exerciseId': 'a1',
-            'name': 'Agachamento',
-            'focus': '',
-            'ordinal': 1,
-            'timed': false,
-            'measured': true,
-            'reps': 0,
-          },
-        ],
-      },
-    ];
-    expect(() => validateTrainingCloud(wrongVersion), throwsFormatException);
-    expect(
-      validateTrainingCloud({...wrongVersion, 'version': 2})
-          .data.history.single.performedSets!.single.reps,
-      0,
-    );
-  });
+  test(
+    'cloud rejects live session drafts and V1 disguised as measured data',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final store = TrainingStore();
+      addTearDown(store.dispose);
+      await store.load();
+      final payload = await trainingCloudPayload(store);
+      expect(
+        () => validateTrainingCloud({...payload, 'activeSession': null}),
+        throwsFormatException,
+      );
+      expect(
+        () => validateTrainingCloud({...payload, 'setDrafts': []}),
+        throwsFormatException,
+      );
+      final nested = jsonDecode(jsonEncode(payload)) as CloudMap;
+      nested['data']['setDrafts'] = [];
+      expect(() => validateTrainingCloud(nested), throwsFormatException);
+      final wrongVersion = jsonDecode(jsonEncode(payload)) as CloudMap;
+      wrongVersion['data']['history'] = [
+        {
+          'id': 'new',
+          'name': 'Treino',
+          'date': DateTime(2026, 12, 24).toIso8601String(),
+          'minutes': 1,
+          'performedSets': [
+            {
+              'exerciseId': 'a1',
+              'name': 'Agachamento',
+              'focus': '',
+              'ordinal': 1,
+              'timed': false,
+              'measured': true,
+              'reps': 0,
+            },
+          ],
+        },
+      ];
+      expect(() => validateTrainingCloud(wrongVersion), throwsFormatException);
+      expect(
+        validateTrainingCloud({
+          ...wrongVersion,
+          'version': 2,
+        }).data.history.single.performedSets!.single.reps,
+        0,
+      );
+    },
+  );
 
   test('cloud merge preserves independent edits and deletion', () async {
     SharedPreferences.setMockInitialValues({});

@@ -547,9 +547,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).at(0), '10,25');
     await tester.enterText(find.byType(TextFormField).at(1), '0');
-    String fieldValue(int index) =>
-        tester.widget<TextFormField>(find.byType(TextFormField).at(index))
-            .controller!.text;
+    String fieldValue(int index) => tester
+        .widget<TextFormField>(find.byType(TextFormField).at(index))
+        .controller!
+        .text;
     await tester.tap(find.byTooltip('Aumentar Carga'));
     await tester.pump();
     expect(fieldValue(0), '10,75');
