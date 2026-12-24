@@ -607,6 +607,7 @@ void main() {
         await tester.pump();
         expect(artwork, findsOneWidget, reason: 'O PNG deve decodificar.');
       }
+
       await tester.scrollUntilVisible(image, 100, scrollable: scroller);
       await tester.ensureVisible(image);
       final provider = tester.widget<Image>(image).image;
