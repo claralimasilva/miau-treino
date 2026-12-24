@@ -1,10 +1,15 @@
+import 'dart:async';
+
+import 'package:clock/clock.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:miau_treino/app_settings.dart';
 import 'package:miau_treino/models.dart';
 import 'package:miau_treino/reports_screen.dart';
 import 'package:miau_treino/training_store.dart';
+import 'package:miau_treino/workout_attendance.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -153,4 +158,67 @@ void main() {
     expect(find.text('Exportar CSV'), findsOneWidget);
     expect(find.text('Exportar PDF'), findsOneWidget);
   });
+  testWidgets('corrigir falta espera a gravação e permite repetir após falha', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final settings = _AttendanceSettings();
+    final store = TrainingStore();
+    addTearDown(store.dispose);
+    await withClock(Clock.fixed(DateTime(2026, 12, 15)), () async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ReportsScreen(store: store, settings: settings),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final action = find.byWidgetPredicate(
+        (widget) =>
+            widget is IconButton &&
+            widget.tooltip == 'Corrigir falta de 14/12/2026',
+      );
+      await tester.ensureVisible(action);
+      await tester.pumpAndSettle();
+      await tester.tap(action);
+      await tester.pump();
+      expect(find.text('1 no período selecionado'), findsOneWidget);
+      expect(tester.widget<IconButton>(action).onPressed, isNull);
+      settings.pending.completeError(StateError('storage failed'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 no período selecionado'), findsOneWidget);
+      expect(
+        find.text('Não foi possível corrigir a falta. Tente novamente.'),
+        findsOneWidget,
+      );
+
+      settings.pending = Completer<void>();
+      await tester.tap(action);
+      await tester.pump();
+      settings.pending.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('0 no período selecionado'), findsOneWidget);
+      expect(find.text('Falta removida.'), findsOneWidget);
+      expect(action, findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  });
+}
+
+class _AttendanceSettings extends AppSettings {
+  Completer<void> pending = Completer<void>();
+  bool absent = true;
+
+  @override
+  Future<WorkoutAttendance> workoutAttendance() async =>
+      WorkoutAttendance(decisions: {'2026-12-14': absent});
+
+  @override
+  Future<void> correctWorkoutAttendance(String day) async {
+    expect(day, '2026-12-14');
+    await pending.future;
+    absent = false;
+  }
 }

@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 5
     services:
       postgres:
-        image: postgres:16
+        image: postgres:17
         env:
           POSTGRES_PASSWORD: test-only
           POSTGRES_DB: gymiau_test
@@ -66,6 +66,7 @@ jobs:
             -f supabase/sql/batch_14_01_gymiau_fitness.sql \
             -f supabase/sql/tests/gymiau_fitness_test.sql \
             -f supabase/sql/batch_14_5_01_web_push.sql \
+            -f supabase/sql/batch_21_01_treino_reminder_date.sql \
             -f supabase/sql/tests/miau_treino_web_push_test.sql \
             -f supabase/sql/tests/treino_oauth_fixture.sql \
             -f docs/roadmap/treino-oauth-candidate.sql \
@@ -79,6 +80,38 @@ jobs:
             -f supabase/sql/tests/gymiau_interactions_test.sql \
             -f supabase/sql/tests/gymiau_notices_test.sql
 
+      - name: Verify reminder RPCs through isolated PostgREST
+        env:
+          PGPASSWORD: test-only
+          PG_CONTAINER_ID: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          # Only the disposable PG17 job service. Never load production env.
+          psql -X -v ON_ERROR_STOP=1 -h localhost -U postgres -d gymiau_test <<'SQL'
+          CREATE ROLE authenticator LOGIN NOINHERIT PASSWORD 'fixture-only-password';
+          GRANT anon, authenticated, service_role TO authenticator;
+          ALTER ROLE service_role BYPASSRLS;
+          SQL
+          export PGRST_JWT_SECRET="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+          network="$(docker inspect --format '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{end}}' "$PG_CONTAINER_ID")"
+          [[ "$network" == github_network_* ]]
+          container="miau-postgrest-fixture"
+          trap 'docker rm -f "$container" >/dev/null 2>&1 || true' EXIT
+          docker run --rm -d --name "$container" --network "$network" \
+            -p 127.0.0.1:3000:3000 -p 127.0.0.1:3001:3001 \
+            -e PGRST_DB_URI=postgres://authenticator:fixture-only-password@postgres:5432/gymiau_test \
+            -e PGRST_DB_SCHEMAS=public -e PGRST_DB_ANON_ROLE=anon \
+            -e PGRST_JWT_SECRET -e PGRST_SERVER_HOST=0.0.0.0 -e PGRST_ADMIN_SERVER_HOST=0.0.0.0 -e PGRST_ADMIN_SERVER_PORT=3001 \
+            ghcr.io/postgrest/postgrest:v16.8@sha256:5098cf05ce4a0fbbccff855f8d3c05238187db1698267e5d8af0281e24533337
+          ready=false
+          for attempt in {1..30}; do
+            if curl --fail --silent --max-time 2 http://127.0.0.1:3001/ready >/dev/null; then ready=true; break; fi
+            sleep 1
+          done
+          [[ "$ready" == true ]]
+          psql -X -v ON_ERROR_STOP=1 -h localhost -U postgres -d gymiau_test -c "NOTIFY pgrst, 'reload schema';"
+          python3 supabase/sql/tests/treino_reminder_postgrest_fixture.py
+
   push-dispatcher:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -89,4 +122,8 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - run: deno check supabase/functions/gymiau-android-push/index.ts
+      - run: deno check supabase/functions/gymiau-android-push/index.ts supabase/functions/miau-treino-web-push/index.ts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node test/miau_treino_web_push_edge_fixture.mjs

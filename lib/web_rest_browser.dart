@@ -6,9 +6,9 @@ bool get webRestVisible => web.document.visibilityState == 'visible';
 
 /// Safari can restore a suspended page without a new Flutter frame.
 class WebRestLifecycle {
-  WebRestLifecycle(void Function() onVisible) {
+  WebRestLifecycle(void Function() onVisibilityChanged) {
     _listener = ((web.Event event) {
-      if (webRestVisible) onVisible();
+      onVisibilityChanged();
     }).toJS;
     web.document.addEventListener('visibilitychange', _listener);
     web.window.addEventListener('pageshow', _listener);

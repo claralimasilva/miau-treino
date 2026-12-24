@@ -201,6 +201,7 @@ internal class WorkoutStatusNotice(private val context: Context) {
         val command = when (intent.action) {
             SERIES_ACTION -> if (fromBroadcast) setKey.ifEmpty { return null } else return null
             INTENT_PREFIX + "finish" -> if (fromBroadcast) return null else "finish"
+            INTENT_PREFIX + "open" -> if (fromBroadcast) return null else "open"
             SKIP_ACTION -> {
                 if (!fromBroadcast || restDeadline <= System.currentTimeMillis()) return null
                 "rest:$restDeadline"

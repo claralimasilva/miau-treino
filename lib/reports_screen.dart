@@ -1,9 +1,13 @@
+import 'dart:async';
+
+import 'package:clock/clock.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 
+import 'app_settings.dart';
 import 'browser_download.dart';
 
 import 'models.dart';
@@ -12,17 +16,22 @@ import 'performed_set_history.dart';
 import 'performed_set_widgets.dart';
 import 'training_report.dart';
 import 'training_store.dart';
+import 'workout_attendance.dart';
+import 'workout_attendance_web.dart';
 
 class ReportsScreen extends StatefulWidget {
-  const ReportsScreen({required this.store, super.key});
+  const ReportsScreen({required this.store, this.settings, super.key});
 
   final TrainingStore store;
+  final AppSettings? settings;
 
   @override
   State<ReportsScreen> createState() => _ReportsScreenState();
 }
 
-class _ReportsScreenState extends State<ReportsScreen> {
+class _ReportsScreenState extends State<ReportsScreen>
+    with WidgetsBindingObserver {
+  late final AppSettings _settings = widget.settings ?? AppSettings();
   bool _showWorkouts = true;
   TrainingPeriod _period = TrainingPeriod.all;
   int _visibleRecords = 40;
@@ -33,16 +42,102 @@ class _ReportsScreenState extends State<ReportsScreen> {
   TrainingPeriod? _cachedPeriod;
   TrainingReport? _cachedReport;
   WorkoutPlanReport? _cachedPlan;
+  WorkoutAttendance? _attendance;
+  bool _attendanceUnavailable = false;
+  bool _correcting = false;
+  int _visibleAttendance = 10;
+  bool _showAllAttendance = false;
+  int _attendanceRead = 0;
+  late final void Function() _stopAttendanceListener;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _stopAttendanceListener = listenForWebAttendance(_refreshAttendance);
+    unawaited(_refreshAttendance());
+  }
+
+  @override
+  void dispose() {
+    _stopAttendanceListener();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_refreshAttendance());
+  }
+
+  Future<void> _refreshAttendance() async {
+    final read = ++_attendanceRead;
+    try {
+      final attendance = await _settings.workoutAttendance();
+      if (!mounted || read != _attendanceRead) return;
+      setState(() {
+        _attendance = attendance;
+        _attendanceUnavailable = false;
+        _cachedReport = null;
+      });
+    } catch (_) {
+      if (mounted && read == _attendanceRead) {
+        setState(() => _attendanceUnavailable = true);
+      }
+    }
+  }
+
+  Future<void> _correctAbsence(String day) async {
+    if (_correcting) return;
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
+    setState(() => _correcting = true);
+    try {
+      await _settings.correctWorkoutAttendance(day);
+      if (!mounted) return;
+      final current = _attendance!;
+      setState(() {
+        _attendance = WorkoutAttendance(
+          plans: current.plans,
+          decisions: {...current.decisions, day: false},
+        );
+        _cachedReport = null;
+      });
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Falta removida.')));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Não foi possível corrigir a falta. Tente novamente.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _correcting = false);
+        unawaited(_refreshAttendance());
+      }
+    }
+  }
 
   TrainingReport _workoutReport() {
     final data = widget.store.data;
-    final now = DateTime.now();
+    final now = clock.now();
     final day = DateUtils.dateOnly(now);
-    if (!identical(data, _cachedData) ||
+    if (_cachedReport == null ||
+        !identical(data, _cachedData) ||
         _cachedDay != day ||
         _cachedPeriod != _period) {
-      _cachedReport = TrainingReport(data, now: now, period: _period);
-      _cachedPlan = WorkoutPlanReport(data);
+      _cachedReport = TrainingReport(
+        data,
+        now: now,
+        period: _period,
+        attendance: _attendance ?? const WorkoutAttendance(),
+      );
+      if (!identical(data, _cachedData)) _cachedPlan = WorkoutPlanReport(data);
       _cachedData = data;
       _cachedDay = day;
       _cachedPeriod = _period;
@@ -63,6 +158,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
       final sets = _showWorkouts
           ? report.setsForExercise(exercise)
           : const <PerformedSetEntry>[];
+      final attendanceDates = _showAllAttendance
+          ? (report.attendanceDays.keys.toList()
+              ..sort((a, b) => b.compareTo(a)))
+          : report.absentDays;
 
       return Scaffold(
         appBar: AppBar(
@@ -73,6 +172,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
             PopupMenuButton<_ReportFile>(
               tooltip: 'Exportar relatório',
               icon: const Icon(Icons.ios_share_rounded),
+              enabled:
+                  !_showWorkouts ||
+                  _attendance != null ||
+                  _attendanceUnavailable,
               onSelected: (file) => _export(context, file, _showWorkouts),
               itemBuilder: (_) => [
                 const PopupMenuItem(
@@ -150,6 +253,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                       _period = period;
                       _visibleRecords = 40;
                       _visibleSets = 40;
+                      _visibleAttendance = 10;
                     });
                   }
                 },
@@ -180,7 +284,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
                       ),
                       const SizedBox(height: 10),
                       Text(
-                        report.period == TrainingPeriod.all
+                        report.period == TrainingPeriod.all &&
+                                report.attendanceDays.isEmpty
                             ? 'Seus relatórios começam no primeiro treino'
                             : 'Nenhum treino neste período',
                         style: TextStyle(
@@ -191,7 +296,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        report.period == TrainingPeriod.all
+                        report.period == TrainingPeriod.all &&
+                                report.attendanceDays.isEmpty
                             ? 'Conclua uma sessão para acompanhar quantos treinos fez e quanto tempo dedicou.'
                             : 'Selecione outro período para ver mais sessões.',
                         style: TextStyle(
@@ -238,6 +344,59 @@ class _ReportsScreenState extends State<ReportsScreen> {
                       ],
                     );
                   },
+                ),
+              ],
+              if (_attendanceUnavailable)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Não foi possível consultar as faltas.'),
+                  trailing: IconButton(
+                    tooltip: 'Tentar consultar faltas novamente',
+                    onPressed: _refreshAttendance,
+                    icon: const Icon(Icons.refresh),
+                  ),
+                )
+              else if (_attendance != null) ...[
+                const SizedBox(height: 14),
+                _ReportPanel(
+                  title: 'Faltas em dias planejados',
+                  caption: '${report.absentDays.length} no período selecionado',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (report.attendanceDays.isNotEmpty)
+                        FilterChip(
+                          label: const Text('Mostrar treinos e descansos'),
+                          selected: _showAllAttendance,
+                          onSelected: (show) => setState(() {
+                            _showAllAttendance = show;
+                            _visibleAttendance = 10;
+                          }),
+                        ),
+                      for (final day in attendanceDates.take(
+                        _visibleAttendance,
+                      ))
+                        _attendanceRow(
+                          day,
+                          report.attendanceDays[day]!.label,
+                          canCorrect:
+                              report.attendanceDays[day] ==
+                              WorkoutDayStatus.absent,
+                        ),
+                      if (attendanceDates.length > _visibleAttendance)
+                        OutlinedButton(
+                          onPressed: () =>
+                              setState(() => _visibleAttendance += 10),
+                          child: const Text('Ver mais datas'),
+                        ),
+                      for (final day in report.upcomingAbsences)
+                        _attendanceRow(
+                          day,
+                          'Ausência antecipada',
+                          canCorrect: true,
+                        ),
+                    ],
+                  ),
                 ),
               ],
               if (widget.store.data.history.isNotEmpty) ...[
@@ -374,6 +533,22 @@ class _ReportsScreenState extends State<ReportsScreen> {
     },
   );
 
+  Widget _attendanceRow(String day, String status, {required bool canCorrect}) {
+    final date = DateFormat('dd/MM/yyyy').format(parseWorkoutDay(day)!);
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(date),
+      subtitle: Text(status),
+      trailing: !canCorrect
+          ? null
+          : IconButton(
+              tooltip: 'Corrigir falta de $date',
+              icon: const Icon(Icons.undo_rounded),
+              onPressed: _correcting ? null : () => _correctAbsence(day),
+            ),
+    );
+  }
+
   Future<void> _export(
     BuildContext context,
     _ReportFile file,
@@ -384,6 +559,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
       final key = report.exerciseOptions.containsKey(_exerciseKey)
           ? _exerciseKey
           : null;
+      if (showWorkouts &&
+          _attendanceUnavailable &&
+          (file == _ReportFile.csv || file == _ReportFile.pdf)) {
+        throw StateError('Faltas indisponíveis');
+      }
       final bytes = switch ((showWorkouts, file)) {
         (_, _ReportFile.setCsv) => buildSetReportCsv(
           report.setsForExercise(key),

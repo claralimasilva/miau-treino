@@ -4,14 +4,17 @@ import 'package:clock/clock.dart';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:miau_treino/active_session.dart';
+import 'package:miau_treino/active_workout_indicator.dart';
 import 'package:miau_treino/main.dart';
 import 'package:miau_treino/models.dart';
 import 'package:miau_treino/performed_set_history.dart';
 import 'package:miau_treino/training_store.dart';
+import 'package:miau_treino/workout_screen_awake.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/backup_pwa_host_stub.dart'
@@ -36,6 +39,7 @@ Future<SharedPreferences> _prefs() => SharedPreferences.getInstance();
 Future<void> _openApp(
   WidgetTester tester, {
   ActiveSession? saved,
+  TrainingData? data,
   String? savedRaw,
   bool? notificationsEnabled = false,
 }) async {
@@ -45,6 +49,7 @@ Future<void> _openApp(
     if (notificationsEnabled != null)
       'miau_notifications_enabled': notificationsEnabled,
     'miau_automatic_updates_enabled': false,
+    if (data != null) 'miau_treino_data_v1': data.encode(),
     if (saved != null || savedRaw != null)
       TrainingStore.activeSessionKey: savedRaw ?? saved!.encode(),
   });
@@ -181,6 +186,7 @@ void main() {
   ) async {
     final started = DateTime.now().subtract(const Duration(minutes: 2));
     final restEnd = DateTime.now().add(const Duration(minutes: 1));
+    final exercise = _workout.exercises[1];
     final session = ActiveSession(
       id: 'legacy-upgrade',
       workout: _workout,
@@ -190,8 +196,20 @@ void main() {
       lastActivity: started.add(const Duration(minutes: 1)),
       restEndsAt: restEnd,
       restNotificationId: 'rest-legacy',
+      performedSets: [
+        PerformedSet(
+          exerciseId: exercise.id,
+          name: exercise.name,
+          focus: exercise.focus,
+          ordinal: 1,
+          timed: false,
+          weight: 8.5,
+          reps: 6,
+        ),
+      ],
     );
     final legacy = jsonDecode(session.encode()) as Map<String, dynamic>;
+    legacy['version'] = 1;
     legacy.remove('restDeadlineMs');
     legacy['widget'] = {'deadline': restEnd.millisecondsSinceEpoch};
     await _openApp(tester, savedRaw: jsonEncode(legacy));
@@ -202,9 +220,13 @@ void main() {
     final prefs = await _prefs();
     final raw = prefs.getString(TrainingStore.activeSessionKey)!;
     final stored = jsonDecode(raw) as Map<String, dynamic>;
+    expect(stored['version'], 2);
     expect(stored.containsKey('widget'), isFalse);
     expect(stored['restDeadlineMs'], restEnd.millisecondsSinceEpoch);
-    expect(ActiveSession.tryDecode(raw)!.completed, [3, 1, 0]);
+    final restored = ActiveSession.tryDecode(raw)!;
+    expect(restored.completed, [3, 1, 0]);
+    final set = restored.performedSets!.single;
+    expect((set.weight, set.reps, set.measured), (8.5, 6, false));
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -404,8 +426,14 @@ void main() {
       await tester.pumpAndSettle();
       final firstAction = keys.last;
       expect(firstAction, isNotEmpty);
+      await tester.tap(find.byTooltip('Minimizar treino'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ActiveWorkoutIndicator), findsOneWidget);
       await notify(firstAction);
       await notify(firstAction);
+      expect(find.byType(ActiveWorkoutIndicator), findsOneWidget);
+      await notify('open');
+      expect(find.byType(ActiveWorkoutIndicator), findsNothing);
       final prefs = await _prefs();
       ActiveSession snapshot() => ActiveSession.tryDecode(
         prefs.getString(TrainingStore.activeSessionKey),
@@ -597,6 +625,120 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets(
+    'treino em paralelo mantém rascunhos e grava cada série uma vez',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(430, 900);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      const exercise = Exercise(
+        id: 'squat',
+        name: 'Agachamento de teste',
+        focus: 'Pernas',
+        sets: 2,
+        weight: 5,
+        reps: 12,
+        restSeconds: 12,
+      );
+      const workout = Workout(
+        id: 'parallel',
+        name: 'Força',
+        exercises: [exercise],
+      );
+      const data = TrainingData(workouts: [workout], history: []);
+      final indicator = find.byType(ActiveWorkoutIndicator);
+      final minimizeButton = find.byTooltip('Minimizar treino');
+
+      Future<void> tap(Finder finder) async {
+        await tester.ensureVisible(finder);
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> minimize() async {
+        await tester.tap(minimizeButton);
+        await tester.pump();
+        await tester.pump();
+        expect(indicator, findsOneWidget);
+      }
+
+      Future<void> enterSet(String load, String reps) async {
+        await tap(find.text('Dados da série'));
+        await tester.enterText(find.byType(TextFormField).at(0), load);
+        await tester.enterText(find.byType(TextFormField).at(1), reps);
+        await tap(find.text('Salvar dados'));
+      }
+
+      List<(int, double?, int?)> values(List<PerformedSet> sets) => [
+        for (final set in sets) (set.ordinal, set.weight, set.reps),
+      ];
+
+      await withClock(tester.binding.clock, () async {
+        await _openApp(tester, data: data);
+        var prefs = await _prefs();
+        ActiveSession snapshot() => ActiveSession.tryDecode(
+          prefs.getString(TrainingStore.activeSessionKey),
+        )!;
+
+        await tap(find.text('Começar treino'));
+        await tap(find.text(exercise.name));
+        await tap(find.text('Iniciar exercício'));
+        await enterSet('12,5', '9');
+
+        final id = snapshot().id;
+        expect(id, isNotNull);
+        await minimize();
+        await tester.tap(find.widgetWithText(NavigationDestination, 'GymCats'));
+        await tester.pump();
+        expect(values(snapshot().setDrafts.values.toList()), [(1, 12.5, 9)]);
+        expect(snapshot().performedSets, isEmpty);
+        expect(_history(prefs), isEmpty);
+        await tap(indicator);
+        expect(find.text('12,5 kg · 9 rep.'), findsOneWidget);
+        await tap(find.text('Concluir série'));
+        expect(values(snapshot().performedSets!), [(1, 12.5, 9)]);
+        expect(snapshot().setDrafts, isEmpty);
+
+        await minimize();
+        await tap(find.widgetWithText(NavigationDestination, 'Histórico'));
+        await tester.pump(const Duration(seconds: 13));
+        await tap(indicator);
+        expect(find.text('Série 2 de 2'), findsOneWidget);
+        await enterSet('0', '7');
+        await minimize();
+        final saved = snapshot();
+        expect(saved.id, id);
+        expect(values(saved.performedSets!), [(1, 12.5, 9)]);
+        expect(values(saved.setDrafts.values.toList()), [(2, 0.0, 7)]);
+
+        // Recreate the app from the snapshot saved while minimized.
+        await tester.pumpWidget(const SizedBox.shrink());
+        await _openApp(tester, saved: saved, data: data);
+        prefs = await _prefs();
+        await tap(kIsWeb ? indicator : find.text('Continuar treino'));
+        expect(find.text('0 kg · 7 rep.'), findsOneWidget);
+
+        await tap(find.text('Concluir treino'));
+        await tap(find.text('Confirmar conclusão'));
+        await tap(find.text('Salvar no histórico'));
+        await tap(find.text('Pular avaliação'));
+
+        final persisted = TrainingData.decode(
+          prefs.getString('miau_treino_data_v1')!,
+        );
+        final record = persisted.history.single;
+        expect(record.id, id);
+        expect(record.completedWorkout, isTrue);
+        expect(values(record.performedSets!), [(1, 12.5, 9), (2, 0.0, 7)]);
+        expect(persisted.workouts.single.exercises.single.weight, 5);
+        expect(persisted.workouts.single.exercises.single.reps, 12);
+        expect(prefs.getString(TrainingStore.activeSessionKey), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    },
+  );
+
   testWidgets('última série registra o tempo do toque anterior ao diálogo', (
     tester,
   ) async {
@@ -676,6 +818,200 @@ void main() {
     await tester.pumpAndSettle();
     expect((await _prefs()).getString(TrainingStore.activeSessionKey), isNull);
   });
+
+  testWidgets(
+    'minimizar mantém sessão e descanso no GymCats e volta ao ponto exato',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 850);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final prefsKey = TrainingStore.activeSessionKey;
+      final indicator = find.byType(ActiveWorkoutIndicator);
+      final minimize = find.byTooltip('Minimizar treino');
+      await withClock(tester.binding.clock, () async {
+        await _openApp(tester);
+        await tester.tap(find.text('Começar treino'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(_workout.exercises.first.name));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Iniciar exercício'));
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.tap(find.text('Concluir série'));
+        await tester.pumpAndSettle();
+        final prefs = await _prefs();
+        final before = ActiveSession.tryDecode(prefs.getString(prefsKey))!;
+        expect(before.restEndsAt, isNotNull);
+
+        await tester.tap(minimize);
+        await tester.pumpAndSettle();
+        expect(indicator, findsOneWidget);
+        await tester.tap(find.widgetWithText(NavigationDestination, 'GymCats'));
+        await tester.pump();
+        final first = find.descendant(
+          of: indicator,
+          matching: find.textContaining('Descanso ·'),
+        );
+        expect(first, findsOneWidget);
+        final timeBefore = tester.widget<Text>(first).data;
+        await tester.pump(const Duration(seconds: 2));
+        expect(tester.widget<Text>(first).data, isNot(timeBefore));
+
+        await tester.tap(indicator);
+        await tester.pumpAndSettle();
+        expect(find.text('Pular descanso'), findsOneWidget);
+        final awakeWrapper = find.byType(WorkoutScreenAwake);
+        final beforeTick = tester.widget(awakeWrapper);
+        await tester.pump(const Duration(seconds: 1));
+        expect(identical(tester.widget(awakeWrapper), beforeTick), isTrue);
+        final after = ActiveSession.tryDecode(prefs.getString(prefsKey))!;
+        expect(after.id, before.id);
+        expect(after.completed, before.completed);
+        expect(after.restEndsAt, before.restEndsAt);
+        expect(after.exerciseIndex, before.exerciseIndex);
+        expect(_history(prefs), isEmpty);
+
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(indicator, findsNothing);
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        await tester.pump();
+        expect(indicator, findsOneWidget);
+        expect(
+          tester
+              .widget<NavigationBar>(find.byType(NavigationBar))
+              .selectedIndex,
+          2,
+        );
+      });
+    },
+  );
+
+  testWidgets(
+    'reabre sessão minimizada com exercício, ficha expandida e progresso salvos',
+    (tester) async {
+      final saved = ActiveSession(
+        id: 'minimized-recovery',
+        workout: _workout,
+        started: DateTime.now().subtract(const Duration(minutes: 2)),
+        completed: const [3, 1, 0],
+        exerciseIndex: 1,
+        showList: false,
+        exerciseExpanded: true,
+      );
+      await _openApp(tester, saved: saved);
+      await tester.tap(
+        kIsWeb
+            ? find.byType(ActiveWorkoutIndicator)
+            : find.text('Continuar treino'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Fechar ficha'), findsOneWidget);
+      expect(find.text('Série 2 de 3'), findsOneWidget);
+      final snapshot = ActiveSession.tryDecode(
+        (await _prefs()).getString(TrainingStore.activeSessionKey),
+      );
+      expect(snapshot?.id, saved.id);
+      expect(snapshot?.exerciseIndex, 1);
+      expect(snapshot?.exerciseExpanded, isTrue);
+    },
+  );
+
+  testWidgets('recupera descanso minimizado e avança sem abrir a sessão', (
+    tester,
+  ) async {
+    await withClock(tester.binding.clock, () async {
+      final now = clock.now();
+      final saved = ActiveSession(
+        id: 'hidden-rest-recovery',
+        workout: _workout,
+        started: now.subtract(const Duration(minutes: 2)),
+        completed: [_workout.exercises.first.completionCount, 0, 0],
+        exerciseIndex: 0,
+        restExerciseId: _workout.exercises.first.id,
+        restEndsAt: now.add(const Duration(seconds: 8)),
+        showList: false,
+      );
+      await _openApp(tester, saved: saved);
+      if (!kIsWeb) {
+        await tester.tap(find.text('Agora não'));
+        await tester.pumpAndSettle();
+      }
+      final indicator = find.byType(ActiveWorkoutIndicator);
+      expect(indicator, findsOneWidget);
+      final rest = find.descendant(
+        of: indicator,
+        matching: find.textContaining('Descanso ·'),
+      );
+      expect(rest, findsOneWidget);
+      final before = tester.widget<Text>(rest).data;
+      await tester.pump(const Duration(seconds: 2));
+      expect(tester.widget<Text>(rest).data, isNot(before));
+      await tester.pump(const Duration(seconds: 8));
+      await tester.pumpAndSettle();
+      final prefs = await _prefs();
+      final snapshot = ActiveSession.tryDecode(
+        prefs.getString(TrainingStore.activeSessionKey),
+      )!;
+      expect(snapshot.id, saved.id);
+      expect(snapshot.exerciseIndex, 1);
+      expect(snapshot.completed, saved.completed);
+      expect(snapshot.restEndsAt, isNull);
+      expect(_history(prefs), isEmpty);
+      expect(indicator, findsOneWidget);
+      expect(find.text('Concluir o treino?'), findsNothing);
+      await tester.tap(indicator);
+      await tester.pumpAndSettle();
+      expect(indicator, findsNothing);
+      expect(find.text(_workout.exercises[1].name), findsWidgets);
+    });
+  });
+
+  testWidgets(
+    'descanso legado encerrado não abre avaliação sobre outras abas',
+    (tester) async {
+      await withClock(tester.binding.clock, () async {
+        final now = clock.now();
+        final saved = ActiveSession(
+          id: 'hidden-legacy-finish',
+          workout: _workout,
+          started: now.subtract(const Duration(minutes: 2)),
+          completed: [
+            for (final exercise in _workout.exercises) exercise.completionCount,
+          ],
+          exerciseIndex: 0,
+          restExerciseId: _workout.exercises.first.id,
+          restEndsAt: now.add(const Duration(seconds: 8)),
+          showList: false,
+        );
+        await _openApp(tester, saved: saved);
+        if (!kIsWeb) {
+          await tester.tap(find.text('Agora não'));
+          await tester.pumpAndSettle();
+        }
+        final indicator = find.byType(ActiveWorkoutIndicator);
+        expect(indicator, findsOneWidget);
+        await tester.pump(const Duration(seconds: 9));
+        await tester.pumpAndSettle();
+        final prefs = await _prefs();
+        final snapshot = ActiveSession.tryDecode(
+          prefs.getString(TrainingStore.activeSessionKey),
+        )!;
+        expect(snapshot.id, saved.id);
+        expect(snapshot.restEndsAt, isNull);
+        expect(snapshot.completed, saved.completed);
+        expect(_history(prefs), isEmpty);
+        expect(indicator, findsOneWidget);
+        expect(find.text('Miau! Seu treino foi muito curtinho.'), findsNothing);
+        expect(find.text('Pular avaliação'), findsNothing);
+        await tester.tap(indicator);
+        await tester.pumpAndSettle();
+        expect(indicator, findsNothing);
+        expect(find.byTooltip('Finalizar treino'), findsOneWidget);
+      });
+    },
+  );
 
   testWidgets('offers to continue an interrupted workout', (tester) async {
     final started = DateTime.now().subtract(const Duration(minutes: 5));

@@ -46,7 +46,7 @@ import 'gymiau_invite.dart';
 import 'exercise_picker.dart';
 import 'workout_rating.dart';
 import 'web_rest.dart';
-import 'web_active_workout_card.dart';
+import 'active_workout_indicator.dart';
 import 'web_push.dart';
 import 'update_dialog.dart';
 import 'training_welcome.dart';
@@ -138,6 +138,11 @@ class _MiauTreinoAppState extends State<MiauTreinoApp> {
       });
     }
     await _store.load();
+    try {
+      await AppSettings().initializeWebAttendance();
+    } catch (_) {
+      // A local settings failure cannot block opening the app.
+    }
     unawaited(_weather.initialize());
   }
 
@@ -274,6 +279,79 @@ class _HomeShellState extends State<HomeShell> {
   bool _gymiauRouteReady = false;
   bool _gymiauRouteBusy = false;
   bool _gymiauRouteQueued = false;
+  final _sessionClock = ValueNotifier<DateTime?>(null);
+  _SessionScreen Function(bool visible)? _session;
+
+  void _attachSession({
+    required Workout workout,
+    required ActiveSession? resume,
+    required WeeklyPlanSnapshot? plan,
+    required bool openExercise,
+    required bool initialVisible,
+  }) {
+    final key = UniqueKey();
+    _sessionClock.value = null;
+    setState(() {
+      _sessionVisible = initialVisible;
+      _session = (visible) => _SessionScreen(
+        key: key,
+        store: widget.store,
+        workout: workout,
+        resume: resume,
+        weeklyPlan: plan,
+        openExercise: openExercise,
+        visible: visible,
+        onMinimize: _minimizeSession,
+        onClose: _closeSession,
+        onReveal: _showSession,
+        clockUpdates: _sessionClock,
+      );
+    });
+  }
+
+  bool _sessionVisible = false;
+
+  void _showSession() {
+    if (mounted && !_sessionVisible) setState(() => _sessionVisible = true);
+  }
+
+  void _minimizeSession() {
+    if (mounted) setState(() => _sessionVisible = false);
+  }
+
+  void _closeSession() {
+    if (!mounted) return;
+    setState(() {
+      _sessionVisible = false;
+      _session = null;
+    });
+    final store = widget.store;
+    // Dispose the old channel handler and clock before allowing a new owner.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      store.workoutRouteActive = false;
+    });
+  }
+
+  void _resumeSession() {
+    if (_session != null) {
+      _showSession();
+      return;
+    }
+    final saved = widget.store.activeSession;
+    if (saved != null) {
+      unawaited(
+        _startWorkout(
+          context,
+          widget.store,
+          saved.workout,
+          resume: saved,
+          openExercise: kIsWeb,
+          home: this,
+        ),
+      );
+    }
+  }
+
   int _tab = 0;
   bool _gymiauVisited = false;
   String? _gymiauInvite;
@@ -475,8 +553,7 @@ class _HomeShellState extends State<HomeShell> {
       if (!mounted || code == null) return;
       setState(() {
         _gymiauInvite = code;
-        if (!widget.store.workoutActive &&
-            ModalRoute.of(context)?.isCurrent == true) {
+        if (!_sessionVisible && ModalRoute.of(context)?.isCurrent == true) {
           _tab = 2;
         }
       });
@@ -489,6 +566,8 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   void dispose() {
+    _sessionClock.dispose();
+    if (_session != null) widget.store.workoutRouteActive = false;
     _cloudTimer?.cancel();
     _gymiauNoticeTimer?.cancel();
     _gymiauInviteLifecycle?.dispose();
@@ -554,16 +633,29 @@ class _HomeShellState extends State<HomeShell> {
 
   Future<void> _runStartup() async {
     if (!mounted) return;
-    if (!kIsWeb && widget.store.activeSession != null) {
-      final session = widget.store.activeSession!;
-      // Session recovery must not wait for a native permission dialog.
-      final resumed = await _offerResume(session);
-      if (!mounted) return;
-      if (resumed) {
-        if (!widget.store.shouldAskForName) {
-          unawaited(AppSettings().requestNotificationPermissionAtStartup());
+    final session = widget.store.activeSession;
+    if (session != null) {
+      if (kIsWeb) {
+        await _startWorkout(
+          context,
+          widget.store,
+          session.workout,
+          resume: session,
+          openExercise: true,
+          home: this,
+          initialVisible: false,
+        );
+        if (!mounted) return;
+      } else {
+        // Session recovery must not wait for a native permission dialog.
+        final resumed = await _offerResume(session);
+        if (!mounted) return;
+        if (resumed) {
+          if (!widget.store.shouldAskForName) {
+            unawaited(AppSettings().requestNotificationPermissionAtStartup());
+          }
+          return;
         }
-        return;
       }
     }
     if (widget.store.loadSkippedData) {
@@ -609,6 +701,10 @@ class _HomeShellState extends State<HomeShell> {
         ),
         actions: [
           TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Agora não'),
+          ),
+          TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('Descartar'),
           ),
@@ -620,7 +716,18 @@ class _HomeShellState extends State<HomeShell> {
       ),
     );
     if (!mounted) return false;
-    if (resume != true) {
+    if (resume == null) {
+      await _startWorkout(
+        context,
+        widget.store,
+        session.workout,
+        resume: session,
+        home: this,
+        initialVisible: false,
+      );
+      return true;
+    }
+    if (!resume) {
       if (session.restNotificationId case final id?) {
         unawaited(_cancelRestAlarm(id));
       }
@@ -641,7 +748,13 @@ class _HomeShellState extends State<HomeShell> {
       return false;
     }
     unawaited(
-      _startWorkout(context, widget.store, session.workout, resume: session),
+      _startWorkout(
+        context,
+        widget.store,
+        session.workout,
+        resume: session,
+        home: this,
+      ),
     );
     return true;
   }
@@ -664,17 +777,42 @@ class _HomeShellState extends State<HomeShell> {
         store: widget.store,
         onTrainings: () => setState(() => _tab = 1),
       ),
-      _TrainingsScreen(
-        store: widget.store,
-        onReturnToToday: () {
-          if (mounted) setState(() => _tab = 0);
-        },
-      ),
+      _TrainingsScreen(store: widget.store),
       const SizedBox.shrink(),
       _HistoryScreen(store: widget.store),
       _SettingsScreen(store: widget.store, onReset: _restartAfterReset),
     ];
     final reduceMotion = MediaQuery.of(context).disableAnimations;
+    final session = _session;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Offstage(
+          offstage: _sessionVisible,
+          child: ExcludeFocus(
+            excluding: _sessionVisible,
+            child: TickerMode(
+              enabled: !_sessionVisible,
+              child: _buildHome(pages, reduceMotion),
+            ),
+          ),
+        ),
+        if (session != null)
+          Offstage(
+            offstage: !_sessionVisible,
+            child: ExcludeFocus(
+              excluding: !_sessionVisible,
+              child: TickerMode(
+                enabled: _sessionVisible,
+                child: session(_sessionVisible),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildHome(List<Widget> pages, bool reduceMotion) {
     return Scaffold(
       appBar: AppBar(
         backgroundColor: context.workoutHeader,
@@ -730,7 +868,7 @@ class _HomeShellState extends State<HomeShell> {
                               enabled: _tab == 2,
                               child: GymiauScreen(
                                 store: widget.store,
-                                active: _tab == 2,
+                                active: !_sessionVisible && _tab == 2,
                                 invite: _gymiauInvite,
                                 onInviteUsed: (code) {
                                   if (mounted && _gymiauInvite == code) {
@@ -749,81 +887,78 @@ class _HomeShellState extends State<HomeShell> {
           ),
         ),
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: (value) {
-          if (!widget.store.cloudApplying) setState(() => _tab = value);
-        },
-        labelBehavior:
-            (kIsWeb && MediaQuery.sizeOf(context).width < 360) ||
-                MediaQuery.textScalerOf(context).scale(12) > 18
-            ? NavigationDestinationLabelBehavior.onlyShowSelected
-            : NavigationDestinationLabelBehavior.alwaysShow,
-        destinations: const [
-          NavigationDestination(
-            icon: MiauIcon.navigation(Icons.pets_rounded),
-            selectedIcon: MiauIcon.navigation(
-              Icons.pets_rounded,
-              selected: true,
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (!_sessionVisible)
+            ListenableBuilder(
+              listenable: widget.store,
+              builder: (context, _) {
+                final saved = widget.store.activeSession;
+                if (saved == null) return const SizedBox.shrink();
+                return ActiveWorkoutIndicator(
+                  session: saved,
+                  clockUpdates: _sessionClock,
+                  onResume: _resumeSession,
+                );
+              },
             ),
-            label: 'Hoje',
-          ),
-          NavigationDestination(
-            icon: MiauIcon.navigation(Icons.fitness_center_rounded),
-            selectedIcon: MiauIcon.navigation(
-              Icons.fitness_center_rounded,
-              selected: true,
-            ),
-            label: 'Treinos',
-          ),
-          NavigationDestination(
-            icon: MiauIcon.navigation(Icons.groups_rounded),
-            selectedIcon: MiauIcon.navigation(
-              Icons.groups_rounded,
-              selected: true,
-            ),
-            label: 'GymCats',
-          ),
-          NavigationDestination(
-            icon: MiauIcon.navigation(Icons.calendar_month_rounded),
-            selectedIcon: MiauIcon.navigation(
-              Icons.calendar_month_rounded,
-              selected: true,
-            ),
-            label: 'Histórico',
-          ),
-          NavigationDestination(
-            icon: MiauIcon.navigation(Icons.tune_rounded),
-            selectedIcon: MiauIcon.navigation(
-              Icons.tune_rounded,
-              selected: true,
-            ),
-            label: 'Ajustes',
-          ),
+          _navigationBar(),
         ],
       ),
     );
   }
+
+  Widget _navigationBar() => NavigationBar(
+    selectedIndex: _tab,
+    onDestinationSelected: (value) {
+      if (!widget.store.cloudApplying) setState(() => _tab = value);
+    },
+    labelBehavior:
+        (kIsWeb && MediaQuery.sizeOf(context).width < 360) ||
+            MediaQuery.textScalerOf(context).scale(12) > 18
+        ? NavigationDestinationLabelBehavior.onlyShowSelected
+        : NavigationDestinationLabelBehavior.alwaysShow,
+    destinations: const [
+      NavigationDestination(
+        icon: MiauIcon.navigation(Icons.pets_rounded),
+        selectedIcon: MiauIcon.navigation(Icons.pets_rounded, selected: true),
+        label: 'Hoje',
+      ),
+      NavigationDestination(
+        icon: MiauIcon.navigation(Icons.fitness_center_rounded),
+        selectedIcon: MiauIcon.navigation(
+          Icons.fitness_center_rounded,
+          selected: true,
+        ),
+        label: 'Treinos',
+      ),
+      NavigationDestination(
+        icon: MiauIcon.navigation(Icons.groups_rounded),
+        selectedIcon: MiauIcon.navigation(Icons.groups_rounded, selected: true),
+        label: 'GymCats',
+      ),
+      NavigationDestination(
+        icon: MiauIcon.navigation(Icons.calendar_month_rounded),
+        selectedIcon: MiauIcon.navigation(
+          Icons.calendar_month_rounded,
+          selected: true,
+        ),
+        label: 'Histórico',
+      ),
+      NavigationDestination(
+        icon: MiauIcon.navigation(Icons.tune_rounded),
+        selectedIcon: MiauIcon.navigation(Icons.tune_rounded, selected: true),
+        label: 'Ajustes',
+      ),
+    ],
+  );
 }
 
 class _TodayScreen extends StatelessWidget {
   const _TodayScreen({required this.store, required this.onTrainings});
   final TrainingStore store;
   final VoidCallback onTrainings;
-
-  void _resumeSavedWorkout(BuildContext context) {
-    final active = store.activeSession;
-    if (active == null) return;
-    unawaited(
-      _startWorkout(
-        context,
-        store,
-        active.workout,
-        resume: active,
-        openExercise: true,
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
@@ -853,21 +988,7 @@ class _TodayScreen extends StatelessWidget {
           PwaUpdateNotice(store: store),
           const PwaInstallNotice(),
           const SizedBox(height: 18),
-          if (store.activeSession case final active?)
-            if (kIsWeb)
-              WebActiveWorkoutCard(
-                session: active,
-                onContinue: () => _resumeSavedWorkout(context),
-              )
-            else
-              _InfoCard(
-                icon: Icons.play_circle_outline_rounded,
-                title: 'Retomar treino salvo',
-                message: active.workout.name,
-                action: 'Retomar sessão',
-                onTap: () => _resumeSavedWorkout(context),
-              )
-          else if (workout == null)
+          if (workout == null)
             _InfoCard(
               icon: Icons.fitness_center_rounded,
               title: 'Sua próxima ficha começa aqui',
@@ -1399,9 +1520,8 @@ class _SectionTitle extends StatelessWidget {
 }
 
 class _TrainingsScreen extends StatelessWidget {
-  const _TrainingsScreen({required this.store, required this.onReturnToToday});
+  const _TrainingsScreen({required this.store});
   final TrainingStore store;
-  final VoidCallback onReturnToToday;
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
@@ -1425,12 +1545,7 @@ class _TrainingsScreen extends StatelessWidget {
           (workout) => _WorkoutRow(
             workout: workout,
             onPreview: () => _showWorkoutSheet(context, store, workout),
-            onStart: () => _startWorkout(
-              context,
-              store,
-              workout,
-              onReturnToToday: onReturnToToday,
-            ),
+            onStart: () => _startWorkout(context, store, workout),
             onEdit: () => _showWorkoutEditor(context, store, workout),
             onDelete: () =>
                 unawaited(_confirmDeleteWorkout(context, store, workout)),
@@ -2975,15 +3090,24 @@ Future<void> _startWorkout(
   Workout workout, {
   ActiveSession? resume,
   bool openExercise = false,
-  VoidCallback? onReturnToToday,
+  _HomeShellState? home,
+  bool initialVisible = true,
 }) async {
-  if (store.cloudApplying ||
-      store.workoutRouteActive ||
+  final shell = home ?? context.findAncestorStateOfType<_HomeShellState>();
+  if (shell == null || store.cloudApplying) return;
+  if (store.workoutRouteActive ||
       (store.activeSession != null && resume == null)) {
+    if (shell._session != null &&
+        store.activeSession?.workout.id == workout.id) {
+      shell._showSession();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Já existe um treino em andamento.')),
+      );
+    }
     return;
   }
   store.workoutRouteActive = true;
-  final reduceMotion = MediaQuery.of(context).disableAnimations;
   try {
     WeeklyPlanSnapshot? plan = resume?.weeklyPlan;
     if (resume == null) {
@@ -3018,44 +3142,16 @@ Future<void> _startWorkout(
             groups: groups,
           );
     }
-    if (!context.mounted) return;
-    final returnedHome = await Navigator.of(context).push<bool>(
-      PageRouteBuilder<bool>(
-        pageBuilder: (_, animation, secondaryAnimation) => _SessionScreen(
-          store: store,
-          workout: workout,
-          resume: resume,
-          weeklyPlan: plan,
-          openExercise: openExercise,
-        ),
-        transitionDuration: reduceMotion
-            ? Duration.zero
-            : const Duration(milliseconds: 260),
-        reverseTransitionDuration: reduceMotion
-            ? Duration.zero
-            : const Duration(milliseconds: 220),
-        transitionsBuilder: (_, animation, secondaryAnimation, child) {
-          final curved = CurvedAnimation(
-            parent: animation,
-            curve: Curves.easeOutCubic,
-            reverseCurve: Curves.easeInCubic,
-          );
-          return FadeTransition(
-            opacity: curved,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0, 0.035),
-                end: Offset.zero,
-              ).animate(curved),
-              child: child,
-            ),
-          );
-        },
-      ),
+    if (!shell.mounted) return;
+    shell._attachSession(
+      workout: workout,
+      resume: resume,
+      plan: plan,
+      openExercise: openExercise,
+      initialVisible: initialVisible,
     );
-    if (returnedHome == true && context.mounted) onReturnToToday?.call();
   } finally {
-    store.workoutRouteActive = false;
+    if (shell._session == null) store.workoutRouteActive = false;
   }
 }
 
@@ -3662,12 +3758,23 @@ Future<void> _showPaymentEditor(
 
 class _SessionScreen extends StatefulWidget {
   const _SessionScreen({
+    super.key,
     required this.store,
     required this.workout,
     this.resume,
     this.weeklyPlan,
     this.openExercise = false,
+    required this.visible,
+    required this.onMinimize,
+    required this.onClose,
+    required this.onReveal,
+    required this.clockUpdates,
   });
+  final bool visible;
+  final VoidCallback onMinimize;
+  final VoidCallback onClose;
+  final VoidCallback onReveal;
+  final ValueNotifier<DateTime?> clockUpdates;
   final TrainingStore store;
   final Workout workout;
   final WeeklyPlanSnapshot? weeklyPlan;
@@ -3728,7 +3835,7 @@ class _SessionScreenState extends State<_SessionScreen>
   bool _waitForWorkoutFinish = false;
   DateTime? _lastActivity;
   bool _saveWarningShown = false;
-  bool _returningToToday = false;
+  bool _minimizing = false;
   WebRestLifecycle? _webRestLifecycle;
 
   void _sessionSaveWarning(Object error) {
@@ -3789,6 +3896,11 @@ class _SessionScreenState extends State<_SessionScreen>
         _restRemaining = 1;
         _showList = false;
       }
+      _showList = resume.showList ?? _showList;
+      _showDetails = resume.showDetails;
+      if (resume.exerciseExpanded && !_showList) {
+        _expandedExerciseId = _exercise.id;
+      }
     }
     _elapsedSeconds = ValueNotifier(_elapsedAt(_now()));
     if (_supportsWorkoutNotification) {
@@ -3804,6 +3916,11 @@ class _SessionScreenState extends State<_SessionScreen>
     if (kIsWeb) {
       _webRestLifecycle = WebRestLifecycle(() {
         if (!mounted) return;
+        if (!webRestVisible) {
+          _clock?.cancel();
+          _clock = null;
+          return;
+        }
         _refreshClock();
         _startClock();
       });
@@ -3824,6 +3941,9 @@ class _SessionScreenState extends State<_SessionScreen>
     setDrafts: Map.of(_setDrafts),
     weeklyPlan: widget.weeklyPlan,
     exerciseIndex: _exerciseIndex,
+    showList: _showList,
+    showDetails: _showDetails,
+    exerciseExpanded: _expandedExerciseId == _exercise.id,
     lastActivity: _lastActivity,
     restEndsAt: restOverride ?? _restEndsAt,
     restExerciseId: _restExerciseId,
@@ -3945,19 +4065,22 @@ class _SessionScreenState extends State<_SessionScreen>
   Future<void> _handleWorkoutNotice(MethodCall call) async {
     if (call.method != 'workoutAction' ||
         !mounted ||
-        ModalRoute.of(context)?.isCurrent != true ||
         _finishing ||
         _finished ||
-        _returningToToday ||
+        _minimizing ||
         _sessionOverlay != null ||
         _restExtension != null) {
       return;
     }
     final action = call.arguments;
-    if (action == 'elapsed:${_restEndsAt?.millisecondsSinceEpoch}' &&
+    if (action == 'open') {
+      if (ModalRoute.of(context)?.isCurrent == true) widget.onReveal();
+    } else if (action == 'elapsed:${_restEndsAt?.millisecondsSinceEpoch}' &&
         _restEndsAt != null) {
       _refreshClock();
     } else if (action == 'finish') {
+      if (ModalRoute.of(context)?.isCurrent != true) return;
+      widget.onReveal();
       await _confirmFinish(context, alwaysAsk: true);
       if (mounted && !_finishing && !_finished) {
         _workoutNoticeState = null;
@@ -3979,64 +4102,85 @@ class _SessionScreenState extends State<_SessionScreen>
     }
   }
 
-  Future<void> _returnToToday() async {
+  Future<void> _minimizeWorkout() async {
     if (_finishing ||
         _finished ||
         _sessionOverlay != null ||
-        _returningToToday ||
+        _minimizing ||
         _restExtension != null) {
       return;
     }
-    setState(() => _returningToToday = true);
-    _clock?.cancel();
-    _clock = null;
+    setState(() => _minimizing = true);
     try {
       await widget.store.saveActiveSession(_sessionSnapshot());
-      if (mounted) Navigator.of(context).pop(true);
+      if (!mounted) return;
+      // Keep the transition guard until the hidden widget is mounted.
+      widget.clockUpdates.value = _now();
+      widget.onMinimize();
     } catch (error) {
       if (!mounted) return;
-      setState(() => _returningToToday = false);
+      setState(() => _minimizing = false);
       _sessionSaveWarning(error);
       _refreshClock();
-      _startClock();
     }
   }
 
   void _startClock() {
-    if (_clock != null || _finishing || _finished) return;
-    _clock = Timer.periodic(const Duration(seconds: 1), (_) => _refreshClock());
+    if (_clock != null ||
+        _finishing ||
+        _finished ||
+        (kIsWeb && !webRestVisible)) {
+      return;
+    }
+    switch (WidgetsBinding.instance.lifecycleState) {
+      case AppLifecycleState.paused ||
+          AppLifecycleState.hidden ||
+          AppLifecycleState.detached:
+        return;
+      default:
+        _clock = Timer.periodic(
+          const Duration(seconds: 1),
+          (_) => _refreshClock(),
+        );
+    }
   }
 
   void _refreshClock() {
     if (!mounted ||
         _finishing ||
         _finished ||
-        _returningToToday ||
+        _minimizing ||
         _restExtension != null ||
         (kIsWeb && !webRestVisible)) {
       return;
     }
     final restEndsAt = _restEndsAt;
     final now = _now();
-    _elapsedSeconds.value = _elapsedAt(now);
-    // The two session headers listen independently. Only a rest or timed
-    // exercise needs the rest of the session to rebuild every second.
-    if (restEndsAt == null && _timedDeadlines.isEmpty) return;
-    setState(() {
-      if (restEndsAt == null) return;
-      final remaining = restEndsAt.difference(now);
-      if (remaining > Duration.zero) {
-        final micros = remaining.inMicroseconds;
-        _restRemaining = (micros / Duration.microsecondsPerSecond).ceil();
-      } else {
+    if (restEndsAt != null && restEndsAt.isAfter(now)) {
+      _restRemaining =
+          (restEndsAt.difference(now).inMicroseconds /
+                  Duration.microsecondsPerSecond)
+              .ceil();
+    }
+    if (widget.visible) {
+      _elapsedSeconds.value = _elapsedAt(now);
+    } else {
+      widget.clockUpdates.value = now;
+    }
+    if (restEndsAt != null && !restEndsAt.isAfter(now)) {
+      void finishRest() {
         if (_restingOnCurrent) {
           // Avoid a tap meant for Skip turning into Complete at expiry.
           _blockSetUntil = now.add(const Duration(milliseconds: 650));
         }
         _completeRestProgress();
       }
-    });
-    if (restEndsAt != null && _restEndsAt == null) {
+
+      if (widget.visible) {
+        setState(finishRest);
+      } else {
+        finishRest();
+      }
       _endRestNotification('deliverRestFinished');
       if (kIsWeb) {
         _announceWebRestFinished(restEndsAt, now);
@@ -4081,14 +4225,14 @@ class _SessionScreenState extends State<_SessionScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (_returningToToday) return;
     if (state != AppLifecycleState.resumed) {
       _clock?.cancel();
       _clock = null;
       // Persist the in-app session without yielding it to a native owner.
       if (isAndroidPlatform &&
           state == AppLifecycleState.paused &&
-          _sessionOverlay == null) {
+          _sessionOverlay == null &&
+          !_minimizing) {
         _persist();
       }
       return;
@@ -4097,6 +4241,21 @@ class _SessionScreenState extends State<_SessionScreen>
     _startClock();
     _workoutNoticeState = null;
     _publishWorkoutStatus();
+  }
+
+  @override
+  void didUpdateWidget(covariant _SessionScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.visible != oldWidget.visible) {
+      if (widget.visible) {
+        _elapsedSeconds.value = _elapsedAt(_now());
+      } else {
+        _minimizing = false;
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _refreshClock();
+      });
+    }
   }
 
   @override
@@ -4127,7 +4286,7 @@ class _SessionScreenState extends State<_SessionScreen>
   bool get _sessionActionBlocked =>
       _finished ||
       _finishing ||
-      _returningToToday ||
+      _minimizing ||
       _restExtension != null ||
       _sessionOverlay != null;
   bool get _setTransitionBlocked => _blockSetUntil?.isAfter(_now()) == true;
@@ -4341,7 +4500,7 @@ class _SessionScreenState extends State<_SessionScreen>
     _restRemaining = 0;
     _restExerciseId = null;
     if (_allExercisesDone) {
-      _finished = !_waitForWorkoutFinish;
+      _finished = widget.visible && !_waitForWorkoutFinish;
     } else if (wasCurrent) {
       _advanceAfterRest();
     }
@@ -4499,7 +4658,7 @@ class _SessionScreenState extends State<_SessionScreen>
     if (_finished ||
         _finishing ||
         _restExtension != null ||
-        _returningToToday ||
+        _minimizing ||
         _sessionOverlay != null) {
       return;
     }
@@ -4697,7 +4856,7 @@ class _SessionScreenState extends State<_SessionScreen>
           );
           return;
         }
-        if (mounted) Navigator.pop(context);
+        if (mounted) widget.onClose();
         return;
       }
     }
@@ -4796,7 +4955,7 @@ class _SessionScreenState extends State<_SessionScreen>
     );
     if (!mounted) return;
     await showUnlockedAchievements(context, newAwards);
-    if (mounted) Navigator.pop(context);
+    if (mounted) widget.onClose();
   }
 
   /// Asks how to count a session left open long after the last set.
@@ -4849,14 +5008,32 @@ class _SessionScreenState extends State<_SessionScreen>
     return '$minutes:$seconds';
   }
 
+  void _toggleDetails() {
+    if (_sessionActionBlocked) return;
+    setState(() => _showDetails = !_showDetails);
+    _persist();
+  }
+
+  void _toggleExerciseSheet() {
+    if (_sessionActionBlocked) return;
+    setState(() {
+      _expandedExerciseId = _expandedExerciseId == _exercise.id
+          ? null
+          : _exercise.id;
+    });
+    _persist();
+  }
+
   void _sessionBack() {
-    if (_finishing || _restExtension != null) return;
+    if (_sessionActionBlocked) return;
     if (_showList) {
-      _confirmFinish(context);
+      unawaited(_minimizeWorkout());
     } else if (_expandedExerciseId == _exercise.id) {
       setState(() => _expandedExerciseId = null);
+      _persist();
     } else {
       setState(() => _showList = true);
+      _persist();
     }
   }
 
@@ -4992,7 +5169,9 @@ class _SessionScreenState extends State<_SessionScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Descanso · ${_formatTime(_restRemaining)}'),
+                _clockValue(
+                  () => Text('Descanso · ${_formatTime(_restRemaining)}'),
+                ),
                 if (_restOrigin case final origin?)
                   Text(
                     'Após ${origin.name}',
@@ -5023,9 +5202,10 @@ class _SessionScreenState extends State<_SessionScreen>
     final media = _media;
     final active =
         media != null &&
+        widget.visible &&
         !_showList &&
         !_finished &&
-        !_returningToToday &&
+        !_minimizing &&
         ModalRoute.of(context)?.isActive == true;
     if (media != null && active != _mediaRouteActive) {
       _mediaRouteActive = active;
@@ -5036,7 +5216,7 @@ class _SessionScreenState extends State<_SessionScreen>
       });
     }
     return WorkoutScreenAwake(
-      active: !_finished && !_finishing && !_returningToToday,
+      active: widget.visible && !_finished && !_finishing && !_minimizing,
       child: media == null
           ? _sessionRoute(context)
           : AnimatedBuilder(
@@ -5047,11 +5227,11 @@ class _SessionScreenState extends State<_SessionScreen>
   }
 
   Widget _sessionRoute(BuildContext context) => PopScope(
-    canPop: false,
+    canPop: !widget.visible,
     onPopInvokedWithResult: (didPop, _) {
-      if (!didPop && !_returningToToday) _sessionBack();
+      if (!didPop && widget.visible) _sessionBack();
     },
-    child: _returningToToday
+    child: _minimizing
         ? const Scaffold(body: Center(child: CircularProgressIndicator()))
         : _buildSession(context),
   );
@@ -5063,12 +5243,11 @@ class _SessionScreenState extends State<_SessionScreen>
           leading: BackButton(onPressed: _sessionBack),
           title: Text(_workout.name),
           actions: [
-            if (kIsWeb)
-              IconButton(
-                tooltip: 'Voltar para Hoje sem encerrar',
-                onPressed: _returnToToday,
-                icon: const Icon(Icons.home_outlined),
-              ),
+            IconButton(
+              tooltip: 'Minimizar treino',
+              onPressed: _sessionActionBlocked ? null : _minimizeWorkout,
+              icon: const Icon(Icons.keyboard_arrow_down_rounded),
+            ),
             Padding(
               padding: const EdgeInsets.only(right: 16),
               child: _elapsedClock(),
@@ -5182,16 +5361,15 @@ class _SessionScreenState extends State<_SessionScreen>
           ],
         ),
         actions: [
-          if (kIsWeb)
-            IconButton(
-              tooltip: 'Voltar para Hoje sem encerrar',
-              onPressed: _returnToToday,
-              icon: const Icon(Icons.home_outlined),
-            ),
+          IconButton(
+            tooltip: 'Minimizar treino',
+            onPressed: _sessionActionBlocked ? null : _minimizeWorkout,
+            icon: const Icon(Icons.keyboard_arrow_down_rounded),
+          ),
           IconButton(
             tooltip: 'Detalhes do treino',
             icon: const Icon(Icons.tune_rounded),
-            onPressed: () => setState(() => _showDetails = !_showDetails),
+            onPressed: _toggleDetails,
           ),
           IconButton(
             tooltip: 'Finalizar treino',
@@ -5489,24 +5667,28 @@ class _SessionScreenState extends State<_SessionScreen>
                                                     WrapCrossAlignment.center,
                                                 spacing: 8,
                                                 children: [
-                                                  Text(
-                                                    _formatTime(_restRemaining),
-                                                    style: theme
-                                                        .textTheme
-                                                        .headlineLarge
-                                                        ?.copyWith(
-                                                          color: accent,
-                                                          fontSize: tight
-                                                              ? 32
-                                                              : condensed
-                                                              ? 38
-                                                              : 46,
-                                                          fontWeight:
-                                                              FontWeight.w900,
-                                                          fontFeatures: [
-                                                            const ui.FontFeature.tabularFigures(),
-                                                          ],
-                                                        ),
+                                                  _clockValue(
+                                                    () => Text(
+                                                      _formatTime(
+                                                        _restRemaining,
+                                                      ),
+                                                      style: theme
+                                                          .textTheme
+                                                          .headlineLarge
+                                                          ?.copyWith(
+                                                            color: accent,
+                                                            fontSize: tight
+                                                                ? 32
+                                                                : condensed
+                                                                ? 38
+                                                                : 46,
+                                                            fontWeight:
+                                                                FontWeight.w900,
+                                                            fontFeatures: [
+                                                              const ui.FontFeature.tabularFigures(),
+                                                            ],
+                                                          ),
+                                                    ),
                                                   ),
                                                   OutlinedButton(
                                                     onPressed:
@@ -5553,6 +5735,14 @@ class _SessionScreenState extends State<_SessionScreen>
                                       runSpacing: 8,
                                       children: [
                                         OutlinedButton.icon(
+                                          style: tight
+                                              ? OutlinedButton.styleFrom(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 10,
+                                                      ),
+                                                )
+                                              : null,
                                           onPressed:
                                               resting ||
                                                   _finished ||
@@ -5575,12 +5765,7 @@ class _SessionScreenState extends State<_SessionScreen>
                                                       ),
                                                 )
                                               : null,
-                                          onPressed: () => setState(
-                                            () => _expandedExerciseId =
-                                                sheetExpanded
-                                                ? null
-                                                : exercise.id,
-                                          ),
+                                          onPressed: _toggleExerciseSheet,
                                           icon: const Icon(
                                             Icons.list_alt_rounded,
                                           ),
@@ -5677,11 +5862,16 @@ class _SessionScreenState extends State<_SessionScreen>
     );
   }
 
+  Widget _clockValue(Widget Function() build) => ValueListenableBuilder<int>(
+    valueListenable: _elapsedSeconds,
+    builder: (context, _, _) => build(),
+  );
+
   Widget _buildTimedExercise(
     Exercise exercise, {
     required bool condensed,
     required bool inline,
-  }) {
+  }) => _clockValue(() {
     final deadline = _timedDeadlines[exercise.id];
     final remaining = deadline == null
         ? exercise.durationSeconds
@@ -5728,7 +5918,7 @@ class _SessionScreenState extends State<_SessionScreen>
         if (inline && remaining > 0) Flexible(child: start) else start,
       ],
     );
-  }
+  });
 
   String _exerciseSheetSummary(Exercise exercise) {
     final details = exercise.isTimed
@@ -5743,7 +5933,7 @@ class _SessionScreenState extends State<_SessionScreen>
     BuildContext context, {
     bool alwaysAsk = false,
   }) async {
-    if (_finishing || _sessionOverlay != null || _restExtension != null) return;
+    if (_sessionActionBlocked) return;
     if (!alwaysAsk &&
         _now().difference(_started) < const Duration(minutes: 10)) {
       await _finish();

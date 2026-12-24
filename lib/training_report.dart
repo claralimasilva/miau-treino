@@ -2,6 +2,7 @@ import 'package:intl/intl.dart';
 
 import 'models.dart';
 import 'performed_set_history.dart';
+import 'workout_attendance.dart';
 
 enum TrainingPeriod {
   all('Histórico completo'),
@@ -18,6 +19,7 @@ class TrainingReport {
     TrainingData data, {
     required DateTime now,
     this.period = TrainingPeriod.all,
+    this.attendance = const WorkoutAttendance(),
   }) : today = _day(now),
        records = List.unmodifiable(_recordsInPeriod(data.history, now, period)),
        _history = List.unmodifiable(data.history);
@@ -26,6 +28,44 @@ class TrainingReport {
   final List<WorkoutRecord> _history;
   final DateTime today;
   final TrainingPeriod period;
+  final WorkoutAttendance attendance;
+
+  late final _trainedDays = {
+    for (final record in _history) workoutDayKey(record.date.toLocal()),
+  };
+  late final attendanceDays = Map<String, WorkoutDayStatus>.unmodifiable(
+    attendance.daysThrough(
+      today: today,
+      trainedDays: _trainedDays,
+      from: switch (period) {
+        TrainingPeriod.all => null,
+        TrainingPeriod.week => workoutDayKey(weekStart),
+        TrainingPeriod.month => workoutDayKey(
+          DateTime(today.year, today.month),
+        ),
+      },
+    ),
+  );
+  late final absentDays = List<String>.unmodifiable(
+    attendanceDays.entries
+        .where((entry) => entry.value == WorkoutDayStatus.absent)
+        .map((entry) => entry.key)
+        .toList()
+      ..sort((a, b) => b.compareTo(a)),
+  );
+  late final upcomingAbsences = List<String>.unmodifiable(
+    attendance.decisions.entries
+        .where(
+          (entry) =>
+              entry.value &&
+              attendance.plannedOn(entry.key) != false &&
+              entry.key.compareTo(workoutDayKey(today)) > 0 &&
+              !_trainedDays.contains(entry.key),
+        )
+        .map((entry) => entry.key)
+        .toList()
+      ..sort(),
+  );
 
   late final performedSets = List<PerformedSetEntry>.unmodifiable(
     records.expand(_performedEntries),
@@ -117,14 +157,18 @@ class TrainingReport {
     if (start != null) {
       return '${format.format(start)} a ${format.format(today)}';
     }
-    if (records.isEmpty) return 'Histórico completo (sem sessões)';
-    var first = records.first.date;
-    var last = first;
-    for (final record in records) {
-      if (record.date.isBefore(first)) first = record.date;
-      if (record.date.isAfter(last)) last = record.date;
+    String? first;
+    String? last;
+    final dates = attendanceDays.keys.followedBy(
+      records.map((record) => workoutDayKey(record.date.toLocal())),
+    );
+    for (final date in dates) {
+      if (first == null || date.compareTo(first) < 0) first = date;
+      if (last == null || date.compareTo(last) > 0) last = date;
     }
-    return '${format.format(first.toLocal())} a ${format.format(last.toLocal())}';
+    if (first == null) return 'Histórico completo (sem sessões)';
+    return '${format.format(parseWorkoutDay(first)!)} a '
+        '${format.format(parseWorkoutDay(last!)!)}';
   }
 
   static Iterable<WorkoutRecord> _recordsInPeriod(

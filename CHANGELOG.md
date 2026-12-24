@@ -4,6 +4,17 @@
 - O cronômetro já em uso registra também o tempo parcial. A sessão mantém os dados na retomada e no backup local. Refazer exercício remove as séries e o rascunho daquela tentativa.
 - Consulte “Exercícios realizados” no Histórico. Em Relatórios, filtre as séries por exercício e período e exporte CSV detalhado ou PDF paginado. Valores antigos de origem não confirmada são identificados.
 
+# Treino em paralelo
+
+- Minimize o treino para navegar pelo app, incluindo o GymCats. Toque no indicador de patinha para voltar ao exercício e ao descanso ou cronômetro em andamento.
+- Na lista de exercícios da sessão, Voltar agora minimiza. Finalize pelo controle “Finalizar treino”.
+
+# Lembretes e presença nos treinos
+
+- Use “Não vou hoje” no lembrete de uma hora antes para registrar a falta na data do treino. A ação preserva os próximos lembretes.
+- Relatórios, CSV e PDF contam faltas apenas nas datas planejadas. Mudanças na programação preservam os dias anteriores. Em Relatórios você pode corrigir uma falta.
+- No navegador, a ação depende do suporte a botões em notificações. O lembrete continua abrindo o app nos navegadores sem esse suporte.
+
 # Correções — Notas de atualização
 
 - A atualização mostra as mudanças daquela versão, com as mesmas notas no Android e na web, sem repetir novidades de versões antigas.

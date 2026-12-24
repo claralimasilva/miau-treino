@@ -9,6 +9,7 @@ import 'models.dart';
 import 'performed_set_history.dart';
 import 'training_report.dart';
 import 'workout_rating.dart';
+import 'workout_attendance.dart';
 
 final _date = DateFormat('dd/MM/yyyy');
 final _time = DateFormat('HH:mm');
@@ -40,6 +41,15 @@ Uint8List buildReportCsv(
       '${report.trainedMuscleGroupSummary};;;\r\n',
     );
   }
+  if (report.attendance.plans.isNotEmpty ||
+      report.attendance.decisions.isNotEmpty) {
+    csv.write(
+      '\r\nFaltas em dias planejados;${report.absentDays.length};;;\r\n',
+    );
+    for (final day in report.absentDays) {
+      csv.write('Faltou;${_date.format(parseWorkoutDay(day)!)};;;\r\n');
+    }
+  }
   return Uint8List.fromList(utf8.encode(csv.toString()));
 }
 
@@ -67,7 +77,7 @@ Future<Uint8List> buildReportPdf(
       pageFormat: PdfPageFormat.a4,
       margin: const pw.EdgeInsets.all(34),
       // The table can span many pages because the history has no entry limit.
-      maxPages: report.records.length + 2,
+      maxPages: report.records.length + report.absentDays.length + 2,
       footer: _footer,
       build: (context) => [
         _heading('Treinos realizados', 'Período: ${report.periodLabel}'),
@@ -91,6 +101,17 @@ Future<Uint8List> buildReportPdf(
         pw.Text(
           'Grupos musculares treinados: ${report.trainedMuscleGroupSummary}',
         ),
+        pw.SizedBox(height: 14),
+        pw.Text('Faltas em dias planejados: ${report.absentDays.length}'),
+        if (report.absentDays.isNotEmpty)
+          _detailTable(
+            headers: const ['Data', 'Presença'],
+            rows: [
+              for (final day in report.absentDays)
+                [_date.format(parseWorkoutDay(day)!), 'Faltou'],
+            ],
+            widths: const {},
+          ),
         pw.SizedBox(height: 14),
         _chart('Últimos 7 dias', 'Sessões concluídas por dia', recent),
         pw.SizedBox(height: 16),
