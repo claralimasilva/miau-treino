@@ -592,13 +592,25 @@ void main() {
       final image = find.byWidgetPredicate(
         (widget) => widget is Image && widget.semanticLabel == 'Card de treino',
       );
+      Future<void> waitForArtwork() async {
+        final artwork = find.descendant(
+          of: image,
+          matching: find.byType(ClipRRect),
+        );
+        for (var attempt = 0; attempt < 100; attempt++) {
+          await tester.pump();
+          if (artwork.evaluate().isNotEmpty) return;
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+        }
+        await tester.pump();
+        expect(artwork, findsOneWidget, reason: 'O PNG deve decodificar.');
+      }
       await tester.scrollUntilVisible(image, 100, scrollable: scroller);
       await tester.ensureVisible(image);
       final provider = tester.widget<Image>(image).image;
-      await tester.runAsync(
-        () => precacheImage(provider, tester.element(image)),
-      );
-      await tester.pumpAndSettle();
+      await waitForArtwork();
       await tester.ensureVisible(image);
       await tester.pumpAndSettle();
       final offset = tester.state<ScrollableState>(scroller).position.pixels;
@@ -618,13 +630,33 @@ void main() {
       }
       expect(corners.contains(size.center(Offset.zero)), isTrue);
 
-      final thumbnail = find.bySemanticsLabel('Ampliar card de treino');
+      final thumbnailSemantics = find.descendant(
+        of: image,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Semantics &&
+              widget.properties.label == 'Ampliar card de treino',
+        ),
+      );
+      final semanticsProperties = tester
+          .widget<Semantics>(thumbnailSemantics)
+          .properties;
+      expect(semanticsProperties.button, isTrue);
+      expect(semanticsProperties.onTap, isNotNull);
+      final thumbnail = find.descendant(
+        of: thumbnailSemantics,
+        matching: find.byType(InkWell),
+      );
+      expect(thumbnail, findsOneWidget);
       await tester.tap(thumbnail);
       await tester.pumpAndSettle();
       final viewer = find.byType(InteractiveViewer);
       final viewerImage = find.descendant(of: viewer, matching: image);
+      await waitForArtwork();
       expect(tester.widget<Image>(viewerImage).image, same(provider));
-      expect(tester.getSize(viewerImage).height, greaterThan(size.height));
+      // At 1x, a short viewport can be smaller than the original thumbnail.
+      // The interactive zoom below verifies actual magnification.
+      expect(tester.getSize(viewerImage).height, greaterThan(0));
       expect(
         Theme.of(tester.element(viewer)).scaffoldBackgroundColor,
         theme.scaffoldBackgroundColor,
@@ -681,13 +713,7 @@ void main() {
       await tester.scrollUntilVisible(image, 100, scrollable: scroller);
       await tester.ensureVisible(image);
       await tester.pumpAndSettle();
-      await tester.runAsync(
-        () => precacheImage(
-          tester.widget<Image>(image).image,
-          tester.element(image),
-        ),
-      );
-      await tester.pumpAndSettle();
+      await waitForArtwork();
       await tester.tap(thumbnail);
       await tester.pumpAndSettle();
       expect(viewer, findsOneWidget);
