@@ -1,11 +1,14 @@
 import 'dart:convert';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'platform_support.dart';
 import 'web_push.dart';
+import 'workout_attendance.dart';
+import 'workout_attendance_web.dart';
 
 class TrainingReminder {
   const TrainingReminder(this.minute, this.days);
@@ -49,6 +52,84 @@ class AppSettings {
   static const automaticUpdatesKey = _automaticUpdatesKey;
   static const reminderBackupKey = 'miau_treino_reminder_backup_v1';
 
+  Future<String> webReminderStorageValue(TrainingReminder reminder) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(reminderBackupKey);
+    final current = raw == null
+        ? <String, dynamic>{}
+        : jsonDecode(raw) as Map<String, dynamic>;
+    final previous = current['minute'] as int?;
+    final plans = WorkoutAttendance.fromJson(current).plans;
+    final now = clock.now();
+    final known = current.containsKey('plans') || previous == null
+        ? plans
+        : WorkoutAttendance.revise(
+            plans: plans,
+            now: now,
+            previousMinute: null,
+            minute: previous,
+            days: TrainingReminder.fromJson(current).days,
+          );
+    return jsonEncode({
+      ...reminder.toJson(),
+      'plans': WorkoutAttendance.revise(
+        plans: known,
+        now: now,
+        previousMinute: previous,
+        minute: reminder.minute,
+        days: reminder.days,
+      ),
+    });
+  }
+
+  Future<void> initializeWebAttendance() async {
+    if (!kIsWeb) return;
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(reminderBackupKey);
+    if (raw == null) return;
+    final current = jsonDecode(raw) as Map<String, dynamic>;
+    if (current.containsKey('plans')) return;
+    final reminder = TrainingReminder.fromJson(current);
+    final value = jsonEncode({
+      ...current,
+      'plans': WorkoutAttendance.revise(
+        plans: const {},
+        now: clock.now(),
+        previousMinute: null,
+        minute: reminder.minute,
+        days: reminder.days,
+      ),
+    });
+    if (!await prefs.setString(reminderBackupKey, value)) {
+      throw StateError('Não foi possível salvar o planejamento.');
+    }
+  }
+
+  Future<WorkoutAttendance> workoutAttendance() async {
+    if (kIsWeb) {
+      await initializeWebAttendance();
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(reminderBackupKey);
+      return WorkoutAttendance.fromJson({
+        if (raw != null) ...jsonDecode(raw) as Map<String, dynamic>,
+        'decisions': await webAttendanceDecisions(),
+      });
+    }
+    if (!isAndroidPlatform) return const WorkoutAttendance();
+    final raw = await _channel.invokeMethod<String>('workoutAttendance');
+    return WorkoutAttendance.fromJson(jsonDecode(raw!) as Map<String, dynamic>);
+  }
+
+  Future<void> correctWorkoutAttendance(String day) async {
+    if (kIsWeb) {
+      await correctWebAttendance(day);
+    } else {
+      await _channel.invokeMethod<void>('correctWorkoutAttendance', {
+        'day': day,
+      });
+    }
+  }
+
   Future<TrainingReminder?> backupReminder() async {
     if (isAndroidPlatform) {
       final minute = await workoutReminderTime();
@@ -81,7 +162,10 @@ class AppSettings {
   }
 
   Future<void> clearNativeAppData() async {
-    if (kIsWeb) await stopWebPush();
+    if (kIsWeb) {
+      await stopWebPush();
+      await clearWebAttendance();
+    }
     _resetGeneration++;
     _checkedAtStartup = false;
     try {
@@ -177,8 +261,8 @@ class AppSettings {
       final prefs = await SharedPreferences.getInstance();
       return prefs.setString(
         reminderBackupKey,
-        jsonEncode(
-          TrainingReminder(minuteOfDay, days.toList()..sort()).toJson(),
+        await webReminderStorageValue(
+          TrainingReminder(minuteOfDay, days.toList()..sort()),
         ),
       );
     }

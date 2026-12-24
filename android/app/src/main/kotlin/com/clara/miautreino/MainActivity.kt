@@ -389,6 +389,18 @@ class MainActivity : FlutterActivity() {
                         }
                         result.success(null)
                     }
+                    "workoutAttendance", "correctWorkoutAttendance" -> {
+                        try {
+                            if (call.method == "workoutAttendance") {
+                                result.success(WorkoutReminder.attendance(this))
+                            } else {
+                                WorkoutReminder.correctAttendance(this, requireNotNull(call.argument<String>("day")))
+                                result.success(null)
+                            }
+                        } catch (error: Exception) {
+                            result.error("attendance_failed", error.message, null)
+                        }
+                    }
                     "workoutReminderTime" -> result.success(WorkoutReminder.time(this))
                     "workoutReminderDays" -> result.success(WorkoutReminder.days(this).sorted())
                     "configureWorkoutReminder" -> {
@@ -501,7 +513,7 @@ class MainActivity : FlutterActivity() {
         RestAlarm.clear(this)
         GymiauPushDevice.clear(this)
         GymiauNoticeDelivery.clear(this, reset = true)
-        WorkoutReminder.configure(this, null)
+        WorkoutReminder.reset(this)
         val downloads = getSharedPreferences("miau_updates", Context.MODE_PRIVATE)
         val downloadId = downloads.getLong("download_id", -1L)
         if (downloadId > 0) {

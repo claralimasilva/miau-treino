@@ -3,6 +3,31 @@
   const cacheName = 'miau-treino-push-consent-v1';
   const scope = new URL('./', document.baseURI).href;
   const key = new URL('__push_consent__', scope).href;
+  // Date keys are scoped to this installation. A separate correction key
+  // takes precedence even if a queued notification click arrives afterward.
+  const attendanceCache = 'miau-treino-attendance-v1:' + scope;
+  const attendancePrefix = new URL('__attendance__/', scope).href;
+  window.miauAttendanceDecisions = async () => {
+    if (!('caches' in window)) return '{}';
+    const cache = await caches.open(attendanceCache);
+    const decisions = {};
+    for (const {url} of await cache.keys()) {
+      if (!url.startsWith(attendancePrefix)) continue;
+      const [kind, day] = url.slice(attendancePrefix.length).split('/');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) continue;
+      if (kind === 'corrected') decisions[day] = false;
+      if (kind === 'absent' && !(day in decisions)) decisions[day] = true;
+    }
+    return JSON.stringify(decisions);
+  };
+  window.miauCorrectAttendance = async day => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error('invalid-day');
+    await (await caches.open(attendanceCache))
+      .put(attendancePrefix + 'corrected/' + day, new Response('1'));
+  };
+  window.miauClearAttendance = async () => {
+    if ('caches' in window) await caches.delete(attendanceCache);
+  };
   const supported = () => isSecureContext && 'Notification' in window &&
     'PushManager' in window && 'serviceWorker' in navigator && 'caches' in window;
   async function registration() {
@@ -21,8 +46,12 @@
   navigator.serviceWorker?.addEventListener('message', async event => {
     try {
       const reg = await registration();
-      if (event.source !== reg.active || event.data?.type !== 'GYMIAU_NOTICE_AVAILABLE') return;
-      gymiauNoticeListener?.();
+      if (event.source !== reg.active) return;
+      if (event.data?.type === 'MIAU_ATTENDANCE_CHANGED') {
+        window.dispatchEvent(new Event('miau-attendance-changed'));
+      } else if (event.data?.type === 'GYMIAU_NOTICE_AVAILABLE') {
+        gymiauNoticeListener?.();
+      }
     } catch (_) {}
   });
   window.miauSetGymiauNoticeListener = callback => { gymiauNoticeListener = callback; };
@@ -72,7 +101,7 @@
     if (!await reg.pushManager.getSubscription()) throw new Error('no-subscription');
     if (!/^[0-9a-f-]{36}$/.test(id) || !(Date.parse(expires) > Date.now())) throw new Error('invalid-consent');
     const cache = await caches.open(cacheName);
-    await cache.put(key, new Response(JSON.stringify({id, expires}), {
+    await cache.put(key, new Response(JSON.stringify({id, expires, epoch: crypto.randomUUID()}), {
       headers: {'Content-Type': 'application/json'}
     }));
   };

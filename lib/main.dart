@@ -136,6 +136,11 @@ class _MiauTreinoAppState extends State<MiauTreinoApp> {
       });
     }
     await _store.load();
+    try {
+      await AppSettings().initializeWebAttendance();
+    } catch (_) {
+      // A local settings failure cannot block opening the app.
+    }
     unawaited(_weather.initialize());
   }
 

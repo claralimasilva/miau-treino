@@ -78,6 +78,20 @@ const PUSH_CACHE = 'miau-treino-push-consent-v1';
 const PUSH_KEY = new URL('__push_consent__', BASE).href;
 const PHRASE_KEY = new URL('__last_workout_phrase__', BASE).href;
 const ROTATION_KEY = new URL('__workout_phrase_rotation_v2__', BASE).href;
+const ATTENDANCE_CACHE = 'miau-treino-attendance-v1:' + BASE.href;
+const attendanceKey = (kind, day) => new URL('__attendance__/' + kind + '/' + day, BASE).href;
+const SKIP_WORKOUT_DAY = 'skip-workout-day';
+const reminderTag = day => 'miau-treino-reminder' + (day ? ':' + day : '');
+function isWorkoutDay(day) {
+  if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
+  const instant = new Date(day + 'T00:00:00Z');
+  return Number.isFinite(instant.getTime()) && instant.toISOString().slice(0, 10) === day;
+}
+async function reminderConsent(id, cache) {
+  const response = await cache.match(PUSH_KEY);
+  const consent = response ? await response.json() : null;
+  return consent?.id === id && Date.parse(consent.expires) > Date.now() ? consent : null;
+}
 const REMINDER_PHRASES = [
   'Seu horário habitual de treino está chegando.',
   'Miau! Separe sua água, o treino está chegando.',
@@ -98,9 +112,16 @@ function handleReminderPush(event) {
       const data = event.data?.json();
       if (data?.kind !== 'miau-treino-reminder' || typeof data.id !== 'string') return;
       const cache = await caches.open(PUSH_CACHE);
-      const response = await cache.match(PUSH_KEY);
-      const consent = response ? await response.json() : null;
-      if (!consent || consent.id !== data.id || !(Date.parse(consent.expires) > Date.now())) return;
+      const consent = await reminderConsent(data.id, cache);
+      if (!consent) return;
+      const day = isWorkoutDay(data.workoutDay) ? data.workoutDay : null;
+      let canSkip = false;
+      if (day) {
+        const attendance = await caches.open(ATTENDANCE_CACHE);
+        if (await attendance.match(attendanceKey('absent', day))) return;
+        canSkip = self.Notification?.maxActions > 0 &&
+          !await attendance.match(attendanceKey('corrected', day));
+      }
       let state = phraseRotation;
       let last = null;
       if (!state) {
@@ -136,15 +157,53 @@ function handleReminderPush(event) {
       await self.registration.showNotification('Miau Treino', {
         body,
         icon: new URL('icons/Icon-192.png', BASE).href,
-        tag: 'miau-treino-reminder',
-        data: {kind: 'miau-treino-reminder'}
+        tag: reminderTag(day),
+        data: {kind: 'miau-treino-reminder', id: data.id, epoch: consent.epoch, day, actionExpiry: Date.now() + 26 * 3600000},
+        ...(canSkip ? {actions: [{action: SKIP_WORKOUT_DAY, title: 'Não vou hoje'}]} : {})
       });
     } catch (_) { /* Invalid, revoked or expired messages are ignored. */ }
   });
   event.waitUntil(pushQueue);
 }
 function handleReminderClick(event) {
-  if (event.notification.data?.kind !== 'miau-treino-reminder') return;
+  const data = event.notification.data;
+  if (data?.kind !== 'miau-treino-reminder') return;
+  if (event.action === SKIP_WORKOUT_DAY) {
+    if (!isWorkoutDay(data.day) || typeof data.id !== 'string' ||
+        !(Date.now() < data.actionExpiry) || event.notification.tag !== reminderTag(data.day)) return;
+    pushQueue = pushQueue.then(async () => {
+      let changed = false;
+      try {
+        const attendance = await caches.open(ATTENDANCE_CACHE);
+        const consent = await reminderConsent(data.id, await caches.open(PUSH_CACHE));
+        if (!consent || consent.epoch !== data.epoch) return;
+        if (!await attendance.match(attendanceKey('corrected', data.day)) &&
+            !await attendance.match(attendanceKey('absent', data.day))) {
+          await attendance.put(attendanceKey('absent', data.day), new Response('1'));
+          changed = true;
+        }
+      } catch (_) {
+        // Do not dismiss on storage failure. Some platforms close action
+        // notifications automatically, so offer a visible retry there as well.
+        await self.registration.showNotification('Miau Treino', {
+          body: 'Não foi possível salvar a falta. Tente novamente.',
+          tag: reminderTag(data.day),
+          data,
+          actions: [{action: SKIP_WORKOUT_DAY, title: 'Não vou hoje'}]
+        }).catch(() => {});
+        return;
+      }
+      event.notification.close();
+      if (!changed) return;
+      const windows = await self.clients.matchAll({type: 'window'});
+      for (const client of windows.filter(isAppWindow)) {
+        client.postMessage({type: 'MIAU_ATTENDANCE_CHANGED'});
+      }
+    }).catch(() => {});
+    event.waitUntil(pushQueue);
+    return;
+  }
+  if (event.action) return;
   event.notification.close();
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({type: 'window', includeUncontrolled: true});

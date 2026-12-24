@@ -8,6 +8,8 @@ const removed = [];
 let windows = [];
 let skipped = 0;
 let failPhraseWrites = false;
+let failAttendanceWrites = false;
+let attendanceWrites = 0;
 const notifications = [];
 let focused = 0;
 let opened = '';
@@ -21,12 +23,17 @@ const cache = {
     return value instanceof Response ? value.clone() : value;
   },
   put: async (url, response) => {
+    if (url.includes('__attendance__/absent/')) {
+      if (failAttendanceWrites) throw new Error('Storage quota full');
+      attendanceWrites++;
+    }
     if (failPhraseWrites) throw new Error('Storage quota full');
     cached.set(url, response);
   }
 };
 const context = {
   self: {
+    Notification: {maxActions: 1},
     registration: {
       scope: 'https://example.test/miau-treino/',
       showNotification: async (title, options) => notifications.push({title, options})
@@ -161,5 +168,60 @@ const request = (url, {mode = 'cors', method = 'GET', headers = []} = {}) => {
   windows = [{url: 'https://example.test/another-app/'}];
   await click();
   assert.equal(opened, 'https://example.test/miau-treino/');
-  console.log('Offline cache, API isolation and push consent checks passed.');
+  failPhraseWrites = false;
+  const expires = new Date(Date.now() + 3600000).toISOString();
+  cached.set(consentKey, Response.json({id, expires, epoch: 'current'}));
+  const first = {kind: 'miau-treino-reminder', id, workoutDay: '2027-01-01'};
+  const second = {...first, workoutDay: '2027-01-04'};
+  await push(first);
+  const dated = notifications.at(-1).options;
+  assert.equal(dated.actions[0].title, 'Não vou hoje');
+  assert.equal(dated.tag, 'miau-treino-reminder:2027-01-01');
+  let closed = 0;
+  let refreshed = 0;
+  windows = [{url: home, postMessage: data => {
+    assert.equal(data.type, 'MIAU_ATTENDANCE_CHANGED');
+    refreshed++;
+  }}];
+  const skip = async options => {
+    let pending;
+    handlers.notificationclick({
+      action: 'skip-workout-day',
+      notification: {...options, close: () => {closed++;}},
+      waitUntil: value => {pending = value;}
+    });
+    await pending;
+  };
+  failAttendanceWrites = true;
+  await skip(dated);
+  assert.equal(closed, 0);
+  assert.match(notifications.at(-1).options.body, /Tente novamente/);
+  failAttendanceWrites = false;
+  await Promise.all([skip(dated), skip(dated)]);
+  assert.equal(closed, 2);
+  assert.equal(refreshed, 1);
+  assert.equal(attendanceWrites, 1);
+  const saved = 'https://example.test/miau-treino/__attendance__/absent/2027-01-01';
+  assert(cached.has(saved));
+  const beforeDuplicate = notifications.length;
+  await push(first);
+  assert.equal(notifications.length, beforeDuplicate);
+  await push(second);
+  const future = notifications.at(-1).options;
+  assert.equal(future.tag, 'miau-treino-reminder:2027-01-04');
+  const corrected = 'https://example.test/miau-treino/__attendance__/corrected/2027-01-04';
+  cached.set(corrected, new Response('1'));
+  await skip(future);
+  assert.equal(attendanceWrites, 1);
+  await skip({...future, data: {...future.data, actionExpiry: 0}});
+  assert.equal(closed, 3);
+  cached.set(consentKey, Response.json({id, expires, epoch: 'new-session'}));
+  await skip(future);
+  assert.equal(closed, 3);
+  context.self.Notification.maxActions = 0;
+  await push({...first, workoutDay: '2027-01-05'});
+  assert.equal(notifications.at(-1).options.actions, undefined);
+  await push({...first, workoutDay: '2027-02-30'});
+  assert.equal(notifications.at(-1).options.actions, undefined);
+  console.log('Offline cache, push consent and date-scoped reminder actions passed.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

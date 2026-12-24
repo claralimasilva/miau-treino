@@ -386,7 +386,9 @@ class TrainingStore extends ChangeNotifier {
         : await AppSettings().backupReminder();
     final values = <String, Object?>{
       if (reminder != null)
-        AppSettings.reminderBackupKey: jsonEncode(reminder.toJson()),
+        AppSettings.reminderBackupKey: kIsWeb
+            ? await AppSettings().webReminderStorageValue(reminder)
+            : jsonEncode(reminder.toJson()),
       _storageKey: data.encode(),
       _userNameKey: userName,
       _namePromptedKey: namePrompted,

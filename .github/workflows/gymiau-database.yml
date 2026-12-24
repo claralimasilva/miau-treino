@@ -66,6 +66,7 @@ jobs:
             -f supabase/sql/batch_14_01_gymiau_fitness.sql \
             -f supabase/sql/tests/gymiau_fitness_test.sql \
             -f supabase/sql/batch_14_5_01_web_push.sql \
+            -f supabase/sql/batch_21_01_treino_reminder_date.sql \
             -f supabase/sql/tests/miau_treino_web_push_test.sql \
             -f supabase/sql/tests/treino_oauth_fixture.sql \
             -f docs/roadmap/treino-oauth-candidate.sql \
