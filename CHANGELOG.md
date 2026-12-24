@@ -1,3 +1,8 @@
+# Treino em paralelo
+
+- Minimize o treino para navegar pelo app, incluindo o GymCats. Toque no indicador de patinha para voltar ao exercício e ao descanso ou cronômetro em andamento.
+- Na lista de exercícios da sessão, Voltar agora minimiza. Finalize pelo controle “Finalizar treino”.
+
 # Lembretes e presença nos treinos
 
 - Use “Não vou hoje” no lembrete de uma hora antes para registrar a falta na data do treino. A ação preserva os próximos lembretes.
