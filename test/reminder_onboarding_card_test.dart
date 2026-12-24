@@ -46,11 +46,15 @@ void main() {
         hasAccount ? 'Abrir ajustes' : 'Acessar Conta Miau',
       );
       await tester.ensureVisible(action);
-      await tester.tap(action);
+      await tester.pumpAndSettle();
+      expect(action.hitTestable(), findsOneWidget);
+      await tester.tap(action.hitTestable());
       expect(opened, 1);
       final dismiss = find.byTooltip('Dispensar aviso de lembretes');
       await tester.ensureVisible(dismiss);
-      await tester.tap(dismiss);
+      await tester.pumpAndSettle();
+      expect(dismiss.hitTestable(), findsOneWidget);
+      await tester.tap(dismiss.hitTestable());
       await tester.pumpAndSettle();
       expect(find.byType(ReminderOnboardingCard), findsNothing);
       expect(tester.takeException(), isNull);
