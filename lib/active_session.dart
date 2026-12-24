@@ -10,6 +10,9 @@ class ActiveSession {
     required this.started,
     required this.completed,
     required this.exerciseIndex,
+    this.showList,
+    this.showDetails = false,
+    this.exerciseExpanded = false,
     this.id,
     this.performedSets,
     this.weeklyPlan,
@@ -28,6 +31,9 @@ class ActiveSession {
   final DateTime started;
   final List<int> completed;
   final int exerciseIndex;
+  final bool? showList;
+  final bool showDetails;
+  final bool exerciseExpanded;
   final String? id;
   final List<PerformedSet>? performedSets;
   final WeeklyPlanSnapshot? weeklyPlan;
@@ -52,6 +58,9 @@ class ActiveSession {
     'started': started.toIso8601String(),
     'completed': completed,
     'exerciseIndex': exerciseIndex,
+    if (showList != null) 'showList': showList,
+    if (showDetails) 'showDetails': true,
+    if (exerciseExpanded) 'exerciseExpanded': true,
     if (id != null) 'id': id,
     if (performedSets != null)
       'performedSets': performedSets!.map((set) => set.toJson()).toList(),
@@ -140,6 +149,9 @@ class ActiveSession {
         exerciseIndex: index is int && index >= 0 && index < completed.length
             ? index
             : 0,
+        showList: json['showList'] is bool ? json['showList'] as bool : null,
+        showDetails: json['showDetails'] == true,
+        exerciseExpanded: json['exerciseExpanded'] == true,
         performedSets: PerformedSet.read(json['performedSets']),
         weeklyPlan: WeeklyPlanSnapshot.read(json['weeklyPlan']),
         lastActivity: DateTime.tryParse('${json['lastActivity']}'),
