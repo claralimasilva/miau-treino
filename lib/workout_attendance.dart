@@ -50,6 +50,17 @@ class WorkoutAttendance {
       ? input.entries.where((entry) => parseWorkoutDay(entry.key) != null)
       : const [];
 
+  /// Whether this civil date belongs to a known revision; null is unknown
+  /// (for example, a dated reminder from before the first tracked plan).
+  bool? plannedOn(String key) {
+    final date = parseWorkoutDay(key);
+    if (date == null) return null;
+    final revisions = plans.keys.where((day) => day.compareTo(key) <= 0).toList()
+      ..sort();
+    if (revisions.isEmpty) return null;
+    return plans[revisions.last]!.contains(date.weekday);
+  }
+
   /// Change today's plan only while the relevant workout time is still ahead.
   /// Tomorrow is a calendar date, including on 23- or 25-hour days.
   static Map<String, List<int>> revise({
@@ -67,7 +78,14 @@ class WorkoutAttendance {
     final existingDays = existingDates.isEmpty
         ? const <int>[]
         : plans[existingDates.last]!;
+    final tomorrow = workoutDayKey(
+      DateTime.utc(local.year, local.month, local.day + 1),
+    );
+    // Once a change has been deferred to tomorrow, freeze today's schedule
+    // even if the current settings (rather than today's effective settings)
+    // now contain a later workout time.
     final keepsToday =
+        plans.containsKey(tomorrow) ||
         (existingDays.contains(local.weekday) &&
             (previousMinute ?? 1440) <= currentMinute) ||
         (days.contains(local.weekday) && (minute ?? 1440) <= currentMinute);
@@ -86,7 +104,7 @@ class WorkoutAttendance {
         ? null
         : updated[previousKey.last]?.toSet();
     final next = minute == null ? <int>[] : days;
-    if (previous?.length != next.length ||
+    if (keepsToday || previous?.length != next.length ||
         !next.every((day) => previous!.contains(day))) {
       updated[key] = next;
     }
@@ -127,10 +145,12 @@ class WorkoutAttendance {
     for (final MapEntry(:key, :value) in decisions.entries) {
       if (key.compareTo(end) > 0 ||
           from != null && key.compareTo(from) < 0 ||
-          statuses[key] == WorkoutDayStatus.trained) {
+          statuses[key] == WorkoutDayStatus.trained ||
+          plannedOn(key) == false) {
         continue;
       }
-      // Explicit absences come only from a reminder for an actual planned date.
+      // A dated reminder from before the first tracked revision is evidence
+      // of a planned date. Never override a known rest/disabled date.
       if (value) {
         statuses[key] = WorkoutDayStatus.absent;
       } else {

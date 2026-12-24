@@ -159,9 +159,11 @@ assert.equal(calls.at(-1).url.pathname, '/rest/v1/rpc/miau_treino_claim_push_wit
 jobs = [{
   id: registration, endpoint: 'https://web.push.apple.com/test',
   p256dh: 'A'.repeat(87), auth_key: 'B'.repeat(22), workout_day: '2027-01-01',
+  workout_day_end: '2027-01-02T03:00:00Z',
 }];
 const dispatchWithDay = await request('POST', {[cronHeader]: env.MIAU_TREINO_PUSH_CRON_SECRET});
 assert.deepEqual(await dispatchWithDay.json(), {sent: 1, failed: 0});
-assert.deepEqual(delivered, [{kind: 'miau-treino-reminder', id: registration, workoutDay: '2027-01-01'}]);
+assert.deepEqual(delivered, [{kind: 'miau-treino-reminder', id: registration,
+  workoutDay: '2027-01-01', workoutExpiry: '2027-01-02T03:00:00Z'}]);
 
 console.log('Reminder Edge fixture passed: exact origin policy, registration, revocation, authentication and originless cron.');

@@ -138,6 +138,58 @@ void main() {
     },
   );
 
+  test('duas mudanças no mesmo dia não retiram um treino já planejado', () {
+    final first = WorkoutAttendance.revise(
+      plans: const {'2026-12-14': [1, 2]},
+      now: DateTime(2026, 12, 14, 10),
+      previousMinute: 8 * 60,
+      minute: 18 * 60,
+      days: const [1, 2],
+    );
+    expect(first, {'2026-12-14': [1, 2], '2026-12-15': [1, 2]});
+    final second = WorkoutAttendance.revise(
+      plans: first,
+      now: DateTime(2026, 12, 14, 11),
+      previousMinute: 18 * 60,
+      minute: 18 * 60,
+      days: const [3],
+    );
+    expect(second, {'2026-12-14': [1, 2], '2026-12-15': [3]});
+    final attendance = WorkoutAttendance(plans: second);
+    expect(attendance.plannedOn('2026-12-14'), isTrue);
+    expect(attendance.plannedOn('2026-12-15'), isFalse);
+    expect(attendance.daysThrough(
+      today: DateTime(2026, 12, 15), trainedDays: {},
+    )['2026-12-14'], WorkoutDayStatus.absent);
+  });
+
+  test('lembrete obsoleto não transforma descanso em falta', () {
+    const attendance = WorkoutAttendance(
+      plans: {'2026-12-14': [1]},
+      decisions: {
+        '2026-12-14': true,
+        '2026-12-15': true,
+        '2026-12-16': false,
+        '2026-12-17': true,
+      },
+    );
+    final report = TrainingReport(
+      TrainingData(workouts: [], history: []),
+      now: DateTime(2026, 12, 17),
+      attendance: attendance,
+    );
+    expect(report.absentDays, ['2026-12-14']);
+    expect(report.attendanceDays['2026-12-15'], WorkoutDayStatus.rest);
+    expect(report.attendanceDays['2026-12-16'], WorkoutDayStatus.rest);
+    expect(report.attendanceDays['2026-12-17'], isNull);
+    final previous = TrainingReport(
+      TrainingData(workouts: [], history: []),
+      now: DateTime(2026, 12, 16),
+      attendance: attendance,
+    );
+    expect(previous.upcomingAbsences, isEmpty);
+  });
+
   test('dias antes da ativação tardia e de dados antigos não viram falta', () {
     final data = const TrainingData(workouts: [], history: []);
     final plans = WorkoutAttendance.revise(

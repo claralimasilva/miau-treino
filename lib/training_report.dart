@@ -57,6 +57,7 @@ class TrainingReport {
         .where(
           (entry) =>
               entry.value &&
+              attendance.plannedOn(entry.key) != false &&
               entry.key.compareTo(workoutDayKey(today)) > 0 &&
               !_trainedDays.contains(entry.key),
         )

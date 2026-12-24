@@ -8,11 +8,12 @@ import java.time.ZonedDateTime
 internal fun workoutPlanEffectiveDay(
     now: ZonedDateTime, previousMinute: Int?, minute: Int?,
     previousDays: Set<Int>, days: Set<Int>,
+    hasTomorrowRevision: Boolean = false,
 ): LocalDate {
     val current = now.hour * 60 + now.minute
     val day = now.toLocalDate()
     val weekday = day.dayOfWeek.value
-    return if (weekday in previousDays && (previousMinute ?: 1440) <= current ||
+    return if (hasTomorrowRevision || weekday in previousDays && (previousMinute ?: 1440) <= current ||
         weekday in days && (minute ?: 1440) <= current) {
         day.plusDays(1)
     } else {
@@ -41,14 +42,15 @@ internal fun nextWorkoutReminderAt(
 }
 
 
-// A correction is final for an old action. A duplicate may dismiss its own
-// notification again, but only the first successful write confirms an absence.
+// A correction is final for an old action. An already-corrected action must
+// not dismiss a newer notice for that date. Only duplicate absences may dismiss.
 internal fun applyWorkoutSkip(
     previous: Boolean?,
     save: () -> Unit,
     dismiss: () -> Unit,
     confirm: () -> Unit,
 ) {
+    if (previous == false) return
     if (previous == null) save()
     dismiss()
     if (previous == null) confirm()

@@ -115,13 +115,17 @@ function handleReminderPush(event) {
       const consent = await reminderConsent(data.id, cache);
       if (!consent) return;
       const day = isWorkoutDay(data.workoutDay) ? data.workoutDay : null;
+      const expiry = typeof data.workoutExpiry === 'string'
+        ? Date.parse(data.workoutExpiry) : NaN;
+      const validAction = day && Number.isFinite(expiry) &&
+        expiry > Date.now() && expiry - Date.now() <= 28 * 3600000;
       let canSkip = false;
       if (day) {
         try {
           const attendance = await caches.open(ATTENDANCE_CACHE);
-          if (await attendance.match(attendanceKey('absent', day))) return;
-          canSkip = self.Notification?.maxActions > 0 &&
-            !await attendance.match(attendanceKey('corrected', day));
+          const corrected = await attendance.match(attendanceKey('corrected', day));
+          if (!corrected && await attendance.match(attendanceKey('absent', day))) return;
+          canSkip = validAction && self.Notification?.maxActions > 0 && !corrected;
         } catch (_) { /* The reminder can still open the app if attendance storage is unavailable. */ }
       }
       let state = phraseRotation;
@@ -156,11 +160,17 @@ function handleReminderPush(event) {
       try {
         await cache.put(PHRASE_KEY, new Response(body));
       } catch (_) { /* Legacy compatibility must not suppress the notification. */ }
+      const now = new Date(Date.now());
+      const localDay = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'),
+        String(now.getDate()).padStart(2, '0')].join('-');
+      const message = day && day !== localDay
+        ? body + '\nTreino de ' + day.slice(8, 10) + '/' + day.slice(5, 7) + '.'
+        : body;
       await self.registration.showNotification('Miau Treino', {
-        body,
+        body: message,
         icon: new URL('icons/Icon-192.png', BASE).href,
         tag: reminderTag(day),
-        data: {kind: 'miau-treino-reminder', id: data.id, epoch: consent.epoch, day, actionExpiry: Date.now() + 26 * 3600000},
+        data: {kind: 'miau-treino-reminder', id: data.id, epoch: consent.epoch, day, actionExpiry: validAction ? expiry : 0},
         ...(canSkip ? {actions: [{action: SKIP_WORKOUT_DAY, title: 'Não vou hoje'}]} : {})
       });
     } catch (_) { /* Invalid, revoked or expired messages are ignored. */ }
@@ -174,14 +184,20 @@ function handleReminderClick(event) {
     if (!isWorkoutDay(data.day) || typeof data.id !== 'string' ||
         !(Date.now() < data.actionExpiry) || event.notification.tag !== reminderTag(data.day)) return;
     pushQueue = pushQueue.then(async () => {
+      if (!(Date.now() < data.actionExpiry)) return;
       let changed = false;
       try {
         const attendance = await caches.open(ATTENDANCE_CACHE);
         const consent = await reminderConsent(data.id, await caches.open(PUSH_CACHE));
-        if (!consent || consent.epoch !== data.epoch) return;
-        if (!await attendance.match(attendanceKey('corrected', data.day)) &&
-            !await attendance.match(attendanceKey('absent', data.day))) {
+        if (!consent || consent.epoch !== data.epoch ||
+            !(Date.now() < data.actionExpiry) ||
+            await attendance.match(attendanceKey('corrected', data.day))) return;
+        if (!await attendance.match(attendanceKey('absent', data.day))) {
+          // A correction from an open app can race this queued worker action.
+          if (await attendance.match(attendanceKey('corrected', data.day)) ||
+              !(Date.now() < data.actionExpiry)) return;
           await attendance.put(attendanceKey('absent', data.day), new Response('1'));
+          if (await attendance.match(attendanceKey('corrected', data.day))) return;
           changed = true;
         }
       } catch (_) {

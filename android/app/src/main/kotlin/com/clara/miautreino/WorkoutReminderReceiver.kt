@@ -69,6 +69,9 @@ internal object WorkoutReminder {
     fun configure(context: Context, minuteOfDay: Int?, days: Set<Int> = days(context)) {
         val prefs = preferences(context)
         val previousMinute = time(context)
+        val previousDays = WorkoutReminder.days(context)
+        val changed = previousMinute != minuteOfDay ||
+            (minuteOfDay != null && previousDays != days)
         val plans = JSONObject(prefs.getString(PLANS, "{}")!!)
         val now = ZonedDateTime.now()
         if (!prefs.contains(PLANS) && previousMinute != null) {
@@ -76,9 +79,11 @@ internal object WorkoutReminder {
         }
         revisePlan(plans, now, previousMinute, minuteOfDay, days)
         val editor = prefs.edit().putString(PLANS, plans.toString())
+        if (changed) editor.putString("action_epoch", UUID.randomUUID().toString())
         if (minuteOfDay != null) {
             check(editor.putInt(MINUTE_OF_DAY, minuteOfDay)
                 .putStringSet("days", days.map { it.toString() }.toSet()).commit())
+            if (changed) cancelDisplayedReminders(context)
             reschedule(context)
             return
         }
@@ -94,6 +99,10 @@ internal object WorkoutReminder {
             alarm.cancel(pending)
             pending.cancel()
         }
+        cancelDisplayedReminders(context)
+    }
+
+    private fun cancelDisplayedReminders(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.cancel(NOTIFICATION_ID)
         manager.activeNotifications.filter { it.id == NOTIFICATION_ID && it.tag?.startsWith(TAG_PREFIX) == true }
@@ -107,11 +116,15 @@ internal object WorkoutReminder {
         val existing = keys.filter { it <= now.toLocalDate().toString() }.maxOrNull()
             ?.let { plans.getJSONArray(it) }
         val existingDays = (0 until (existing?.length() ?: 0)).map { existing!!.getInt(it) }.toSet()
-        val day = workoutPlanEffectiveDay(now, previous, minute, existingDays, days).toString()
+        val tomorrow = now.toLocalDate().plusDays(1).toString()
+        val day = workoutPlanEffectiveDay(
+            now, previous, minute, existingDays, days, plans.has(tomorrow),
+        ).toString()
         keys.filter { it >= day }.forEach { plans.remove(it) }
         val current = keys.filter { it < day }.maxOrNull()?.let { plans.getJSONArray(it).toString() }
         val next = JSONArray(if (minute == null) emptyList() else days.sorted())
-        if (current != next.toString()) plans.put(day, next)
+        // Keep the frozen-today marker even when only the time changed.
+        if (day == tomorrow || current != next.toString()) plans.put(day, next)
     }
 
     private fun initializeAttendance(context: Context) {
@@ -159,15 +172,25 @@ internal object WorkoutReminder {
         }
     }
 
+    private fun plannedOn(prefs: SharedPreferences, day: LocalDate): Boolean? {
+        val plans = JSONObject(prefs.getString(PLANS, "{}")!!)
+        val revision = plans.keys().asSequence()
+            .filter { it <= day.toString() }.maxOrNull() ?: return null
+        val days = plans.getJSONArray(revision)
+        return (0 until days.length()).any { days.getInt(it) == day.dayOfWeek.value }
+    }
+
     fun handleAttendanceAction(context: Context, intent: Intent): Boolean {
         if (intent.action != ACTION_SKIP) return false
         val day = intent.data?.lastPathSegment ?: return true
+        val date = runCatching { LocalDate.parse(day) }.getOrNull() ?: return true
+        if (date.toString() != day) return true
         val expiry = intent.getLongExtra(WORKOUT_DAY_END, 0)
         if (System.currentTimeMillis() >= expiry) return true
         val prefs = preferences(context)
         // A reset invalidates previously issued actions, including queued callbacks.
         val epoch = intent.getStringExtra("epoch") ?: return true
-        if (prefs.getString("action_epoch", null) != epoch) return true
+        if (prefs.getString("action_epoch", null) != epoch || plannedOn(prefs, date) == false) return true
         val manager = context.getSystemService(NotificationManager::class.java)
         try {
             applyWorkoutSkip(
@@ -275,6 +298,10 @@ internal object WorkoutReminder {
         val previous = prefs.getString(LAST_PHRASE, null)
         val used = prefs.getStringSet(USED_PHRASES, null) ?: setOfNotNull(previous)
         val (phrase, nextUsed) = rotateWorkoutPhrase(previous, used)
+        val workoutDate = LocalDate.parse(day)
+        val text = if (workoutDate != LocalDate.now()) {
+            "$phrase\nTreino de ${workoutDate.dayOfMonth.toString().padStart(2, '0')}/${workoutDate.monthValue.toString().padStart(2, '0')}."
+        } else phrase
         // Persist before delivery: a process restart cannot reuse the same phrase.
         prefs.edit().putString(LAST_PHRASE, phrase).putStringSet(USED_PHRASES, nextUsed).commit()
         val currentEpoch = prefs.getString("action_epoch", null)
@@ -296,8 +323,8 @@ internal object WorkoutReminder {
                 .setLargeIcon(MiauNotificationIcon.create(context))
                 .setColor(0xFFD84678.toInt())
                 .setContentTitle("Miau Treino")
-                .setContentText(phrase)
-                .setStyle(Notification.BigTextStyle().bigText(phrase))
+                .setContentText(text)
+                .setStyle(Notification.BigTextStyle().bigText(text))
                 .setContentIntent(tap)
                 .setAutoCancel(true)
                 .setTimeoutAfter((expiry - System.currentTimeMillis()).coerceAtLeast(1))

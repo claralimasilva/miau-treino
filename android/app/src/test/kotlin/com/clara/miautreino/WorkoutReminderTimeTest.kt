@@ -81,6 +81,10 @@ class WorkoutReminderTimeTest {
         val now = at("America/Fortaleza", 14, 18, 0).toInstant().atZone(java.time.ZoneId.of("America/Fortaleza"))
         assertEquals(LocalDate.of(2026, 12, 15), workoutPlanEffectiveDay(now, 18 * 60, 20 * 60, setOf(1), setOf(1)))
         assertEquals(LocalDate.of(2026, 12, 14), workoutPlanEffectiveDay(now, null, 20 * 60, emptySet(), setOf(1)))
+        val laterEdit = at("America/Fortaleza", 14, 11, 0).toInstant().atZone(java.time.ZoneId.of("America/Fortaleza"))
+        assertEquals(LocalDate.of(2026, 12, 15), workoutPlanEffectiveDay(
+            laterEdit, 18 * 60, 18 * 60, setOf(1, 2), setOf(3), true,
+        ))
     }
 
     @Test
@@ -92,7 +96,7 @@ class WorkoutReminderTimeTest {
         applyWorkoutSkip(null, save, dismiss, confirm)
         applyWorkoutSkip(true, save, dismiss, confirm)
         applyWorkoutSkip(false, save, dismiss, confirm)
-        assertEquals(listOf("save", "dismiss", "confirm", "dismiss", "dismiss"), calls)
+        assertEquals(listOf("save", "dismiss", "confirm", "dismiss"), calls)
         calls.clear()
         val outcome = runCatching { applyWorkoutSkip(null, { error("disk full") }, dismiss, confirm) }
         assertEquals(true, outcome.isFailure)

@@ -10,6 +10,7 @@ let skipped = 0;
 let failPhraseWrites = false;
 let failAttendanceWrites = false;
 let attendanceWrites = 0;
+let correctDuringAbsentCheck = null;
 const notifications = [];
 let focused = 0;
 let opened = '';
@@ -19,6 +20,10 @@ const cache = {
     for (const request of requests) cached.set(request.url, { body: request.url });
   },
   match: async url => {
+    if (correctDuringAbsentCheck && url === correctDuringAbsentCheck) {
+      cached.set(url.replace('/absent/', '/corrected/'), new Response('1'));
+      correctDuringAbsentCheck = null;
+    }
     const value = cached.get(url);
     return value instanceof Response ? value.clone() : value;
   },
@@ -31,7 +36,12 @@ const cache = {
     cached.set(url, response);
   }
 };
+let workerNow = Date.now();
+class WorkerDate extends Date {
+  static now() { return workerNow; }
+}
 const context = {
+  Date: WorkerDate,
   self: {
     Notification: {maxActions: 1},
     registration: {
@@ -169,14 +179,18 @@ const request = (url, {mode = 'cors', method = 'GET', headers = []} = {}) => {
   await click();
   assert.equal(opened, 'https://example.test/miau-treino/');
   failPhraseWrites = false;
-  const expires = new Date(Date.now() + 3600000).toISOString();
+  // 23:10 on the preceding civil date in Fortaleza; workout is 00:10.
+  workerNow = Date.parse('2027-01-01T02:10:00Z');
+  const expires = new Date(workerNow + 30 * 86400000).toISOString();
   cached.set(consentKey, Response.json({id, expires, epoch: 'current'}));
-  const first = {kind: 'miau-treino-reminder', id, workoutDay: '2027-01-01'};
-  const second = {...first, workoutDay: '2027-01-04'};
+  const first = {kind: 'miau-treino-reminder', id, workoutDay: '2027-01-01',
+    workoutExpiry: '2027-01-02T03:00:00Z'};
+  const second = {...first, workoutDay: '2027-01-04', workoutExpiry: '2027-01-05T03:00:00Z'};
   await push(first);
   const dated = notifications.at(-1).options;
   assert.equal(dated.actions[0].title, 'Não vou hoje');
   assert.equal(dated.tag, 'miau-treino-reminder:2027-01-01');
+  assert.equal(dated.data.actionExpiry, Date.parse(first.workoutExpiry));
   let closed = 0;
   let refreshed = 0;
   windows = [{url: home, postMessage: data => {
@@ -206,6 +220,21 @@ const request = (url, {mode = 'cors', method = 'GET', headers = []} = {}) => {
   const beforeDuplicate = notifications.length;
   await push(first);
   assert.equal(notifications.length, beforeDuplicate);
+  // A corrected cache entry takes precedence over the old absence marker.
+  const correctedFirst = 'https://example.test/miau-treino/__attendance__/corrected/2027-01-01';
+  cached.set(correctedFirst, new Response('1'));
+  await push(first);
+  assert.equal(notifications.length, beforeDuplicate + 1);
+  assert.equal(notifications.at(-1).options.actions, undefined);
+  await skip(dated);
+  assert.equal(closed, 2);
+  workerNow = Date.parse(first.workoutExpiry);
+  await skip(dated);
+  assert.equal(closed, 2);
+  workerNow = Date.parse('2027-01-04T02:10:00Z');
+  // Missing expiry from an older Edge deployment must not expose an action.
+  await push({...second, workoutExpiry: undefined});
+  assert.equal(notifications.at(-1).options.actions, undefined);
   await push(second);
   const future = notifications.at(-1).options;
   assert.equal(future.tag, 'miau-treino-reminder:2027-01-04');
@@ -214,12 +243,30 @@ const request = (url, {mode = 'cors', method = 'GET', headers = []} = {}) => {
   await skip(future);
   assert.equal(attendanceWrites, 1);
   await skip({...future, data: {...future.data, actionExpiry: 0}});
-  assert.equal(closed, 3);
+  assert.equal(closed, 2);
   cached.set(consentKey, Response.json({id, expires, epoch: 'new-session'}));
   await skip(future);
-  assert.equal(closed, 3);
+  assert.equal(closed, 2);
+  // Correcting concurrently must win even if it happens between reads.
+  workerNow = Date.parse('2027-01-05T02:10:00Z');
+  const third = {...first, workoutDay: '2027-01-05', workoutExpiry: '2027-01-06T03:00:00Z'};
+  await push(third);
+  const racing = notifications.at(-1).options;
+  correctDuringAbsentCheck = 'https://example.test/miau-treino/__attendance__/absent/2027-01-05';
+  await skip(racing);
+  assert.equal(attendanceWrites, 1);
+  assert.equal(closed, 2);
+  workerNow = Date.parse('2027-01-06T02:10:00Z');
+  const fourth = {...first, workoutDay: '2027-01-06', workoutExpiry: '2027-01-07T03:00:00Z'};
+  await push(fourth);
+  const elapsed = notifications.at(-1).options;
+  assert.equal(elapsed.actions[0].title, 'Não vou hoje');
+  workerNow = Date.parse(fourth.workoutExpiry);
+  await skip(elapsed);
+  assert.equal(attendanceWrites, 1);
+  assert.equal(closed, 2);
   context.self.Notification.maxActions = 0;
-  await push({...first, workoutDay: '2027-01-05'});
+  await push({...first, workoutDay: '2027-01-07'});
   assert.equal(notifications.at(-1).options.actions, undefined);
   await push({...first, workoutDay: '2027-02-30'});
   assert.equal(notifications.at(-1).options.actions, undefined);
