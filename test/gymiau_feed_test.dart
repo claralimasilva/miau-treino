@@ -580,7 +580,14 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final scroller = find.byType(Scrollable);
+      final scroller = find.descendant(
+        of: find.byKey(const PageStorageKey((user, draft, 0))),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable && widget.axisDirection == AxisDirection.down,
+        ),
+      );
+      expect(scroller, findsOneWidget);
       final image = find.byWidgetPredicate(
         (widget) => widget is Image && widget.semanticLabel == 'Card de treino',
       );
