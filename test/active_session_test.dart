@@ -649,6 +649,107 @@ void main() {
     },
   );
 
+  testWidgets(
+    'recupera descanso minimizado e avança sem abrir a sessão',
+    (tester) async {
+      await withClock(tester.binding.clock, () async {
+        final now = clock.now();
+        final saved = ActiveSession(
+          id: 'hidden-rest-recovery',
+          workout: _workout,
+          started: now.subtract(const Duration(minutes: 2)),
+          completed: [
+            _workout.exercises.first.completionCount,
+            0,
+            0,
+          ],
+          exerciseIndex: 0,
+          restExerciseId: _workout.exercises.first.id,
+          restEndsAt: now.add(const Duration(seconds: 8)),
+          showList: false,
+        );
+        await _openApp(tester, saved: saved);
+        if (!kIsWeb) {
+          await tester.tap(find.text('Agora não'));
+          await tester.pumpAndSettle();
+        }
+        final indicator = find.byType(ActiveWorkoutIndicator);
+        expect(indicator, findsOneWidget);
+        final rest = find.descendant(
+          of: indicator,
+          matching: find.textContaining('Descanso ·'),
+        );
+        expect(rest, findsOneWidget);
+        final before = tester.widget<Text>(rest).data;
+        await tester.pump(const Duration(seconds: 2));
+        expect(tester.widget<Text>(rest).data, isNot(before));
+        await tester.pump(const Duration(seconds: 8));
+        await tester.pumpAndSettle();
+        final prefs = await _prefs();
+        final snapshot = ActiveSession.tryDecode(
+          prefs.getString(TrainingStore.activeSessionKey),
+        )!;
+        expect(snapshot.id, saved.id);
+        expect(snapshot.exerciseIndex, 1);
+        expect(snapshot.completed, saved.completed);
+        expect(snapshot.restEndsAt, isNull);
+        expect(_history(prefs), isEmpty);
+        expect(indicator, findsOneWidget);
+        expect(find.text('Concluir o treino?'), findsNothing);
+        await tester.tap(indicator);
+        await tester.pumpAndSettle();
+        expect(indicator, findsNothing);
+        expect(find.text(_workout.exercises[1].name), findsWidgets);
+      });
+    },
+  );
+
+  testWidgets(
+    'descanso legado encerrado não abre avaliação sobre outras abas',
+    (tester) async {
+      await withClock(tester.binding.clock, () async {
+        final now = clock.now();
+        final saved = ActiveSession(
+          id: 'hidden-legacy-finish',
+          workout: _workout,
+          started: now.subtract(const Duration(minutes: 2)),
+          completed: [
+            for (final exercise in _workout.exercises)
+              exercise.completionCount,
+          ],
+          exerciseIndex: 0,
+          restExerciseId: _workout.exercises.first.id,
+          restEndsAt: now.add(const Duration(seconds: 8)),
+          showList: false,
+        );
+        await _openApp(tester, saved: saved);
+        if (!kIsWeb) {
+          await tester.tap(find.text('Agora não'));
+          await tester.pumpAndSettle();
+        }
+        final indicator = find.byType(ActiveWorkoutIndicator);
+        expect(indicator, findsOneWidget);
+        await tester.pump(const Duration(seconds: 9));
+        await tester.pumpAndSettle();
+        final prefs = await _prefs();
+        final snapshot = ActiveSession.tryDecode(
+          prefs.getString(TrainingStore.activeSessionKey),
+        )!;
+        expect(snapshot.id, saved.id);
+        expect(snapshot.restEndsAt, isNull);
+        expect(snapshot.completed, saved.completed);
+        expect(_history(prefs), isEmpty);
+        expect(indicator, findsOneWidget);
+        expect(find.text('Miau! Seu treino foi muito curtinho.'), findsNothing);
+        expect(find.text('Pular avaliação'), findsNothing);
+        await tester.tap(indicator);
+        await tester.pumpAndSettle();
+        expect(indicator, findsNothing);
+        expect(find.byTooltip('Finalizar treino'), findsOneWidget);
+      });
+    },
+  );
+
   testWidgets('offers to continue an interrupted workout', (tester) async {
     final started = DateTime.now().subtract(const Duration(minutes: 5));
     await _openApp(tester, saved: _session(started: started));

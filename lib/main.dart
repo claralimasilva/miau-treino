@@ -285,11 +285,12 @@ class _HomeShellState extends State<HomeShell> {
     required ActiveSession? resume,
     required WeeklyPlanSnapshot? plan,
     required bool openExercise,
+    required bool initialVisible,
   }) {
     final key = UniqueKey();
     _sessionClock.value = null;
     setState(() {
-      _sessionVisible = true;
+      _sessionVisible = initialVisible;
       _session = (visible) => _SessionScreen(
         key: key,
         store: widget.store,
@@ -630,16 +631,29 @@ class _HomeShellState extends State<HomeShell> {
 
   Future<void> _runStartup() async {
     if (!mounted) return;
-    if (!kIsWeb && widget.store.activeSession != null) {
-      final session = widget.store.activeSession!;
-      // Session recovery must not wait for a native permission dialog.
-      final resumed = await _offerResume(session);
-      if (!mounted) return;
-      if (resumed) {
-        if (!widget.store.shouldAskForName) {
-          unawaited(AppSettings().requestNotificationPermissionAtStartup());
+    final session = widget.store.activeSession;
+    if (session != null) {
+      if (kIsWeb) {
+        await _startWorkout(
+          context,
+          widget.store,
+          session.workout,
+          resume: session,
+          openExercise: true,
+          home: this,
+          initialVisible: false,
+        );
+        if (!mounted) return;
+      } else {
+        // Session recovery must not wait for a native permission dialog.
+        final resumed = await _offerResume(session);
+        if (!mounted) return;
+        if (resumed) {
+          if (!widget.store.shouldAskForName) {
+            unawaited(AppSettings().requestNotificationPermissionAtStartup());
+          }
+          return;
         }
-        return;
       }
     }
     if (widget.store.loadSkippedData) {
@@ -700,7 +714,17 @@ class _HomeShellState extends State<HomeShell> {
       ),
     );
     if (!mounted) return false;
-    if (resume == null) return true;
+    if (resume == null) {
+      await _startWorkout(
+        context,
+        widget.store,
+        session.workout,
+        resume: session,
+        home: this,
+        initialVisible: false,
+      );
+      return true;
+    }
     if (!resume) {
       if (session.restNotificationId case final id?) {
         unawaited(_cancelRestAlarm(id));
@@ -3059,6 +3083,7 @@ Future<void> _startWorkout(
   ActiveSession? resume,
   bool openExercise = false,
   _HomeShellState? home,
+  bool initialVisible = true,
 }) async {
   final shell = home ?? context.findAncestorStateOfType<_HomeShellState>();
   if (shell == null || store.cloudApplying) return;
@@ -3115,6 +3140,7 @@ Future<void> _startWorkout(
       resume: resume,
       plan: plan,
       openExercise: openExercise,
+      initialVisible: initialVisible,
     );
   } finally {
     if (shell._session == null) store.workoutRouteActive = false;
@@ -4077,10 +4103,9 @@ class _SessionScreenState extends State<_SessionScreen>
     try {
       await widget.store.saveActiveSession(_sessionSnapshot());
       if (!mounted) return;
-      setState(() => _minimizing = false);
+      // Keep the transition guard until the hidden widget is mounted.
       widget.clockUpdates.value = _now();
       widget.onMinimize();
-      _refreshClock();
     } catch (error) {
       if (!mounted) return;
       setState(() => _minimizing = false);
@@ -4210,10 +4235,14 @@ class _SessionScreenState extends State<_SessionScreen>
   @override
   void didUpdateWidget(covariant _SessionScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.visible && !oldWidget.visible) {
-      _elapsedSeconds.value = _elapsedAt(_now());
+    if (widget.visible != oldWidget.visible) {
+      if (widget.visible) {
+        _elapsedSeconds.value = _elapsedAt(_now());
+      } else {
+        _minimizing = false;
+      }
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && widget.visible) _refreshClock();
+        if (mounted) _refreshClock();
       });
     }
   }
