@@ -3,6 +3,7 @@ import 'dart:convert';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -10,6 +11,7 @@ import 'package:image/image.dart' as img;
 import 'package:miau_treino/cloud_client.dart';
 import 'package:miau_treino/gymiau_client.dart';
 import 'package:miau_treino/gymiau_feed.dart';
+import 'package:miau_treino/training_theme.dart';
 
 import 'gymiau_posts_test.dart' show session, user, draft, path;
 
@@ -517,6 +519,179 @@ void main() {
   });
 
   for (final brightness in Brightness.values) {
+    testWidgets('card amplia, fecha e preserva o feed em ${brightness.name}', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 500);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final semantics = tester.ensureSemantics();
+      addTearDown(semantics.dispose);
+
+      final artwork = img.Image(width: 250, height: 400)
+        ..clear(img.ColorRgb8(128, 128, 128));
+      final png = img.encodePng(artwork);
+      var mediaReads = 0;
+      var feedReads = 0;
+      final transport = MockClient((request) async {
+        if (request.url.path.endsWith('gymiau_group_view')) {
+          return groupHeader();
+        }
+        if (request.url.path.contains('/storage/')) {
+          mediaReads++;
+          return http.Response.bytes(png, 200);
+        }
+        feedReads++;
+        return http.Response(
+          jsonEncode({
+            'posts': [
+              {
+                'id': draft,
+                'published_at': '2026-12-16T00:00:00Z',
+                'object_path': path,
+                'caption': 'Treino concluído',
+                'kind': 'workout',
+                'author_name': 'Participante',
+                'mine': false,
+              },
+            ],
+          }),
+          200,
+        );
+      });
+      addTearDown(transport.close);
+      final cloud = MiauCloud(transport, persistSession: false)
+        ..session = session();
+      final theme = trainingTheme(
+        brightness,
+        palette: TrainingPalette.lavender,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: GymiauFeed(
+            user: user,
+            group: const GymiauGroup(id: draft, name: 'Grupo', owner: true),
+            cloud: cloud,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final scroller = find.byType(Scrollable);
+      final image = find.byWidgetPredicate(
+        (widget) => widget is Image && widget.semanticLabel == 'Card de treino',
+      );
+      await tester.scrollUntilVisible(image, 100, scrollable: scroller);
+      await tester.ensureVisible(image);
+      final provider = tester.widget<Image>(image).image;
+      await tester.runAsync(
+        () => precacheImage(provider, tester.element(image)),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(image);
+      await tester.pumpAndSettle();
+      final offset = tester.state<ScrollableState>(scroller).position.pixels;
+      expect(offset, greaterThan(0));
+
+      final clip = find.descendant(of: image, matching: find.byType(ClipRRect));
+      final size = tester.getSize(clip);
+      expect(size.aspectRatio, closeTo(250 / 400, .001));
+      final corners = tester.widget<ClipRRect>(clip).clipper!.getClip(size);
+      for (final point in [
+        const Offset(1, 1),
+        Offset(size.width - 1, 1),
+        Offset(1, size.height - 1),
+        Offset(size.width - 1, size.height - 1),
+      ]) {
+        expect(corners.contains(point), isFalse);
+      }
+      expect(corners.contains(size.center(Offset.zero)), isTrue);
+
+      final thumbnail = find.bySemanticsLabel('Ampliar card de treino');
+      await tester.tap(thumbnail);
+      await tester.pumpAndSettle();
+      final viewer = find.byType(InteractiveViewer);
+      final viewerImage = find.descendant(of: viewer, matching: image);
+      expect(tester.widget<Image>(viewerImage).image, same(provider));
+      expect(tester.getSize(viewerImage).height, greaterThan(size.height));
+      expect(
+        Theme.of(tester.element(viewer)).scaffoldBackgroundColor,
+        theme.scaffoldBackgroundColor,
+      );
+      final transform = tester
+          .widget<InteractiveViewer>(viewer)
+          .transformationController!;
+      await tester.tap(find.byTooltip('Ampliar imagem'));
+      await tester.pumpAndSettle();
+      expect(transform.value.getMaxScaleOnAxis(), closeTo(2, .001));
+      await tester.tap(find.byTooltip('Restaurar zoom'));
+      expect(transform.value.isIdentity(), isTrue);
+      await tester.tap(find.byType(CloseButton));
+      await tester.pumpAndSettle();
+      expect(tester.state<ScrollableState>(scroller).position.pixels, offset);
+
+      await tester.tap(thumbnail);
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(viewer, findsNothing);
+      expect(tester.state<ScrollableState>(scroller).position.pixels, offset);
+
+      await tester.tap(thumbnail);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(viewer, findsNothing);
+
+      await tester.tap(thumbnail);
+      await tester.pumpAndSettle();
+      // A same-account token refresh must not close the viewer.
+      cloud.session = {...session(), 'access_token': 'refreshed-token'};
+      await tester.pumpAndSettle();
+      expect(viewer, findsOneWidget);
+      final activeSession = cloud.session!;
+      // Cover both account switching and logout with the real session setter.
+      cloud.session = brightness == Brightness.light
+          ? {
+              ...session(),
+              'user': {'id': 'another-user'},
+            }
+          : null;
+      await tester.pumpAndSettle();
+      expect(viewer, findsNothing);
+      expect(image, findsNothing);
+      expect(find.text('A conta mudou. Volte ao GymCats.'), findsOneWidget);
+      // Returning to the first account must not resurrect the removed viewer.
+      cloud.session = activeSession;
+      await tester.pumpAndSettle();
+      expect(viewer, findsNothing);
+      // Leave and return within a single frame: the captured revision still
+      // invalidates the viewer permanently.
+      await tester.scrollUntilVisible(image, 100, scrollable: scroller);
+      await tester.ensureVisible(image);
+      await tester.pumpAndSettle();
+      await tester.runAsync(
+        () => precacheImage(
+          tester.widget<Image>(image).image,
+          tester.element(image),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(thumbnail);
+      await tester.pumpAndSettle();
+      expect(viewer, findsOneWidget);
+      cloud.session = null;
+      cloud.session = activeSession;
+      await tester.pumpAndSettle();
+      expect(viewer, findsNothing);
+      expect(mediaReads, 1);
+      expect(feedReads, 1);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('feed accessible in ${brightness.name} at narrow width', (
       tester,
     ) async {

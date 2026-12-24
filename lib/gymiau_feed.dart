@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:intl/intl.dart';
 
 import 'cloud_auto.dart';
@@ -75,6 +77,7 @@ class _GymiauFeedState extends State<GymiauFeed> {
   @override
   void initState() {
     super.initState();
+    _api.cloud.accountRevision.addListener(_onAccountChanged);
     final cached = gymiauFeedViews.peek(_api.cloud, widget.user, _group.id);
     if (cached != null) {
       _group = cached.value.group;
@@ -84,6 +87,16 @@ class _GymiauFeedState extends State<GymiauFeed> {
       _verified = true;
     }
     if (cached == null || !cached.fresh) _load();
+  }
+
+  void _onAccountChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _api.cloud.accountRevision.removeListener(_onAccountChanged);
+    super.dispose();
   }
 
   Future<void> _load({bool append = false}) async {
@@ -805,17 +818,38 @@ class _FeedCardState extends State<_FeedCard> {
           child: Center(child: CircularProgressIndicator()),
         );
       }
-      final image = Image.memory(
-        snapshot.data!,
-        cacheWidth: workout ? null : 1000,
-        fit: BoxFit.contain,
-        semanticLabel: workout ? 'Card de treino' : 'Foto de treino',
-        errorBuilder: (_, error, stackTrace) =>
-            const Center(child: Text('Imagem indisponível. Atualize o feed.')),
+      final provider = ResizeImage.resizeIfNeeded(
+        workout ? null : 1000,
+        null,
+        MemoryImage(snapshot.data!),
       );
-      return widget.detail
-          ? InteractiveViewer(minScale: 1, maxScale: 4, child: image)
-          : image;
+      final label = workout ? 'Card de treino' : 'Foto de treino';
+      return Center(
+        child: _postImage(
+          provider,
+          workout: workout,
+          label: label,
+          onOpen: () {
+            final cloud = widget.api.cloud;
+            final user = widget.user;
+            if (cloud.userId != user) return;
+            final accountRevision = cloud.accountRevision.value;
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                fullscreenDialog: true,
+                builder: (_) => _PostImageViewer(
+                  provider: provider,
+                  workout: workout,
+                  label: label,
+                  cloud: cloud,
+                  user: user,
+                  accountRevision: accountRevision,
+                ),
+              ),
+            );
+          },
+        ),
+      );
     },
   );
 
@@ -903,6 +937,212 @@ class _FeedCardState extends State<_FeedCard> {
   }
 }
 
+Widget _postImage(
+  ImageProvider provider, {
+  required bool workout,
+  required String label,
+  VoidCallback? onOpen,
+}) => Image(
+  image: provider,
+  fit: BoxFit.contain,
+  semanticLabel: label,
+  excludeFromSemantics: onOpen != null,
+  errorBuilder: (_, _, _) =>
+      const Center(child: Text('Imagem indisponível. Atualize o feed.')),
+  frameBuilder: (context, child, frame, _) {
+    if (frame == null) return child;
+    final image = onOpen == null
+        ? child
+        : Semantics(
+            label: 'Ampliar ${label.toLowerCase()}',
+            button: true,
+            onTap: onOpen,
+            child: Stack(
+              children: [
+                child,
+                Positioned.fill(
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: InkWell(
+                      onTap: onOpen,
+                      excludeFromSemantics: true,
+                      mouseCursor: SystemMouseCursors.zoomIn,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+    return workout
+        ? ClipRRect(clipper: const _WorkoutImageCorners(), child: image)
+        : image;
+  },
+);
+
+class _WorkoutImageCorners extends CustomClipper<RRect> {
+  const _WorkoutImageCorners();
+
+  @override
+  RRect getClip(Size size) => RRect.fromRectAndRadius(
+    Offset.zero & size,
+    // Match the artwork's 28 dp radius at its original width of 250 dp.
+    Radius.circular(size.width * 28 / 250),
+  );
+
+  @override
+  bool shouldReclip(_WorkoutImageCorners oldClipper) => false;
+}
+
+class _PostImageViewer extends StatefulWidget {
+  const _PostImageViewer({
+    required this.provider,
+    required this.workout,
+    required this.label,
+    required this.cloud,
+    required this.user,
+    required this.accountRevision,
+  });
+
+  final ImageProvider provider;
+  final bool workout;
+  final String label;
+  final MiauCloud cloud;
+  final String user;
+  final int accountRevision;
+
+  @override
+  State<_PostImageViewer> createState() => _PostImageViewerState();
+}
+
+class _PostImageViewerState extends State<_PostImageViewer>
+    with WidgetsBindingObserver {
+  final _viewportKey = GlobalKey();
+  final _transform = TransformationController();
+  bool _invalidated = false;
+
+  bool get _accountValid =>
+      !_invalidated &&
+      widget.cloud.userId == widget.user &&
+      widget.cloud.accountRevision.value == widget.accountRevision;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    widget.cloud.accountRevision.addListener(_checkAccount);
+    _checkAccount();
+  }
+
+  // A private image is not eligible again if the user switches away and back.
+  void _checkAccount() {
+    if (_accountValid || _invalidated || !mounted) return;
+    setState(() => _invalidated = true);
+    unawaited(widget.provider.evict());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final route = ModalRoute.of(context);
+      if (route != null && route.isActive) {
+        Navigator.of(context).removeRoute(route);
+      }
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _checkAccount();
+  }
+
+  @override
+  void dispose() {
+    widget.cloud.accountRevision.removeListener(_checkAccount);
+    WidgetsBinding.instance.removeObserver(this);
+    _transform.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_accountValid) {
+      return const Scaffold(
+        body: Center(child: Text('A conta mudou. Volte ao GymCats.')),
+      );
+    }
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () =>
+            Navigator.maybePop(context),
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          appBar: AppBar(
+            leading: CloseButton(onPressed: () => Navigator.maybePop(context)),
+            title: Text(widget.label),
+          ),
+          body: SafeArea(
+            child: Column(
+              children: [
+                Expanded(
+                  child: InteractiveViewer(
+                    key: _viewportKey,
+                    transformationController: _transform,
+                    minScale: 1,
+                    maxScale: 4,
+                    trackpadScrollCausesScale: true,
+                    child: SizedBox.expand(
+                      child: Center(
+                        child: _postImage(
+                          widget.provider,
+                          workout: widget.workout,
+                          label: widget.label,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    IconButton(
+                      tooltip: 'Restaurar zoom',
+                      onPressed: () {
+                        if (!_accountValid) {
+                          _checkAccount();
+                          return;
+                        }
+                        _transform.value = Matrix4.identity();
+                      },
+                      icon: const Icon(Icons.zoom_out_rounded),
+                    ),
+                    IconButton(
+                      tooltip: 'Ampliar imagem',
+                      onPressed: _zoomIn,
+                      icon: const Icon(Icons.zoom_in_rounded),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _zoomIn() {
+    if (!_accountValid) {
+      _checkAccount();
+      return;
+    }
+    final viewport =
+        _viewportKey.currentContext!.findRenderObject() as RenderBox;
+    final center = viewport.size.center(Offset.zero);
+    final scale = (_transform.value.getMaxScaleOnAxis() * 2).clamp(1.0, 4.0);
+    _transform.value = Matrix4.diagonal3Values(scale, scale, 1)
+      ..setTranslationRaw(center.dx * (1 - scale), center.dy * (1 - scale), 0);
+  }
+}
+
 /// Never render the cached feed row as a new detail view: authorize the
 /// individual post against the current group first, even for its author.
 class GymiauPostDetail extends StatefulWidget {
@@ -930,7 +1170,18 @@ class _PostDetailState extends State<GymiauPostDetail> {
   @override
   void initState() {
     super.initState();
+    widget.api.cloud.accountRevision.addListener(_onAccountChanged);
     _load();
+  }
+
+  void _onAccountChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    widget.api.cloud.accountRevision.removeListener(_onAccountChanged);
+    super.dispose();
   }
 
   void _load() {

@@ -66,7 +66,8 @@ class ShareWorkoutCard extends StatelessWidget {
 
   Widget _buildArtwork(BuildContext context) => SizedBox(
     width: _cardWidth,
-    child: DecoratedBox(
+    child: Container(
+      clipBehavior: Clip.antiAliasWithSaveLayer,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(28),
         gradient: LinearGradient(

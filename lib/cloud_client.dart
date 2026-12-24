@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
@@ -89,7 +90,24 @@ class MiauCloud {
   static const sessionKey = 'miau_treino_cloud_session_v1';
   static const fitnessConsentKey = 'miau_treino_fitness_consent_v1';
   static const fitnessDeliveryKey = 'miau_treino_fitness_delivery_v1';
-  Map<String, dynamic>? session;
+  Map<String, dynamic>? _session;
+  String? _observedAccountId;
+  final _accountRevision = ValueNotifier<int>(0);
+
+  /// Notifies only account changes, including sign-out, not token refresh.
+  ValueListenable<int> get accountRevision => _accountRevision;
+  Map<String, dynamic>? get session => _session;
+  set session(Map<String, dynamic>? value) {
+    _session = value;
+    final user = value?['user'];
+    final id = user is Map ? user['id'] : null;
+    final accountId = id is String ? id : null;
+    if (_observedAccountId != accountId) {
+      _observedAccountId = accountId;
+      _accountRevision.value++;
+    }
+  }
+
   Future<void>? _authQueue;
 
   // The foreground client is shared by backup and GymCats. Serialize session
