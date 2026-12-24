@@ -8,6 +8,9 @@ const removed = [];
 let windows = [];
 let skipped = 0;
 let failPhraseWrites = false;
+let failAttendanceWrites = false;
+let attendanceWrites = 0;
+let correctDuringAbsentCheck = null;
 const notifications = [];
 let focused = 0;
 let opened = '';
@@ -17,16 +20,30 @@ const cache = {
     for (const request of requests) cached.set(request.url, { body: request.url });
   },
   match: async url => {
+    if (correctDuringAbsentCheck && url === correctDuringAbsentCheck) {
+      cached.set(url.replace('/absent/', '/corrected/'), new Response('1'));
+      correctDuringAbsentCheck = null;
+    }
     const value = cached.get(url);
     return value instanceof Response ? value.clone() : value;
   },
   put: async (url, response) => {
+    if (url.includes('__attendance__/absent/')) {
+      if (failAttendanceWrites) throw new Error('Storage quota full');
+      attendanceWrites++;
+    }
     if (failPhraseWrites) throw new Error('Storage quota full');
     cached.set(url, response);
   }
 };
+let workerNow = Date.now();
+class WorkerDate extends Date {
+  static now() { return workerNow; }
+}
 const context = {
+  Date: WorkerDate,
   self: {
+    Notification: {maxActions: 1},
     registration: {
       scope: 'https://example.test/miau-treino/',
       showNotification: async (title, options) => notifications.push({title, options})
@@ -161,5 +178,97 @@ const request = (url, {mode = 'cors', method = 'GET', headers = []} = {}) => {
   windows = [{url: 'https://example.test/another-app/'}];
   await click();
   assert.equal(opened, 'https://example.test/miau-treino/');
-  console.log('Offline cache, API isolation and push consent checks passed.');
+  failPhraseWrites = false;
+  // 23:10 on the preceding civil date in Fortaleza; workout is 00:10.
+  workerNow = Date.parse('2027-01-01T02:10:00Z');
+  const expires = new Date(workerNow + 30 * 86400000).toISOString();
+  cached.set(consentKey, Response.json({id, expires, epoch: 'current'}));
+  const first = {kind: 'miau-treino-reminder', id, workoutDay: '2027-01-01',
+    workoutExpiry: '2027-01-02T03:00:00Z'};
+  const second = {...first, workoutDay: '2027-01-04', workoutExpiry: '2027-01-05T03:00:00Z'};
+  await push(first);
+  const dated = notifications.at(-1).options;
+  assert.equal(dated.actions[0].title, 'Não vou hoje');
+  assert.equal(dated.tag, 'miau-treino-reminder:2027-01-01');
+  assert.equal(dated.data.actionExpiry, Date.parse(first.workoutExpiry));
+  let closed = 0;
+  let refreshed = 0;
+  windows = [{url: home, postMessage: data => {
+    assert.equal(data.type, 'MIAU_ATTENDANCE_CHANGED');
+    refreshed++;
+  }}];
+  const skip = async options => {
+    let pending;
+    handlers.notificationclick({
+      action: 'skip-workout-day',
+      notification: {...options, close: () => {closed++;}},
+      waitUntil: value => {pending = value;}
+    });
+    await pending;
+  };
+  failAttendanceWrites = true;
+  await skip(dated);
+  assert.equal(closed, 0);
+  assert.match(notifications.at(-1).options.body, /Tente novamente/);
+  failAttendanceWrites = false;
+  await Promise.all([skip(dated), skip(dated)]);
+  assert.equal(closed, 2);
+  assert.equal(refreshed, 1);
+  assert.equal(attendanceWrites, 1);
+  const saved = 'https://example.test/miau-treino/__attendance__/absent/2027-01-01';
+  assert(cached.has(saved));
+  const beforeDuplicate = notifications.length;
+  await push(first);
+  assert.equal(notifications.length, beforeDuplicate);
+  // A corrected cache entry takes precedence over the old absence marker.
+  const correctedFirst = 'https://example.test/miau-treino/__attendance__/corrected/2027-01-01';
+  cached.set(correctedFirst, new Response('1'));
+  await push(first);
+  assert.equal(notifications.length, beforeDuplicate + 1);
+  assert.equal(notifications.at(-1).options.actions, undefined);
+  await skip(dated);
+  assert.equal(closed, 2);
+  workerNow = Date.parse(first.workoutExpiry);
+  await skip(dated);
+  assert.equal(closed, 2);
+  workerNow = Date.parse('2027-01-04T02:10:00Z');
+  // Missing expiry from an older Edge deployment must not expose an action.
+  await push({...second, workoutExpiry: undefined});
+  assert.equal(notifications.at(-1).options.actions, undefined);
+  await push(second);
+  const future = notifications.at(-1).options;
+  assert.equal(future.tag, 'miau-treino-reminder:2027-01-04');
+  const corrected = 'https://example.test/miau-treino/__attendance__/corrected/2027-01-04';
+  cached.set(corrected, new Response('1'));
+  await skip(future);
+  assert.equal(attendanceWrites, 1);
+  await skip({...future, data: {...future.data, actionExpiry: 0}});
+  assert.equal(closed, 2);
+  cached.set(consentKey, Response.json({id, expires, epoch: 'new-session'}));
+  await skip(future);
+  assert.equal(closed, 2);
+  // Correcting concurrently must win even if it happens between reads.
+  workerNow = Date.parse('2027-01-05T02:10:00Z');
+  const third = {...first, workoutDay: '2027-01-05', workoutExpiry: '2027-01-06T03:00:00Z'};
+  await push(third);
+  const racing = notifications.at(-1).options;
+  correctDuringAbsentCheck = 'https://example.test/miau-treino/__attendance__/absent/2027-01-05';
+  await skip(racing);
+  assert.equal(attendanceWrites, 1);
+  assert.equal(closed, 2);
+  workerNow = Date.parse('2027-01-06T02:10:00Z');
+  const fourth = {...first, workoutDay: '2027-01-06', workoutExpiry: '2027-01-07T03:00:00Z'};
+  await push(fourth);
+  const elapsed = notifications.at(-1).options;
+  assert.equal(elapsed.actions[0].title, 'Não vou hoje');
+  workerNow = Date.parse(fourth.workoutExpiry);
+  await skip(elapsed);
+  assert.equal(attendanceWrites, 1);
+  assert.equal(closed, 2);
+  context.self.Notification.maxActions = 0;
+  await push({...first, workoutDay: '2027-01-07'});
+  assert.equal(notifications.at(-1).options.actions, undefined);
+  await push({...first, workoutDay: '2027-02-30'});
+  assert.equal(notifications.at(-1).options.actions, undefined);
+  console.log('Offline cache, push consent and date-scoped reminder actions passed.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

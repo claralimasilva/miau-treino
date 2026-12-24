@@ -31,6 +31,8 @@ const env = {
 
 let handler;
 const calls = [];
+const delivered = [];
+let jobs = [];
 const mockFetch = async (input, options) => {
   const url = new URL(input);
   calls.push({url, options});
@@ -43,7 +45,12 @@ const mockFetch = async (input, options) => {
     assert.equal(JSON.parse(options.body).actor, user);
     return Response.json({id: registration});
   }
-  if (url.pathname.endsWith('/miau_treino_claim_push')) return Response.json([]);
+  if (url.pathname.endsWith('/miau_treino_claim_push_with_day')) return Response.json(jobs);
+  if (url.pathname.endsWith('/miau_treino_web_push') && !options.method) {
+    assert.equal(url.searchParams.get('id'), 'eq.' + registration);
+    assert.equal(url.searchParams.get('select'), 'id');
+    return Response.json([{id: registration}]);
+  }
   if (options.method === 'DELETE') {
     assert.equal(url.searchParams.get('id'), 'eq.' + registration);
     assert.equal(url.searchParams.get('user_id'), 'eq.' + user);
@@ -57,7 +64,7 @@ const source = readFileSync(new URL('../supabase/functions/miau-treino-web-push/
 const js = stripTypeScriptTypes(source, {mode: 'transform'});
 const sandbox = vm.createContext({
   Deno: {env: {get: key => env[key]}, serve: fn => { handler = fn; }},
-  webpush: {sendNotification() { assert.fail('No delivery in this fixture'); }},
+  webpush: {async sendNotification(_, body) { delivered.push(JSON.parse(body)); }},
   fetch: mockFetch, Request, Response, Headers, URL, AbortSignal, TextDecoder, atob,
 });
 vm.runInContext(js, sandbox);
@@ -148,6 +155,15 @@ const dispatch = await request('POST', {[cronHeader]: env.MIAU_TREINO_PUSH_CRON_
 assert.equal(dispatch.status, 200);
 expectOrigin(dispatch, null);
 assert.deepEqual(await dispatch.json(), {sent: 0, failed: 0});
-assert.equal(calls.at(-1).url.pathname, '/rest/v1/rpc/miau_treino_claim_push');
+assert.equal(calls.at(-1).url.pathname, '/rest/v1/rpc/miau_treino_claim_push_with_day');
+jobs = [{
+  id: registration, endpoint: 'https://web.push.apple.com/test',
+  p256dh: 'A'.repeat(87), auth_key: 'B'.repeat(22), workout_day: '2027-01-01',
+  workout_day_end: '2027-01-02T03:00:00Z',
+}];
+const dispatchWithDay = await request('POST', {[cronHeader]: env.MIAU_TREINO_PUSH_CRON_SECRET});
+assert.deepEqual(await dispatchWithDay.json(), {sent: 1, failed: 0});
+assert.deepEqual(delivered, [{kind: 'miau-treino-reminder', id: registration,
+  workoutDay: '2027-01-01', workoutExpiry: '2027-01-02T03:00:00Z'}]);
 
 console.log('Reminder Edge fixture passed: exact origin policy, registration, revocation, authentication and originless cron.');

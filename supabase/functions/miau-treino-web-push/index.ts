@@ -26,7 +26,7 @@ function responseHeaders(origin: string | null): Headers {
 const admin = {apikey: service, Authorization: "Bearer " + service, "Content-Type": "application/json"};
 const table = base + "/rest/v1/miau_treino_web_push";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-type Job = {id: string; endpoint: string; p256dh: string; auth_key: string};
+type Job = {id: string; endpoint: string; p256dh: string; auth_key: string; workout_day: string; workout_day_end?: string};
 
 function safeEndpoint(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 2048) return false;
@@ -84,7 +84,7 @@ async function actor(request: Request): Promise<string | null> {
   return typeof user.id === "string" && uuid.test(user.id) && isTraditionalSession(authorization, user.id) ? user.id : null;
 }
 async function dispatch() {
-  const jobs = await rpc("miau_treino_claim_push", {}) as Job[];
+  const jobs = await rpc("miau_treino_claim_push_with_day", {}) as Job[];
   let sent = 0, failed = 0;
   for (let i = 0; i < jobs.length; i += 5) {
     await Promise.all(jobs.slice(i, i + 5).map(async job => {
@@ -100,7 +100,8 @@ async function dispatch() {
         if (!active.ok || !(await active.json()).length) return;
         await webpush.sendNotification(
           {endpoint: job.endpoint, keys: {p256dh: job.p256dh, auth: job.auth_key}},
-          JSON.stringify({kind: "miau-treino-reminder", id: job.id}),
+          JSON.stringify({kind: "miau-treino-reminder", id: job.id, workoutDay: job.workout_day,
+            workoutExpiry: job.workout_day_end}),
           {vapidDetails: {subject, publicKey, privateKey}, TTL: 600, urgency: "normal", timeout: 8000},
         );
         sent++;

@@ -12,6 +12,9 @@ begin
   if has_table_privilege('authenticated','public.miau_treino_web_push','SELECT') or
      has_table_privilege('anon','public.miau_treino_web_push','INSERT') or
      has_function_privilege('authenticated','public.miau_treino_claim_push()','EXECUTE') or
+     has_function_privilege('authenticated','public.miau_treino_claim_push_with_day()','EXECUTE') or
+     has_function_privilege('anon','public.miau_treino_claim_push_with_day()','EXECUTE') or
+     not has_function_privilege('service_role','public.miau_treino_claim_push_with_day()','EXECUTE') or
      has_function_privilege('anon','public.miau_treino_register_push(uuid,text,text,text,integer,integer[],text)','EXECUTE') then
     raise exception 'unexpected browser privileges';
   end if;
@@ -22,10 +25,20 @@ begin
     raise exception 'cross-account endpoint takeover';
   exception when insufficient_privilege then null;
   end;
-  if (select count(*) from public.miau_treino_claim_push()) <> 1 then
+  if (select count(*) from public.miau_treino_claim_push_with_day() j
+      where j.id = (result->>'id')::uuid and j.workout_day = local_time::date
+        and j.workout_day_end = (local_time::date + 1)::timestamp at time zone 'America/Fortaleza') <> 1 then
     raise exception 'due reminder missing';
   end if;
-  if (select count(*) from public.miau_treino_claim_push()) <> 0 then
+  -- A civil date can have 23 or 25 hours. The end of day is always
+  -- the next local midnight in the registration's timezone.
+  if ((date '2026-03-09')::timestamp at time zone 'America/New_York') -
+     ((date '2026-03-08')::timestamp at time zone 'America/New_York') <> interval '23 hours'
+     or ((date '2026-11-02')::timestamp at time zone 'America/New_York') -
+     ((date '2026-11-01')::timestamp at time zone 'America/New_York') <> interval '25 hours' then
+    raise exception 'incorrect DST civil day';
+  end if;
+  if (select count(*) from public.miau_treino_claim_push_with_day()) <> 0 then
     raise exception 'duplicate reminder';
   end if;
   update public.miau_treino_web_push set expires_at = now() - interval '1 second';

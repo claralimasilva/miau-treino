@@ -1,3 +1,9 @@
+# Lembretes e presença nos treinos
+
+- Use “Não vou hoje” no lembrete de uma hora antes para registrar a falta na data do treino. A ação preserva os próximos lembretes.
+- Relatórios, CSV e PDF contam faltas apenas nas datas planejadas. Mudanças na programação preservam os dias anteriores. Em Relatórios você pode corrigir uma falta.
+- No navegador, a ação depende do suporte a botões em notificações. O lembrete continua abrindo o app nos navegadores sem esse suporte.
+
 # Correções — Notas de atualização
 
 - A atualização mostra as mudanças daquela versão, com as mesmas notas no Android e na web, sem repetir novidades de versões antigas.
