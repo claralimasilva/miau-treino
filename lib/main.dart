@@ -4120,35 +4120,31 @@ class _SessionScreenState extends State<_SessionScreen>
     }
     final restEndsAt = _restEndsAt;
     final now = _now();
+    if (restEndsAt != null && restEndsAt.isAfter(now)) {
+      _restRemaining =
+          (restEndsAt.difference(now).inMicroseconds /
+                  Duration.microsecondsPerSecond)
+              .ceil();
+    }
     if (widget.visible) {
       _elapsedSeconds.value = _elapsedAt(now);
     } else {
       widget.clockUpdates.value = now;
     }
-    // The two session headers listen independently. Only a rest or timed
-    // exercise needs the rest of the session to rebuild every second.
-    if (restEndsAt == null && _timedDeadlines.isEmpty) return;
-    void updateRest() {
-      if (restEndsAt == null) return;
-      final remaining = restEndsAt.difference(now);
-      if (remaining > Duration.zero) {
-        final micros = remaining.inMicroseconds;
-        _restRemaining = (micros / Duration.microsecondsPerSecond).ceil();
-      } else {
+    if (restEndsAt != null && !restEndsAt.isAfter(now)) {
+      void finishRest() {
         if (_restingOnCurrent) {
           // Avoid a tap meant for Skip turning into Complete at expiry.
           _blockSetUntil = now.add(const Duration(milliseconds: 650));
         }
         _completeRestProgress();
       }
-    }
 
-    if (widget.visible) {
-      setState(updateRest);
-    } else {
-      updateRest();
-    }
-    if (restEndsAt != null && _restEndsAt == null) {
+      if (widget.visible) {
+        setState(finishRest);
+      } else {
+        finishRest();
+      }
       _endRestNotification('deliverRestFinished');
       if (kIsWeb) {
         _announceWebRestFinished(restEndsAt, now);
@@ -5136,7 +5132,9 @@ class _SessionScreenState extends State<_SessionScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Descanso · ${_formatTime(_restRemaining)}'),
+                _clockValue(
+                  () => Text('Descanso · ${_formatTime(_restRemaining)}'),
+                ),
                 if (_restOrigin case final origin?)
                   Text(
                     'Após ${origin.name}',
@@ -5632,24 +5630,28 @@ class _SessionScreenState extends State<_SessionScreen>
                                                     WrapCrossAlignment.center,
                                                 spacing: 8,
                                                 children: [
-                                                  Text(
-                                                    _formatTime(_restRemaining),
-                                                    style: theme
-                                                        .textTheme
-                                                        .headlineLarge
-                                                        ?.copyWith(
-                                                          color: accent,
-                                                          fontSize: tight
-                                                              ? 32
-                                                              : condensed
-                                                              ? 38
-                                                              : 46,
-                                                          fontWeight:
-                                                              FontWeight.w900,
-                                                          fontFeatures: [
-                                                            const ui.FontFeature.tabularFigures(),
-                                                          ],
-                                                        ),
+                                                  _clockValue(
+                                                    () => Text(
+                                                      _formatTime(
+                                                        _restRemaining,
+                                                      ),
+                                                      style: theme
+                                                          .textTheme
+                                                          .headlineLarge
+                                                          ?.copyWith(
+                                                            color: accent,
+                                                            fontSize: tight
+                                                                ? 32
+                                                                : condensed
+                                                                ? 38
+                                                                : 46,
+                                                            fontWeight:
+                                                                FontWeight.w900,
+                                                            fontFeatures: [
+                                                              const ui.FontFeature.tabularFigures(),
+                                                            ],
+                                                          ),
+                                                    ),
                                                   ),
                                                   OutlinedButton(
                                                     onPressed:
@@ -5892,11 +5894,16 @@ class _SessionScreenState extends State<_SessionScreen>
     );
   }
 
+  Widget _clockValue(Widget Function() build) => ValueListenableBuilder<int>(
+    valueListenable: _elapsedSeconds,
+    builder: (context, _, _) => build(),
+  );
+
   Widget _buildTimedExercise(
     Exercise exercise, {
     required bool condensed,
     required bool inline,
-  }) {
+  }) => _clockValue(() {
     final deadline = _timedDeadlines[exercise.id];
     final remaining = deadline == null
         ? exercise.durationSeconds
@@ -5943,7 +5950,7 @@ class _SessionScreenState extends State<_SessionScreen>
         if (inline && remaining > 0) Flexible(child: start) else start,
       ],
     );
-  }
+  });
 
   String _exerciseSheetSummary(Exercise exercise) {
     final details = exercise.isTimed

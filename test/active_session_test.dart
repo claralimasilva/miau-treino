@@ -13,6 +13,7 @@ import 'package:miau_treino/active_workout_indicator.dart';
 import 'package:miau_treino/main.dart';
 import 'package:miau_treino/models.dart';
 import 'package:miau_treino/training_store.dart';
+import 'package:miau_treino/workout_screen_awake.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/backup_pwa_host_stub.dart'
@@ -590,6 +591,10 @@ void main() {
         await tester.tap(indicator);
         await tester.pumpAndSettle();
         expect(find.text('Pular descanso'), findsOneWidget);
+        final awakeWrapper = find.byType(WorkoutScreenAwake);
+        final beforeTick = tester.widget(awakeWrapper);
+        await tester.pump(const Duration(seconds: 1));
+        expect(identical(tester.widget(awakeWrapper), beforeTick), isTrue);
         final after = ActiveSession.tryDecode(prefs.getString(prefsKey))!;
         expect(after.id, before.id);
         expect(after.completed, before.completed);
