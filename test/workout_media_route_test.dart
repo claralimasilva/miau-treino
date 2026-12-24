@@ -266,9 +266,13 @@ void main() {
         expect(find.text('Série 1 de 3'), findsOneWidget);
         expect(illustration, findsOneWidget);
         expect(separator, findsOneWidget);
-        await tapOnCard('Alterar carga');
-        expect(find.text('Repetições'), findsOneWidget);
-        expect(find.text('Carga'), findsOneWidget);
+        await tapOnCard('Dados da série');
+        expect(find.byType(AlertDialog), findsOneWidget);
+        expect(find.text('Dados da série 1'), findsOneWidget);
+        expect(find.text('Repetições realizadas'), findsOneWidget);
+        expect(find.text('Carga real (kg)'), findsOneWidget);
+        await tapOnCard('Cancelar');
+        expect(find.byType(AlertDialog), findsNothing);
         expect(find.text('Iniciar exercício').hitTestable(), findsOneWidget);
         expect(find.byTooltip('Pausar música').hitTestable(), findsOneWidget);
         expect(bridge.commands, isEmpty);
