@@ -112,9 +112,9 @@ class _ReminderOnboardingNoticeState extends State<ReminderOnboardingNotice> {
       var registered = false;
       if (owner != null) {
         try {
-          registered = await widget.readRegistered(owner).timeout(
-            const Duration(seconds: 3),
-          );
+          registered = await widget
+              .readRegistered(owner)
+              .timeout(const Duration(seconds: 3));
         } catch (_) {
           // The CTA is safe even if the browser-local status is unavailable.
         }
