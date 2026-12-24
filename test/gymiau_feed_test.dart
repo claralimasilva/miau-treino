@@ -693,6 +693,8 @@ void main() {
       cloud.session = {...session(), 'access_token': 'refreshed-token'};
       await tester.pumpAndSettle();
       expect(viewer, findsOneWidget);
+      // Opening, zooming, closing and refreshing the token do not fetch media.
+      expect(mediaReads, 1);
       final activeSession = cloud.session!;
       // Cover both account switching and logout with the real session setter.
       cloud.session = brightness == Brightness.light
@@ -705,6 +707,7 @@ void main() {
       expect(viewer, findsNothing);
       expect(image, findsNothing);
       expect(find.text('A conta mudou. Volte ao GymCats.'), findsOneWidget);
+      expect(mediaReads, 1);
       // Returning to the first account must not resurrect the removed viewer.
       cloud.session = activeSession;
       await tester.pumpAndSettle();
@@ -715,14 +718,18 @@ void main() {
       await tester.ensureVisible(image);
       await tester.pumpAndSettle();
       await waitForArtwork();
+      // Restoring the authorized feed recreates the thumbnail in a new session.
+      // Its private media cache is cold, so exactly one new read is expected.
+      expect(mediaReads, 2);
       await tester.tap(thumbnail);
       await tester.pumpAndSettle();
       expect(viewer, findsOneWidget);
+      expect(mediaReads, 2);
       cloud.session = null;
       cloud.session = activeSession;
       await tester.pumpAndSettle();
       expect(viewer, findsNothing);
-      expect(mediaReads, 1);
+      expect(mediaReads, 2);
       expect(feedReads, 1);
       expect(tester.takeException(), isNull);
     });
