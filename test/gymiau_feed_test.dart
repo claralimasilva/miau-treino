@@ -528,8 +528,6 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      final semantics = tester.ensureSemantics();
-      addTearDown(semantics.dispose);
 
       final artwork = img.Image(width: 250, height: 400)
         ..clear(img.ColorRgb8(128, 128, 128));
@@ -639,11 +637,16 @@ void main() {
               widget.properties.label == 'Ampliar card de treino',
         ),
       );
-      final semanticsProperties = tester
-          .widget<Semantics>(thumbnailSemantics)
-          .properties;
-      expect(semanticsProperties.button, isTrue);
-      expect(semanticsProperties.onTap, isNotNull);
+      final semantics = tester.ensureSemantics();
+      try {
+        final semanticsProperties = tester
+            .widget<Semantics>(thumbnailSemantics)
+            .properties;
+        expect(semanticsProperties.button, isTrue);
+        expect(semanticsProperties.onTap, isNotNull);
+      } finally {
+        semantics.dispose();
+      }
       final thumbnail = find.descendant(
         of: thumbnailSemantics,
         matching: find.byType(InkWell),
