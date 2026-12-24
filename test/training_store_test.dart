@@ -4,6 +4,29 @@ import 'package:miau_treino/training_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  test(
+    'ajuste de carga da sessão preserva a ficha editada em outra aba',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final store = TrainingStore();
+      addTearDown(store.dispose);
+      await store.load();
+      final workout = store.data.workouts.first;
+      final items = workout.exercises.reversed.toList();
+      await store.saveWorkout(
+        workout.copyWith(name: 'Ficha revisada', exercises: items),
+      );
+      await store.saveSessionLoad(workout.id, items.last.id, weight: 19.5);
+      final saved = store.data.workouts.first;
+      expect(saved.name, 'Ficha revisada');
+      expect(saved.exercises.map((e) => e.id), items.map((e) => e.id));
+      expect(saved.exercises.last.weight, 19.5);
+      await store.deleteWorkout(workout.id);
+      await store.saveSessionLoad(workout.id, items.last.id, weight: 22);
+      expect(store.data.workouts.any((item) => item.id == workout.id), isFalse);
+    },
+  );
+
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   test(
