@@ -85,6 +85,7 @@ class _ReportsScreenState extends State<ReportsScreen>
 
   Future<void> _correctAbsence(String day) async {
     if (_correcting) return;
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
     setState(() => _correcting = true);
     try {
       await _settings.correctWorkoutAttendance(day);

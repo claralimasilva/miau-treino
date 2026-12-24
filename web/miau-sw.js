@@ -117,10 +117,12 @@ function handleReminderPush(event) {
       const day = isWorkoutDay(data.workoutDay) ? data.workoutDay : null;
       let canSkip = false;
       if (day) {
-        const attendance = await caches.open(ATTENDANCE_CACHE);
-        if (await attendance.match(attendanceKey('absent', day))) return;
-        canSkip = self.Notification?.maxActions > 0 &&
-          !await attendance.match(attendanceKey('corrected', day));
+        try {
+          const attendance = await caches.open(ATTENDANCE_CACHE);
+          if (await attendance.match(attendanceKey('absent', day))) return;
+          canSkip = self.Notification?.maxActions > 0 &&
+            !await attendance.match(attendanceKey('corrected', day));
+        } catch (_) { /* The reminder can still open the app if attendance storage is unavailable. */ }
       }
       let state = phraseRotation;
       let last = null;

@@ -54,6 +54,7 @@ class AppSettings {
 
   Future<String> webReminderStorageValue(TrainingReminder reminder) async {
     final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
     final raw = prefs.getString(reminderBackupKey);
     final current = raw == null
         ? <String, dynamic>{}
@@ -85,6 +86,7 @@ class AppSettings {
   Future<void> initializeWebAttendance() async {
     if (!kIsWeb) return;
     final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
     final raw = prefs.getString(reminderBackupKey);
     if (raw == null) return;
     final current = jsonDecode(raw) as Map<String, dynamic>;
