@@ -8,6 +8,7 @@ const pages = 'https://claralimasilva.github.io';
 const cronHeader = 'x-miau-treino-push-cron';
 const user = '00000000-0000-4000-8000-000000000001';
 const registration = '00000000-0000-4000-8000-000000000002';
+const revision='00000000-0000-4000-8000-000000000004';
 const anotherUser = '00000000-0000-4000-8000-000000000003';
 function token(payload, signature = 'synthetic-signature') {
   const claims = Buffer.from(JSON.stringify(payload)).toString('base64url');
@@ -33,6 +34,9 @@ let handler;
 const calls = [];
 const delivered = [];
 let jobs = [];
+let activeVersion=true;
+let failAfterRenewal=0,storedRevision=revision,cleanupDeletes=0;
+const renewedRevision='00000000-0000-4000-8000-000000000005';
 const mockFetch = async (input, options) => {
   const url = new URL(input);
   calls.push({url, options});
@@ -41,19 +45,28 @@ const mockFetch = async (input, options) => {
       ? Response.json({id: user})
       : Response.json({}, {status: 401});
   }
-  if (url.pathname.endsWith('/miau_treino_register_push')) {
+  if (url.pathname.endsWith('/miau_treino_register_push_with_revision')) {
     assert.equal(JSON.parse(options.body).actor, user);
-    return Response.json({id: registration});
+    return Response.json({id: registration, registration_revision:revision});
   }
   if (url.pathname.endsWith('/miau_treino_claim_push_with_day')) return Response.json(jobs);
   if (url.pathname.endsWith('/miau_treino_web_push') && !options.method) {
     assert.equal(url.searchParams.get('id'), 'eq.' + registration);
     assert.equal(url.searchParams.get('select'), 'id');
-    return Response.json([{id: registration}]);
+    assert.equal(url.searchParams.get('registration_revision'), jobs[0].registration_revision===null?'is.null':'eq.'+revision);
+    return Response.json(activeVersion ? [{id: registration}] : []);
   }
   if (options.method === 'DELETE') {
     assert.equal(url.searchParams.get('id'), 'eq.' + registration);
-    assert.equal(url.searchParams.get('user_id'), 'eq.' + user);
+    if(url.searchParams.has('user_id')){
+      assert.equal(url.searchParams.get('user_id'), 'eq.' + user);
+      assert.equal(url.searchParams.get('registration_revision'),null);
+    }else{
+      const expected=jobs[0].registration_revision===null?'is.null':'eq.'+jobs[0].registration_revision;
+      assert.equal(url.searchParams.get('registration_revision'),expected);
+      const stored=storedRevision===null?'is.null':'eq.'+storedRevision;
+      if(stored===expected)cleanupDeletes++;
+    }
     return new Response(null, {status: 204});
   }
   assert.fail('Unexpected service request to ' + url.pathname);
@@ -64,7 +77,10 @@ const source = readFileSync(new URL('../supabase/functions/miau-treino-web-push/
 const js = stripTypeScriptTypes(source, {mode: 'transform'});
 const sandbox = vm.createContext({
   Deno: {env: {get: key => env[key]}, serve: fn => { handler = fn; }},
-  webpush: {async sendNotification(_, body) { delivered.push(JSON.parse(body)); }},
+  webpush: {async sendNotification(_, body) {
+    if(failAfterRenewal){storedRevision=renewedRevision;throw Object.assign(new Error('synthetic expired delivery'),{statusCode:failAfterRenewal})}
+    delivered.push(JSON.parse(body));
+  }},
   fetch: mockFetch, Request, Response, Headers, URL, AbortSignal, TextDecoder, atob,
 });
 vm.runInContext(js, sandbox);
@@ -159,11 +175,27 @@ assert.equal(calls.at(-1).url.pathname, '/rest/v1/rpc/miau_treino_claim_push_wit
 jobs = [{
   id: registration, endpoint: 'https://web.push.apple.com/test',
   p256dh: 'A'.repeat(87), auth_key: 'B'.repeat(22), workout_day: '2027-01-01',
-  workout_day_end: '2027-01-02T03:00:00Z',
+  workout_day_end: '2027-01-02T03:00:00Z', registration_revision:revision,
 }];
 const dispatchWithDay = await request('POST', {[cronHeader]: env.MIAU_TREINO_PUSH_CRON_SECRET});
 assert.deepEqual(await dispatchWithDay.json(), {sent: 1, failed: 0});
 assert.deepEqual(delivered, [{kind: 'miau-treino-reminder', id: registration,
-  workoutDay: '2027-01-01', workoutExpiry: '2027-01-02T03:00:00Z'}]);
+  attendanceDay: '2027-01-01', attendanceExpiry: '2027-01-02T03:00:00Z', registrationRevision:revision}]);
+activeVersion=false;
+assert.deepEqual(await (await request('POST',{[cronHeader]:env.MIAU_TREINO_PUSH_CRON_SECRET})).json(),{sent:0,failed:0});
+assert.equal(delivered.length,1);
+activeVersion=true;jobs[0].registration_revision=null;
+await request('POST',{[cronHeader]:env.MIAU_TREINO_PUSH_CRON_SECRET});
+assert.deepEqual(delivered.at(-1),{kind:'miau-treino-reminder',id:registration});
 
+// A send starts under one version, then the endpoint renews under the same ID
+// and upstream reports expiration. CAS cleanup must preserve the current row.
+for(const [prior,status] of [[revision,410],[null,404]]) {
+  jobs[0].registration_revision=prior;storedRevision=prior;failAfterRenewal=status;
+  const resp=await request('POST',{[cronHeader]:env.MIAU_TREINO_PUSH_CRON_SECRET});
+  assert.deepEqual(await resp.json(),{sent:0,failed:1});
+  assert.equal(storedRevision,renewedRevision);assert.equal(cleanupDeletes,0);
+  assert.equal(calls.at(-1).options.method,'DELETE');
+}
+failAfterRenewal=0;
 console.log('Reminder Edge fixture passed: exact origin policy, registration, revocation, authentication and originless cron.');

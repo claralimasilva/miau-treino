@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 5
     services:
       postgres:
-        image: postgres:16
+        image: postgres:17
         env:
           POSTGRES_PASSWORD: test-only
           POSTGRES_DB: gymiau_test
@@ -90,4 +90,8 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - run: deno check supabase/functions/gymiau-android-push/index.ts
+      - run: deno check supabase/functions/gymiau-android-push/index.ts supabase/functions/miau-treino-web-push/index.ts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node test/miau_treino_web_push_edge_fixture.mjs
