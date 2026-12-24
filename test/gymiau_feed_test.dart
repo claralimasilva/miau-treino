@@ -584,7 +584,8 @@ void main() {
         of: find.byKey(const PageStorageKey((user, draft, 0))),
         matching: find.byWidgetPredicate(
           (widget) =>
-              widget is Scrollable && widget.axisDirection == AxisDirection.down,
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
         ),
       );
       expect(scroller, findsOneWidget);
