@@ -85,6 +85,22 @@ def rev(result):
     return n
 
 
+def run_backup_clients(revision):
+    assert len(call('DELETE', path(revision))[1]) == 1
+    Path(os.environ['BACKUP_COMPAT_DIR']).mkdir(parents=True, exist_ok=True)
+    workspace = Path(os.environ['BACKUP_COMPAT_CLIENTS'])
+    for checkout, phase in (
+        ('compat-v1', 'legacy-write'),
+        ('compat-v2', 'modern-upgrade'),
+        ('compat-v1', 'legacy-read'),
+        ('compat-v2', 'modern-recreate'),
+    ):
+        env = dict(os.environ, BACKUP_COMPAT_PHASE=phase, BACKUP_COMPAT_JWT=jwt(U1))
+        sp.run(['flutter', 'test', '--no-pub', 'test/backup_compat_test.dart'],
+               cwd=workspace / checkout, env=env, check=True, timeout=150)
+    return row()['revision']
+
+
 def check_client_payloads(revision):
     directory = Path(os.environ['BACKUP_COMPAT_DIR'])
     legacy = json.loads((directory / 'v1.json').read_text(encoding='utf-8'))
@@ -279,7 +295,7 @@ try:
             "','miau_treino_backup_private.revision','USAGE'))::int") == '1'
     print('PASS: rollback gap, other app isolation, private ACL')
 
-    committed = check_client_payloads(committed)
+    committed = check_client_payloads(run_backup_clients(committed))
 
     # Last check: force sequence exhaustion only in disposable fixture.
     sql("select setval('miau_treino_backup_private.revision',9007199254740990,true)")

@@ -3,60 +3,86 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:miau_treino/cloud_client.dart';
 import 'package:miau_treino/cloud_payload.dart';
 import 'package:miau_treino/models.dart';
 import 'package:miau_treino/training_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'disposable_backup_http.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('clientes fixados direcionam login e backup à produção', () async {
-    // The transport stays in memory even for the allowed fixture origin.
-    final transport = MockClient((request) async {
-      final uri = request.url;
-      if (uri.scheme != 'http' ||
-          uri.host != '127.0.0.1' ||
-          uri.port != 3000 ||
-          uri.userInfo.isNotEmpty) {
-        throw http.ClientException('Destino fora do PostgREST descartável', uri);
+  final jwt = Platform.environment['BACKUP_COMPAT_JWT']!;
+  final phase = Platform.environment['BACKUP_COMPAT_PHASE'];
+  MiauCloud fixtureCloud(DisposableBackupHttp transport) =>
+      MiauCloud(transport, persistSession: false)
+        ..session = {
+          'access_token': jwt,
+          'local_expiry': DateTime.now()
+              .add(const Duration(minutes: 5))
+              .millisecondsSinceEpoch,
+          'user': {'id': fixtureOwner},
+        };
+
+  if (phase == 'legacy-write') {
+    test('bloqueia destinos, métodos e chamadas fora do backup', () async {
+      final transport = DisposableBackupHttp(jwt);
+      addTearDown(transport.close);
+      final cloud = fixtureCloud(transport);
+      final blocked = throwsA(
+        isA<http.ClientException>().having(
+          (error) => error.message,
+          'mensagem',
+          'Chamada fora do backup descartável',
+        ),
+      );
+      await expectLater(
+        cloud.signIn('fixture@example.invalid', 'fixture-only'),
+        blocked,
+      );
+      await expectLater(cloud.deleteAccount('fixture-only'), blocked);
+      final uri = Uri.parse('$cloudUrl/rest/v1/miau_backups').replace(
+        queryParameters: {
+          'user_id': 'eq.$fixtureOwner',
+          'app_id': 'eq.miau-treino',
+        },
+      );
+      final headers = {'authorization': 'Bearer $jwt'};
+      for (final destination in [
+        uri.replace(host: 'external.example.invalid'),
+        uri.replace(host: '127.0.0.1', scheme: 'http', port: 3000),
+        uri.replace(port: 8443),
+        uri.replace(userInfo: 'fixture'),
+        uri.replace(query: '${uri.query}&user_id=eq.another-owner'),
+      ]) {
+        await expectLater(
+          transport.get(destination, headers: headers),
+          blocked,
+        );
       }
-      return http.Response('[]', 200);
+      await expectLater(transport.put(uri, headers: headers), blocked);
+      await expectLater(transport.delete(uri, headers: headers), blocked);
+      await expectLater(transport.get(uri), blocked);
     });
+  }
+
+  test('backup V1/V2 pelo cliente fixado: $phase', () async {
+    final transport = DisposableBackupHttp(jwt);
     addTearDown(transport.close);
-    final cloud = MiauCloud(transport, persistSession: false);
-
-    Matcher blockedAt(String path) => throwsA(
-      isA<http.ClientException>()
-          .having((error) => error.uri?.origin, 'origem', cloudUrl)
-          .having((error) => error.uri?.path, 'rota', path),
-    );
-    await expectLater(
-      cloud.signIn('fixture@example.invalid', 'fixture-only'),
-      blockedAt('/auth/v1/token'),
-    );
-    cloud.session = {
-      'access_token': 'fixture-only',
-      'local_expiry': DateTime.now()
-          .add(const Duration(minutes: 5))
-          .millisecondsSinceEpoch,
-      'user': {'id': '11111111-1111-1111-1111-111111111111'},
-    };
-    await expectLater(cloud.fetch(), blockedAt('/rest/v1/miau_backups'));
-  });
-
-  test('compatibilidade dos serializadores V1 e V2', () async {
+    final cloud = fixtureCloud(transport);
     final directory = Platform.environment['BACKUP_COMPAT_DIR']!;
     final legacyFile = File('$directory/v1.json');
     final modernFile = File('$directory/v2.json');
+    final revisionsFile = File('$directory/revisions.json');
     CloudMap read(File file) => jsonDecode(file.readAsStringSync()) as CloudMap;
+    final conflict = throwsA(isA<CloudFailure>());
 
     // This fixture is copied into each pinned client's test directory.
     // ignore: invalid_use_of_visible_for_testing_member
     SharedPreferences.setMockInitialValues({});
-    switch (Platform.environment['BACKUP_COMPAT_PHASE']) {
+    switch (phase) {
       case 'legacy-write':
         final store = TrainingStore();
         await store.load();
@@ -82,13 +108,19 @@ void main() {
         final payload = await trainingCloudPayload(store);
         expect(payload['version'], 1);
         expect(validateTrainingCloud(payload).data.history.single.id, 'legacy');
+        expect(await cloud.fetch(), isNull);
+        final revision = await cloud.upload(payload, expectedRevision: null);
+        final stored = (await cloud.fetch())!;
+        expect(stored.revision, revision);
+        expect(stored.payload, payload);
         await legacyFile.writeAsString(jsonEncode(payload));
         break;
       case 'modern-upgrade':
-        final legacy = read(legacyFile);
+        final legacy = (await cloud.fetch())!;
+        expect(legacy.payload, read(legacyFile));
         final store = TrainingStore();
         await store.load();
-        await validateTrainingCloud(legacy).restore(store);
+        await validateTrainingCloud(legacy.payload).restore(store);
         expect(store.data.history.single.performedSets!.single.weight, 12.5);
         await store.addRecord(
           WorkoutRecord(
@@ -128,19 +160,64 @@ void main() {
         expect(sets.first.reps, 0);
         expect(sets.last.weight, isNull);
         expect(sets.last.reps, isNull);
+        final revision = await cloud.upload(
+          payload,
+          expectedRevision: legacy.revision,
+        );
+        expect(revision, greaterThan(legacy.revision));
+        final stored = (await cloud.fetch())!;
+        expect(stored.revision, revision);
+        expect(stored.payload, payload);
         await modernFile.writeAsString(jsonEncode(payload));
+        await revisionsFile.writeAsString(
+          jsonEncode([legacy.revision, revision]),
+        );
         break;
       case 'legacy-read':
-        expect(
-          validateTrainingCloud(read(legacyFile)).data.history,
-          hasLength(1),
+        final revisions = jsonDecode(revisionsFile.readAsStringSync()) as List;
+        final stale = revisions.first as int;
+        final current = revisions.last as int;
+        final legacy = read(legacyFile);
+
+        // The panel fetches and validates the envelope before it can delete.
+        await expectLater(() async {
+          final remote = await cloud.fetch();
+          if (remote != null) await cloud.delete(remote.revision);
+        }(), throwsFormatException);
+        await expectLater(
+          cloud.upload(legacy, expectedRevision: stale),
+          conflict,
         );
-        // The legacy cloud fetch validates this envelope before returning
-        // the revision used by the explicit delete flow.
-        expect(
-          () => validateTrainingCloud(read(modernFile)),
-          throwsFormatException,
+        await expectLater(
+          cloud.upload(legacy, expectedRevision: current),
+          conflict,
         );
+        await expectLater(cloud.delete(stale), conflict);
+        await expectLater(
+          cloud.upload(legacy, expectedRevision: null),
+          conflict,
+        );
+        break;
+      case 'modern-recreate':
+        final revisions = jsonDecode(revisionsFile.readAsStringSync()) as List;
+        final current = revisions.last as int;
+        final modern = read(modernFile);
+        final promoted = (await cloud.fetch())!;
+        expect(promoted.revision, current);
+        expect(promoted.payload, modern);
+
+        await cloud.delete(promoted.revision);
+        expect(await cloud.fetch(), isNull);
+        final recreated = await cloud.upload(modern, expectedRevision: null);
+        expect(recreated, greaterThan(promoted.revision));
+        await expectLater(cloud.delete(promoted.revision), conflict);
+        await expectLater(
+          cloud.upload(modern, expectedRevision: promoted.revision),
+          conflict,
+        );
+        final stored = (await cloud.fetch())!;
+        expect(stored.revision, recreated);
+        expect(stored.payload, modern);
         break;
       default:
         fail('BACKUP_COMPAT_PHASE ausente ou inválida');
