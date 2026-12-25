@@ -2,6 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:miau_treino/cloud_client.dart';
 import 'package:miau_treino/cloud_payload.dart';
 import 'package:miau_treino/models.dart';
 import 'package:miau_treino/training_store.dart';
@@ -9,6 +12,40 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('clientes fixados direcionam login e backup à produção', () async {
+    // The transport stays in memory even for the allowed fixture origin.
+    final transport = MockClient((request) async {
+      final uri = request.url;
+      if (uri.scheme != 'http' ||
+          uri.host != '127.0.0.1' ||
+          uri.port != 3000 ||
+          uri.userInfo.isNotEmpty) {
+        throw http.ClientException('Destino fora do PostgREST descartável', uri);
+      }
+      return http.Response('[]', 200);
+    });
+    addTearDown(transport.close);
+    final cloud = MiauCloud(transport, persistSession: false);
+
+    Matcher blockedAt(String path) => throwsA(
+      isA<http.ClientException>()
+          .having((error) => error.uri?.origin, 'origem', cloudUrl)
+          .having((error) => error.uri?.path, 'rota', path),
+    );
+    await expectLater(
+      cloud.signIn('fixture@example.invalid', 'fixture-only'),
+      blockedAt('/auth/v1/token'),
+    );
+    cloud.session = {
+      'access_token': 'fixture-only',
+      'local_expiry': DateTime.now()
+          .add(const Duration(minutes: 5))
+          .millisecondsSinceEpoch,
+      'user': {'id': '11111111-1111-1111-1111-111111111111'},
+    };
+    await expectLater(cloud.fetch(), blockedAt('/rest/v1/miau_backups'));
+  });
 
   test('compatibilidade dos serializadores V1 e V2', () async {
     final directory = Platform.environment['BACKUP_COMPAT_DIR']!;
