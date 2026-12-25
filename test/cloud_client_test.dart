@@ -24,6 +24,111 @@ Map<String, dynamic> sessionFor(String id) => {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  group('isolated V2 backup transport (disabled in app)', () {
+    const owner = '11111111-1111-1111-1111-111111111111';
+    const other = '22222222-2222-2222-2222-222222222222';
+    const rev1 = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    const rev2 = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+    late TrainingStore store;
+    late CloudMap v2;
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      store = TrainingStore();
+      await store.load();
+      v2 = {...await trainingCloudPayload(store), 'version': 2};
+    });
+    tearDown(() => store.dispose());
+
+    http.Response row(String revision, {String user = owner}) => http.Response(
+      jsonEncode([{'user_id': user, 'revision': revision, 'payload': v2}]), 200,
+    );
+
+    test('disabled pilot performs no network call', () async {
+      final client = MockClient((_) async => fail('must not access any route'));
+      addTearDown(client.close);
+      final cloud = MiauCloud(client, persistSession: false)
+        ..session = sessionFor(owner);
+      await expectLater(cloud.fetchIsolatedBackup(), throwsA(isA<CloudFailure>()));
+    });
+
+    test('exact route, explicit creation, opaque CAS and no legacy writes', () async {
+      var revision = rev1;
+      var count = 0;
+      final client = MockClient((request) async {
+        count++;
+        expect(request.url.path, '/rest/v1/miau_treino_backups_v2');
+        expect(request.headers['authorization'], 'Bearer access-$owner');
+        if (request.method == 'GET') {
+          expect(request.url.queryParameters, {'user_id': 'eq.$owner'});
+          return count == 1 ? http.Response('[]', 200) : row(revision);
+        }
+        if (request.method == 'POST') {
+          expect(request.url.queryParameters, isEmpty);
+          expect(jsonDecode(request.body), {'user_id': owner, 'payload': v2});
+          return row(rev1);
+        }
+        expect(request.method, 'PATCH');
+        expect(request.url.queryParameters, {'user_id':'eq.$owner','revision':'eq.$rev1'});
+        expect(jsonDecode(request.body), {'payload': v2});
+        if (revision != rev1) return http.Response('[]', 200);
+        revision = rev2;
+        return row(rev2);
+      });
+      addTearDown(client.close);
+      final cloud = MiauCloud(client, persistSession: false, isolatedBackupPilot: true)
+        ..session = sessionFor(owner);
+      expect(await cloud.fetchIsolatedBackup(), isNull);
+      await expectLater(cloud.uploadIsolatedBackup(v2, expectedRevision: null),
+          throwsA(isA<CloudFailure>()));
+      expect(count, 1);
+      final created = await cloud.uploadIsolatedBackup(v2,
+          expectedRevision: null, confirmCreate: true);
+      expect(created.revision, rev1);
+      final fetched = (await cloud.fetchIsolatedBackup())!;
+      final saved = await cloud.uploadIsolatedBackup(v2, expectedRevision: fetched.revision);
+      expect(saved.revision, rev2);
+      await expectLater(cloud.uploadIsolatedBackup(v2, expectedRevision: rev1),
+          throwsA(isA<CloudFailure>()));
+      expect(count, 5);
+    });
+
+    test('403 or missing route cannot be interpreted as an empty backup', () async {
+      for (final code in [403,404]) {
+        final client = MockClient((request) async {
+          expect(request.url.path, '/rest/v1/miau_treino_backups_v2');
+          return http.Response('[]', code);
+        });
+        final cloud = MiauCloud(client, persistSession: false, isolatedBackupPilot: true)
+          ..session = sessionFor(owner);
+        await expectLater(cloud.fetchIsolatedBackup(), throwsA(isA<CloudFailure>()));
+        client.close();
+      }
+    });
+
+    test('reject V1, foreign owner and account generation changes', () async {
+      late MiauCloud cloud;
+      var calls = 0;
+      final client = MockClient((request) async {
+        calls++;
+        expect(request.url.path, '/rest/v1/miau_treino_backups_v2');
+        if (calls == 1) return row(rev1, user: other);
+        cloud.session = sessionFor(other);
+        cloud.session = sessionFor(owner);
+        return row(rev1);
+      });
+      addTearDown(client.close);
+      cloud = MiauCloud(client, persistSession: false, isolatedBackupPilot: true)
+        ..session = sessionFor(owner);
+      await expectLater(cloud.uploadIsolatedBackup({...v2,'version':1}, expectedRevision: rev1),
+          throwsA(isA<CloudFailure>()));
+      expect(calls,0);
+      await expectLater(cloud.fetchIsolatedBackup(), throwsA(isA<CloudFailure>()));
+      await expectLater(cloud.fetchIsolatedBackup(), throwsA(isA<CloudFailure>()));
+      expect(calls,2);
+    });
+  });
+
+
   test('password recovery never replaces the local session', () async {
     final calls = <String>[];
     final client = MockClient((request) async {

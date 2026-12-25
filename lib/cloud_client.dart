@@ -31,16 +31,28 @@ class CloudSnapshot {
   final Map<String, dynamic> payload;
 }
 
+/// Candidate transport for the separate V2 relation. A legacy revision is
+/// deliberately not accepted as an isolated revision.
+class IsolatedCloudSnapshot {
+  const IsolatedCloudSnapshot(this.revision, this.payload);
+  final String revision;
+  final CloudMap payload;
+}
+
 class MiauCloud {
   MiauCloud(
     this.client, {
     FlutterSecureStorage? secure,
     bool? persistSession,
     MiauOAuthClient? oauth,
+    this.isolatedBackupPilot = false,
   }) : secure = secure ?? const FlutterSecureStorage(),
        persistSession = persistSession ?? true,
        oauth = oauth ?? trainingOAuthClient(client, cloudUrl, cloudKey);
   final bool persistSession;
+  // Off in every existing application construction. Enable only in the
+  // isolated test harness until the hosted migration and UI are validated.
+  final bool isolatedBackupPilot;
   final MiauOAuthClient? oauth;
   static const oauthPendingKey = 'miau_treino_oauth_pending_v1';
 
@@ -454,6 +466,236 @@ class MiauCloud {
     throw const CloudFailure(
       'Sua sessão expirou. Entre novamente na Conta Miau.',
     );
+  }
+
+  static final _isolatedUuid = RegExp(
+    r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
+    final h = await headers();
+    final owner = _requestOwner(h);
+    final response = await client
+        .get(_uri(owner), headers: h)
+        .timeout(const Duration(seconds: 25));
+    await _checkUnauthorized(response, h);
+    _requireOwner(owner);
+    if (response.statusCode != 200) {
+      throw const CloudFailure('Não foi possível consultar a nuvem.');
+    }
+    final rows = jsonDecode(response.body) as List;
+    if (rows.isEmpty) return null;
+    final row = rows.single as Map;
+    final payload = Map<String, dynamic>.from(row['payload'] as Map);
+    validateTrainingCloud(payload);
+    return CloudSnapshot(row['revision'] as int, payload);
+  }
+
+  Future<int> upload(
+    Map<String, dynamic> payload, {
+    required int? expectedRevision,
+  }) async {
+    validateTrainingCloud(payload);
+    final h = await headers();
+    final owner = _requestOwner(h);
+    final response = expectedRevision == null
+        ? await client
+              .post(
+                Uri.parse('$cloudUrl/rest/v1/miau_backups'),
+                headers: h,
+                body: jsonEncode({
+                  'user_id': owner,
+                  'app_id': cloudApp,
+                  'payload': payload,
+                }),
+              )
+              .timeout(const Duration(seconds: 30))
+        : await client
+              .patch(
+                _uri(owner, revision: expectedRevision),
+                headers: h,
+                body: jsonEncode({'payload': payload}),
+              )
+              .timeout(const Duration(seconds: 30));
+    await _checkUnauthorized(response, h);
+    _requireOwner(owner);
+    if (response.statusCode == 409) {
+      throw const CloudFailure(
+        'Outro dispositivo alterou o backup. Consulte a nuvem novamente.',
+      );
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw const CloudFailure('Não foi possível enviar o backup.');
+    }
+    final rows = jsonDecode(response.body) as List;
+    if (rows.isEmpty) {
+      throw const CloudFailure(
+        'O backup mudou em outro dispositivo. Nenhum dado foi sobrescrito.',
+      );
+    }
+    return (rows.single as Map)['revision'] as int;
+  }
+
+  Future<void> deleteAccount(String password) async {
+    final h = await headers();
+    final owner = _requestOwner(h);
+    final response = await client
+        .post(
+          Uri.parse('$cloudUrl/functions/v1/delete-miau-account'),
+          headers: h,
+          body: jsonEncode({
+            'confirm': 'EXCLUIR CONTA MIAU',
+            'password': password,
+          }),
+        )
+        .timeout(const Duration(seconds: 30));
+    if (response.statusCode != 200) {
+      throw const CloudFailure(
+        'Não foi possível excluir a conta. Confira sua senha e conexão.',
+      );
+    }
+    await _serializeAuth(() async {
+      _requireOwner(owner);
+      await _signOut();
+    });
+  }
+
+  Future<void> delete(int revision) async {
+    final h = await headers();
+    final owner = _requestOwner(h);
+    final response = await client
+        .delete(_uri(owner, revision: revision), headers: h)
+        .timeout(const Duration(seconds: 20));
+    await _checkUnauthorized(response, h);
+    _requireOwner(owner);
+    if (response.statusCode != 200 ||
+        (jsonDecode(response.body) as List).isEmpty) {
+      throw const CloudFailure('O backup mudou ou não pôde ser excluído.');
+    }
+  }
+}
+,
+    caseSensitive: false,
+  );
+
+  void _requireIsolatedPilot() {
+    if (!isolatedBackupPilot) {
+      throw const CloudFailure('Backup V2 isolado ainda indisponível.');
+    }
+  }
+
+  Uri _isolatedUri(String owner, {String? revision}) {
+    if (!_isolatedUuid.hasMatch(owner) ||
+        (revision != null && !_isolatedUuid.hasMatch(revision))) {
+      throw const CloudFailure('Identificador de backup inválido.');
+    }
+    return Uri.parse('$cloudUrl/rest/v1/miau_treino_backups_v2').replace(
+      queryParameters: {
+        'user_id': 'eq.$owner',
+        if (revision != null) 'revision': 'eq.$revision',
+      },
+    );
+  }
+
+  void _requireIsolatedOwner(String owner, int generation) {
+    _requireOwner(owner);
+    if (_accountRevision.value != generation) {
+      throw const CloudFailure('A sessão mudou. Consulte a nuvem novamente.');
+    }
+  }
+
+  IsolatedCloudSnapshot? _isolatedRow(
+    http.Response response,
+    String owner, {
+    required bool allowEmpty,
+  }) {
+    try {
+      final rows = jsonDecode(response.body);
+      if (rows is! List) throw const FormatException();
+      if (rows.isEmpty && allowEmpty) return null;
+      if (rows.length != 1 || rows.single is! Map) {
+        throw const FormatException();
+      }
+      final row = rows.single as Map;
+      final revision = row['revision'];
+      final raw = row['payload'];
+      if (row['user_id'] != owner ||
+          revision is! String ||
+          !_isolatedUuid.hasMatch(revision) ||
+          raw is! Map) {
+        throw const FormatException();
+      }
+      final payload = CloudMap.from(raw);
+      if (payload['version'] != 2) throw const FormatException();
+      validateTrainingCloud(payload);
+      return IsolatedCloudSnapshot(revision, payload);
+    } catch (_) {
+      throw const CloudFailure(
+        'Resposta do backup V2 inválida. Nenhum dado local foi aplicado.',
+      );
+    }
+  }
+
+  /// Experimental, called only by the test harness. A missing or denied
+  /// route is a failure, never permission to fall back to the legacy row.
+  Future<IsolatedCloudSnapshot?> fetchIsolatedBackup() async {
+    _requireIsolatedPilot();
+    final h = await headers();
+    final owner = _requestOwner(h);
+    final generation = _accountRevision.value;
+    final response = await client
+        .get(_isolatedUri(owner), headers: h)
+        .timeout(const Duration(seconds: 25));
+    await _checkUnauthorized(response, h);
+    _requireIsolatedOwner(owner, generation);
+    if (response.statusCode != 200) {
+      throw const CloudFailure('Não foi possível consultar o backup V2.');
+    }
+    return _isolatedRow(response, owner, allowEmpty: true);
+  }
+
+  /// No automatic legacy fallback or re-creation: first creation requires
+  /// explicit confirmation from the caller. The future UI must record consent
+  /// and the exact legacy snapshot separately before calling this method.
+  Future<IsolatedCloudSnapshot> uploadIsolatedBackup(
+    CloudMap payload, {
+    required String? expectedRevision,
+    bool confirmCreate = false,
+  }) async {
+    _requireIsolatedPilot();
+    validateTrainingCloud(payload);
+    if (payload['version'] != 2 ||
+        (expectedRevision == null && !confirmCreate) ||
+        (expectedRevision != null &&
+            !_isolatedUuid.hasMatch(expectedRevision))) {
+      throw const CloudFailure('Backup V2 ou confirmação inválida.');
+    }
+    final h = await headers();
+    final owner = _requestOwner(h);
+    final generation = _accountRevision.value;
+    final uri = _isolatedUri(owner, revision: expectedRevision);
+    final response = expectedRevision == null
+        ? await client
+              .post(
+                uri.replace(queryParameters: {}),
+                headers: h,
+                body: jsonEncode({'user_id': owner, 'payload': payload}),
+              )
+              .timeout(const Duration(seconds: 30))
+        : await client
+              .patch(uri, headers: h, body: jsonEncode({'payload': payload}))
+              .timeout(const Duration(seconds: 30));
+    await _checkUnauthorized(response, h);
+    _requireIsolatedOwner(owner, generation);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw const CloudFailure('Não foi possível enviar o backup V2.');
+    }
+    final snapshot = _isolatedRow(response, owner, allowEmpty: true);
+    if (snapshot == null ||
+        snapshot.revision == expectedRevision ||
+        !cloudEqual(snapshot.payload, payload)) {
+      throw const CloudFailure(
+        'O backup V2 mudou ou o envio não pôde ser confirmado.',
+      );
+    }
+    return snapshot;
   }
 
   Future<CloudSnapshot?> fetch() async {
