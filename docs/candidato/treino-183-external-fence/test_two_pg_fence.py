@@ -258,17 +258,52 @@ def main():
         newer=enter("origin",epoch,"POST","/miau_backups",{"user_id":U1,"app_id":APP,"payload":payload()})[1][0]["revision"]
         assert newer>after
         # A real PostgREST writer in progress holds the independent gate.
+        close_entered=threading.Event()
+        ordered={}
+        original_connection=fencing.connection
+        def measured_writer():
+            def request():
+                result=raw("origin","PATCH",path(newer),{"payload":payload()},"authenticated",True)
+                # HTTP transaction has returned while the writer still holds the ledger lock.
+                ordered["writer_response"]=time.monotonic_ns()
+                return result
+            return ledger.writer("origin",epoch,request)
+        def observed_connection(path_):
+            db=original_connection(path_)
+            if threading.get_ident()==ordered.get("closing_thread"):
+                # SQLite invokes the trace at execution of BEGIN IMMEDIATE,
+                # including when its real write lock is contended.
+                def trace(statement):
+                    if statement.strip().upper()=="BEGIN IMMEDIATE":
+                        ordered["close_begin"]=time.monotonic_ns()
+                        close_entered.set()
+                db.set_trace_callback(trace)
+            return db
+        def measured_close():
+            ordered["closing_thread"]=threading.get_ident()
+            result=ledger.close_and_drain()
+            ordered["closed"]=time.monotonic_ns()
+            return result
         with cf.ThreadPoolExecutor(max_workers=2) as pool:
-            writer=pool.submit(enter,"origin",epoch,"PATCH",path(newer),{"payload":payload()},"authenticated",True)
+            writer=pool.submit(measured_writer)
             for _ in range(50):
                 if int(sql("origin","select count(*) from pg_stat_activity where usename='authenticator' and wait_event='PgSleep'"))>0:
                     break
                 time.sleep(.04)
             else: raise AssertionError("did not observe actual PostgREST writer")
-            close=pool.submit(ledger.close_and_drain)
-            assert not close.done()
-            last=writer.result(timeout=10)[1][0]["revision"]
-            closed_epoch=close.result(timeout=10)
+            # Instrument the close thread only, leaving actual Ledger behavior unchanged.
+            # Wait for its BEGIN, not just scheduling of the future.
+            fencing.connection=observed_connection
+            try:
+                close=pool.submit(measured_close)
+                assert close_entered.wait(1), "close never entered BEGIN IMMEDIATE"
+                assert int(sql("origin","select count(*) from pg_stat_activity where usename='authenticator' and wait_event='PgSleep'"))>0, "writer was not still in PostgreSQL when close began"
+                assert "closed" not in ordered, "gate closed while HTTP writer in transit"
+                last=writer.result(timeout=10)[1][0]["revision"]
+                closed_epoch=close.result(timeout=10)
+                assert ordered["close_begin"]<ordered["writer_response"]<=ordered["closed"], "close returned before writer completed"
+            finally:
+                fencing.connection=original_connection
             assert closed_epoch>epoch and last>newer
         # Before DB fencing, use a direct service session to show independent
         # fence must also terminate sessions, not just refuse gateway requests.
