@@ -39,19 +39,34 @@ void main() {
     });
     tearDown(() => store.dispose());
 
-    http.Response row(String revision, {String user = owner}) => http.Response(
-      jsonEncode([{'user_id': user, 'revision': revision, 'payload': v2}]), 200,
-    );
+    http.Response row(String revision, {String user = owner}) {
+      return http.Response(
+        jsonEncode([
+          {'user_id': user, 'revision': revision, 'payload': v2},
+        ]),
+        200,
+      );
+    }
+
+    MiauCloud pilot(http.Client client) {
+      return MiauCloud(
+        client,
+        persistSession: false,
+        isolatedBackupPilot: true,
+      )..session = sessionFor(owner);
+    }
+
+    final failure = throwsA(isA<CloudFailure>());
 
     test('disabled pilot performs no network call', () async {
       final client = MockClient((_) async => fail('must not access any route'));
       addTearDown(client.close);
       final cloud = MiauCloud(client, persistSession: false)
         ..session = sessionFor(owner);
-      await expectLater(cloud.fetchIsolatedBackup(), throwsA(isA<CloudFailure>()));
+      await expectLater(cloud.fetchIsolatedBackup(), failure);
     });
 
-    test('exact route, explicit creation, opaque CAS and no legacy writes', () async {
+    test('exact route, explicit creation and opaque CAS', () async {
       var revision = rev1;
       var count = 0;
       final client = MockClient((request) async {
@@ -68,40 +83,51 @@ void main() {
           return row(rev1);
         }
         expect(request.method, 'PATCH');
-        expect(request.url.queryParameters, {'user_id':'eq.$owner','revision':'eq.$rev1'});
+        expect(request.url.queryParameters, {
+          'user_id': 'eq.$owner',
+          'revision': 'eq.$rev1',
+        });
         expect(jsonDecode(request.body), {'payload': v2});
         if (revision != rev1) return http.Response('[]', 200);
         revision = rev2;
         return row(rev2);
       });
       addTearDown(client.close);
-      final cloud = MiauCloud(client, persistSession: false, isolatedBackupPilot: true)
-        ..session = sessionFor(owner);
+      final cloud = pilot(client);
       expect(await cloud.fetchIsolatedBackup(), isNull);
-      await expectLater(cloud.uploadIsolatedBackup(v2, expectedRevision: null),
-          throwsA(isA<CloudFailure>()));
+      await expectLater(
+        cloud.uploadIsolatedBackup(v2, expectedRevision: null),
+        failure,
+      );
       expect(count, 1);
-      final created = await cloud.uploadIsolatedBackup(v2,
-          expectedRevision: null, confirmCreate: true);
+      final created = await cloud.uploadIsolatedBackup(
+        v2,
+        expectedRevision: null,
+        confirmCreate: true,
+      );
       expect(created.revision, rev1);
       final fetched = (await cloud.fetchIsolatedBackup())!;
-      final saved = await cloud.uploadIsolatedBackup(v2, expectedRevision: fetched.revision);
+      final saved = await cloud.uploadIsolatedBackup(
+        v2,
+        expectedRevision: fetched.revision,
+      );
       expect(saved.revision, rev2);
-      await expectLater(cloud.uploadIsolatedBackup(v2, expectedRevision: rev1),
-          throwsA(isA<CloudFailure>()));
+      await expectLater(
+        cloud.uploadIsolatedBackup(v2, expectedRevision: rev1),
+        failure,
+      );
       expect(count, 5);
     });
 
-    test('403 or missing route cannot be interpreted as an empty backup', () async {
-      for (final code in [403,404]) {
+    test('403 or missing route is not an empty backup', () async {
+      for (final code in [403, 404]) {
         final client = MockClient((request) async {
           expect(request.url.path, '/rest/v1/miau_treino_backups_v2');
           return http.Response('[]', code);
         });
-        final cloud = MiauCloud(client, persistSession: false, isolatedBackupPilot: true)
-          ..session = sessionFor(owner);
-        await expectLater(cloud.fetchIsolatedBackup(), throwsA(isA<CloudFailure>()));
-        client.close();
+        addTearDown(client.close);
+        final cloud = pilot(client);
+        await expectLater(cloud.fetchIsolatedBackup(), failure);
       }
     });
 
@@ -117,17 +143,17 @@ void main() {
         return row(rev1);
       });
       addTearDown(client.close);
-      cloud = MiauCloud(client, persistSession: false, isolatedBackupPilot: true)
-        ..session = sessionFor(owner);
-      await expectLater(cloud.uploadIsolatedBackup({...v2,'version':1}, expectedRevision: rev1),
-          throwsA(isA<CloudFailure>()));
-      expect(calls,0);
-      await expectLater(cloud.fetchIsolatedBackup(), throwsA(isA<CloudFailure>()));
-      await expectLater(cloud.fetchIsolatedBackup(), throwsA(isA<CloudFailure>()));
-      expect(calls,2);
+      cloud = pilot(client);
+      await expectLater(
+        cloud.uploadIsolatedBackup({...v2, 'version': 1}, expectedRevision: rev1),
+        failure,
+      );
+      expect(calls, 0);
+      await expectLater(cloud.fetchIsolatedBackup(), failure);
+      await expectLater(cloud.fetchIsolatedBackup(), failure);
+      expect(calls, 2);
     });
   });
-
 
   test('password recovery never replaces the local session', () async {
     final calls = <String>[];
