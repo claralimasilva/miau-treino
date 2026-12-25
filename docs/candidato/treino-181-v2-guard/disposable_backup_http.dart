@@ -1,24 +1,17 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:http/http.dart' as http;
-import 'package:http/io_client.dart';
 import 'package:miau_treino/cloud_client.dart';
 
 const fixtureOwner = '11111111-1111-1111-1111-111111111111';
 const _backupPath = '/rest/v1/miau_backups';
 final _fixtureTable = Uri.http('127.0.0.1:3000', '/miau_backups');
 
-// Flutter tests can install a fake HttpClient. Opt into real IO only here.
-class _FixtureHttpOverrides extends HttpOverrides {}
-
 class DisposableBackupHttp extends http.BaseClient {
-  DisposableBackupHttp(this.jwt);
+  DisposableBackupHttp(this.jwt, this._client);
 
   final String jwt;
-  final _client = IOClient(
-    _FixtureHttpOverrides().createHttpClient(null)..findProxy = (_) => 'DIRECT',
-  );
+  final http.Client _client;
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {

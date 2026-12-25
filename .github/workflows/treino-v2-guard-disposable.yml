@@ -44,7 +44,7 @@ jobs:
       - name: Prepare the pinned backup clients
         run: |
           for client in compat-v1 compat-v2; do
-            cp docs/candidato/treino-181-v2-guard/{backup_compat_test,disposable_backup_http}.dart "$client/test/"
+            cp docs/candidato/treino-181-v2-guard/{backup_compat_test,backup_browser_test,disposable_backup_http}.dart "$client/test/"
             (cd "$client" && flutter pub get)
           done
       - name: Verify and exercise audited SQL on disposable PG17 + PostgREST
@@ -63,4 +63,6 @@ jobs:
           echo 'd47911f56cf98d4789480260f302053fb1637314be2e5a005d9d4ce6d3473f62  fixture.sql' | sha256sum -c -
           psql -X -v ON_ERROR_STOP=1 -f fixture.sql
           psql -X -v ON_ERROR_STOP=1 -f GUARD_CANDIDATE.sql
+          export CHROME_EXECUTABLE="$(command -v google-chrome || command -v chromium)"
+          test -x "$CHROME_EXECUTABLE"
           python3 test_postgrest.py

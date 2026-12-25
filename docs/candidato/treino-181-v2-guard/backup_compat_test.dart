@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 import 'package:miau_treino/cloud_client.dart';
 import 'package:miau_treino/cloud_payload.dart';
 import 'package:miau_treino/models.dart';
@@ -10,6 +11,16 @@ import 'package:miau_treino/training_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'disposable_backup_http.dart';
+
+// Flutter tests can install a fake HttpClient. Opt into real IO only here.
+class _FixtureHttpOverrides extends HttpOverrides {}
+
+DisposableBackupHttp fixtureTransport(String jwt) => DisposableBackupHttp(
+  jwt,
+  IOClient(
+    _FixtureHttpOverrides().createHttpClient(null)..findProxy = (_) => 'DIRECT',
+  ),
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -28,7 +39,7 @@ void main() {
 
   if (phase == 'legacy-write') {
     test('bloqueia destinos, métodos e chamadas fora do backup', () async {
-      final transport = DisposableBackupHttp(jwt);
+      final transport = fixtureTransport(jwt);
       addTearDown(transport.close);
       final cloud = fixtureCloud(transport);
       final blocked = throwsA(
@@ -69,7 +80,7 @@ void main() {
   }
 
   test('backup V1/V2 pelo cliente fixado: $phase', () async {
-    final transport = DisposableBackupHttp(jwt);
+    final transport = fixtureTransport(jwt);
     addTearDown(transport.close);
     final cloud = fixtureCloud(transport);
     final directory = Platform.environment['BACKUP_COMPAT_DIR']!;

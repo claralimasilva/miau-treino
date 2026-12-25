@@ -2,12 +2,14 @@
 import base64
 import concurrent.futures as cf
 import hashlib
+import http.client
 import hmac
 import json
 import os
 from pathlib import Path
 import secrets
 import subprocess as sp
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -99,6 +101,74 @@ def run_backup_clients(revision):
         sp.run(['flutter', 'test', '--no-pub', 'test/backup_compat_test.dart'],
                cwd=workspace / checkout, env=env, check=True, timeout=150)
     return row()['revision']
+
+
+def run_browser_clients(revision):
+    # Preflight the exact disposable endpoint without a redirect-capable client.
+    origin = 'http://localhost:9876'
+    connection = http.client.HTTPConnection('127.0.0.1', 3000, timeout=5)
+    try:
+        connection.request('OPTIONS', '/miau_backups', headers={
+            'Origin': origin,
+            'Access-Control-Request-Method': 'PATCH',
+            'Access-Control-Request-Headers': 'authorization,content-type,prefer',
+        })
+        response = connection.getresponse()
+        assert response.status in (200, 204)
+        assert response.getheader('Access-Control-Allow-Origin') in ('*', origin)
+        assert 'PATCH' in response.getheader('Access-Control-Allow-Methods', '')
+        allowed = {v.strip().lower() for v in
+                   response.getheader('Access-Control-Allow-Headers', '').split(',')}
+        assert {'authorization', 'content-type', 'prefer'} <= allowed
+        response.read()
+    finally:
+        connection.close()
+    print('PASS: loopback PostgREST CORS preflight')
+
+    assert len(call('DELETE', path(revision))[1]) == 1
+    workspace = Path(os.environ['BACKUP_COMPAT_CLIENTS'])
+    directory = Path(os.environ['BACKUP_COMPAT_DIR'])
+    old_revision = None
+    current = None
+    for checkout, phase, version in (
+        ('compat-v1', 'legacy-write', 1),
+        ('compat-v2', 'modern-upgrade', 2),
+        ('compat-v1', 'legacy-read', 1),
+        ('compat-v2', 'modern-recreate', 2),
+    ):
+        payload = (directory / f'v{version}.json').read_bytes()
+        expected_new = int(sql(
+            "select last_value from miau_treino_backup_private.revision")) + 1
+        defines = {
+            'BACKUP_BROWSER_PHASE': phase,
+            'BACKUP_BROWSER_JWT': jwt(U1),
+            'BACKUP_BROWSER_PAYLOAD': base64.b64encode(payload).decode(),
+            'BACKUP_BROWSER_OLD': str(old_revision or 0),
+            'BACKUP_BROWSER_CURRENT': str(current or 0),
+            'BACKUP_BROWSER_NEXT': str(expected_new),
+        }
+        # The one-use synthetic JWT and payload never appear in CLI arguments
+        # or a failed subprocess traceback. The compiler reads a private file.
+        with tempfile.NamedTemporaryFile(
+                mode='w', suffix='.json', dir=directory, encoding='utf-8') as config:
+            json.dump(defines, config)
+            config.flush()
+            sp.run(['flutter', 'test', '--no-pub', '--platform', 'chrome',
+                    '--dart-define-from-file=' + config.name,
+                    'test/backup_browser_test.dart'],
+                   cwd=workspace / checkout, check=True, timeout=180)
+        saved = row()
+        if phase != 'legacy-read':
+            assert saved['revision'] == expected_new > 2**52
+            assert saved['payload'] == json.loads(payload)
+            current = expected_new
+            if phase == 'legacy-write':
+                old_revision = current
+        else:
+            assert saved['revision'] == current
+            assert saved['payload'] == json.loads((directory / 'v2.json').read_bytes())
+    print('PASS: Chromium V1/V2 real backup methods and exact revisions above 2**52')
+    return current
 
 
 def check_client_payloads(revision):
@@ -296,6 +366,7 @@ try:
     print('PASS: rollback gap, other app isolation, private ACL')
 
     committed = check_client_payloads(run_backup_clients(committed))
+    committed = run_browser_clients(committed)
 
     # Last check: force sequence exhaustion only in disposable fixture.
     sql("select setval('miau_treino_backup_private.revision',9007199254740990,true)")
