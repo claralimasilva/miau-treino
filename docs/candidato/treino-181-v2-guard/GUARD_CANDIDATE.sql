@@ -11,6 +11,9 @@ lock table public.miau_backups in share row exclusive mode;
 -- disjoint-in-practice high band, still lossless in JSON/JavaScript/Dart Web.
 -- Cannot prove absence of previously deleted revisions using live rows alone.
 -- If legacy revisions may ever have reached this band, do not deploy.
+-- Before deployment reserve [4503599627370496,4503600627370495] in the
+-- independent external ledger (see README); this SQL cannot verify that ledger.
+-- Never reopen after restore/failover until a fresh disjoint range is reserved.
 do $preflight$
 begin
   -- Fail closed if trigger metadata changed since read-only review.
@@ -43,7 +46,8 @@ create schema miau_treino_backup_private;
 revoke all on schema miau_treino_backup_private from public, anon, authenticated, service_role;
 create sequence miau_treino_backup_private.revision
   as bigint start with 4503599627370496 minvalue 4503599627370496
-  maxvalue 9007199254740991 increment by 1 cache 1 no cycle;
+  -- First reserved block: exactly 1,000,000,000 values (inclusive).
+  maxvalue 4503600627370495 increment by 1 cache 1 no cycle;
 revoke all on sequence miau_treino_backup_private.revision
   from public, anon, authenticated, service_role;
 
@@ -83,7 +87,7 @@ revoke all on function miau_treino_backup_private.guard_and_revision()
 
 -- Alphabetically AFTER miau_backup_revision. Other BEFORE trigger only
 -- applies to Miauboxd and does not modify revision. Recheck exact ordering
--- on production before applying and never reset/drop the sequence after use.
+-- on production before applying; never recycle a retired range or drop guard.
 create trigger zz_miau_treino_guard_backup_revision
 before insert or update on public.miau_backups
 for each row execute function miau_treino_backup_private.guard_and_revision();

@@ -18,6 +18,11 @@ U1 = '11111111-1111-1111-1111-111111111111'
 U2 = '22222222-2222-2222-2222-222222222222'
 APP = 'miau-treino'
 BASE = 'http://127.0.0.1:3000'
+SEQ = 'miau_treino_backup_private.revision'
+BLOCK = 1_000_000_000
+FIRST = 2**52
+FIRST_END = FIRST + BLOCK - 1
+JS_MAX = 2**53 - 1
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 JWT_SECRET = secrets.token_hex(32)
 IMAGE = ('ghcr.io/postgrest/postgrest:v16.8@'
@@ -215,6 +220,71 @@ def check_client_payloads(revision):
     return recreated
 
 
+def treino_snapshot():
+    # Only synthetic fixture rows; keep the snapshot outside the disposable DB.
+    return json.loads(sql(
+        "select coalesce(jsonb_agg(to_jsonb(b) order by user_id),'[]'::jsonb) "
+        "from public.miau_backups b where app_id='miau-treino'"))
+
+
+def sequence_snapshot():
+    return json.loads(sql(
+        f"select jsonb_build_object('last_value',last_value,'is_called',is_called) from {SEQ}"))
+
+
+def assert_sequence_range(lo, hi):
+    assert json.loads(sql(
+        "select jsonb_build_array(seqmin,seqmax,seqstart,seqincrement,seqcache,seqcycle) "
+        f"from pg_catalog.pg_sequence where seqrelid='{SEQ}'::regclass"
+    )) == [lo, hi, lo, 1, 1, False]
+
+
+def reserve_fixture_range(ledger, expected_upper):
+    # A model of external reservation order, NOT a durable ledger or fencing
+    # implementation. In production each reservation must be durable/CAS before
+    # any SQL uses it; absence/staleness/uncertainty must leave writers closed.
+    if not ledger or ledger[-1] != expected_upper:
+        raise ValueError('missing or stale external reservation')
+    lower = expected_upper + 1
+    upper = lower + BLOCK - 1
+    if lower < FIRST or upper > JS_MAX:
+        raise ValueError('no disjoint full JS-safe block remains')
+    ledger.append(upper)
+    return lower, upper
+
+
+def restore_fixture_snapshot(rows, sequence):
+    # TEST ONLY: simulate restoring older backup rows and sequence state.
+    # PostgREST is stopped; never disable triggers/reset a real live sequence.
+    serialized = json.dumps(rows).replace("'", "''")
+    last = sequence['last_value']
+    called = 'true' if sequence['is_called'] else 'false'
+    assert FIRST <= last <= FIRST_END
+    sql("begin; lock table public.miau_backups in share row exclusive mode; "
+        "alter table public.miau_backups disable trigger miau_backup_revision; "
+        "alter table public.miau_backups disable trigger zz_miau_treino_guard_backup_revision; "
+        "delete from public.miau_backups where app_id='miau-treino'; "
+        "insert into public.miau_backups(user_id,app_id,revision,payload,updated_at) "
+        "select user_id,app_id,revision,payload,updated_at from "
+        f"jsonb_populate_recordset(null::public.miau_backups,'{serialized}'::jsonb); "
+        "alter table public.miau_backups enable trigger miau_backup_revision; "
+        "alter table public.miau_backups enable trigger zz_miau_treino_guard_backup_revision; "
+        f"select setval('{SEQ}',{last},{called}); commit;")
+    assert treino_snapshot() == rows
+    assert sequence_snapshot() == sequence
+
+
+def reissue_restored_revisions(lower, upper):
+    # A previously reserved new block; writer isolation and external proof
+    # are preconditions, not inferred from the restored DB.
+    assert upper - lower + 1 == BLOCK and FIRST < lower <= upper <= JS_MAX
+    sql("begin; lock table public.miau_backups in share row exclusive mode; "
+        f"alter sequence {SEQ} minvalue {lower} maxvalue {upper} "
+        f"start with {lower} restart with {lower} increment by 1 cache 1 no cycle; "
+        "update public.miau_backups set payload=payload where app_id='miau-treino'; commit;")
+    assert_sequence_range(lower, upper)
+
+
 def wait_for(predicate, seconds=5):
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
@@ -282,21 +352,28 @@ end;$$;
 revoke all on function public.fixture_claims() from public;
 grant execute on function public.fixture_claims() to anon,authenticated;
 """)
-container = None
-try:
-    container = sp.check_output(['docker', 'run', '--rm', '-d', '--network', 'host',
+def start_postgrest():
+    return sp.check_output(['docker', 'run', '--rm', '-d', '--network', 'host',
         '-e', 'PGRST_DB_URI=postgres://authenticator:fixture-rest-only@127.0.0.1:5432/guard_fixture',
         '-e', 'PGRST_DB_SCHEMAS=public', '-e', 'PGRST_DB_ANON_ROLE=anon',
         '-e', 'PGRST_DB_PRE_REQUEST=public.fixture_claims',
         '-e', 'PGRST_DB_POOL=4', '-e', 'PGRST_SERVER_HOST=127.0.0.1',
         '-e', 'PGRST_SERVER_PORT=3000', '-e', 'PGRST_JWT_SECRET=' + JWT_SECRET,
         IMAGE], text=True, timeout=90).strip()
-    def ready():
-        try:
-            return call('GET', path())[0] == 200
-        except (OSError, urllib.error.URLError, json.JSONDecodeError):
-            return False
+
+
+def ready():
+    try:
+        return call('GET', path())[0] == 200
+    except (OSError, urllib.error.URLError, json.JSONDecodeError):
+        return False
+
+
+container = None
+try:
+    container = start_postgrest()
     wait_for(ready, seconds=30)
+    assert_sequence_range(FIRST, FIRST_END)
 
     assert row()['revision'] == 1
     assert call('GET', path(owner=U2)) == (200, [])
@@ -368,18 +445,116 @@ try:
     committed = check_client_payloads(run_backup_clients(committed))
     committed = run_browser_clients(committed)
 
-    # Last check: force sequence exhaustion only in disposable fixture.
-    sql("select setval('miau_treino_backup_private.revision',9007199254740990,true)")
-    last = rev(patch(committed, 2))
-    assert last == 2**53 - 1
-    code, err = patch(last, 2)
+    # Snapshot older than later abort/deletes/updates, to prove the cap is the
+    # authoritative bound even when restored last_value and rows are stale.
+    old_rows, old_sequence = treino_snapshot(), sequence_snapshot()
+    original_payload = row()['payload']
+    old_revision = row()['revision']
+    assert old_revision == committed
+    aborted_after_snapshot = int(sql(
+        "begin; update public.miau_backups set payload=payload where user_id='"
+        + U1 + "' and app_id='miau-treino' returning revision; rollback"))
+    assert aborted_after_snapshot > old_revision
+    deleted_after_snapshot = rev(call('PATCH', path(old_revision),
+        {'payload': original_payload}))
+    assert deleted_after_snapshot > aborted_after_snapshot
+    old = row()
+    assert call('DELETE', path(deleted_after_snapshot)) == (200, [old])
+    recreated_after_snapshot = rev(call('POST', '/miau_backups', {
+        'user_id': U1, 'app_id': APP, 'payload': original_payload}))
+    assert recreated_after_snapshot > deleted_after_snapshot
+
+    # First external reservation is inclusive. Force exhaustion only here.
+    sql(f"select setval('{SEQ}',{FIRST_END - 1},true)")
+    last = rev(call('PATCH', path(recreated_after_snapshot),
+        {'payload': original_payload}))
+    assert last == FIRST_END
+    exhausted = row()
+    code, err = call('PATCH', path(last), {'payload': original_payload})
     assert code >= 400 and err['code'] == '2200H'
-    assert row()['revision'] == last
+    assert row() == exhausted
+    u2 = row(U2)
+    assert call('DELETE', path(u2['revision'], owner=U2), owner=U2) == (200, [u2])
+    code, err = call('POST', '/miau_backups', {
+        'user_id': U2, 'app_id': APP, 'payload': u2['payload']}, owner=U2)
+    assert code >= 400 and err['code'] == '2200H'
+    assert call('GET', path(owner=U2), owner=U2) == (200, [])
+    print('PASS: reserved first-block cap rejects UPDATE and INSERT without mutation')
+
+    # Fence fixture REST before simulating the loss/restoration of older data.
+    sp.run(['docker', 'rm', '-f', container], check=True,
+           stdout=sp.DEVNULL, timeout=15)
+    container = None
+    restore_fixture_snapshot(old_rows, old_sequence)
+    assert_sequence_range(FIRST, FIRST_END)
+
+    # Model independent ledger history. The old restored sequence cannot reveal
+    # aborted/recreated/deleted revisions or the exhausted high-water value.
+    # Without the ledger, the procedure refuses to perform recovery.
+    try:
+        reserve_fixture_range(None, FIRST_END)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('recovery without external reservation')
+    assert treino_snapshot() == old_rows and sequence_snapshot() == old_sequence
+
+    terminal = [JS_MAX]
+    try:
+        reserve_fixture_range(terminal, JS_MAX)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('reservation beyond JS-safe range')
+    assert terminal == [JS_MAX]
+
+    reserved = [FIRST_END]
+    # Simulate a reservation durable before a failed/uncertain DDL attempt.
+    # Discard that entire block too; never retry using the same block.
+    unused_lower, unused_upper = reserve_fixture_range(reserved, FIRST_END)
+    assert unused_lower == FIRST_END + 1
+    try:
+        reserve_fixture_range(reserved, FIRST_END)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('stale reservation CAS accepted')
+    lower, upper = reserve_fixture_range(reserved, unused_upper)
+    assert lower == unused_upper + 1 > FIRST_END
+    reissue_restored_revisions(lower, upper)
+    restored = treino_snapshot()
+    assert [(r['user_id'], r['payload']) for r in restored] == [
+        (r['user_id'], r['payload']) for r in old_rows]
+    assert {r['revision'] for r in restored} == set(range(lower, lower + len(restored)))
+    assert all(lower <= r['revision'] <= upper <= JS_MAX for r in restored)
+    assert sequence_snapshot() == {'last_value': lower + len(restored) - 1, 'is_called': True}
+
+    # Only after reconciliation and checks, reopen the disposable API.
+    container = start_postgrest()
+    wait_for(ready, seconds=30)
+    assert call('GET', path(owner=U2)) == (200, [])
+    assert call('GET', path(), apps='miau-croche') == (200, [])
+    assert call('GET', path(), role='anon')[0] in (401, 403)
+    current = row()['revision']
+    assert current >= lower > last
+    assert row()['payload'] == original_payload
+    for stale in (old_revision, aborted_after_snapshot, deleted_after_snapshot,
+                  recreated_after_snapshot, last, unused_upper):
+        assert call('PATCH', path(stale), {'payload': backup(1)}) == (200, [])
+        assert call('DELETE', path(stale)) == (200, [])
+    code, err = patch(current, 1)
+    assert code >= 400 and err['code'] == '23514'
+    assert row()['revision'] == current and row()['payload'] == original_payload
+    new_revision = rev(call('PATCH', path(current), {'payload': original_payload}))
+    assert current < new_revision <= upper
+    assert row(app='miau-croche')['revision'] == 2
+    assert row(U2)['revision'] >= lower
+    print('PASS: simulated old restore retires exhausted/uncertain blocks, preserves payload and rejects stale CAS')
     sql("delete from auth.users where id='" + U1 + "'")
     assert call('GET', path()) == (200, [])
     assert call('GET', path(app='miau-croche')) == (200, [])
-    assert row(U2)['revision'] == 1
-    print('PASS: sequence exhaustion fails closed; account FK cascade preserved')
+    assert lower <= row(U2)['revision'] <= upper
+    print('PASS: account FK cascade preserved after simulated restore')
 finally:
     if container:
         sp.run(['docker', 'rm', '-f', container], check=True,

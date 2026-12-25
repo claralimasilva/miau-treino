@@ -59,7 +59,7 @@ jobs:
           PGPASSWORD: fixture-only
           PGDATABASE: guard_fixture
         run: |
-          echo 'bdc3a0a0e686032b5d7533f46ba9c6bd6bab7292dccb813216d78ce2fa73a4ad  GUARD_CANDIDATE.sql' | sha256sum -c -
+          echo '96f5d632ad1bc2b1899d4ed7b1a112078dffc4929f2166f9aea61f551fb6f832  GUARD_CANDIDATE.sql' | sha256sum -c -
           echo 'd47911f56cf98d4789480260f302053fb1637314be2e5a005d9d4ce6d3473f62  fixture.sql' | sha256sum -c -
           psql -X -v ON_ERROR_STOP=1 -f fixture.sql
           psql -X -v ON_ERROR_STOP=1 -f GUARD_CANDIDATE.sql
