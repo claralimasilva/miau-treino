@@ -49,11 +49,8 @@ void main() {
     }
 
     MiauCloud pilot(http.Client client) {
-      return MiauCloud(
-        client,
-        persistSession: false,
-        isolatedBackupPilot: true,
-      )..session = sessionFor(owner);
+      return MiauCloud(client, persistSession: false, isolatedBackupPilot: true)
+        ..session = sessionFor(owner);
     }
 
     final failure = throwsA(isA<CloudFailure>());
@@ -145,7 +142,10 @@ void main() {
       addTearDown(client.close);
       cloud = pilot(client);
       await expectLater(
-        cloud.uploadIsolatedBackup({...v2, 'version': 1}, expectedRevision: rev1),
+        cloud.uploadIsolatedBackup({
+          ...v2,
+          'version': 1,
+        }, expectedRevision: rev1),
         failure,
       );
       expect(calls, 0);
