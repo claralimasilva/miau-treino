@@ -687,112 +687,156 @@ void main() {
     });
   });
 
-  testWidgets('confirma os valores atuais sem alterar a ficha histórica de outro dia', (tester) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(430, 900);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.view.resetPhysicalSize);
-    const exercise = Exercise(
-      id: 'same-exercise',
-      name: 'Exercício de teste',
-      focus: 'Braços',
-      sets: 3,
-      weight: 10,
-      reps: 10,
-      restSeconds: 0,
-    );
-    const workout = Workout(
-      id: 'same-workout',
-      name: 'Ficha de teste',
-      exercises: [exercise],
-    );
-    Future<void> tap(Finder finder) async {
-      await tester.ensureVisible(finder);
-      await tester.tap(finder);
-      await tester.pumpAndSettle();
-    }
-
-    await withClock(tester.binding.clock, () async {
-      final previous = WorkoutRecord(
-        id: 'previous-day',
-        workoutId: workout.id,
-        name: workout.name,
-        date: clock.now().subtract(const Duration(days: 1)),
-        minutes: 5,
-        completedWorkout: true,
-        performedSets: [
-          for (var i = 1; i <= 3; i++)
-            PerformedSet(
-              exerciseId: exercise.id, name: exercise.name, focus: exercise.focus,
-              ordinal: i, timed: false, measured: true, weight: 10, reps: 10,
-            ),
-        ],
+  testWidgets(
+    'confirma os valores atuais sem alterar a ficha histórica de outro dia',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(430, 900);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      const exercise = Exercise(
+        id: 'same-exercise',
+        name: 'Exercício de teste',
+        focus: 'Braços',
+        sets: 3,
+        weight: 10,
+        reps: 10,
+        restSeconds: 0,
       );
-      await _openApp(tester, data: TrainingData(workouts: [workout], history: [previous]));
-      // Open the same workout explicitly rather than the rotating next workout.
-      await tap(find.text('Começar treino'));
-      await tap(find.text(exercise.name));
-      await tap(find.text('Ficha'));
-      await tap(find.text('Ajustar treino'));
-      final editor = find.byKey(const ValueKey('workout-editor-list'));
-      await tap(find.descendant(of: editor, matching: find.text(exercise.name)));
-      final fields = find.byType(TextField);
-      await tester.enterText(fields.at(3), '12');
-      await tester.enterText(fields.at(4), '12');
-      await tap(find.text('Salvar'));
-      Navigator.of(tester.element(editor)).pop();
-      await tester.pumpAndSettle();
+      const workout = Workout(
+        id: 'same-workout',
+        name: 'Ficha de teste',
+        exercises: [exercise],
+      );
+      Future<void> tap(Finder finder) async {
+        await tester.ensureVisible(finder);
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
 
-      final values = find.byKey(const ValueKey('session-strength-values'));
-      final prefs = await _prefs();
-      ActiveSession snapshot() => ActiveSession.tryDecode(
-        prefs.getString(TrainingStore.activeSessionKey),
-      )!;
-      expect(snapshot().workout.exercises.single.weight, 12);
-      expect(snapshot().workout.exercises.single.reps, 12);
-      expect(find.text('12 kg · 12 rep.'), findsOneWidget);
-      expect(find.text('Dados da série'), findsNothing);
-      expect(snapshot().setDrafts, isEmpty);
+      await withClock(tester.binding.clock, () async {
+        final previous = WorkoutRecord(
+          id: 'previous-day',
+          workoutId: workout.id,
+          name: workout.name,
+          date: clock.now().subtract(const Duration(days: 1)),
+          minutes: 5,
+          completedWorkout: true,
+          performedSets: [
+            for (var i = 1; i <= 3; i++)
+              PerformedSet(
+                exerciseId: exercise.id,
+                name: exercise.name,
+                focus: exercise.focus,
+                ordinal: i,
+                timed: false,
+                measured: true,
+                weight: 10,
+                reps: 10,
+              ),
+          ],
+        );
+        await _openApp(
+          tester,
+          data: TrainingData(workouts: [workout], history: [previous]),
+        );
+        // Open the same workout explicitly rather than the rotating next workout.
+        await tap(find.text('Começar treino'));
+        await tap(find.text(exercise.name));
+        await tap(find.text('Ficha'));
+        await tap(find.text('Ajustar treino'));
+        final editor = find.byKey(const ValueKey('workout-editor-list'));
+        await tap(
+          find.descendant(of: editor, matching: find.text(exercise.name)),
+        );
+        final fields = find.byType(TextField);
+        await tester.enterText(fields.at(3), '12');
+        await tester.enterText(fields.at(4), '12');
+        await tap(find.text('Salvar'));
+        Navigator.of(tester.element(editor)).pop();
+        await tester.pumpAndSettle();
 
-      // Tap the numbers; the adjustment starts at the visible prescription.
-      await tap(values);
-      final inputs = find.byType(TextFormField);
-      expect(double.parse(tester.widget<TextFormField>(inputs.first).controller!.text
-          .replaceAll(',', '.')), 12);
-      expect(tester.widget<TextFormField>(inputs.at(1)).controller!.text, '12');
-      await tap(find.byTooltip('Aumentar Carga'));
-      expect(double.parse(tester.widget<TextFormField>(inputs.first).controller!.text
-          .replaceAll(',', '.')), 12.5);
-      await tap(find.text('Cancelar'));
-      expect(snapshot().setDrafts, isEmpty);
-      expect(find.text('12 kg · 12 rep.'), findsOneWidget);
+        final values = find.byKey(const ValueKey('session-strength-values'));
+        final prefs = await _prefs();
+        ActiveSession snapshot() => ActiveSession.tryDecode(
+          prefs.getString(TrainingStore.activeSessionKey),
+        )!;
+        expect(snapshot().workout.exercises.single.weight, 12);
+        expect(snapshot().workout.exercises.single.reps, 12);
+        expect(find.text('12 kg · 12 rep.'), findsOneWidget);
+        expect(find.text('Dados da série'), findsNothing);
+        expect(snapshot().setDrafts, isEmpty);
 
-      await tap(find.text('Iniciar exercício'));
-      await tester.pump(const Duration(milliseconds: 350));
-      await tap(find.text('Concluir série'));
-      expect(snapshot().performedSets!.single.measured, isTrue);
-      expect(snapshot().performedSets!.single.weight, 12);
-      expect(snapshot().performedSets!.single.reps, 12);
-      await tester.pump(const Duration(milliseconds: 350));
-      await tap(find.text('Concluir série'));
-      expect(snapshot().performedSets, hasLength(2));
-      await tester.pump(const Duration(milliseconds: 350));
-      await tap(find.text('Concluir treino'));
-      await tap(find.text('Confirmar conclusão'));
-      await tap(find.text('Salvar no histórico'));
-      await tap(find.text('Pular avaliação'));
+        // Tap the numbers; the adjustment starts at the visible prescription.
+        await tap(values);
+        final inputs = find.byType(TextFormField);
+        expect(
+          double.parse(
+            tester
+                .widget<TextFormField>(inputs.first)
+                .controller!
+                .text
+                .replaceAll(',', '.'),
+          ),
+          12,
+        );
+        expect(
+          tester.widget<TextFormField>(inputs.at(1)).controller!.text,
+          '12',
+        );
+        await tap(find.byTooltip('Aumentar Carga'));
+        expect(
+          double.parse(
+            tester
+                .widget<TextFormField>(inputs.first)
+                .controller!
+                .text
+                .replaceAll(',', '.'),
+          ),
+          12.5,
+        );
+        await tap(find.text('Cancelar'));
+        expect(snapshot().setDrafts, isEmpty);
+        expect(find.text('12 kg · 12 rep.'), findsOneWidget);
 
-      final data = TrainingData.decode(prefs.getString('miau_treino_data_v1')!);
-      final old = data.history.singleWhere((record) => record.id == previous.id);
-      final now = data.history.singleWhere((record) => record.id != previous.id);
-      expect(old.toJson(), previous.toJson());
-      expect(now.performedSets, hasLength(3));
-      expect(now.performedSets!.every((set) => set.measured && set.weight == 12 && set.reps == 12), isTrue);
-      expect(data.workouts.single.exercises.single.weight, 12);
-      expect(data.workouts.single.exercises.single.reps, 12);
-      await tester.pumpWidget(const SizedBox.shrink());
-    });
-  });
+        await tap(find.text('Iniciar exercício'));
+        await tester.pump(const Duration(milliseconds: 350));
+        await tap(find.text('Concluir série'));
+        expect(snapshot().performedSets!.single.measured, isTrue);
+        expect(snapshot().performedSets!.single.weight, 12);
+        expect(snapshot().performedSets!.single.reps, 12);
+        await tester.pump(const Duration(milliseconds: 350));
+        await tap(find.text('Concluir série'));
+        expect(snapshot().performedSets, hasLength(2));
+        await tester.pump(const Duration(milliseconds: 350));
+        await tap(find.text('Concluir treino'));
+        await tap(find.text('Confirmar conclusão'));
+        await tap(find.text('Salvar no histórico'));
+        await tap(find.text('Pular avaliação'));
+
+        final data = TrainingData.decode(
+          prefs.getString('miau_treino_data_v1')!,
+        );
+        final old = data.history.singleWhere(
+          (record) => record.id == previous.id,
+        );
+        final now = data.history.singleWhere(
+          (record) => record.id != previous.id,
+        );
+        expect(old.toJson(), previous.toJson());
+        expect(now.performedSets, hasLength(3));
+        expect(
+          now.performedSets!.every(
+            (set) => set.measured && set.weight == 12 && set.reps == 12,
+          ),
+          isTrue,
+        );
+        expect(data.workouts.single.exercises.single.weight, 12);
+        expect(data.workouts.single.exercises.single.reps, 12);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    },
+  );
 
   testWidgets('carga fracionada e zero retomam sem mudar a ficha', (
     tester,

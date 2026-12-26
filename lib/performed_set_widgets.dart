@@ -33,12 +33,16 @@ Future<PerformedSet?> editPerformedSet(
       value == null ? '' : value.toString().replaceAll('.', ',');
   final firstController = TextEditingController(
     text: initial(
-      exercise.isTimed ? draft?.seconds : (draft == null ? exercise.weight : draft.weight),
+      exercise.isTimed
+          ? draft?.seconds
+          : (draft == null ? exercise.weight : draft.weight),
     ),
   );
   final secondController = TextEditingController(
     text: initial(
-      exercise.isTimed ? draft?.speed : (draft == null ? exercise.reps : draft.reps),
+      exercise.isTimed
+          ? draft?.speed
+          : (draft == null ? exercise.reps : draft.reps),
     ),
   );
 
