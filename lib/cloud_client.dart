@@ -270,11 +270,13 @@ class MiauCloud {
       throw CloudFailure(switch (code) {
         'email_not_confirmed' => 'Confirme o e-mail antes de entrar.',
         'invalid_credentials' => 'E-mail ou senha incorretos.',
-        'weak_password' => 'A senha precisa ter pelo menos 6 caracteres e atender aos requisitos de segurança.',
+        'weak_password' =>
+          'A senha precisa ter pelo menos 6 caracteres e atender aos requisitos de segurança.',
         'email_address_invalid' => 'Informe um e-mail válido.',
         'over_request_rate_limit' =>
           'Muitas tentativas. Aguarde e tente novamente.',
-        'unexpected_failure' when path == 'signup' || path == 'resend' => 'O servidor não conseguiu concluir o cadastro ou enviar o e-mail de confirmação. Tente novamente mais tarde.',
+        'unexpected_failure' when path == 'signup' || path == 'resend' =>
+          'O servidor não conseguiu concluir o cadastro ou enviar o e-mail de confirmação. Tente novamente mais tarde.',
         _ when response.statusCode == 429 =>
           'Muitas tentativas. Aguarde e tente novamente.',
         'over_email_send_rate_limit' =>
