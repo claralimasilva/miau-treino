@@ -163,7 +163,15 @@ def oauth(user_token, client, redirect, wrong_verifier=False):
     assert aid and len(aid) < 256
     # ID from verified local Auth redirect only; no arbitrary path fragments.
     assert all(c.isalnum() or c in '-_' for c in aid)
-    consent = ok(call('auth','POST','/oauth/authorizations/'+aid+'/consent',
+    # GoTrue v2.200.0 associates a pending authorization with the signed-in
+    # user in GET authorization details. POST consent alone must not claim it.
+    authorization_path = '/oauth/authorizations/'+aid
+    details = ok(call('auth','GET',authorization_path,user_token))
+    assert details['authorization_id'] == aid and details['redirect_uri'] == redirect
+    assert uid(details['client']['id']) == client
+    assert uid(details['user']['id']) == uid(claims(user_token)['sub'])
+    assert details['scope'] == 'email' and not details.get('redirect_url')
+    consent = ok(call('auth','POST',authorization_path+'/consent',
                       user_token,{'action':'approve'}))
     callback = urlsplit(consent['redirect_url'])
     target = urlsplit(redirect)
