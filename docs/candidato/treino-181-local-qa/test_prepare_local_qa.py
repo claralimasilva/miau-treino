@@ -79,6 +79,17 @@ class ManifestGate(unittest.TestCase):
                     with self.assertRaises(RuntimeError):
                         check(m)
 
+    def test_unknown_permission_diagnostics_names_only(self):
+        m = valid()
+        ET.SubElement(m, 'uses-permission', {ANDROID+'name': 'com.example.permission.QA_UNKNOWN'})
+        ET.SubElement(m, 'uses-permission', {ANDROID+'name': 'fixture secret with whitespace'})
+        ET.SubElement(m, 'uses-permission')
+        with self.assertRaises(RuntimeError) as err:
+            check(m)
+        self.assertIn('com.example.permission.QA_UNKNOWN', str(err.exception))
+        self.assertIn('omitted=2', str(err.exception))
+        self.assertNotIn('fixture secret', str(err.exception))
+
     def test_external_entry_and_duplicate_rejected(self):
         for tag, name in [('category', 'android.intent.category.BROWSABLE'),
                           ('action', 'android.intent.action.VIEW'),

@@ -519,7 +519,13 @@ def verify_manifest(xml, resource_dump):
                    if x.tag.startswith('uses-permission')}
     unexpected = permissions - LOCAL_PERMISSION_ALLOWLIST
     if unexpected:
-        raise RuntimeError('Refuse: unreviewed requested permission')
+        # Names only: malformed values must never enter CI diagnostics.
+        valid_names = sorted(name for name in unexpected
+                             if isinstance(name, str) and len(name) <= 160
+                             and re.fullmatch(r'(?:[A-Za-z][A-Za-z0-9_]*\.)+[A-Za-z][A-Za-z0-9_]*', name))
+        omitted = len(unexpected) - min(len(valid_names), 20)
+        raise RuntimeError('Refuse: unreviewed requested permission: '
+                           + ', '.join(valid_names[:20]) + f'; omitted={omitted}')
     for declaration in m.findall('permission'):
         if (declaration.get(ANDROID+'name') != APP_ID+'.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
                 or declaration.get(ANDROID+'protectionLevel') != 'signature'):
