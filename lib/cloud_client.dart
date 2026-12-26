@@ -531,6 +531,49 @@ class MiauCloud {
     }
   }
 
+  /// Candidate-only strict legacy read for an explicit V1 import plan.
+  /// Existing V1 sync continues to use [fetch] unchanged.
+  Future<CloudSnapshot?> fetchLegacyV1ForIsolatedImport() async {
+    _requireIsolatedPilot();
+    final h = await headers();
+    final owner = _requestOwner(h);
+    final generation = _accountRevision.value;
+    final response = await client
+        .get(_uri(owner), headers: h)
+        .timeout(const Duration(seconds: 25));
+    await _checkUnauthorized(response, h);
+    _requireIsolatedOwner(owner, generation);
+    if (response.statusCode != 200) {
+      throw const CloudFailure('Não foi possível consultar o backup V1.');
+    }
+    try {
+      final rows = jsonDecode(response.body);
+      if (rows is! List) throw const FormatException();
+      if (rows.isEmpty) return null;
+      if (rows.length != 1 || rows.single is! Map) {
+        throw const FormatException();
+      }
+      final row = rows.single as Map;
+      final revision = row['revision'];
+      final raw = row['payload'];
+      if (row['user_id'] != owner ||
+          row['app_id'] != cloudApp ||
+          revision is! int ||
+          revision < 1 ||
+          raw is! Map) {
+        throw const FormatException();
+      }
+      final payload = CloudMap.from(raw);
+      if (payload['version'] != 1) throw const FormatException();
+      validateTrainingCloud(payload);
+      return CloudSnapshot(revision, payload);
+    } catch (_) {
+      throw const CloudFailure(
+        'Resposta do backup V1 inválida. Nenhum dado local foi aplicado.',
+      );
+    }
+  }
+
   /// Experimental, called only by the test harness. A missing or denied
   /// route is a failure, never permission to fall back to the legacy row.
   Future<IsolatedCloudSnapshot?> fetchIsolatedBackup() async {
