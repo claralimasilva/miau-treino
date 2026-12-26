@@ -88,6 +88,7 @@ def main():
     find('QA LOCAL • sem Conta Miau', scroll=True)
     tap('Backup em arquivo', scroll=True)
     find('Importação desativada na cópia de teste', scroll=True)
+    tap('Sobre o Miau Treino', scroll=True)
     find('Atualizações desativadas nesta cópia de teste', scroll=True)
     adb('shell', 'am', 'force-stop', PACKAGE)
     adb('shell', 'am', 'start', '-W', '-n', ACTIVITY)
