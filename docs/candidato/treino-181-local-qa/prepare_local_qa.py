@@ -111,6 +111,8 @@ def manifest(root):
     tree = ET.parse(path)
     m = tree.getroot()
     names = {'android.permission.' + x for x in BLOCKED_PERMISSIONS}
+    # FCM's dependency manifest adds this permission even without push services.
+    names.add('com.google.android.c2dm.permission.RECEIVE')
     for tag in list(m):
         if tag.tag.startswith('uses-permission') and tag.get(ANDROID+'name') in names:
             m.remove(tag)

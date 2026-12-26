@@ -1,9 +1,11 @@
 """Negative tests of the release gate; no Android/Flutter runtime or APK."""
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
 from prepare_local_qa import (ANDROID, APP_ID, LABEL, NATIVE_NAMESPACE, QA_RULE_NAME,
-    BACKUP_DOMAINS, verify_manifest, verify_backup_rules, scan_bytes, credential_name)
+    BACKUP_DOMAINS, TOOLS, manifest, verify_manifest, verify_backup_rules, scan_bytes, credential_name)
 
 
 def valid():
@@ -78,6 +80,26 @@ class ManifestGate(unittest.TestCase):
                     ET.SubElement(m, tag, {ANDROID+'name': name})
                     with self.assertRaises(RuntimeError):
                         check(m)
+
+    def test_fcm_receive_removed_but_merged_permission_still_denied(self):
+        name = 'com.google.android.c2dm.permission.RECEIVE'
+        source = valid()
+        ET.SubElement(source, 'uses-permission', {ANDROID+'name': name})
+        tree = ET.ElementTree(source)
+        # Run the real overlay against a synthetic tree without filesystem writes.
+        with patch.object(ET, 'parse', return_value=tree), \
+             patch.object(ET.ElementTree, 'write'), \
+             patch.object(Path, 'exists', return_value=False), \
+             patch.object(Path, 'mkdir'):
+            manifest(Path('/fixture'))
+        matching = [n for n in source.findall('uses-permission')
+                    if n.get(ANDROID+'name') == name]
+        self.assertEqual(len(matching), 1)
+        self.assertEqual(matching[0].attrib, {ANDROID+'name': name, TOOLS+'node': 'remove'})
+        merged = valid()
+        ET.SubElement(merged, 'uses-permission', {ANDROID+'name': name})
+        with self.assertRaisesRegex(RuntimeError, 'unreviewed requested permission'):
+            check(merged)
 
     def test_unknown_permission_diagnostics_names_only(self):
         m = valid()
