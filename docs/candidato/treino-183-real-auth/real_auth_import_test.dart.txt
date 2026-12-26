@@ -1,0 +1,288 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:miau_treino/cloud_auto.dart';
+import 'package:miau_treino/cloud_client.dart';
+import 'package:miau_treino/cloud_payload.dart';
+import 'package:miau_treino/cloud_v1_import.dart';
+import 'package:miau_treino/data_backup.dart';
+import 'package:miau_treino/models.dart';
+import 'package:miau_treino/training_store.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'disposable_backup_http.dart';
+import 'import_fixture_http.dart';
+import 'isolated_fixture_support.dart';
+
+// This route exists only in the disposable test overlay. The published
+// CloudPanel has no import action. The actual planner, store and HTTP client
+// are the pinned #181 classes; there is no replacement planner.
+class _ImportRoute extends StatefulWidget {
+  const _ImportRoute({
+    required this.planner,
+    required this.run,
+    super.key,
+  });
+  final V1ImportPlanner planner;
+  final void Function(Future<void> Function()) run;
+
+  @override
+  State<_ImportRoute> createState() => _ImportRouteState();
+}
+
+class _ImportRouteState extends State<_ImportRoute> {
+  V1ImportPlan? preview;
+  V1ImportResult? receipt;
+  bool busy = false;
+  String status = 'Aguardando';
+
+  void _start(Future<void> Function() action) {
+    setState(() {
+      busy = true;
+      status = 'Aguarde';
+    });
+    widget.run(() async {
+      try {
+        await action();
+      } on CloudFailure catch (error) {
+        if (!mounted) return;
+        setState(() {
+          preview = null;
+          receipt = null;
+          status = 'Bloqueado: ${error.message}';
+        });
+      } finally {
+        if (mounted) setState(() => busy = false);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Importação de teste')),
+    body: ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(status, key: const ValueKey('status')),
+        FilledButton(
+          key: const ValueKey('prepare'),
+          onPressed: busy || preview != null ? null : () => _start(() async {
+            final plan = await widget.planner.prepare();
+            if (!mounted) return;
+            setState(() {
+              receipt = null;
+              preview = plan;
+              status = 'Revise a importação';
+            });
+          }),
+          child: const Text('Preparar importação'),
+        ),
+        if (preview case final plan?) ...[
+          Text('Revisão V1: ${plan.legacyRevision}'),
+          const Text('Os dados locais e o backup V1 serão mantidos.'),
+          OutlinedButton(
+            key: const ValueKey('cancel'),
+            onPressed: busy ? null : () => setState(() {
+              preview = null;
+              status = 'Cancelado';
+            }),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            key: const ValueKey('confirm'),
+            onPressed: busy ? null : () => _start(() async {
+              // Consent is granted only by tapping this visible action and
+              // applies to exactly the preview the user saw.
+              final confirmed = widget.planner.confirm(plan);
+              final result = await widget.planner.requestCreate(plan, confirmed);
+              if (!mounted) return;
+              setState(() {
+                receipt = result;
+                preview = null;
+                status = result.status == V1ImportStatus.imported
+                    ? 'Importado' : 'Já importado';
+              });
+            }),
+            child: const Text('Confirmar importação'),
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const jwt = String.fromEnvironment('ISOLATED_JWT');
+  const web = bool.fromEnvironment('ISOLATED_WEB');
+  const revoked = bool.fromEnvironment('FIXTURE_REVOKED');
+
+  testWidgets('actual planner through disposable confirmation route', (tester) async {
+    expect(kIsWeb, web);
+    expect(jwt, isNotEmpty);
+    expect(fixtureOwner, isNotEmpty);
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    final store = TrainingStore();
+    addTearDown(store.dispose);
+    late CloudMap initial;
+    late String localBefore;
+    await tester.runAsync(() async {
+      await store.load();
+      await store.addRecord(WorkoutRecord(
+        id: 'real-auth-workout', name: 'Treino sintético',
+        date: DateTime.utc(2026, 12, 22), minutes: 25,
+      ));
+      initial = await trainingCloudPayload(store);
+      expect(initial['version'], 1);
+      localBefore = await TrainingBackup.encode(store);
+    });
+
+    final transport = ImportFixtureHttp(jwt, fixtureClient());
+    addTearDown(transport.close);
+    final cloud = MiauCloud(transport, persistSession: false,
+        isolatedBackupPilot: true)..session = fixtureSession(jwt, fixtureOwner);
+    final planner = V1ImportPlanner(cloud: cloud, store: store);
+    final route = GlobalKey<_ImportRouteState>();
+    Future<dynamic>? pending;
+    // Let real network and storage run outside the widget test's fake clock.
+    // Every button waits for its actual async result before asserting UI.
+    await tester.pumpWidget(MaterialApp(home: _ImportRoute(
+      key: route, planner: planner,
+      run: (work) { pending = tester.runAsync(work); },
+    )));
+
+    Future<void> press(String key) async {
+      expect(pending, isNull);
+      await tester.tap(find.byKey(ValueKey(key)));
+      if (pending != null) {
+        await pending;
+        pending = null;
+      }
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+    Text label() => tester.widget<Text>(find.byKey(const ValueKey('status')));
+    int writes() => transport.attempts.where((p) => p.startsWith('POST ')).length;
+
+    expect(find.byKey(const ValueKey('confirm')), findsNothing);
+    expect(transport.attempts, isEmpty);
+    if (revoked) {
+      // Real server-side grant revocation preceded this test process.
+      await tester.runAsync(() async {
+        await expectLater(cloud.fetchIsolatedBackup(), throwsA(isA<CloudFailure>()));
+        expect(transport.statuses, [403]);
+      });
+      await press('prepare');
+      expect(label().data, startsWith('Bloqueado:'));
+      expect(find.byKey(const ValueKey('confirm')), findsNothing);
+      expect(transport.statuses.last, 403);
+      expect(transport.attempts.every((p) => p.startsWith('GET ')), isTrue);
+      expect(writes(), 0);
+      await tester.runAsync(() async {
+        expect(await TrainingBackup.encode(store), localBefore);
+      });
+      return;
+    }
+
+    final legacyTransport = DisposableBackupHttp(jwt, fixtureClient());
+    addTearDown(legacyTransport.close);
+    final legacy = MiauCloud(legacyTransport, persistSession: false)
+      ..session = fixtureSession(jwt, fixtureOwner);
+    late int revision;
+    await tester.runAsync(() async {
+      expect(await legacy.fetch(), isNull);
+      revision = await legacy.upload(initial, expectedRevision: null);
+    });
+
+    // Cold entry and cancelled preview do not write anything.
+    await press('prepare');
+    expect(find.text('Revisão V1: $revision'), findsOneWidget);
+    expect(route.currentState!.preview!.legacyPayload, initial);
+    expect(writes(), 0);
+    await press('cancel');
+    expect(label().data, 'Cancelado');
+    expect(find.byKey(const ValueKey('confirm')), findsNothing);
+    expect(writes(), 0);
+
+    // A sign-out changes the actual MiauCloud session generation. A displayed
+    // stale preview must not create a receipt even if its button is tapped.
+    await press('prepare');
+    await tester.runAsync(cloud.signOut);
+    expect(cloud.userId, isNull);
+    await press('confirm');
+    expect(label().data, contains('A sessão mudou'));
+    expect(route.currentState!.receipt, isNull);
+    expect(writes(), 0);
+    cloud.session = fixtureSession(jwt, fixtureOwner);
+
+    // Divergence after preview must not silently restore/replace local data.
+    await press('prepare');
+    late String changed;
+    await tester.runAsync(() async {
+      await store.saveUserName('Edição local após prévia');
+      changed = await TrainingBackup.encode(store);
+      expect(changed, isNot(localBefore));
+    });
+    await press('confirm');
+    expect(label().data, contains('Os dados locais mudaram'));
+    expect(route.currentState!.receipt, isNull);
+    expect(writes(), 0);
+    await tester.runAsync(() async {
+      expect(await TrainingBackup.encode(store), changed);
+      // Explicit fixture reset, not a user import operation.
+      await validateTrainingCloud(initial).restore(store);
+      expect(await trainingCloudPayload(store), initial);
+      localBefore = await TrainingBackup.encode(store);
+    });
+
+    await press('prepare');
+    final plan = route.currentState!.preview!;
+    expect(plan.legacyRevision, revision);
+    expect(plan.legacyPayload, initial);
+    expect(writes(), 0);
+    await press('confirm');
+    expect(label().data, 'Importado');
+    expect(writes(), 1);
+    expect(find.byKey(const ValueKey('confirm')), findsNothing);
+    final result = route.currentState!.receipt!;
+    expect(result.status, V1ImportStatus.imported);
+    expect(result.currentBackup?.payload, {...initial, 'version': 2});
+    await tester.runAsync(() async {
+      // Keep the earlier genuine-auth receipt replay proof, independently
+      // of the test-only route, with fresh explicit confirmation.
+      final replay = await planner.requestCreate(plan, planner.confirm(plan));
+      expect(replay.status, V1ImportStatus.alreadyImported);
+      expect(replay.initialRevision, result.initialRevision);
+      expect((await legacy.fetch())?.payload, initial);
+      expect((await legacy.fetch())?.revision, revision);
+      expect(await TrainingBackup.encode(store), localBefore);
+
+      // The real default automatic V1 path must not execute the new V2
+      // import/lookup merely because the synthetic V2 receipt exists.
+      // This is the identical legacy-data no-op path, not a fence for
+      // measured metrics: measured V2 remains a known live release blocker.
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(trainingAutoKey, true);
+      await prefs.setInt(trainingLastSyncKey, 0);
+      await prefs.setString(trainingOwnerKey, fixtureOwner);
+      await prefs.setString('miau_treino_cloud_base_$fixtureOwner', jsonEncode(initial));
+      final before = transport.attempts.length;
+      final now = DateTime.utc(2026, 12, 26);
+      final defaultCloud = MiauCloud(transport, persistSession: false)
+        ..session = fixtureSession(jwt, fixtureOwner);
+      expect(defaultCloud.isolatedBackupPilot, isFalse);
+      await automaticTrainingSync(store, () => true, client: defaultCloud, now: now);
+      expect(transport.attempts.skip(before), ['GET $legacyPath']);
+      expect(prefs.getInt(trainingLastSyncKey), now.millisecondsSinceEpoch);
+      expect((await legacy.fetch())?.payload, initial);
+      expect((await legacy.fetch())?.revision, revision);
+      expect(await TrainingBackup.encode(store), localBefore);
+    });
+  });
+}

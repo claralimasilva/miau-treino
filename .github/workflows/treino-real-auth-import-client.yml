@@ -1,0 +1,50 @@
+name: Treino real Auth import client disposable
+on:
+  pull_request:
+    paths:
+      - 'docs/candidato/treino-183-real-auth/**'
+      - '.github/workflows/treino-real-auth-import-client.yml'
+permissions:
+  contents: read
+jobs:
+  real-auth-client:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - name: Check out pinned #181 client
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          ref: e119571ff0b2184320d76e30488655ade1935c89
+          path: auth-client
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+      - name: Overlay test-only adapters
+        run: |
+          test "$(git -C auth-client rev-parse HEAD)" = e119571ff0b2184320d76e30488655ade1935c89
+          cp docs/candidato/treino-181-v2-guard/disposable_backup_http.dart auth-client/test/
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('auth-client/test/disposable_backup_http.dart')
+          s = p.read_text()
+          old = "const fixtureOwner = '11111111-1111-1111-1111-111111111111';"
+          assert s.count(old) == 1
+          p.write_text(s.replace(old, "const fixtureOwner = String.fromEnvironment('ISOLATED_OWNER');"))
+          PY
+          fixture=docs/candidato/treino-183-isolated-v2
+          for file in isolated_fixture_support fixture_http_web fixture_http_native isolated_backup_http; do
+            cp "$fixture/$file.dart.txt" "auth-client/test/$file.dart"
+          done
+          cp docs/candidato/treino-183-import-client/import_fixture_http.dart.txt auth-client/test/import_fixture_http.dart
+          cp docs/candidato/treino-183-real-auth/real_auth_import_test.dart.txt auth-client/test/real_auth_import_test.dart
+          (cd auth-client && flutter pub get)
+      - name: Real local Auth PKCE token, actual import and revocation in VM and Chromium
+        run: |
+          export CHROME_EXECUTABLE="$(command -v google-chrome || command -v chromium)"
+          test -x "$CHROME_EXECUTABLE"
+          python3 -B docs/candidato/treino-183-real-auth/test_real_auth_import_client.py

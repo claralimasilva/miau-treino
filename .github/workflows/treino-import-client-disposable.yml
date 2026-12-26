@@ -1,0 +1,67 @@
+name: Treino import client disposable
+on:
+  pull_request:
+    paths:
+      - 'docs/candidato/treino-183-import-client/**'
+      - '.github/workflows/treino-import-client-disposable.yml'
+permissions:
+  contents: read
+jobs:
+  import-http-client:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: guard_fixture
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d guard_fixture"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - name: Check out #181 real import planner exactly
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          ref: e119571ff0b2184320d76e30488655ade1935c89
+          path: import-client
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+      - name: Prepare only pinned import fixture
+        run: |
+          test "$(git -C import-client rev-parse HEAD)" = e119571ff0b2184320d76e30488655ade1935c89
+          fixture=docs/candidato/treino-183-isolated-v2
+          cp docs/candidato/treino-181-v2-guard/disposable_backup_http.dart import-client/test/
+          for file in isolated_fixture_support fixture_http_web fixture_http_native isolated_backup_http; do
+            cp "$fixture/$file.dart.txt" "import-client/test/$file.dart"
+          done
+          fixture=docs/candidato/treino-183-import-client
+          for file in import_fixture_http import_real_client_test; do
+            cp "$fixture/$file.dart.txt" "import-client/test/$file.dart"
+          done
+          (cd import-client && flutter pub get)
+      - name: Exercise real Dart VM and Chromium import planner against isolated RPC
+        working-directory: docs/candidato/treino-183-import-client
+        env:
+          ISOLATED_CLIENT_WORKSPACE: ${{ github.workspace }}
+          PGHOST: 127.0.0.1
+          PGPORT: '5432'
+          PGCONNECT_TIMEOUT: '5'
+          PGUSER: postgres
+          PGPASSWORD: fixture-only
+          PGDATABASE: guard_fixture
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f ../treino-181-v2-guard/fixture.sql
+          psql -X -v ON_ERROR_STOP=1 -f ../treino-183-isolated-v2/ISOLATION_CANDIDATE.sql
+          psql -X -v ON_ERROR_STOP=1 -f ../treino-183-import-once/IMPORT_ONCE_CANDIDATE.sql
+          export CHROME_EXECUTABLE="$(command -v google-chrome || command -v chromium)"
+          test -x "$CHROME_EXECUTABLE"
+          python3 -B test_import_client.py

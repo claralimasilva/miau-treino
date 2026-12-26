@@ -1,0 +1,45 @@
+name: Treino external fence two PG disposable
+on:
+  pull_request:
+    paths:
+      - 'docs/candidato/treino-183-external-fence/**'
+      - 'docs/candidato/treino-181-v2-guard/test_fencing.py'
+      - '.github/workflows/treino-external-fence-two-pg.yml'
+permissions:
+  contents: read
+jobs:
+  two-pg-fence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      origin:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: guard_fixture
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d guard_fixture"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+      restore:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: guard_fixture
+        ports:
+          - 127.0.0.1:5433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d guard_fixture"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - name: Exercise only the external fence and two synthetic databases
+        env:
+          FIXTURE_ORIGIN_CONTAINER: ${{ job.services.origin.id }}
+          FIXTURE_RESTORE_CONTAINER: ${{ job.services.restore.id }}
+        run: |
+          command -v psql
+          python3 -B docs/candidato/treino-183-external-fence/test_two_pg_fence.py

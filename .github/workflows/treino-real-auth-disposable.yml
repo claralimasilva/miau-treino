@@ -1,0 +1,18 @@
+name: Treino real Auth disposable
+on:
+  pull_request:
+    paths:
+      - 'docs/candidato/treino-183-real-auth/**'
+      - '.github/workflows/treino-real-auth-disposable.yml'
+permissions:
+  contents: read
+jobs:
+  local-auth:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - name: Real Auth OAuth PKCE against disposable backup routes
+        run: python3 -B docs/candidato/treino-183-real-auth/test_real_auth.py
