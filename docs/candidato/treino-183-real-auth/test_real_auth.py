@@ -274,10 +274,43 @@ def verify():
     assert call('auth','POST','/oauth/token',payload={
         'grant_type':'refresh_token','client_id':treino,'refresh_token':refreshed['refresh_token'],
     },form=True)[0] in (400,401)
-    # The other owner is still authorized until that real session is logged out.
-    assert ok(call('rest','GET',v2+'?'+urlencode({'user_id':'eq.'+b}),bt)) == []
-    ok(call('auth','POST','/logout?scope=local',bt),204)
-    denied(call('rest','GET',v2,bt))
+    # OAuth access tokens cannot call GoTrue's ordinary /logout endpoint.
+    # v2.200.0 LogoutOthers deletes every other session of the authenticated
+    # ordinary user's owner, but leaves that ordinary session intact.
+    b_v2 = v2+'?'+urlencode({'user_id':'eq.'+b})
+    b_sid = uid(claims(bt)['session_id'])
+    b_password_sid = uid(claims(b_password)['session_id'])
+    assert b_sid != b_password_sid and claims(bt)['exp'] > time.time()
+    assert ok(call('rest','GET',b_v2,bt)) == []
+    assert sql('select count(*) from auth.sessions where id='+literal(b_sid)) == '1'
+    assert call('auth','POST','/logout?scope=local',bt)[0] == 403
+    # The denied OAuth logout is not itself revocation.
+    assert ok(call('rest','GET',b_v2,bt)) == []
+    assert sql('select count(*) from auth.sessions where id='+literal(b_sid)) == '1'
+
+    a_other_sid = uid(claims(ot)['session_id'])
+    a_password_sid = uid(claims(a_password)['session_id'])
+    a_sessions = ('select count(*) from auth.sessions where user_id='+literal(a)
+                  +' and id in ('+literal(a_other_sid)+','+literal(a_password_sid)+')')
+    a_other_v1 = legacy+'?'+urlencode({'user_id':'eq.'+a,'app_id':'eq.miau-croche'})
+    b_legacy = legacy+'?'+urlencode({'user_id':'eq.'+b,'app_id':'eq.miau-treino'})
+    assert sql(a_sessions) == '2'
+    a_croche_before = ok(call('rest','GET',a_other_v1,ot))
+    b_v1_before = ok(call('rest','GET',b_legacy,b_password))
+    assert len(a_croche_before)==1 and len(b_v1_before)==1
+    ok(call('auth','POST','/logout?scope=others',b_password),204)
+    assert claims(bt)['exp'] > time.time(), 'stale OAuth JWT must not be expired'
+    assert sql('select count(*) from auth.sessions where id='+literal(b_sid)) == '0'
+    assert sql('select count(*) from auth.sessions where id='+literal(b_password_sid)) == '1'
+    assert sql('select count(*) from auth.oauth_consents where user_id='+literal(b)
+               +' and client_id='+literal(treino)+' and revoked_at is null') == '1'
+    denied(call('rest','GET',b_v2,bt))
+    denied(call('rest','POST',rpc,bt,consent))
+    assert ok(call('rest','GET',b_legacy,b_password)) == b_v1_before
+    # Unrelated owner A's ordinary and other-client sessions are unaffected.
+    assert sql(a_sessions) == '2'
+    assert ok(call('rest','GET',legacy_path,a_password)) == [source]
+    assert ok(call('rest','GET',a_other_v1,ot)) == a_croche_before
     assert sql('select count(*) from public.miau_treino_backups_v2') == '1'
     assert sql('select count(*) from miau_treino_lane_candidate.import_receipt') == '1'
     assert sql("select has_table_privilege('authenticated','miau_treino_lane_candidate.import_receipt','SELECT')"
