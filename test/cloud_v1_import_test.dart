@@ -111,8 +111,9 @@ void main() {
       }
       expect(request.url.path, '/rest/v1/miau_treino_backups_v2');
       expect(request.url.queryParameters, {'user_id': 'eq.$owner'});
-      if (localChangesOnV2)
+      if (localChangesOnV2) {
         await store.saveUserName('Alteração durante consulta');
+      }
       return http.Response(
         v2Exists
             ? jsonEncode([
