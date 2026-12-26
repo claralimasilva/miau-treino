@@ -1,0 +1,116 @@
+name: Treino disposable local QA
+on:
+  push:
+    branches: ['qa/treino-181-local-20261226']
+permissions:
+  contents: read
+concurrency:
+  group: treino-181-local-qa
+  cancel-in-progress: false
+jobs:
+  local-qa:
+    if: github.repository == 'claralimasilva/miau-treino' && github.ref == 'refs/heads/qa/treino-181-local-20261226'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          cache: false
+      - name: Test reviewed guard and prepare exact source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          guard="$GITHUB_WORKSPACE/docs/candidato/treino-181-local-qa"
+          python -m unittest discover -s "$guard" -p 'test_*.py'
+          git worktree add --detach "$RUNNER_TEMP/treino-181-source" 5e044e59dfbb42b26c3165c5db0f1db7dcb37899
+          python "$guard/prepare_local_qa.py" prepare "$RUNNER_TEMP/treino-181-source" "$RUNNER_TEMP/treino-local-qa"
+          test "$(head -n 1 "$RUNNER_TEMP/treino-local-qa/QA_LOCAL_PREPARED")" = 5e044e59dfbb42b26c3165c5db0f1db7dcb37899
+      - name: SDK and synthetic signer probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?}"
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/ghc
+          find "$sdk/ndk" -mindepth 1 -maxdepth 1 -type d ! -name 28.2.13676358 -exec rm -rf {} + 2>/dev/null || true
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'system-images;android-34;google_apis;x86_64'
+          bt="$sdk/build-tools/36.0.0"
+          python "$GITHUB_WORKSPACE/docs/candidato/treino-181-local-qa/signature_probe.py" \
+            --aapt2 "$bt/aapt2" --android-jar "$sdk/platforms/android-36/android.jar" \
+            --apksigner "$bt/apksigner" --apksig-jar "$bt/lib/apksigner.jar" \
+            --java "$JAVA_HOME/bin/java" --keytool "$JAVA_HOME/bin/keytool"
+          mkdir -p "$HOME/.android"
+          test ! -L "$HOME/.android/debug.keystore"
+          rm -f "$HOME/.android/debug.keystore"
+          keytool -genkeypair -keystore "$HOME/.android/debug.keystore" \
+            -storepass android -keypass android -alias androiddebugkey -keyalg RSA \
+            -keysize 2048 -validity 365 -dname 'CN=Miau Treino Disposable QA,O=Local QA,C=BR'
+          keytool -exportcert -alias androiddebugkey -keystore "$HOME/.android/debug.keystore" \
+            -storepass android | sha256sum | cut -d ' ' -f1 > "$RUNNER_TEMP/treino-local-signer.txt"
+      - name: Build one APK for emulator and arm64 device
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset ANDROID_KEYSTORE_PATH ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD
+          unset GYMIAU_FCM_APP_ID GYMIAU_FCM_SENDER_ID GYMIAU_FCM_API_KEY GYMIAU_FCM_PROJECT_ID
+          cd "$RUNNER_TEMP/treino-local-qa"
+          cp pubspec.lock "$RUNNER_TEMP/qa-original.lock"
+          flutter pub get
+          cmp pubspec.lock "$RUNNER_TEMP/qa-original.lock"
+          flutter build apk --release --no-pub --target-platform android-arm64,android-x64
+      - name: Verify exact merged APK bytes before installing
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?}"
+          bt="$sdk/build-tools/36.0.0"
+          apk="$RUNNER_TEMP/treino-local-qa/build/app/outputs/flutter-apk/app-release.apk"
+          python "$GITHUB_WORKSPACE/docs/candidato/treino-181-local-qa/prepare_local_qa.py" verify "$apk" \
+            --apkanalyzer "$sdk/cmdline-tools/latest/bin/apkanalyzer" --apksigner "$bt/apksigner" \
+            --aapt2 "$bt/aapt2" --java "$JAVA_HOME/bin/java" --apksig-jar "$bt/lib/apksigner.jar" \
+            --expected-signer-sha256 "$(cat "$RUNNER_TEMP/treino-local-signer.txt")"
+          sha256sum "$apk" | cut -d ' ' -f1 > "$RUNNER_TEMP/treino-local-apk.sha256"
+      - name: Enable KVM on disposable runner
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Offline install, onboarding, blocked account and local restart
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: python "$GITHUB_WORKSPACE/docs/candidato/treino-181-local-qa/emulator_smoke.py" "$RUNNER_TEMP/treino-local-qa/build/app/outputs/flutter-apk/app-release.apk"
+      - name: Stage only verified APK and public evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="$RUNNER_TEMP/treino-local-qa/build/app/outputs/flutter-apk/app-release.apk"
+          test "$(sha256sum "$apk" | cut -d ' ' -f1)" = "$(cat "$RUNNER_TEMP/treino-local-apk.sha256")"
+          mkdir "$RUNNER_TEMP/treino-local-delivery"
+          cp "$apk" "$RUNNER_TEMP/treino-local-delivery/Miau-Treino-QA-LOCAL.apk"
+          cd "$RUNNER_TEMP/treino-local-delivery"
+          sha256sum Miau-Treino-QA-LOCAL.apk > SHA256SUMS
+          printf 'source=%s\nworkflow=%s\ntree=%s\nsigner=%s\nrun=%s\nattempt=%s\n' \
+            5e044e59dfbb42b26c3165c5db0f1db7dcb37899 "$GITHUB_SHA" "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD^{tree})" \
+            "$(cat "$RUNNER_TEMP/treino-local-signer.txt")" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > evidence.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: treino-181-local-qa-verified
+          path: ${{ runner.temp }}/treino-local-delivery/
+          if-no-files-found: error
+          retention-days: 3
