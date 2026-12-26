@@ -38,6 +38,14 @@ class ManifestGate(unittest.TestCase):
     def test_valid(self):
         self.assertEqual(check(valid()), 'res/xml/'+QA_RULE_NAME+'.xml')
 
+    def test_release_debuggable_gate(self):
+        m = valid()
+        m.find('application').attrib.pop(ANDROID+'debuggable')
+        self.assertEqual(check(m), 'res/xml/'+QA_RULE_NAME+'.xml')
+        m.find('application').set(ANDROID+'debuggable', 'true')
+        with self.assertRaises(RuntimeError):
+            check(m)
+
     def test_backup_restore_rejected(self):
         for attr, value in [('allowBackup', 'true'), ('fullBackupContent', '@xml/backup'),
                             ('dataExtractionRules', '@xml/data_rules')]:

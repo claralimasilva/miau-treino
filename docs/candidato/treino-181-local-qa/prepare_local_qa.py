@@ -137,7 +137,8 @@ def manifest(root):
             ET.SubElement(group, 'exclude', {'domain': domain, 'path': '.'})
     ET.indent(extraction)
     ET.ElementTree(extraction).write(rules, encoding='utf-8', xml_declaration=True)
-    app.set(ANDROID+'debuggable', 'false')
+    # AGP sets debuggability for the release build; the final APK gate checks it.
+    app.attrib.pop(ANDROID+'debuggable', None)
     for queries in list(m.findall('queries')):
         m.remove(queries)
     for tag in list(app):
