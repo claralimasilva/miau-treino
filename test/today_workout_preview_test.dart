@@ -38,6 +38,14 @@ void main() {
       findsOneWidget,
     );
     expect(find.widgetWithText(FilledButton, 'Iniciar treino'), findsOneWidget);
+    expect(find.text('Ajustar treino'), findsOneWidget);
+    await tester.tap(find.text('Ajustar treino'));
+    await tester.pumpAndSettle();
+    final editor = find.byKey(const ValueKey('workout-editor-list'));
+    expect(editor, findsOneWidget);
+    Navigator.of(tester.element(editor)).pop();
+    await tester.pumpAndSettle();
+    expect(sheet, findsOneWidget);
     expect(store.activeSession, isNull);
     expect(store.workoutRouteActive, isFalse);
 

@@ -3082,37 +3082,51 @@ Future<void> _showWorkoutSheet(
   final start = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
-    builder: (sheetContext) => SafeArea(
-      child: FractionallySizedBox(
-        heightFactor: .75,
-        child: Column(
-          children: [
-            ListTile(title: Text(workout.name)),
-            Expanded(
-              child: ListView(
-                children: [
-                  for (final exercise in workout.exercises)
-                    ListTile(
-                      title: Text(exercise.name),
-                      subtitle: Text(
-                        exercise.isTimed
-                            ? exercise.timedSummary
-                            : '${exercise.sets} × ${exercise.reps} · ${exercise.weight} kg',
-                      ),
-                    ),
-                ],
-              ),
+    builder: (sheetContext) => ListenableBuilder(
+      listenable: store,
+      builder: (_, _) {
+        final current = store.data.workouts
+            .where((item) => item.id == workout.id)
+            .firstOrNull;
+        if (current == null) return const SizedBox.shrink();
+        return SafeArea(
+          child: FractionallySizedBox(
+            heightFactor: .75,
+            child: Column(
+              children: [
+                ListTile(title: Text(current.name)),
+                Expanded(
+                  child: ListView(
+                    children: [
+                      for (final exercise in current.exercises)
+                        ListTile(
+                          title: Text(exercise.name),
+                          subtitle: Text(
+                            exercise.isTimed
+                                ? exercise.timedSummary
+                                : '${exercise.sets} × ${exercise.reps} · ${_weightText(exercise.weight)} kg',
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => _showWorkoutEditor(sheetContext, store, current),
+                  icon: const Icon(Icons.tune_rounded),
+                  label: const Text('Ajustar treino'),
+                ),
+                FilledButton(
+                  onPressed: current.exercises.isEmpty
+                      ? null
+                      : () => Navigator.pop(sheetContext, true),
+                  child: const Text('Iniciar treino'),
+                ),
+                const SizedBox(height: 12),
+              ],
             ),
-            FilledButton(
-              onPressed: workout.exercises.isEmpty
-                  ? null
-                  : () => Navigator.pop(sheetContext, true),
-              child: const Text('Iniciar treino'),
-            ),
-            const SizedBox(height: 12),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     ),
   );
   if (start == true && context.mounted) {
@@ -4390,6 +4404,41 @@ class _SessionScreenState extends State<_SessionScreen>
     return _exercise.showsSets ? 'Concluir série' : 'Concluir exercício';
   }
 
+  // A tap on the visible strength values edits the next set only. No
+  // measurement is persisted until the user explicitly completes that set.
+  PerformedSet _visibleStrengthSet(Exercise exercise) {
+    final draft = _setDrafts[exercise.id];
+    if (draft != null && draft.ordinal == _done + 1 && !draft.timed) {
+      return draft;
+    }
+    return PerformedSet(
+      exerciseId: exercise.id,
+      name: exercise.name,
+      focus: exercise.focus,
+      ordinal: _done + 1,
+      timed: false,
+      measured: true,
+      weight: exercise.weight.isFinite && exercise.weight >= 0
+          ? exercise.weight
+          : null,
+      reps: exercise.reps >= 0 ? exercise.reps : null,
+    );
+  }
+
+  String _strengthSummary(Exercise exercise) {
+    if (_restingOnCurrent || _done >= exercise.completionCount) {
+      final ordinal = _currentSetIndex + 1;
+      final completed = _performedSets.where(
+        (set) => set.exerciseId == exercise.id && !set.timed &&
+            set.ordinal == ordinal,
+      ).firstOrNull;
+      return completed == null
+          ? 'Valores não informados'
+          : performedSetDetails(completed);
+    }
+    return performedSetDetails(_visibleStrengthSet(exercise));
+  }
+
   Future<void> _editSetData() async {
     if (_sessionActionBlocked ||
         _restingOnCurrent ||
@@ -4428,7 +4477,7 @@ class _SessionScreenState extends State<_SessionScreen>
   }
 
   Future<void> _editCurrentWorkout() async {
-    if (_restExtension != null) return;
+    if (_sessionActionBlocked) return;
     final editor = _showWorkoutEditor(context, widget.store, _workout);
     _sessionOverlay = editor;
     await editor;
@@ -4593,18 +4642,20 @@ class _SessionScreenState extends State<_SessionScreen>
       return;
     }
     if (!_lastSetOfWorkout) {
-      _markSet();
+      _markSet(confirmVisibleValues: true);
       return;
     }
     final exerciseId = _exercise.id;
     final done = _done;
     final completedAt = _now();
+    final values = _exercise.isTimed ? '' : '\n${_strengthSummary(_exercise)}';
     final confirmation = showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Concluir o treino?'),
-        content: const Text(
-          'Você concluiu a última série? Confirme para encerrar o treino.',
+        content: Text(
+          'Você concluiu a última série? Confirme para encerrar o treino.'
+          '$values',
         ),
         actions: [
           TextButton(
@@ -4630,10 +4681,10 @@ class _SessionScreenState extends State<_SessionScreen>
         !_lastSetOfWorkout) {
       return;
     }
-    _markSet(completedAt: completedAt);
+    _markSet(completedAt: completedAt, confirmVisibleValues: true);
   }
 
-  void _markSet({DateTime? completedAt}) {
+  void _markSet({DateTime? completedAt, bool confirmVisibleValues = false}) {
     if (_sessionActionBlocked ||
         _waitingToStart ||
         _setTransitionBlocked ||
@@ -4652,6 +4703,9 @@ class _SessionScreenState extends State<_SessionScreen>
         ? 0
         : _exercise.restSeconds;
     final timerDeadline = _timedDeadlines.remove(_exercise.id);
+    final visible = confirmVisibleValues && !_exercise.isTimed
+        ? _visibleStrengthSet(_exercise)
+        : null;
     final now = completedAt ?? _now();
     _lastActivity = now;
     setState(() {
@@ -4659,7 +4713,7 @@ class _SessionScreenState extends State<_SessionScreen>
       _recordSet(
         _exercise,
         _done + 1,
-        draft: _setDrafts.remove(_exercise.id),
+        draft: _setDrafts.remove(_exercise.id) ?? visible,
         seconds: measuredTimedSeconds(
           deadline: timerDeadline,
           completedAt: now,
@@ -5379,8 +5433,6 @@ class _SessionScreenState extends State<_SessionScreen>
       );
     }
     final exercise = _exercise;
-    final weight = exercise.weight;
-    final reps = exercise.reps;
     final resting = _restingOnCurrent;
     final waiting = _waitingToStart;
     final actionRevision = _actionRevision;
@@ -5662,12 +5714,34 @@ class _SessionScreenState extends State<_SessionScreen>
                                         condensed: tight,
                                         inline: inlineTimer,
                                       ),
-                                    if (!exercise.isTimed)
-                                      Text(
-                                        '$reps repetições   ·   ${_weightText(weight)} kg',
-                                        textAlign: TextAlign.center,
-                                        style: theme.textTheme.titleMedium,
+                                    if (!exercise.isTimed) ...[
+                                      Semantics(
+                                        button: true,
+                                        enabled: !_sessionActionBlocked && !resting &&
+                                            _done < exercise.completionCount,
+                                        child: InkWell(
+                                          key: const ValueKey('session-strength-values'),
+                                          onTap: !_sessionActionBlocked && !resting &&
+                                                  _done < exercise.completionCount
+                                              ? _editSetData
+                                              : null,
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(vertical: 8),
+                                            child: Text(
+                                              _strengthSummary(exercise),
+                                              textAlign: TextAlign.center,
+                                              style: theme.textTheme.titleMedium,
+                                            ),
+                                          ),
+                                        ),
                                       ),
+                                      if (!resting && _done < exercise.completionCount)
+                                        Text(
+                                          'Toque para ajustar. Concluir registra estes valores.',
+                                          textAlign: TextAlign.center,
+                                          style: theme.textTheme.bodySmall,
+                                        ),
+                                    ],
                                     if (exercise.showsSets) ...[
                                       SizedBox(height: gap(8)),
                                       Wrap(
@@ -5796,7 +5870,8 @@ class _SessionScreenState extends State<_SessionScreen>
                                       spacing: 8,
                                       runSpacing: 8,
                                       children: [
-                                        OutlinedButton.icon(
+                                        if (exercise.isTimed)
+                                          OutlinedButton.icon(
                                           style: tight
                                               ? OutlinedButton.styleFrom(
                                                   padding:
@@ -5857,14 +5932,15 @@ class _SessionScreenState extends State<_SessionScreen>
                                         ),
                                       ),
                                     ],
-                                    if (_setDrafts[exercise.id]
-                                        case final draft?
-                                        when !resting && draft.hasValues)
-                                      Text(performedSetDetails(draft)),
-                                    if (_showDetails) ...[
+                                    if (exercise.isTimed)
+                                      if (_setDrafts[exercise.id]
+                                          case final draft?
+                                          when !resting && draft.hasValues)
+                                        Text(performedSetDetails(draft)),
+                                    if (sheetExpanded || _showDetails) ...[
                                       SizedBox(height: gap(12)),
                                       OutlinedButton.icon(
-                                        onPressed: _editCurrentWorkout,
+                                        onPressed: _sessionActionBlocked ? null : _editCurrentWorkout,
                                         icon: const Icon(Icons.tune_rounded),
                                         label: const Text('Ajustar treino'),
                                       ),
@@ -5985,8 +6061,7 @@ class _SessionScreenState extends State<_SessionScreen>
   String _exerciseSheetSummary(Exercise exercise) {
     final details = exercise.isTimed
         ? exercise.timedSummary
-        : '${exercise.sets} séries de ${exercise.reps} repetições\n'
-              '${_weightText(exercise.weight)} kg · ${exercise.restSeconds}s de descanso';
+        : '${exercise.sets} séries · ${exercise.restSeconds}s de descanso';
     return 'Exercício ${_exerciseIndex + 1} de ${_workout.exercises.length}\n'
         '${exercise.focus}\n$details';
   }

@@ -32,10 +32,14 @@ Future<PerformedSet?> editPerformedSet(
   String initial(num? value) =>
       value == null ? '' : value.toString().replaceAll('.', ',');
   final firstController = TextEditingController(
-    text: initial(exercise.isTimed ? draft?.seconds : draft?.weight),
+    text: initial(
+      exercise.isTimed ? draft?.seconds : (draft == null ? exercise.weight : draft.weight),
+    ),
   );
   final secondController = TextEditingController(
-    text: initial(exercise.isTimed ? draft?.speed : draft?.reps),
+    text: initial(
+      exercise.isTimed ? draft?.speed : (draft == null ? exercise.reps : draft.reps),
+    ),
   );
 
   Widget field(
