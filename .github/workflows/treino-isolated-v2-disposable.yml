@@ -67,13 +67,18 @@ jobs:
           test "$(git -C isolated-v1 rev-parse HEAD)" = 799325ccf47eef87676c1c81623c28ff76b00c6e
           test "$(git -C isolated-v2 rev-parse HEAD)" = 183928e27d077d93fe8203b7f6e7db726f715c4b
           fixture=docs/candidato/treino-183-isolated-v2
+          # Templates belong to the pinned clients, not the root Dart analyzer.
           for client in isolated-v1 isolated-v2; do
             cp docs/candidato/treino-181-v2-guard/disposable_backup_http.dart "$client/test/"
-            cp "$fixture"/{isolated_fixture_support,fixture_http_web,fixture_http_native}.dart "$client/test/"
+            for template in isolated_fixture_support fixture_http_web fixture_http_native; do
+              cp "$fixture/${template}.dart.txt" "$client/test/${template}.dart"
+            done
             (cd "$client" && flutter pub get)
           done
-          cp "$fixture/isolated_legacy_test.dart" isolated-v1/test/
-          cp "$fixture"/{isolated_modern_test,isolated_backup_http}.dart isolated-v2/test/
+          cp "$fixture/isolated_legacy_test.dart.txt" isolated-v1/test/isolated_legacy_test.dart
+          for template in isolated_modern_test isolated_backup_http; do
+            cp "$fixture/${template}.dart.txt" "isolated-v2/test/${template}.dart"
+          done
       - name: Exercise real Dart VM and Chromium clients against isolated route
         working-directory: docs/candidato/treino-183-isolated-v2
         env:
