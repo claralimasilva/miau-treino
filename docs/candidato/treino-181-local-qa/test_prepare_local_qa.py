@@ -6,7 +6,7 @@ from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
 from prepare_local_qa import (ANDROID, APP_ID, LABEL, NATIVE_NAMESPACE, QA_RULE_NAME,
-    BACKUP_DOMAINS, LOCAL_PERMISSION_ALLOWLIST, LOCAL_RECEIVERS, TOOLS, manifest,
+    BACKUP_DOMAINS, LOCAL_PERMISSION_ALLOWLIST, LOCAL_RECEIVERS, TOOLS, gradle, manifest,
     manifest_inventory, verify_manifest, verify_backup_rules, scan_bytes, credential_name)
 
 
@@ -36,6 +36,53 @@ RES = f'''Package name={APP_ID} id=0x7f
 
 def check(root, dump=RES):
     return verify_manifest(ET.tostring(root, encoding='unicode'), dump)
+
+
+class SigningOverlay(unittest.TestCase):
+    def test_release_signer_has_no_debug_or_official_fallback(self):
+        source = """plugins {\n    id("com.android.application")\n}\n\nval releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+val hasReleaseSigning = !releaseKeystorePath.isNullOrBlank()
+
+android {
+    defaultConfig {
+        applicationId = "com.clara.miautreino"
+        val pushConfig = mapOf(
+            "google_app_id" to "GYMIAU_FCM_APP_ID",
+        )
+        // You can update the following values
+        versionName = flutter.versionName
+    }
+    if (hasReleaseSigning) {
+        signingConfigs.create("release") {
+            storeFile = file(releaseKeystorePath!!)
+            storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+            keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.getByName(
+                if (hasReleaseSigning) "release" else "debug",
+            )
+        }
+    }
+}
+"""
+        result = gradle(source)
+        self.assertIn('applicationId = "'+APP_ID+'"', result)
+        self.assertIn('System.getenv("RUNNER_TEMP")', result)
+        self.assertIn('treino-local-qa-signing/local-qa.jks', result)
+        self.assertIn('qaRunnerRoot.canonicalFile == qaRunnerRoot.absoluteFile', result)
+        self.assertIn('qaSigningKey.isFile && qaSigningKey.canonicalFile == qaSigningKey.absoluteFile', result)
+        self.assertIn('storeFile = qaSigningKey', result)
+        self.assertIn('storeType = "JKS"', result)
+        self.assertIn('keyAlias = "localqa"', result)
+        self.assertEqual(result.count('signingConfig ='), 1)
+        self.assertIn('signingConfig = signingConfigs.getByName("qaLocal")', result)
+        for forbidden in ('ANDROID_KEYSTORE', 'ANDROID_KEY_ALIAS', 'ANDROID_KEY_PASSWORD',
+                          'GYMIAU_FCM_', 'hasReleaseSigning', 'getByName("debug")'):
+            self.assertNotIn(forbidden, result)
 
 
 class ManifestGate(unittest.TestCase):

@@ -92,12 +92,36 @@ def edit(root, path, fn):
 
 
 def gradle(text):
+    text = once(text, 'plugins {', 'import java.io.File\n\nplugins {')
     text = once(text, 'applicationId = "com.clara.miautreino"',
                 'applicationId = "' + APP_ID + '"')
-    text = once(text, 'val releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")',
-                'val releaseKeystorePath: String? = null')
-    text = once(text, 'val hasReleaseSigning = !releaseKeystorePath.isNullOrBlank()',
-                'val hasReleaseSigning = false')
+    text = replace_between(text,
+        'val releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")',
+        'android {', """// QA-only runner key. Never use the default debug or official release signer.
+val qaRunnerRoot = File(requireNotNull(System.getenv("RUNNER_TEMP")) {
+    "Disposable QA runner path required"
+})
+require(qaRunnerRoot.isAbsolute && qaRunnerRoot.isDirectory &&
+    qaRunnerRoot.canonicalFile == qaRunnerRoot.absoluteFile) { "Invalid QA runner path" }
+val qaSigningKey = File(qaRunnerRoot, "treino-local-qa-signing/local-qa.jks")
+require(qaSigningKey.isFile && qaSigningKey.canonicalFile == qaSigningKey.absoluteFile) {
+    "Disposable QA key missing or noncanonical"
+}
+
+""")
+    text = replace_between(text, '    if (hasReleaseSigning) {',
+        '    buildTypes {', """    signingConfigs.create("qaLocal") {
+        storeFile = qaSigningKey
+        storeType = "JKS"
+        storePassword = "android"
+        keyAlias = "localqa"
+        keyPassword = "android"
+    }
+
+""")
+    text = once(text, """            signingConfig = signingConfigs.getByName(
+                if (hasReleaseSigning) "release" else "debug",
+            )""", '            signingConfig = signingConfigs.getByName("qaLocal")')
     # Do not import Firebase project configuration from a build environment.
     text = replace_between(text, '        val pushConfig = mapOf(',
                            '        // You can update the following values', '')

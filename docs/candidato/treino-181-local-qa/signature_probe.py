@@ -53,11 +53,20 @@ def main():
         execute(signer + credentials(keys[1]) + ['--out', other, unsigned])
         execute(signer + credentials(keys[0]) + ['--next-signer'] + credentials(keys[1])
                 + ['--out', multiple, unsigned])
+        # Exercise the modern v2+v3 path as used by an explicit release config.
+        modern = root / 'modern.apk'
+        modern_other = root / 'modern-other.apk'
+        modern_signer = signer.copy()
+        modern_signer[modern_signer.index('--v3-signing-enabled') + 1] = 'true'
+        execute(modern_signer + credentials(keys[0]) + ['--out', modern, unsigned])
+        execute(modern_signer + credentials(keys[1]) + ['--out', modern_other, unsigned])
         verifier = Path(__file__).with_name('VerifyLocalQaSignature.java')
-        for apk, allowed in ((verified, True), (other, False), (multiple, False), (unsigned, False)):
+        for apk, allowed in ((verified, True), (other, False), (multiple, False), (unsigned, False),
+                             (modern, True), (modern_other, False)):
             execute([args.java, '-cp', args.apksig_jar, verifier, apk, expected], expect=allowed)
         execute([args.apksigner, 'verify', verified])
-        print('PASS: real synthetic v2 signed APK accepted; wrong same-DN key, two signers and unsigned rejected')
+        execute([args.apksigner, 'verify', modern])
+        print('PASS: real synthetic v2 and v2+v3 APKs accepted; wrong same-DN keys, two signers and unsigned rejected')
 
 
 if __name__ == '__main__':

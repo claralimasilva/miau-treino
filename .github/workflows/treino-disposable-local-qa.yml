@@ -51,13 +51,17 @@ jobs:
             --aapt2 "$bt/aapt2" --android-jar "$sdk/platforms/android-36/android.jar" \
             --apksigner "$bt/apksigner" --apksig-jar "$bt/lib/apksigner.jar" \
             --java "$JAVA_HOME/bin/java" --keytool "$JAVA_HOME/bin/keytool"
-          mkdir -p "$HOME/.android"
-          test ! -L "$HOME/.android/debug.keystore"
-          rm -f "$HOME/.android/debug.keystore"
-          keytool -genkeypair -keystore "$HOME/.android/debug.keystore" \
-            -storepass android -keypass android -alias androiddebugkey -keyalg RSA \
+          umask 077
+          signing_dir="$RUNNER_TEMP/treino-local-qa-signing"
+          mkdir "$signing_dir"
+          key="$signing_dir/local-qa.jks"
+          test ! -e "$key"
+          keytool -genkeypair -keystore "$key" -storetype JKS \
+            -storepass android -keypass android -alias localqa -keyalg RSA \
             -keysize 2048 -validity 365 -dname 'CN=Miau Treino Disposable QA,O=Local QA,C=BR'
-          keytool -exportcert -alias androiddebugkey -keystore "$HOME/.android/debug.keystore" \
+          test -f "$key"
+          test "$(realpath "$key")" = "$key"
+          keytool -exportcert -alias localqa -keystore "$key" -storetype JKS \
             -storepass android | sha256sum | cut -d ' ' -f1 > "$RUNNER_TEMP/treino-local-signer.txt"
       - name: Build one APK for emulator and arm64 device
         shell: bash
@@ -65,11 +69,18 @@ jobs:
           set -euo pipefail
           unset ANDROID_KEYSTORE_PATH ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD
           unset GYMIAU_FCM_APP_ID GYMIAU_FCM_SENDER_ID GYMIAU_FCM_API_KEY GYMIAU_FCM_PROJECT_ID
+          key="$RUNNER_TEMP/treino-local-qa-signing/local-qa.jks"
+          test -f "$key"
+          test "$(realpath "$key")" = "$key"
+          before="$(keytool -exportcert -alias localqa -keystore "$key" -storetype JKS -storepass android | sha256sum | cut -d ' ' -f1)"
+          test "$before" = "$(cat "$RUNNER_TEMP/treino-local-signer.txt")"
           cd "$RUNNER_TEMP/treino-local-qa"
           cp pubspec.lock "$RUNNER_TEMP/qa-original.lock"
           flutter pub get
           cmp pubspec.lock "$RUNNER_TEMP/qa-original.lock"
           flutter build apk --release --no-pub --target-platform android-arm64,android-x64
+          after="$(keytool -exportcert -alias localqa -keystore "$key" -storetype JKS -storepass android | sha256sum | cut -d ' ' -f1)"
+          test "$after" = "$before"
       - name: Verify exact merged APK bytes before installing
         shell: bash
         run: |
@@ -82,6 +93,8 @@ jobs:
             --aapt2 "$bt/aapt2" --java "$JAVA_HOME/bin/java" --apksig-jar "$bt/lib/apksigner.jar" \
             --expected-signer-sha256 "$(cat "$RUNNER_TEMP/treino-local-signer.txt")"
           sha256sum "$apk" | cut -d ' ' -f1 > "$RUNNER_TEMP/treino-local-apk.sha256"
+          rm "$RUNNER_TEMP/treino-local-qa-signing/local-qa.jks"
+          rmdir "$RUNNER_TEMP/treino-local-qa-signing"
       - name: Enable KVM on disposable runner
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -105,7 +118,7 @@ jobs:
           cp "$apk" "$RUNNER_TEMP/treino-local-delivery/Miau-Treino-QA-LOCAL.apk"
           cd "$RUNNER_TEMP/treino-local-delivery"
           sha256sum Miau-Treino-QA-LOCAL.apk > SHA256SUMS
-          printf 'source=%s\nworkflow=%s\ntree=%s\nsigner=%s\nrun=%s\nattempt=%s\n' \
+          printf 'source=%s\nworkflow=%s\ntree=%s\nsigner=%s\nrun=%s\nattempt=%s\nsigning_mode=explicit_qa_gradle_jks\n' \
             5e044e59dfbb42b26c3165c5db0f1db7dcb37899 "$GITHUB_SHA" "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD^{tree})" \
             "$(cat "$RUNNER_TEMP/treino-local-signer.txt")" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > evidence.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
