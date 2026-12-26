@@ -1,0 +1,27 @@
+name: Treino isolated import panel fixture
+on:
+  pull_request:
+    paths:
+      - 'lib/cloud_panel.dart'
+      - 'lib/cloud_v1_import.dart'
+      - 'test/cloud_import_panel_test.dart'
+      - '.github/workflows/treino-import-panel-fixture.yml'
+permissions:
+  contents: read
+jobs:
+  import-panel-fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+      - run: flutter pub get
+      - name: Default build does not expose the test-only trigger
+        run: flutter test --no-pub test/cloud_import_panel_test.dart
+      - name: Exercise actual panel with explicitly gated synthetic client
+        run: flutter test --no-pub --dart-define=MIAU_TREINO_IMPORT_UI_FIXTURE=true test/cloud_import_panel_test.dart

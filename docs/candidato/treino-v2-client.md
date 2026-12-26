@@ -4,7 +4,7 @@ Implementa somente as operações GET/POST/PATCH do cliente Dart para a relaçã
 
 O novo método não aceita uma revisão numérica V1; a revisão da relação V2 é UUID. A ausência de uma rota autorizada, erro HTTP ou retorno inválido nunca são tratados como autorização para escrever ou restaurar o legado. O início de V2 exige confirmação explícita do chamador e CAS normal das revisões posteriores. O retorno precisa corresponder ao proprietário, payload e revisão, com verificação da geração da sessão.
 
-O piloto segue isolado da interface e da sincronização automática. A sincronização existente usa o transporte legado. A integração com a interface depende de aprovação e validação dos gates do candidato.
+O piloto segue isolado da interface normal e da sincronização automática. A sincronização existente usa o transporte legado. A sobreposição de interface descrita abaixo é exclusiva de testes; não é uma integração ao app publicado.
 
 O #183 demonstrou isolamento do V1 após dump/restore descartável PG17, mas ainda não prova rollback de uma revisão V2, autorização OAuth hospedada ou clientes reais instalados. O gate de produção permanece fechado.
 
@@ -17,3 +17,17 @@ Cada tentativa exige confirmação do plano exibido. O cliente revalida o backup
 Em caso de resposta perdida, uma nova confirmação do mesmo plano em memória envia o mesmo snapshot. O recibo `imported` ou `already_imported` contém a revisão inicial histórica. O cliente consulta o estado atual do V2 após ambos os resultados. V2 ausente continua ausente, e uma revisão atual diferente da inicial é válida. O fluxo não restaura dados no dispositivo.
 
 Os testes do cliente usam respostas HTTP sintéticas. A validação em Supabase hospedado e a proteção do recibo contra rollback do banco continuam pendentes. Todos os consumidores do app mantêm `isolatedBackupPilot=false`.
+
+## Entrada visual descartável no CloudPanel
+
+A própria interface `CloudPanel` tem uma construção `importFixture` exclusiva de testes. Para mostrar a ação exige simultaneamente modo debug, dart-define `MIAU_TREINO_IMPORT_UI_FIXTURE=true` e transporte injetado não persistente com `isolatedBackupPilot=true`, distinto do cliente global. Se qualquer condição faltar, não há ação de importação nem fallback ao cliente global. O construtor normal do aplicativo não injeta esse cliente; releases oficiais não têm a entrada.
+
+A rota usa a confirmação modal real do painel, exibindo revisão e timestamp da fonte. Cancelar não autoriza o RPC; conflito de titular local, sessão/generação ou mudança no snapshot local bloqueia o plano. Resultado incerto mantém somente o plano original em memória e exige outra confirmação para consulta/replay do mesmo recibo; cancelamento não repete a operação. Um recibo histórico sem backup V2 atual é mostrado como tal, sem recriação. Nenhuma alteração em `_sync`, restauração, exportação, sincronização automática, propriedade local ou preferências de sincronização.
+
+Os testes de widget usam o planner, store e o painel reais com `MockClient` estritamente sintético e sem tráfego de rede; a integração descartável GoTrue/PG17/PostgREST da #183 já é uma prova separada do contrato real. O workflow dedicado executa a entrada de teste com:
+
+```sh
+flutter test --dart-define=MIAU_TREINO_IMPORT_UI_FIXTURE=true test/cloud_import_panel_test.dart
+```
+
+O teste sem essa opção verifica ausência da ação. Não é teste do APK/PWA instalado, nem prova Auth hospedado, fence de escritores ou ledger durável. Em particular, o caminho legado para medidas que exigem V2 continua sendo um bloqueador conhecido de publicação; esta interface não habilita nem altera esse caminho. Não ativar o piloto normal, mesclar/publicar ou migrar o banco a partir deste ensaio.
