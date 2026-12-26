@@ -1,0 +1,92 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:miau_treino/cloud_client.dart';
+
+import 'disposable_backup_http.dart' show fixtureOwner;
+import 'isolated_backup_http.dart' show isolatedPath, uuid;
+
+const legacyPath = '/rest/v1/miau_backups';
+const importPath = '/rest/v1/rpc/treino_import_v1_once';
+
+/// Strict transport for the real importer. No fallback or V2 mutation.
+class ImportFixtureHttp extends http.BaseClient {
+  ImportFixtureHttp(this.jwt, this._client);
+  final String jwt;
+  final http.Client _client;
+  final attempts = <String>[];
+  final statuses = <int>[];
+  bool loseNextReceipt = false;
+  Map<String, dynamic>? committedReceipt;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final uri = request.url;
+    attempts.add('${request.method} ${uri.path}');
+    if (uri.scheme != 'https' ||
+        uri.origin != cloudUrl ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasFragment ||
+        request.headers['authorization'] != 'Bearer $jwt' ||
+        !_allowed(request)) {
+      throw http.ClientException('Outside disposable importer', uri);
+    }
+    final forwarded = http.Request(
+      request.method,
+      Uri.http('127.0.0.1:3000', uri.path.substring('/rest/v1'.length))
+          .replace(query: uri.hasQuery ? uri.query : null),
+    )
+      ..followRedirects = false
+      ..headers.addAll({
+        for (final name in ['authorization', 'content-type', 'prefer'])
+          if (request.headers[name] case final value?) name: value,
+      })
+      ..bodyBytes = await request.finalize().toBytes();
+    final response = await _client.send(forwarded);
+    statuses.add(response.statusCode);
+    if (loseNextReceipt && uri.path == importPath) {
+      loseNextReceipt = false;
+      final body = await response.stream.bytesToString();
+      if (response.statusCode != 200) {
+        throw StateError('Expected a real successful committed RPC');
+      }
+      committedReceipt = jsonDecode(body) as Map<String, dynamic>;
+      if (committedReceipt?['status'] != 'imported' ||
+          !uuid.hasMatch(committedReceipt?['initial_revision'] as String)) {
+        throw StateError('Expected real initial receipt');
+      }
+      throw http.ClientException('Fixture lost committed response', uri);
+    }
+    return response;
+  }
+
+  bool _allowed(http.BaseRequest request) {
+    final uri = request.url;
+    final filters = uri.queryParametersAll;
+    bool exact(String key, String value) =>
+        filters[key]?.length == 1 && filters[key]!.single == value;
+    if (request.method == 'GET') {
+      return exact('user_id', 'eq.$fixtureOwner') &&
+          ((uri.path == isolatedPath && filters.length == 1) ||
+           (uri.path == legacyPath && filters.length == 2 &&
+             exact('app_id', 'eq.$cloudApp')));
+    }
+    if (request.method != 'POST' || uri.path != importPath ||
+        uri.hasQuery || request is! http.Request) return false;
+    final Object? body;
+    try {
+      body = jsonDecode(request.body);
+    } on FormatException {
+      return false;
+    }
+    return body is Map &&
+        body.length == 4 &&
+        body['expected_revision'] is int &&
+        body['expected_updated_at'] is String &&
+        body['expected_payload'] is Map &&
+        body['confirm_import'] == true;
+  }
+
+  @override
+  void close() => _client.close();
+}

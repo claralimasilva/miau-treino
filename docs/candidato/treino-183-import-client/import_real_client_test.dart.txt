@@ -1,0 +1,172 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:miau_treino/cloud_client.dart';
+import 'package:miau_treino/cloud_payload.dart';
+import 'package:miau_treino/cloud_v1_import.dart';
+import 'package:miau_treino/data_backup.dart';
+import 'package:miau_treino/models.dart';
+import 'package:miau_treino/training_store.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'disposable_backup_http.dart';
+import 'import_fixture_http.dart';
+import 'isolated_backup_http.dart';
+import 'isolated_fixture_support.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const jwt = String.fromEnvironment('ISOLATED_JWT');
+  const web = bool.fromEnvironment('ISOLATED_WEB');
+  final failure = throwsA(isA<CloudFailure>());
+  Matcher code(String code) =>
+      throwsA(isA<CloudFailure>().having((e) => e.code, 'code', code));
+
+  test('real V1 planner, receipt CAS and replay through local PostgREST', () async {
+    expect(kIsWeb, web);
+    expect(jwt, isNotEmpty);
+    SharedPreferences.setMockInitialValues({});
+    final store = TrainingStore();
+    await store.load();
+    addTearDown(store.dispose);
+    final transport = ImportFixtureHttp(jwt, fixtureClient());
+    addTearDown(transport.close);
+    final cloud = MiauCloud(transport, persistSession: false,
+        isolatedBackupPilot: true)..session = fixtureSession(jwt, fixtureOwner);
+    final planner = V1ImportPlanner(cloud: cloud, store: store);
+    final legacyTransport = DisposableBackupHttp(jwt, fixtureClient());
+    addTearDown(legacyTransport.close);
+    final legacyCloud = MiauCloud(legacyTransport, persistSession: false)
+      ..session = fixtureSession(jwt, fixtureOwner);
+    final disabled = MiauCloud(transport, persistSession: false)
+      ..session = fixtureSession(jwt, fixtureOwner);
+    await expectLater(V1ImportPlanner(cloud: disabled, store: store).prepare(), failure);
+    expect(transport.attempts, isEmpty);
+
+    // Verify exact scope and no raw network: requests must match route and bearer.
+    final uri = Uri.parse('$cloudUrl$legacyPath').replace(queryParameters: {
+      'user_id': 'eq.$fixtureOwner', 'app_id': 'eq.$cloudApp',
+    });
+    for (final bad in [
+      uri.replace(host: 'external.example.invalid'),
+      uri.replace(query: '${uri.query}&user_id=eq.$fixtureOwner'),
+      uri.replace(path: '/auth/v1/token'),
+      uri.replace(port: 8443),
+    ]) {
+      await expectLater(transport.get(bad, headers: {'authorization': 'Bearer $jwt'}),
+          throwsA(isA<http.ClientException>()));
+    }
+    expect(transport.statuses, isEmpty);
+    transport.attempts.clear();
+
+    await store.addRecord(WorkoutRecord(
+      id: 'import-legacy', name: 'Treino legado', date: DateTime.utc(2026, 12, 22),
+      minutes: 25,
+    ));
+    final initial = await trainingCloudPayload(store);
+    expect(initial['version'], 1);
+    expect(await legacyCloud.fetch(), isNull);
+    final legacyRevision = await legacyCloud.upload(initial, expectedRevision: null);
+    final stale = await planner.prepare();
+    final consent = planner.confirm(stale);
+    expect(stale.legacyRevision, legacyRevision);
+    expect(stale.legacyPayload, initial);
+    expect(transport.attempts, ['GET $legacyPath', 'GET $isolatedPath']);
+    final source = (await cloud.fetchLegacyV1ForIsolatedImport(
+      expectedOwner: fixtureOwner, expectedGeneration: cloud.isolatedSessionGeneration))!;
+    await expectLater(cloud.importLegacyV1Once(source: source, confirmImport: false,
+        recheckLocal: () async => fail('unconfirmed import checked local data')), failure);
+    expect(transport.attempts.last, 'GET $legacyPath');
+    expect(transport.attempts, hasLength(3));
+
+    // Consent is exact and local divergence blocks any mutation.
+    final otherPlan = await planner.prepare();
+    await expectLater(planner.requestCreate(otherPlan, consent), failure);
+    expect(transport.attempts, hasLength(5));
+    final conflictConsent = planner.confirm(stale);
+    await store.saveUserName('Nome local diferente');
+    final localChanged = await TrainingBackup.encode(store);
+    await expectLater(planner.requestCreate(stale, conflictConsent), failure);
+    await expectLater(planner.prepare(), code('v1_import_local_conflict'));
+    expect(await TrainingBackup.encode(store), localChanged);
+    // Explicit synthetic fixture restoration, NOT performed by the importer.
+    await validateTrainingCloud(initial).restore(store);
+    expect(cloudDataEqual(await trainingCloudPayload(store), initial), isTrue);
+    final generationPlan = await planner.prepare();
+    final generationConsent = planner.confirm(generationPlan);
+    final generationCount = transport.attempts.length;
+    cloud.session = null;
+    cloud.session = fixtureSession(jwt, fixtureOwner);
+    await expectLater(planner.requestCreate(generationPlan, generationConsent), failure);
+    expect(transport.attempts, hasLength(generationCount));
+
+    final generationPlanAfterReset = await planner.prepare();
+    // Legacy writer changes the row revision even for identical payload.
+    final newRevision = await legacyCloud.upload(initial, expectedRevision: legacyRevision);
+    expect(newRevision, isNot(legacyRevision));
+    final initialCount = transport.attempts.length;
+    await expectLater(planner.requestCreate(generationPlanAfterReset, planner.confirm(generationPlanAfterReset)), code('40001'));
+    expect(transport.attempts.skip(initialCount), ['POST $importPath']);
+    expect(await cloud.fetchIsolatedBackup(), isNull);
+
+    final plan = await planner.prepare();
+    expect(plan.legacyRevision, newRevision);
+    final localBeforeCommit = await TrainingBackup.encode(store);
+    final confirmed = planner.confirm(plan);
+    transport.loseNextReceipt = true;
+    await expectLater(planner.requestCreate(plan, confirmed), code('v1_import_unconfirmed'));
+    final historical = transport.committedReceipt!['initial_revision'];
+    final actual = (await cloud.fetchIsolatedBackup())!;
+    expect(actual.revision, historical);
+    expect(actual.payload, {...initial, 'version': 2});
+    final count = transport.attempts.length;
+    await expectLater(planner.requestCreate(plan, confirmed), failure);
+    expect(transport.attempts, hasLength(count));
+
+    final replay = await planner.requestCreate(plan, planner.confirm(plan));
+    expect(replay.status, V1ImportStatus.alreadyImported);
+    expect(replay.initialRevision, historical);
+    expect(replay.currentBackup?.payload, actual.payload);
+    expect(await TrainingBackup.encode(store), localBeforeCommit);
+    final legacyAfterImport = (await legacyCloud.fetch())!;
+    expect(legacyAfterImport.revision, newRevision);
+    expect(legacyAfterImport.payload, initial);
+
+    // Legacy route remains usable and independent; explicit real V1 client
+    // writes/deletes/recreates. No import path ever sends mutations there.
+    await legacyCloud.delete(newRevision);
+    expect(await legacyCloud.fetch(), isNull);
+    await legacyCloud.upload(initial, expectedRevision: null);
+    expect((await cloud.fetchIsolatedBackup())?.revision, historical);
+    await expectLater(planner.prepare(), failure);
+
+    // Separate fixture-only HTTP actor deletes exactly this revision through
+    // the same authenticated role. Not a capability of ImportFixtureHttp.
+    final actor = fixtureClient();
+    addTearDown(actor.close);
+    final request = http.Request('DELETE', Uri.http(
+      '127.0.0.1:3000', '/miau_treino_backups_v2', {
+        'user_id': 'eq.$fixtureOwner', 'revision': 'eq.$historical',
+      },
+    ))..followRedirects = false
+       ..headers['authorization'] = 'Bearer $jwt'
+       ..headers['prefer'] = 'return=representation';
+    final deletion = await http.Response.fromStream(await actor.send(request));
+    expect(deletion.statusCode, 200);
+    expect(await cloud.fetchIsolatedBackup(), isNull);
+    final afterDelete = await planner.requestCreate(plan, planner.confirm(plan));
+    expect(afterDelete.status, V1ImportStatus.alreadyImported);
+    expect(afterDelete.initialRevision, historical);
+    expect(afterDelete.currentBackup, isNull);
+    expect(await cloud.fetchIsolatedBackup(), isNull);
+
+    final fresh = await planner.prepare();
+    await expectLater(planner.requestCreate(fresh, planner.confirm(fresh)), code('23505'));
+    expect(await cloud.fetchIsolatedBackup(), isNull);
+    expect(await TrainingBackup.encode(store), localBeforeCommit);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.containsKey(TrainingStore.restoreJournalKey), isFalse);
+    expect(transport.attempts.every((p) =>
+        p == 'GET $legacyPath' || p == 'GET $isolatedPath' || p == 'POST $importPath'), isTrue);
+  });
+}
