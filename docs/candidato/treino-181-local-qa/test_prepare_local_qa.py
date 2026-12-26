@@ -140,6 +140,23 @@ class BackupAndMarkerGate(unittest.TestCase):
             self.assertTrue(credential_name(name))
         self.assertFalse(credential_name('assets/fonts/license.txt'))
 
+    def test_credential_shapes_report_no_values(self):
+        # Construct deliberately fake shapes; never store a real credential.
+        examples = [
+            b'eyJ' + b'A'*7 + b'.' + b'B'*16 + b'.' + b'C'*23,
+            b'AKIA' + b'Z'*16,
+            b'AIza' + b'Q'*35,
+            b'ghp_' + b'K'*36,
+            b'github_pat_' + b'T'*48,
+        ]
+        for fake in examples:
+            with self.assertRaises(RuntimeError) as error:
+                scan_bytes(fake, 'fixture')
+            self.assertIn('fixture', str(error.exception))
+            self.assertNotIn(fake.decode('ascii'), str(error.exception))
+        scan_bytes(b'AKIA_short and ghp_example', 'fixture')
+
+
 
 if __name__ == '__main__':
     unittest.main()

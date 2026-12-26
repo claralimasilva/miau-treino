@@ -57,6 +57,14 @@ RUNTIME_MARKERS = {
     'private key marker': b'BEGIN PRIVATE KEY',
     'RSA private key marker': b'BEGIN RSA PRIVATE KEY',
 }
+# Bounded shapes only; no credential values are taken from any account.
+# These may yield false positives; an unreviewed match always stops QA.
+CREDENTIAL_SHAPES = {
+    'JWT-like credential': re.compile(rb'(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{5,2048}\.[A-Za-z0-9_-]{8,4096}\.[A-Za-z0-9_-]{16,2048}(?![A-Za-z0-9_-])'),
+    'AWS access-key-like identifier': re.compile(rb'(?<![A-Z0-9])(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Z0-9])'),
+    'Google key-like credential': re.compile(rb'(?<![A-Za-z0-9_-])AIza[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])'),
+    'GitHub token-like credential': re.compile(rb'(?<![A-Za-z0-9_])(?:gh[pousr]_[A-Za-z0-9]{30,255}|github_pat_[A-Za-z0-9_]{30,255})(?![A-Za-z0-9_])'),
+}
 REMOVED_COMPONENTS = {
     '.GymiauPushService', '.MiauMediaAccessService', '.FitnessPermissionActivity',
     '.FitnessRationaleActivity', '.ViewFitnessPermissionUsageActivity',
@@ -326,6 +334,14 @@ def archived_overlay(source, target):
     edit(target, 'lib/share_workout_card.dart', sharing_dart)
     edit(target, 'lib/main.dart', main_dart)
     edit(target, 'lib/cloud_client.dart', cloud_client)
+    # These routes/text are dormant in local QA. Remove their exact known
+    # public production identifiers from the disposable archive only.
+    edit(target, 'lib/gymiau_invite.dart', lambda s: once(
+        s, "static const _vercelHost = 'miau-treino.vercel.app';",
+        "static const _vercelHost = 'offline.invalid';"))
+    edit(target, 'lib/whats_new.dart', lambda s: once(
+        s, 'Acesse miau-treino.vercel.app no navegador. O novo endereço recebe as atualizações publicadas na versão Web.',
+        'Cópia QA local: navegação e atualizações indisponíveis.'))
     edit(target, 'lib/miau_oauth_config.dart', lambda s: once(
         once(once(s, 'https://miau-treino.vercel.app/', 'https://offline.invalid/'),
              'https://miau-conta.vercel.app/callback/miau-treino',
@@ -376,6 +392,9 @@ def scan_bytes(data, label):
         # Scan UTF-8/ASCII and Android resource UTF-16 strings. Never print
         # the match bytes or a credential; identify the marker type/member.
         if marker.lower() in lowered or marker.decode('ascii').encode('utf-16-le') in data:
+            raise RuntimeError('Refuse: ' + label + ' contains ' + name)
+    for name, pattern in CREDENTIAL_SHAPES.items():
+        if pattern.search(data):
             raise RuntimeError('Refuse: ' + label + ' contains ' + name)
 
 
@@ -561,9 +580,9 @@ def cli():
     else:
         # Parse the manifest directly from these exact APK bytes, not a
         # caller-supplied XML that could refer to a different artifact.
+        digest = hashlib.sha256(args.apk.read_bytes()).hexdigest()
         xml = subprocess.check_output([args.apkanalyzer, 'manifest', 'print',
                                        str(args.apk)], text=True)
-        digest = hashlib.sha256(args.apk.read_bytes()).hexdigest()
         dump = subprocess.check_output([args.aapt2, 'dump', 'resources', str(args.apk)], text=True)
         entry = verify_manifest(xml, dump)
         with zipfile.ZipFile(args.apk) as archive:
