@@ -1,0 +1,29 @@
+name: Treino import once disposable
+on:
+  pull_request:
+    paths:
+      - 'docs/candidato/treino-183-import-once/**'
+      - '.github/workflows/treino-import-once-disposable.yml'
+permissions:
+  contents: read
+jobs:
+  import-once:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    services:
+      fixture:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: guard_fixture
+        options: >-
+          --health-cmd "pg_isready -U postgres -d guard_fixture"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - name: Verify atomic import, tombstone, locking and replay only in disposable PG17
+        env:
+          FIXTURE_PG_CONTAINER: ${{ job.services.fixture.id }}
+        run: python3 -B docs/candidato/treino-183-import-once/test_import_once.py
