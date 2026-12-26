@@ -2,6 +2,7 @@ import 'dart:convert';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kDebugMode, visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:intl/intl.dart';
@@ -9,6 +10,7 @@ import 'package:intl/intl.dart';
 import 'cloud_client.dart';
 import 'cloud_auto.dart';
 import 'cloud_payload.dart';
+import 'cloud_v1_import.dart';
 import 'training_store.dart';
 import 'google_mark.dart';
 import 'training_oauth_flow.dart';
@@ -23,7 +25,23 @@ class CloudPanel extends StatefulWidget {
     this.authOnly = false,
     this.onboarding = false,
     this.additionalChildren = const [],
-  });
+  }) : _importFixture = null;
+
+  /// Explicit fixture entry point. The stock application never constructs it.
+  /// Even a debug build needs the compile-time gate and an isolated client.
+  @visibleForTesting
+  const CloudPanel.importFixture({
+    super.key,
+    required this.store,
+    required this.onRestored,
+    required MiauCloud cloud,
+  }) : compact = false,
+       authOnly = false,
+       onboarding = false,
+       additionalChildren = const [],
+       _importFixture = cloud;
+
+  final MiauCloud? _importFixture;
   final bool compact;
   final bool authOnly;
   final bool onboarding;
@@ -36,7 +54,20 @@ class CloudPanel extends StatefulWidget {
 }
 
 class _CloudPanelState extends State<CloudPanel> {
-  static final _cloud = trainingCloudClient;
+  static const _fixtureBuild = bool.fromEnvironment(
+    'MIAU_TREINO_IMPORT_UI_FIXTURE',
+  );
+  bool get _fixtureMode => widget._importFixture != null;
+  MiauCloud get _cloud => widget._importFixture ?? trainingCloudClient;
+  bool get _fixtureEnabled =>
+      kDebugMode &&
+      _fixtureBuild &&
+      _fixtureMode &&
+      !identical(_cloud, trainingCloudClient) &&
+      !_cloud.persistSession &&
+      _cloud.isolatedBackupPilot;
+
+  (V1ImportPlanner, V1ImportPlan)? _uncertainImport;
   bool _busy = false;
   bool _loading = true;
   bool _automatic = false;
@@ -59,6 +90,7 @@ class _CloudPanelState extends State<CloudPanel> {
   }
 
   void _oauthChanged() {
+    if (_fixtureMode) return;
     final message = trainingOAuthMessage.value;
     if (!mounted || message == null) return;
     setState(() => _message = message);
@@ -66,6 +98,15 @@ class _CloudPanelState extends State<CloudPanel> {
   }
 
   Future<void> _load() async {
+    if (_fixtureMode && !_fixtureEnabled) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _message = 'Importação de teste indisponível.';
+        });
+      }
+      return;
+    }
     try {
       if (_cloud.session == null) await _cloud.readSession();
       final prefs = await SharedPreferences.getInstance();
@@ -130,6 +171,98 @@ class _CloudPanelState extends State<CloudPanel> {
         ),
       ) ??
       false;
+
+  // Keep this path independent from _sync: it never uploads to V1, restores
+  // the local store, changes the automatic-sync base, or persists consent.
+  Future<void> _checkImportFixture(MiauCloud cloud, String owner) async {
+    if (!_fixtureEnabled ||
+        !identical(_cloud, cloud) ||
+        cloud.userId != owner) {
+      throw const CloudFailure('A sessão mudou. Prepare outro plano.');
+    }
+    final prefs = await SharedPreferences.getInstance();
+    final localOwner = prefs.getString(trainingOwnerKey);
+    if (localOwner != null && localOwner != owner) {
+      throw const CloudFailure(
+        'Os dados locais estão associados a outra conta.',
+      );
+    }
+    if (!_fixtureEnabled ||
+        !identical(_cloud, cloud) ||
+        cloud.userId != owner) {
+      throw const CloudFailure('A sessão mudou. Prepare outro plano.');
+    }
+  }
+
+  Future<void> _importV1Fixture() async {
+    final cloud = _cloud;
+    final owner = cloud.userId;
+    if (!_fixtureEnabled || owner == null) {
+      throw const CloudFailure('Importação de teste indisponível.');
+    }
+    final store = widget.store;
+    final pending = _uncertainImport;
+    try {
+      await _checkImportFixture(cloud, owner);
+      final planner =
+          pending?.$1 ?? V1ImportPlanner(cloud: cloud, store: store);
+      final plan = pending?.$2 ?? await planner.prepare();
+      if (!mounted || !identical(widget.store, store)) return;
+      if (!identical(planner.cloud, cloud) ||
+          !identical(planner.store, store) ||
+          plan.owner != owner ||
+          plan.accountGeneration != cloud.isolatedSessionGeneration) {
+        throw const CloudFailure('A sessão mudou. Prepare outro plano.');
+      }
+      // Revalidate current account before presenting identifiable preview.
+      await _checkImportFixture(cloud, owner);
+      if (!mounted || !identical(widget.store, store)) return;
+      final accepted = await _confirm(
+        pending == null
+            ? 'Importar backup V1?'
+            : 'Verificar recibo da importação?',
+        'Revisão V1: ${plan.legacyRevision}.\n'
+        'Atualização: ${plan.legacyUpdatedAt}.\n'
+        'A cópia V1 e os dados deste aparelho serão mantidos. '
+        'Se os dados ou a sessão mudarem, a importação será bloqueada.',
+      );
+      if (!accepted || !mounted || !identical(widget.store, store)) {
+        if (mounted) {
+          _message = pending == null
+              ? 'Importação cancelada.'
+              : 'Sem nova tentativa. O resultado continua incerto.';
+        }
+        return;
+      }
+      await _checkImportFixture(cloud, owner);
+      if (!mounted || !identical(widget.store, store)) return;
+      // Only the explicit dialog action may mint a new confirmation, for
+      // exactly the plan displayed. The planner rechecks the complete local
+      // snapshot and generation after authentication and before the RPC.
+      final confirmation = planner.confirm(plan);
+      try {
+        final result = await planner.requestCreate(plan, confirmation);
+        _uncertainImport = null;
+        _message = result.currentBackup == null
+            ? 'Recibo verificado. Não há backup V2 atual.'
+            : result.status == V1ImportStatus.imported
+            ? 'Importação concluída. Seus dados locais foram mantidos.'
+            : 'Importação já registrada. Seus dados locais foram mantidos.';
+      } on CloudFailure catch (error) {
+        if (error.code == 'v1_import_unconfirmed') {
+          // Retain only this in-memory plan; a retry requires another tap
+          // and another explicit confirmation, never an automatic replay.
+          _uncertainImport = (planner, plan);
+        } else {
+          _uncertainImport = null;
+        }
+        rethrow;
+      }
+    } on CloudFailure catch (error) {
+      if (error.code != 'v1_import_unconfirmed') _uncertainImport = null;
+      rethrow;
+    }
+  }
 
   Future<void> _login(bool signup) async {
     var email = '';
@@ -506,6 +639,7 @@ class _CloudPanelState extends State<CloudPanel> {
           }
         }
       }
+      next = preserveCloudVersion(next, remote: remote?.payload, base: base);
       if (!mounted ||
           _cloud.userId != user ||
           widget.store.workoutActive ||
@@ -528,7 +662,7 @@ class _CloudPanelState extends State<CloudPanel> {
           !cloudEqual(local, await trainingCloudPayload(widget.store))) {
         throw const CloudFailure('Dados locais mudaram. Sincronize novamente.');
       }
-      if (!cloudEqual(local, next)) {
+      if (!cloudDataEqual(local, next)) {
         await backup.restore(widget.store);
       }
       if (!await prefs.setString(key, jsonEncode(next)) ||
@@ -540,7 +674,7 @@ class _CloudPanelState extends State<CloudPanel> {
           'Dados preservados, mas não foi possível registrar a sincronização. Tente novamente.',
         );
       }
-      if (mounted && !cloudEqual(local, next)) await widget.onRestored();
+      if (mounted && !cloudDataEqual(local, next)) await widget.onRestored();
       _message = restoreOnly ? 'Backup restaurado.' : 'Dados sincronizados.';
     } finally {
       widget.store.cloudApplying = false;
@@ -641,7 +775,7 @@ class _CloudPanelState extends State<CloudPanel> {
       trailing: widget.compact ? const SettingsChevron.expand() : null,
       children: [
         Padding(padding: const EdgeInsets.all(12), child: Text(_message)),
-        if (!widget.authOnly && _lastSync != null)
+        if (!_fixtureMode && !widget.authOnly && _lastSync != null)
           ListTile(
             title: const Text('Última sincronização'),
             subtitle: Text(DateFormat('dd/MM/yyyy HH:mm').format(_lastSync!)),
@@ -649,7 +783,19 @@ class _CloudPanelState extends State<CloudPanel> {
         if (_busy || _loading) const LinearProgressIndicator(),
         if (_loading)
           ...[]
-        else if (_cloud.userId == null) ...[
+        else if (_fixtureMode) ...[
+          if (_fixtureEnabled && _cloud.userId != null)
+            ListTile(
+              key: const ValueKey<String>('fixture-v1-import'),
+              title: Text(
+                _uncertainImport == null
+                    ? 'Preparar importação V1'
+                    : 'Verificar recibo da importação',
+              ),
+              subtitle: const Text('Somente no ambiente de teste.'),
+              onTap: _busy ? null : () => _run(_importV1Fixture),
+            ),
+        ] else if (_cloud.userId == null) ...[
           if (_cloud.oauth != null)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),

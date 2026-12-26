@@ -11,6 +11,113 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('V1/V2 merge preserves measured zero and never downgrades', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = TrainingStore();
+    addTearDown(store.dispose);
+    await store.load();
+    final base = await trainingCloudPayload(store);
+    final remote = jsonDecode(jsonEncode(base)) as CloudMap;
+    remote['data']['workouts'][0]['exercises'][1]['weight'] = 42;
+    expect(base['version'], 1);
+    await store.addRecord(
+      WorkoutRecord(
+        id: 'measured',
+        name: 'Treino A',
+        date: DateTime(2026, 12, 24),
+        minutes: 10,
+        performedSets: const [
+          PerformedSet(
+            exerciseId: 'a1',
+            name: 'Exercício',
+            focus: '',
+            ordinal: 1,
+            timed: false,
+            measured: true,
+            reps: 0,
+          ),
+        ],
+      ),
+    );
+    final local = await trainingCloudPayload(store);
+    expect(local['version'], 2);
+    final plan = TrainingMerge(local, remote, base: base);
+    final merged = plan.resolve({});
+    expect(plan.conflicts, isEmpty);
+    expect(merged['version'], 2);
+    expect(merged.containsKey('activeSession'), isFalse);
+    final mergedBackup = validateTrainingCloud(merged);
+    await mergedBackup.restore(store);
+    expect(store.data.workouts.first.exercises[1].weight, 42);
+    final restored = store.data.history.single.performedSets!.single;
+    expect(restored.reps, 0);
+    expect(restored.weight, isNull);
+    expect(restored.measured, isTrue);
+
+    final withoutMetrics = jsonDecode(jsonEncode(merged)) as CloudMap;
+    withoutMetrics['data']['history'] = [];
+    withoutMetrics['version'] = 1;
+    final deletion = TrainingMerge(withoutMetrics, merged, base: merged);
+    final next = deletion.resolve({});
+    expect(deletion.conflicts, isEmpty);
+    expect(next['version'], 2);
+    expect(validateTrainingCloud(next).data.history, isEmpty);
+    expect(cloudDataEqual(withoutMetrics, next), isTrue);
+    expect(cloudEqual(withoutMetrics, next), isFalse);
+    expect(preserveCloudVersion(withoutMetrics, base: merged)['version'], 2);
+    expect(preserveCloudVersion(base, remote: remote)['version'], 1);
+  });
+
+  test(
+    'cloud rejects live session drafts and V1 disguised as measured data',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final store = TrainingStore();
+      addTearDown(store.dispose);
+      await store.load();
+      final payload = await trainingCloudPayload(store);
+      expect(
+        () => validateTrainingCloud({...payload, 'activeSession': null}),
+        throwsFormatException,
+      );
+      expect(
+        () => validateTrainingCloud({...payload, 'setDrafts': []}),
+        throwsFormatException,
+      );
+      final nested = jsonDecode(jsonEncode(payload)) as CloudMap;
+      nested['data']['setDrafts'] = [];
+      expect(() => validateTrainingCloud(nested), throwsFormatException);
+      final wrongVersion = jsonDecode(jsonEncode(payload)) as CloudMap;
+      wrongVersion['data']['history'] = [
+        {
+          'id': 'new',
+          'name': 'Treino',
+          'date': DateTime(2026, 12, 24).toIso8601String(),
+          'minutes': 1,
+          'performedSets': [
+            {
+              'exerciseId': 'a1',
+              'name': 'Agachamento',
+              'focus': '',
+              'ordinal': 1,
+              'timed': false,
+              'measured': true,
+              'reps': 0,
+            },
+          ],
+        },
+      ];
+      expect(() => validateTrainingCloud(wrongVersion), throwsFormatException);
+      expect(
+        validateTrainingCloud({
+          ...wrongVersion,
+          'version': 2,
+        }).data.history.single.performedSets!.single.reps,
+        0,
+      );
+    },
+  );
+
   test('cloud merge preserves independent edits and deletion', () async {
     SharedPreferences.setMockInitialValues({});
     final store = TrainingStore();

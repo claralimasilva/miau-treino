@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 
 import 'models.dart';
+import 'performed_set_history.dart';
 import 'workout_attendance.dart';
 
 enum TrainingPeriod {
@@ -65,6 +66,40 @@ class TrainingReport {
         .toList()
       ..sort(),
   );
+
+  late final performedSets = List<PerformedSetEntry>.unmodifiable(
+    records.expand(_performedEntries),
+  );
+
+  late final exerciseOptions =
+      Map<ExerciseHistoryKey, PerformedSetEntry>.unmodifiable(
+        _exerciseOptions(),
+      );
+
+  Map<ExerciseHistoryKey, PerformedSetEntry> _exerciseOptions() {
+    final options = <ExerciseHistoryKey, PerformedSetEntry>{};
+    for (final entry in _history.expand(_performedEntries)) {
+      final key = exerciseHistoryKey(entry);
+      final previous = options[key];
+      if (previous == null ||
+          !entry.record.date.isBefore(previous.record.date)) {
+        options[key] = entry;
+      }
+    }
+    return options;
+  }
+
+  static Iterable<PerformedSetEntry> _performedEntries(WorkoutRecord record) =>
+      (record.performedSets ?? const <PerformedSet>[]).map(
+        (set) => (record: record, set: set),
+      );
+
+  List<PerformedSetEntry> setsForExercise(ExerciseHistoryKey? key) =>
+      key == null
+      ? performedSets
+      : performedSets
+            .where((entry) => exerciseHistoryKey(entry) == key)
+            .toList();
 
   late final weekStart = DateTime(today.year, today.month, today.day - 6);
   late final dailyCounts = List<int>.unmodifiable(_dailyCounts());

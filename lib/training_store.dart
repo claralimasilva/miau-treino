@@ -91,6 +91,7 @@ class TrainingStore extends ChangeNotifier {
     AppSettings.notificationsKey,
     AppSettings.automaticUpdatesKey,
     AppSettings.reminderBackupKey,
+    activeSessionKey,
   };
 
   ActiveSession? _activeSession;
@@ -193,13 +194,7 @@ class TrainingStore extends ChangeNotifier {
     // The app may have stopped right after saving the record but before
     // clearing the session: never offer to resume a session already saved.
     if (_activeSession case final session?
-        when _data.history.any(
-          (record) => session.id != null && record.id != null
-              ? record.id == session.id
-              : record.date == session.started &&
-                    (record.workoutId == null ||
-                        record.workoutId == session.workout.id),
-        )) {
+        when _sessionAlreadyRecorded(session, _data.history)) {
       try {
         await clearActiveSession();
       } catch (_) {
@@ -209,6 +204,17 @@ class TrainingStore extends ChangeNotifier {
     }
     _changed();
   }
+
+  static bool _sessionAlreadyRecorded(
+    ActiveSession session,
+    List<WorkoutRecord> history,
+  ) => history.any(
+    (record) => session.id != null && record.id != null
+        ? record.id == session.id
+        : record.date == session.started &&
+              (record.workoutId == null ||
+                  record.workoutId == session.workout.id),
+  );
 
   Future<void> _keepRecoveryCopy(
     SharedPreferences preferences,
@@ -400,6 +406,7 @@ class TrainingStore extends ChangeNotifier {
     required bool automaticUpdatesEnabled,
     GenderPreference? gender,
     TrainingReminder? reminder,
+    ActiveSession? activeSession,
   }) => _serial(() async {
     if (workoutActive) {
       throw StateError('Finalize o treino antes de restaurar.');
@@ -409,7 +416,13 @@ class TrainingStore extends ChangeNotifier {
     final previousReminder = reminder == null
         ? null
         : await AppSettings().backupReminder();
+    final restoredSession =
+        activeSession == null ||
+            _sessionAlreadyRecorded(activeSession, data.history)
+        ? null
+        : ActiveSession.tryDecode(activeSession.encode(includeAlarm: false));
     final values = <String, Object?>{
+      activeSessionKey: restoredSession?.encode(),
       if (reminder != null)
         AppSettings.reminderBackupKey: kIsWeb
             ? await AppSettings().webReminderStorageValue(reminder)
@@ -459,6 +472,7 @@ class TrainingStore extends ChangeNotifier {
       rethrow;
     }
     _data = data;
+    _activeSession = restoredSession;
     _userName = userName;
     _namePrompted = namePrompted;
     _gender = gender;

@@ -12,6 +12,7 @@ import 'package:miau_treino/active_session.dart';
 import 'package:miau_treino/active_workout_indicator.dart';
 import 'package:miau_treino/main.dart';
 import 'package:miau_treino/models.dart';
+import 'package:miau_treino/performed_set_history.dart';
 import 'package:miau_treino/training_store.dart';
 import 'package:miau_treino/workout_screen_awake.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -38,6 +39,7 @@ Future<SharedPreferences> _prefs() => SharedPreferences.getInstance();
 Future<void> _openApp(
   WidgetTester tester, {
   ActiveSession? saved,
+  TrainingData? data,
   String? savedRaw,
   bool? notificationsEnabled = false,
 }) async {
@@ -47,6 +49,7 @@ Future<void> _openApp(
     if (notificationsEnabled != null)
       'miau_notifications_enabled': notificationsEnabled,
     'miau_automatic_updates_enabled': false,
+    if (data != null) 'miau_treino_data_v1': data.encode(),
     if (saved != null || savedRaw != null)
       TrainingStore.activeSessionKey: savedRaw ?? saved!.encode(),
   });
@@ -65,6 +68,44 @@ List<WorkoutRecord> _history(SharedPreferences prefs) {
 
 void main() {
   setUp(() => addTearDown(installBackupPwaHost()));
+
+  test('edição da ficha preserva contagem real e adia troca de tipo', () {
+    const previous = Workout(
+      id: 'w',
+      name: 'Antes',
+      exercises: [
+        Exercise(id: 'a', name: 'A', focus: '', sets: 3),
+        Exercise(id: 'b', name: 'B', focus: '', sets: 3),
+        Exercise(id: 'c', name: 'C', focus: '', sets: 3),
+        Exercise(id: 'd', name: 'D', focus: '', sets: 3),
+      ],
+    );
+    const edited = Workout(
+      id: 'w',
+      name: 'Depois',
+      exercises: [
+        Exercise(id: 'a', name: 'A', focus: '', durationSeconds: 30),
+        Exercise(id: 'b', name: 'B', focus: '', sets: 1),
+        Exercise(id: 'd', name: 'D', focus: '', durationSeconds: 40),
+      ],
+    );
+    final result = reconcileSessionWorkout(previous, [1, 2, 1, 0], edited);
+    expect(result.deferred, isTrue);
+    expect(result.workout.exercises.map((exercise) => exercise.id), [
+      'a',
+      'b',
+      'd',
+      'c',
+    ]);
+    expect(result.completed, [1, 2, 0, 1]);
+    expect(result.workout.exercises.first.isTimed, isFalse);
+    expect(result.workout.exercises[1].completionCount, 2);
+    expect(result.workout.exercises[2].isTimed, isTrue);
+    expect(result.workout.exercises.last.completionCount, 1);
+    expect(edited.exercises.first.isTimed, isTrue);
+    expect(edited.exercises[1].completionCount, 1);
+    expect(edited.exercises.any((exercise) => exercise.id == 'c'), isFalse);
+  });
 
   test('performed sets and weekly plan survive session recovery', () {
     final session = ActiveSession(
@@ -145,6 +186,7 @@ void main() {
   ) async {
     final started = DateTime.now().subtract(const Duration(minutes: 2));
     final restEnd = DateTime.now().add(const Duration(minutes: 1));
+    final exercise = _workout.exercises[1];
     final session = ActiveSession(
       id: 'legacy-upgrade',
       workout: _workout,
@@ -154,8 +196,20 @@ void main() {
       lastActivity: started.add(const Duration(minutes: 1)),
       restEndsAt: restEnd,
       restNotificationId: 'rest-legacy',
+      performedSets: [
+        PerformedSet(
+          exerciseId: exercise.id,
+          name: exercise.name,
+          focus: exercise.focus,
+          ordinal: 1,
+          timed: false,
+          weight: 8.5,
+          reps: 6,
+        ),
+      ],
     );
     final legacy = jsonDecode(session.encode()) as Map<String, dynamic>;
+    legacy['version'] = 1;
     legacy.remove('restDeadlineMs');
     legacy['widget'] = {'deadline': restEnd.millisecondsSinceEpoch};
     await _openApp(tester, savedRaw: jsonEncode(legacy));
@@ -166,9 +220,13 @@ void main() {
     final prefs = await _prefs();
     final raw = prefs.getString(TrainingStore.activeSessionKey)!;
     final stored = jsonDecode(raw) as Map<String, dynamic>;
+    expect(stored['version'], 2);
     expect(stored.containsKey('widget'), isFalse);
     expect(stored['restDeadlineMs'], restEnd.millisecondsSinceEpoch);
-    expect(ActiveSession.tryDecode(raw)!.completed, [3, 1, 0]);
+    final restored = ActiveSession.tryDecode(raw)!;
+    expect(restored.completed, [3, 1, 0]);
+    final set = restored.performedSets!.single;
+    expect((set.weight, set.reps, set.measured), (8.5, 6, false));
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -359,6 +417,13 @@ void main() {
       await tester.tap(find.text('Iniciar exercício'));
       await tester.pump(const Duration(milliseconds: 350));
       await tester.pumpAndSettle();
+      final seriesData = find.text('Dados da série');
+      await tester.ensureVisible(seriesData);
+      await tester.tap(seriesData);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).first, '4,75');
+      await tester.tap(find.text('Salvar dados'));
+      await tester.pumpAndSettle();
       final firstAction = keys.last;
       expect(firstAction, isNotEmpty);
       await tester.tap(find.byTooltip('Minimizar treino'));
@@ -374,6 +439,7 @@ void main() {
         prefs.getString(TrainingStore.activeSessionKey),
       )!;
       expect(snapshot().completed, [1, 0]);
+      expect(snapshot().performedSets!.single.weight, 4.75);
 
       await tester.pump(const Duration(milliseconds: 350));
       await tester.tap(find.text('Concluir série'));
@@ -491,7 +557,139 @@ void main() {
     expect(find.text('Iniciar exercício'), findsOneWidget);
   });
 
-  testWidgets('quick load buttons adjust by half a kilogram', (tester) async {
+  group('checklist com dados reais de carga e repetições', () {
+    const exercise = Exercise(
+      id: 'checklist-squat',
+      name: 'Agachamento de teste',
+      focus: 'Pernas',
+      sets: 3,
+      weight: 25,
+      reps: 12,
+    );
+    const workout = Workout(
+      id: 'checklist-workout',
+      name: 'Treino do checklist',
+      exercises: [exercise],
+    );
+    final checklist = find.byType(Switch);
+
+    Future<void> tap(WidgetTester tester, Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    ActiveSession snapshot(SharedPreferences prefs) => ActiveSession.tryDecode(
+      prefs.getString(TrainingStore.activeSessionKey),
+    )!;
+
+    List<(int, double?, int?, bool)> values(List<PerformedSet> sets) => [
+      for (final set in sets) (set.ordinal, set.weight, set.reps, set.measured),
+    ];
+
+    Future<void> resume(WidgetTester tester, ActiveSession saved) async {
+      await _openApp(tester, saved: saved);
+      await tap(
+        tester,
+        kIsWeb
+            ? find.byType(ActiveWorkoutIndicator)
+            : find.text('Continuar treino'),
+      );
+    }
+
+    Future<SharedPreferences> completeThroughChecklist(
+      WidgetTester tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(430, 900);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      await resume(
+        tester,
+        ActiveSession(
+          id: 'checklist-session',
+          workout: workout,
+          started: clock.now().subtract(const Duration(minutes: 5)),
+          completed: const [1],
+          exerciseIndex: 0,
+          showList: true,
+          performedSets: [
+            PerformedSet(
+              exerciseId: exercise.id,
+              name: exercise.name,
+              focus: exercise.focus,
+              ordinal: 1,
+              timed: false,
+              measured: true,
+              weight: 14.5,
+              reps: 8,
+            ),
+          ],
+        ),
+      );
+      await tap(tester, find.text(exercise.name));
+      await tap(tester, find.text('Dados da série'));
+      await tester.enterText(find.byType(TextFormField).at(0), '0');
+      await tester.enterText(find.byType(TextFormField).at(1), '7');
+      await tap(tester, find.text('Salvar dados'));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tap(tester, checklist);
+      return _prefs();
+    }
+
+    testWidgets('salva o rascunho só na série correspondente', (tester) async {
+      await withClock(tester.binding.clock, () async {
+        final prefs = await completeThroughChecklist(tester);
+        final session = snapshot(prefs);
+        expect(session.completed, [3]);
+        expect(session.setDrafts, isEmpty);
+        const expected = [
+          (1, 14.5, 8, true),
+          (2, 0.0, 7, true),
+          (3, null, null, false),
+        ];
+        expect(values(session.performedSets!), expected);
+
+        await tap(tester, find.text('Finalizar treino'));
+        await tap(tester, find.text('Salvar no histórico'));
+        await tap(tester, find.text('Pular avaliação'));
+        expect(values(_history(prefs).single.performedSets!), expected);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    });
+
+    testWidgets('desmarcar após retomar devolve o rascunho', (tester) async {
+      await withClock(tester.binding.clock, () async {
+        final checked = snapshot(await completeThroughChecklist(tester));
+        await tester.pumpWidget(const SizedBox.shrink());
+        await resume(tester, checked);
+        final prefs = await _prefs();
+        await tap(tester, checklist);
+
+        final undone = snapshot(prefs);
+        expect(undone.completed, [1]);
+        expect(values(undone.performedSets!), [(1, 14.5, 8, true)]);
+        expect(values(undone.setDrafts.values.toList()), [(2, 0.0, 7, true)]);
+
+        await tap(tester, find.text(exercise.name));
+        expect(find.text('0 kg · 7 rep.'), findsOneWidget);
+        await tap(tester, find.text('Concluir série'));
+        final completed = snapshot(prefs);
+        expect(completed.completed, [2]);
+        expect(values(completed.performedSets!), [
+          (1, 14.5, 8, true),
+          (2, 0.0, 7, true),
+        ]);
+        expect(completed.setDrafts, isEmpty);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    });
+  });
+
+  testWidgets('carga fracionada e zero retomam sem mudar a ficha', (
+    tester,
+  ) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(430, 900);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -501,25 +699,226 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Agachamento sumô'));
     await tester.pumpAndSettle();
-    final edit = find.text('Alterar carga');
-    await tester.ensureVisible(edit);
-    await tester.tap(edit);
+    final data = find.text('Dados da série');
+    await tester.ensureVisible(data);
+    await tester.tap(data);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).at(0), '10,25');
+    await tester.enterText(find.byType(TextFormField).at(1), '0');
+    String fieldValue(int index) => tester
+        .widget<TextFormField>(find.byType(TextFormField).at(index))
+        .controller!
+        .text;
+    await tester.tap(find.byTooltip('Aumentar Carga'));
+    await tester.pump();
+    expect(fieldValue(0), '10,75');
+    await tester.tap(find.byTooltip('Diminuir Carga'));
+    await tester.pump();
+    expect(fieldValue(0), '10,25');
+    await tester.tap(find.byTooltip('Aumentar Repetições'));
+    await tester.pump();
+    expect(fieldValue(1), '1');
+    await tester.tap(find.byTooltip('Diminuir Repetições'));
+    await tester.pump();
+    expect(fieldValue(1), '0');
+    await tester.tap(find.text('Salvar dados'));
     await tester.pumpAndSettle();
 
-    Finder loadButton(String tooltip) => find.byWidgetPredicate(
-      (widget) => widget is IconButton && widget.tooltip == tooltip,
+    final prefs = await _prefs();
+    final saved = ActiveSession.tryDecode(
+      prefs.getString(TrainingStore.activeSessionKey),
+    )!;
+    expect(
+      saved.workout.exercises.first.weight,
+      _workout.exercises.first.weight,
     );
-    final increase = loadButton('Aumentar Carga');
-    await tester.ensureVisible(increase);
-    await tester.tap(increase.hitTestable());
-    await tester.pump();
-    expect(find.text('10,5 kg'), findsOneWidget);
+    expect(saved.setDrafts.values.single.weight, 10.25);
+    expect(saved.setDrafts.values.single.reps, 0);
 
-    final decrease = loadButton('Diminuir Carga');
-    await tester.ensureVisible(decrease);
-    await tester.tap(decrease.hitTestable());
-    await tester.pump();
-    expect(find.text('10 kg'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _openApp(tester, saved: saved);
+    await _resumeExercise(tester, 'Agachamento sumô');
+    expect(find.text('10,25 kg · 0 rep.'), findsOneWidget);
+    await tester.tap(find.text('Iniciar exercício'));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.tap(find.text('Concluir série'));
+    await tester.pumpAndSettle();
+
+    final restoredPrefs = await _prefs();
+    final recorded = ActiveSession.tryDecode(
+      restoredPrefs.getString(TrainingStore.activeSessionKey),
+    )!;
+    expect(recorded.setDrafts, isEmpty);
+    expect(recorded.performedSets!.single.weight, 10.25);
+    expect(recorded.performedSets!.single.reps, 0);
+    expect(recorded.performedSets!.single.measured, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+    'treino em paralelo mantém rascunhos e grava cada série uma vez',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(430, 900);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      const exercise = Exercise(
+        id: 'squat',
+        name: 'Agachamento de teste',
+        focus: 'Pernas',
+        sets: 2,
+        weight: 5,
+        reps: 12,
+        restSeconds: 12,
+      );
+      const workout = Workout(
+        id: 'parallel',
+        name: 'Força',
+        exercises: [exercise],
+      );
+      const data = TrainingData(workouts: [workout], history: []);
+      final indicator = find.byType(ActiveWorkoutIndicator);
+      final minimizeButton = find.byTooltip('Minimizar treino');
+
+      Future<void> tap(Finder finder) async {
+        await tester.ensureVisible(finder);
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> minimize() async {
+        await tester.tap(minimizeButton);
+        await tester.pump();
+        await tester.pump();
+        expect(indicator, findsOneWidget);
+      }
+
+      Future<void> enterSet(String load, String reps) async {
+        await tap(find.text('Dados da série'));
+        await tester.enterText(find.byType(TextFormField).at(0), load);
+        await tester.enterText(find.byType(TextFormField).at(1), reps);
+        await tap(find.text('Salvar dados'));
+      }
+
+      List<(int, double?, int?)> values(List<PerformedSet> sets) => [
+        for (final set in sets) (set.ordinal, set.weight, set.reps),
+      ];
+
+      await withClock(tester.binding.clock, () async {
+        await _openApp(tester, data: data);
+        var prefs = await _prefs();
+        ActiveSession snapshot() => ActiveSession.tryDecode(
+          prefs.getString(TrainingStore.activeSessionKey),
+        )!;
+
+        await tap(find.text('Começar treino'));
+        await tap(find.text(exercise.name));
+        await tap(find.text('Iniciar exercício'));
+        await enterSet('12,5', '9');
+
+        final id = snapshot().id;
+        expect(id, isNotNull);
+        await minimize();
+        await tester.tap(find.widgetWithText(NavigationDestination, 'GymCats'));
+        await tester.pump();
+        expect(values(snapshot().setDrafts.values.toList()), [(1, 12.5, 9)]);
+        expect(snapshot().performedSets, isEmpty);
+        expect(_history(prefs), isEmpty);
+        await tap(indicator);
+        expect(find.text('12,5 kg · 9 rep.'), findsOneWidget);
+        await tap(find.text('Concluir série'));
+        expect(values(snapshot().performedSets!), [(1, 12.5, 9)]);
+        expect(snapshot().setDrafts, isEmpty);
+
+        await minimize();
+        await tap(find.widgetWithText(NavigationDestination, 'Histórico'));
+        await tester.pump(const Duration(seconds: 13));
+        await tap(indicator);
+        expect(find.text('Série 2 de 2'), findsOneWidget);
+        await enterSet('0', '7');
+        await minimize();
+        final saved = snapshot();
+        expect(saved.id, id);
+        expect(values(saved.performedSets!), [(1, 12.5, 9)]);
+        expect(values(saved.setDrafts.values.toList()), [(2, 0.0, 7)]);
+
+        // Recreate the app from the snapshot saved while minimized.
+        await tester.pumpWidget(const SizedBox.shrink());
+        await _openApp(tester, saved: saved, data: data);
+        prefs = await _prefs();
+        await tap(kIsWeb ? indicator : find.text('Continuar treino'));
+        expect(find.text('0 kg · 7 rep.'), findsOneWidget);
+
+        await tap(find.text('Concluir treino'));
+        await tap(find.text('Confirmar conclusão'));
+        await tap(find.text('Salvar no histórico'));
+        await tap(find.text('Pular avaliação'));
+
+        final persisted = TrainingData.decode(
+          prefs.getString('miau_treino_data_v1')!,
+        );
+        final record = persisted.history.single;
+        expect(record.id, id);
+        expect(record.completedWorkout, isTrue);
+        expect(values(record.performedSets!), [(1, 12.5, 9), (2, 0.0, 7)]);
+        expect(persisted.workouts.single.exercises.single.weight, 5);
+        expect(persisted.workouts.single.exercises.single.reps, 12);
+        expect(prefs.getString(TrainingStore.activeSessionKey), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    },
+  );
+
+  testWidgets('última série registra o tempo do toque anterior ao diálogo', (
+    tester,
+  ) async {
+    final saved = ActiveSession(
+      id: 'timed-confirm',
+      workout: const Workout(
+        id: 'timed',
+        name: 'Treino por tempo',
+        exercises: [
+          Exercise(
+            id: 'wall',
+            name: 'Prancha',
+            focus: 'Abdômen',
+            durationSeconds: 60,
+          ),
+        ],
+      ),
+      started: tester.binding.clock.now().subtract(const Duration(minutes: 15)),
+      completed: const [0],
+      exerciseIndex: 0,
+    );
+    await withClock(tester.binding.clock, () async {
+      await _openApp(tester, saved: saved);
+      await _resumeExercise(tester, 'Prancha');
+    });
+    await tester.tap(find.text('Iniciar exercício'));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(seconds: 5));
+    final prefs = await _prefs();
+    final started = ActiveSession.tryDecode(
+      prefs.getString(TrainingStore.activeSessionKey),
+    )!;
+    final deadline = started.timedDeadlines['wall']!;
+    final tappedAt = tester.binding.clock.now();
+    final expected = measuredTimedSeconds(
+      deadline: deadline,
+      completedAt: tappedAt,
+      plannedSeconds: 60,
+    );
+    expect(expected, inInclusiveRange(4, 10));
+    await tester.tap(find.text('Concluir treino'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 20));
+    await tester.tap(find.text('Confirmar conclusão'));
+    await tester.pumpAndSettle();
+    final recorded = ActiveSession.tryDecode(
+      prefs.getString(TrainingStore.activeSessionKey),
+    )!;
+    expect(recorded.performedSets!.single.seconds, expected);
+    expect(recorded.lastActivity, tappedAt);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
