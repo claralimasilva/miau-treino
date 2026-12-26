@@ -27,3 +27,66 @@ jobs:
         env:
           FIXTURE_PG_CONTAINER: ${{ job.services.fixture.id }}
         run: python3 -B docs/candidato/treino-183-isolated-v2/test_isolation.py
+
+  isolated-http-clients:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: guard_fixture
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d guard_fixture"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - name: Check out published V1 code
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          ref: 799325ccf47eef87676c1c81623c28ff76b00c6e
+          path: isolated-v1
+          persist-credentials: false
+      - name: Check out #181 isolated pilot exactly
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          ref: 183928e27d077d93fe8203b7f6e7db726f715c4b
+          path: isolated-v2
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+      - name: Prepare only pinned fixture clients
+        run: |
+          test "$(git -C isolated-v1 rev-parse HEAD)" = 799325ccf47eef87676c1c81623c28ff76b00c6e
+          test "$(git -C isolated-v2 rev-parse HEAD)" = 183928e27d077d93fe8203b7f6e7db726f715c4b
+          fixture=docs/candidato/treino-183-isolated-v2
+          for client in isolated-v1 isolated-v2; do
+            cp docs/candidato/treino-181-v2-guard/disposable_backup_http.dart "$client/test/"
+            cp "$fixture"/{isolated_fixture_support,fixture_http_web,fixture_http_native}.dart "$client/test/"
+            (cd "$client" && flutter pub get)
+          done
+          cp "$fixture/isolated_legacy_test.dart" isolated-v1/test/
+          cp "$fixture"/{isolated_modern_test,isolated_backup_http}.dart isolated-v2/test/
+      - name: Exercise real Dart VM and Chromium clients against isolated route
+        working-directory: docs/candidato/treino-183-isolated-v2
+        env:
+          ISOLATED_CLIENT_WORKSPACE: ${{ github.workspace }}
+          PGHOST: 127.0.0.1
+          PGPORT: '5432'
+          PGCONNECT_TIMEOUT: '5'
+          PGUSER: postgres
+          PGPASSWORD: fixture-only
+          PGDATABASE: guard_fixture
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f ../treino-181-v2-guard/fixture.sql
+          psql -X -v ON_ERROR_STOP=1 -f ISOLATION_CANDIDATE.sql
+          export CHROME_EXECUTABLE="$(command -v google-chrome || command -v chromium)"
+          test -x "$CHROME_EXECUTABLE"
+          python3 -B test_isolated_clients.py
