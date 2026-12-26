@@ -1,0 +1,72 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:miau_treino/cloud_client.dart';
+import 'package:miau_treino/cloud_payload.dart';
+import 'package:miau_treino/cloud_v1_import.dart';
+import 'package:miau_treino/data_backup.dart';
+import 'package:miau_treino/models.dart';
+import 'package:miau_treino/training_store.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'disposable_backup_http.dart';
+import 'import_fixture_http.dart';
+import 'isolated_fixture_support.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const jwt = String.fromEnvironment('ISOLATED_JWT');
+  const web = bool.fromEnvironment('ISOLATED_WEB');
+  const revoked = bool.fromEnvironment('FIXTURE_REVOKED');
+
+  test('pinned planner uses genuine local Auth session', () async {
+    expect(kIsWeb, web);
+    expect(jwt, isNotEmpty);
+    expect(fixtureOwner, isNotEmpty);
+    SharedPreferences.setMockInitialValues({});
+    final store = TrainingStore();
+    await store.load();
+    addTearDown(store.dispose);
+    await store.addRecord(WorkoutRecord(
+      id: 'real-auth-workout', name: 'Treino sintético',
+      date: DateTime.utc(2026, 12, 22), minutes: 25,
+    ));
+    final initial = await trainingCloudPayload(store);
+    expect(initial['version'], 1);
+    final localBefore = await TrainingBackup.encode(store);
+    final transport = ImportFixtureHttp(jwt, fixtureClient());
+    addTearDown(transport.close);
+    final cloud = MiauCloud(transport, persistSession: false,
+        isolatedBackupPilot: true)..session = fixtureSession(jwt, fixtureOwner);
+    final planner = V1ImportPlanner(cloud: cloud, store: store);
+
+    if (revoked) {
+      await expectLater(cloud.fetchIsolatedBackup(), throwsA(isA<CloudFailure>()));
+      expect(transport.statuses, [403]);
+      expect(transport.attempts, ['GET /rest/v1/miau_treino_backups_v2']);
+      await expectLater(planner.prepare(), throwsA(isA<CloudFailure>()));
+      expect(transport.statuses.last, 403);
+      expect(transport.attempts.every((p) => p.startsWith('GET ')), isTrue);
+      expect(await TrainingBackup.encode(store), localBefore);
+      return;
+    }
+
+    final legacyTransport = DisposableBackupHttp(jwt, fixtureClient());
+    addTearDown(legacyTransport.close);
+    final legacy = MiauCloud(legacyTransport, persistSession: false)
+      ..session = fixtureSession(jwt, fixtureOwner);
+    expect(await legacy.fetch(), isNull);
+    final revision = await legacy.upload(initial, expectedRevision: null);
+    final plan = await planner.prepare();
+    expect(plan.legacyRevision, revision);
+    expect(plan.legacyPayload, initial);
+    final result = await planner.requestCreate(plan, planner.confirm(plan));
+    expect(result.status, V1ImportStatus.imported);
+    expect(result.currentBackup?.payload, {...initial, 'version': 2});
+    final replay = await planner.requestCreate(plan, planner.confirm(plan));
+    expect(replay.status, V1ImportStatus.alreadyImported);
+    expect(replay.initialRevision, result.initialRevision);
+    expect((await legacy.fetch())?.payload, initial);
+    expect((await legacy.fetch())?.revision, revision);
+    expect(await TrainingBackup.encode(store), localBefore);
+  });
+}

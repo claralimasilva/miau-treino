@@ -1,0 +1,9 @@
+# Gate combinado de cliente real e Auth descartável
+
+Base #183 1dad19786d344d55d323ba98bb0cfbb8119f4516, cliente #181 pinado e119571ff0b2184320d76e30488655ade1935c89. O gate existente comprova GoTrue local e o gate de importação comprova Dart VM e Chromium com JWT assinado pelo fixture. Este ensaio fecha apenas a lacuna entre ambos.
+
+O workflow reaproveita o bootstrap GoTrue/PG17/PostgREST, registro PKCE e SQL originais, sem modificar seus testes ou claims. Cada plataforma recebe uma conta sintética independente, token emitido por GoTrue, uma importação real V1→V2 e replay do recibo através do planner de #181, preservando o histórico local e o V1. Revoga o grant no servidor, ainda com o JWT não expirado, e verifica a recusa HTTP 403 pelo cliente real, sem mutação ou fallback. Confere o banco e o recibo após a execução, com duas contas distintas.
+
+A ponte temporária escuta exclusivamente 127.0.0.1:3000 e encaminha apenas GET/POST das três rotas de backup, com token e filtros vinculados ao titular sintético, sem redirects, apikey, credenciais de serviço ou destinos configuráveis. A única substituição no checkout auxiliar é a constante de UUID de teste por um dart-define; a base de produção permanece intacta. O processo passa token real local via arquivo temporário de testes, nunca via args literais. Não há serviços pagos ou credenciais externas.
+
+Este ensaio não é um APK/PWA instalado; usa os clientes reais em VM e Chromium, com sessão de teste injetada (não cobre fluxo visual OAuth). O planner de #181 não tem entrada visual para importar neste HEAD, por design. Não comprova Supabase hospedado, hook real, TLS, migrações de produção, writer fence gerenciado, restore/failover ou ledger externo. Não autoriza habilitar piloto nem publicar. A execução depende do novo CI; não foi possível rodar localmente (sem Flutter/Docker no executor).
