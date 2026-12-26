@@ -1,11 +1,12 @@
 """Negative tests of the release gate; no Android/Flutter runtime or APK."""
 import unittest
+import json
 from pathlib import Path
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
 from prepare_local_qa import (ANDROID, APP_ID, LABEL, NATIVE_NAMESPACE, QA_RULE_NAME,
-    BACKUP_DOMAINS, TOOLS, manifest, verify_manifest, verify_backup_rules, scan_bytes, credential_name)
+    BACKUP_DOMAINS, TOOLS, manifest, manifest_inventory, verify_manifest, verify_backup_rules, scan_bytes, credential_name)
 
 
 def valid():
@@ -80,6 +81,41 @@ class ManifestGate(unittest.TestCase):
                     ET.SubElement(m, tag, {ANDROID+'name': name})
                     with self.assertRaises(RuntimeError):
                         check(m)
+
+    def test_inventory_sanitized_bounded_and_gate_unchanged(self):
+        m = valid()
+        app = m.find('application')
+        ET.SubElement(m, 'permission', {ANDROID+'name': APP_ID+'.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION',
+                                       ANDROID+'protectionLevel': '0x00000002'})
+        ET.SubElement(app, 'meta-data', {ANDROID+'name': 'synthetic.metadata',
+                                         ANDROID+'value': 'fixture secret never logged'})
+        ET.SubElement(app, 'service', {ANDROID+'name': 'sensitive raw service value',
+                                       ANDROID+'exported': 'sensitive raw exported value'})
+        app.find('provider').set(ANDROID+'authorities', 'sensitive raw authority value')
+        for i in range(70):
+            ET.SubElement(m, 'uses-permission', {ANDROID+'name': f'com.example.permission.QA_{i}'})
+        ET.SubElement(m, 'permission', {ANDROID+'name': 'sensitive raw permission value',
+                                       ANDROID+'protectionLevel': 'sensitive raw protection value'})
+        inventory = manifest_inventory(ET.tostring(m, encoding='unicode'))
+        encoded = json.dumps(inventory)
+        self.assertNotIn('fixture secret', encoded)
+        self.assertNotIn('synthetic.metadata', encoded)
+        self.assertNotIn('sensitive raw', encoded)
+        self.assertIn('0x00000002', encoded)
+        self.assertIn('com.example.permission.QA_0', encoded)
+        self.assertIn('<invalid>', encoded)
+        self.assertEqual(inventory['requested_permissions']['count'], 71)
+        self.assertEqual(len(inventory['requested_permissions']['entries']), 64)
+        self.assertEqual(inventory['applications']['entries'][0]['components']['count'], 4)
+        with self.assertRaises(RuntimeError):
+            check(m)
+        good = valid()
+        ET.SubElement(good, 'permission', {ANDROID+'name': APP_ID+'.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION',
+                                          ANDROID+'protectionLevel': 'signature'})
+        self.assertEqual(check(good), 'res/xml/'+QA_RULE_NAME+'.xml')
+        good.find('permission').set(ANDROID+'protectionLevel', '0x00000002')
+        with self.assertRaisesRegex(RuntimeError, 'unreviewed permission declaration'):
+            check(good)
 
     def test_fcm_receive_removed_but_merged_permission_still_denied(self):
         name = 'com.google.android.c2dm.permission.RECEIVE'

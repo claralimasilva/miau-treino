@@ -7,6 +7,7 @@ Run only in an isolated directory; the original app must remain installed.
 import argparse
 import hashlib
 import io
+import json
 import re
 import subprocess
 import tarfile
@@ -500,6 +501,82 @@ def verify_backup_rules(xml):
 
 
 
+def manifest_inventory(xml):
+    """Bounded identifiers and fixed policy flags only; never emit manifest XML."""
+    m = ET.fromstring(xml)
+
+    def identifier(value, *, authority=False):
+        if value is None:
+            return None
+        if not isinstance(value, str) or len(value) > 160:
+            return '<invalid>'
+        pattern = (r'(?:[A-Za-z][A-Za-z0-9_-]*\.)+[A-Za-z][A-Za-z0-9_-]*'
+                   if authority else
+                   r'\.?[A-Za-z_][A-Za-z0-9_$]*(?:\.[A-Za-z_][A-Za-z0-9_$]*)+')
+        return value if re.fullmatch(pattern, value) else '<invalid>'
+
+    def flag(value):
+        return value if value in (None, 'true', 'false') else '<invalid>'
+
+    def protection(value):
+        if value is None:
+            return None
+        if len(value) <= 10 and re.fullmatch(r'0x[0-9a-fA-F]{1,8}', value):
+            return value
+        allowed = {'normal', 'dangerous', 'signature', 'signatureOrSystem',
+                   'privileged', 'development', 'appop', 'pre23', 'installer',
+                   'verifier', 'preinstalled', 'setup', 'instant', 'runtime',
+                   'oem', 'vendorPrivileged', 'textClassifier', 'wellbeing',
+                   'documenter', 'configurator', 'incidentReportApprover',
+                   'appPredictor', 'companion', 'retailDemo', 'recents',
+                   'role', 'knownSigner', 'module'}
+        if len(value) <= 160 and set(value.split('|')) <= allowed:
+            return value
+        return '<invalid>'
+
+    def batch(nodes, limit, convert):
+        return {'count': len(nodes), 'entries': [convert(n) for n in nodes[:limit]]}
+
+    def intent_names(intents, tag):
+        nodes = [n for i in intents for n in i.findall(tag)]
+        return batch(nodes, 12, lambda n: identifier(n.get(ANDROID+'name')))
+
+    def component(n):
+        intents = n.findall('intent-filter')
+        facts = {'type': n.tag, 'name': identifier(n.get(ANDROID+'name')),
+                 'exported': flag(n.get(ANDROID+'exported')),
+                 'intent_count': len(intents),
+                 'action_names': intent_names(intents, 'action'),
+                 'category_names': intent_names(intents, 'category'),
+                 'has_intent_data': any(i.findall('data') for i in intents)}
+        if n.tag == 'provider':
+            facts.update(authorities=identifier(n.get(ANDROID+'authorities'), authority=True),
+                         grant_uris=flag(n.get(ANDROID+'grantUriPermissions')),
+                         has_grant_rules=bool(n.findall('grant-uri-permission')),
+                         has_path_permissions=bool(n.findall('path-permission')))
+        return facts
+
+    def application(n):
+        return {'name': identifier(n.get(ANDROID+'name')),
+                'label_matches': n.get(ANDROID+'label') == LABEL,
+                'allow_backup': flag(n.get(ANDROID+'allowBackup')),
+                'backup_disabled': n.get(ANDROID+'fullBackupContent') == 'false',
+                'has_extraction_rules': n.get(ANDROID+'dataExtractionRules') is not None,
+                'debuggable': flag(n.get(ANDROID+'debuggable')),
+                'components': batch([c for c in n if c.tag in
+                    ('activity', 'activity-alias', 'receiver', 'service', 'provider')],
+                    40, component)}
+
+    return {'package': identifier(m.get('package')),
+            'requested_permissions': batch(
+                [n for n in m if n.tag.startswith('uses-permission')], 64,
+                lambda n: identifier(n.get(ANDROID+'name'))),
+            'declared_permissions': batch(m.findall('permission'), 64,
+                lambda n: {'name': identifier(n.get(ANDROID+'name')),
+                           'protection_level': protection(n.get(ANDROID+'protectionLevel'))}),
+            'applications': batch(m.findall('application'), 2, application)}
+
+
 def verify_manifest(xml, resource_dump):
     m = ET.fromstring(xml)
     if m.get('package') != APP_ID:
@@ -593,6 +670,8 @@ def cli():
         xml = subprocess.check_output([args.apkanalyzer, 'manifest', 'print',
                                        str(args.apk)], text=True)
         dump = subprocess.check_output([args.aapt2, 'dump', 'resources', str(args.apk)], text=True)
+        print('Merged manifest policy inventory:', json.dumps(manifest_inventory(xml),
+                                                             ensure_ascii=True), flush=True)
         entry = verify_manifest(xml, dump)
         with zipfile.ZipFile(args.apk) as archive:
             if archive.namelist().count(entry) != 1:
