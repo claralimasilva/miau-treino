@@ -14,23 +14,22 @@ class V1ImportPlan {
     required V1ImportPlanner planner,
     required this.owner,
     required this.accountGeneration,
-    required this.legacyRevision,
-    required String legacy,
+    required LegacyV1ImportSnapshot source,
     required String local,
-    required String candidate,
   }) : _planner = planner,
-       _legacy = legacy,
-       _local = local,
-       _candidate = candidate;
+       _source = source,
+       _local = local;
 
   final V1ImportPlanner _planner;
   final String owner;
   final int accountGeneration;
-  final int legacyRevision;
-  final String _legacy, _local, _candidate;
+  final LegacyV1ImportSnapshot _source;
+  final String _local;
 
-  CloudMap get legacyPayload => jsonDecode(_legacy) as CloudMap;
-  CloudMap get proposedPayload => jsonDecode(_candidate) as CloudMap;
+  int get legacyRevision => _source.revision;
+  String get legacyUpdatedAt => _source.updatedAt;
+  CloudMap get legacyPayload => _source.payload;
+  CloudMap get proposedPayload => {...legacyPayload, 'version': 2};
 }
 
 /// A caller must explicitly confirm the very plan it displayed. One-use
@@ -56,7 +55,8 @@ class V1ImportPlanner {
   }
 
   void _requireAccount(String owner, int generation) {
-    if (cloud.userId != owner || cloud.accountRevision.value != generation) {
+    if (cloud.userId != owner ||
+        cloud.isolatedSessionGeneration != generation) {
       throw const CloudFailure('A sessão mudou. Prepare outro plano.');
     }
   }
@@ -68,6 +68,7 @@ class V1ImportPlanner {
     final prefs = await SharedPreferences.getInstance();
     void requireStableLocal() {
       if (store.workoutActive ||
+          store.activeSession != null ||
           store.loadSkippedData ||
           prefs.containsKey(TrainingStore.restoreJournalKey) ||
           prefs.containsKey(TrainingStore.activeSessionKey) ||
@@ -79,9 +80,13 @@ class V1ImportPlanner {
     }
 
     requireStableLocal();
+    final data = store.data;
     final raw = await TrainingBackup.encode(store);
     await store.waitForWrites();
     requireStableLocal();
+    if (!identical(store.data, data)) {
+      throw const CloudFailure('Os dados locais mudaram. Prepare outro plano.');
+    }
     final payload = jsonDecode(raw) as CloudMap;
     validateTrainingCloud(payload);
     // Canonical full local backup, including local preferences. Active
@@ -96,7 +101,7 @@ class V1ImportPlanner {
     if (owner == null || owner.isEmpty) {
       throw const CloudFailure('Entre na sua conta.');
     }
-    final generation = cloud.accountRevision.value;
+    final generation = cloud.isolatedSessionGeneration;
     final local = await _localSnapshot();
     _requireAccount(owner, generation);
 
@@ -108,7 +113,6 @@ class V1ImportPlanner {
     if (legacy == null) {
       throw const CloudFailure('Não existe backup V1 para importar.');
     }
-    final legacyPayload = _snapshot(legacy.payload);
 
     final v2 = await cloud.fetchIsolatedBackup(
       expectedOwner: owner,
@@ -124,27 +128,19 @@ class V1ImportPlanner {
       throw const CloudFailure('Os dados locais mudaram. Prepare outro plano.');
     }
 
-    // No common base is assumed. Preserve all non-conflicting data; an
-    // unresolved conflict cannot silently select a local or remote value.
-    final merge = TrainingMerge(
-      jsonDecode(local) as CloudMap,
-      jsonDecode(legacyPayload) as CloudMap,
-    );
-    final candidate = merge.resolve(const <String>{});
-    if (merge.conflicts.isNotEmpty || candidate['version'] != 2) {
+    final source = legacy.payload;
+    if (!cloudDataEqual(jsonDecode(local) as CloudMap, source)) {
       throw const CloudFailure(
-        'Os backups têm diferenças que precisam de resolução explícita.',
+        'O backup V1 e os dados locais são diferentes. A importação foi bloqueada.',
+        code: 'v1_import_local_conflict',
       );
     }
-    validateTrainingCloud(candidate);
     return V1ImportPlan._(
       planner: this,
       owner: owner,
       accountGeneration: generation,
-      legacyRevision: legacy.revision,
-      legacy: legacyPayload,
+      source: legacy,
       local: local,
-      candidate: _snapshot(candidate),
     );
   }
 
@@ -157,11 +153,9 @@ class V1ImportPlanner {
     return V1ImportConfirmation._(plan);
   }
 
-  /// Revalidate a confirmed preview before any future creation. This
-  /// candidate never calls uploadIsolatedBackup, even if every read succeeds.
-  /// A durable server receipt/tombstone and atomic cross-device claim are
-  /// required to prevent importing a deleted V2 from the old V1 again.
-  Future<Never> requestCreate(
+  /// Each attempt needs specific consent. Reconfirming the same in-memory
+  /// plan after an uncertain result reuses exactly the same RPC snapshot.
+  Future<V1ImportResult> requestCreate(
     V1ImportPlan plan,
     V1ImportConfirmation confirmation,
   ) async {
@@ -177,36 +171,17 @@ class V1ImportPlanner {
       throw const CloudFailure('Os dados locais mudaram. Prepare outro plano.');
     }
     _requireAccount(plan.owner, plan.accountGeneration);
-    final legacy = await cloud.fetchLegacyV1ForIsolatedImport(
-      expectedOwner: plan.owner,
-      expectedGeneration: plan.accountGeneration,
-    );
-    _requireAccount(plan.owner, plan.accountGeneration);
-    if (legacy == null ||
-        legacy.revision != plan.legacyRevision ||
-        _snapshot(legacy.payload) != plan._legacy) {
-      throw const CloudFailure('O backup V1 mudou. Prepare outro plano.');
-    }
 
-    final v2 = await cloud.fetchIsolatedBackup(
-      expectedOwner: plan.owner,
-      expectedGeneration: plan.accountGeneration,
-    );
-    _requireAccount(plan.owner, plan.accountGeneration);
-    if (v2 != null) {
-      throw const CloudFailure('Já existe backup V2. Não será substituído.');
-    }
-    if (await _localSnapshot() != plan._local) {
-      throw const CloudFailure('Os dados locais mudaram. Prepare outro plano.');
-    }
-    _requireAccount(plan.owner, plan.accountGeneration);
-
-    // Empty V2 now is not proof the owner never imported. V1 could change or
-    // another device could import after these reads. No client flag or local
-    // receipt can supply the absent atomic server contract.
-    throw const CloudFailure(
-      'Importação não habilitada: falta a proteção durável da nuvem.',
-      code: 'v2_import_contract_missing',
+    return cloud.importLegacyV1Once(
+      source: plan._source,
+      confirmImport: true,
+      recheckLocal: () async {
+        if (await _localSnapshot() != plan._local) {
+          throw const CloudFailure(
+            'Os dados locais mudaram. Prepare outro plano.',
+          );
+        }
+      },
     );
   }
 }

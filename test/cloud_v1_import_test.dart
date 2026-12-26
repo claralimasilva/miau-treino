@@ -13,6 +13,12 @@ import 'package:miau_treino/training_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const owner = '11111111-1111-1111-1111-111111111111';
+const initialRevision = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+const laterRevision = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+const sourceTimestamp = '2026-12-25T18:01:02.123456+00:00';
+const legacyPath = '/rest/v1/miau_backups';
+const v2Path = '/rest/v1/miau_treino_backups_v2';
+const importPath = '/rest/v1/rpc/treino_import_v1_once';
 const other = '22222222-2222-2222-2222-222222222222';
 Map<String, dynamic> _session(String id) => {
   'user': {'id': id, 'email': '$id@example.test'},
@@ -33,69 +39,100 @@ void main() {
   late V1ImportPlanner planner;
   late SharedPreferences prefs;
   late List<String> requests;
-  late int revision, v2Status;
-  late bool v2Exists, ownerChangesOnRead, legacyExists, localChangesOnV2;
-  late String rowOwner, rowApp;
+  late int revision, v2Status, rpcStatus;
+  late bool v2Exists, legacyExists, localChangesOnV2;
+  late String rowOwner, rowApp, currentRevision;
+  late String? updatedAt;
+  late bool dropResponse, replaceSessionOnImport;
+  late String? receiptBody;
+  late String? recordedSource;
+  late CloudMap? currentV2;
   final failure = throwsA(isA<CloudFailure>());
+  Matcher failsWithCode(String code) =>
+      throwsA(isA<CloudFailure>().having((error) => error.code, 'code', code));
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     store = TrainingStore();
     await store.load();
     prefs = await SharedPreferences.getInstance();
-    legacy = await trainingCloudPayload(store);
-    final data = legacy['data'] as Map<String, dynamic>;
-    data['history'] = [
+    await store.addRecord(
       WorkoutRecord(
         id: 'legacy-session',
         name: 'Treino antigo',
         date: DateTime(2026, 1, 2),
         minutes: 20,
-      ).toJson(),
-    ];
-    expect(legacy['version'], 1);
-    await store.addRecord(
-      WorkoutRecord(
-        id: 'measured-session',
-        name: 'Treino local',
-        date: DateTime(2026, 2, 3),
-        minutes: 30,
-        performedSets: const [
-          PerformedSet(
-            exerciseId: 'e1',
-            name: 'Rosca',
-            focus: 'Braço',
-            ordinal: 1,
-            timed: false,
-            measured: true,
-            weight: 7.5,
-            reps: 0,
-          ),
-        ],
       ),
     );
+    legacy = await trainingCloudPayload(store);
+    expect(legacy['version'], 1);
     revision = 7;
+    updatedAt = sourceTimestamp;
+    currentRevision = initialRevision;
+    currentV2 = null;
+    dropResponse = false;
+    replaceSessionOnImport = false;
+    receiptBody = null;
+    recordedSource = null;
     v2Status = 200;
+    rpcStatus = 200;
     v2Exists = false;
-    ownerChangesOnRead = false;
     legacyExists = true;
     localChangesOnV2 = false;
     rowOwner = owner;
     rowApp = cloudApp;
     requests = [];
     client = MockClient((request) async {
-      expect(request.method, 'GET', reason: 'No migration write is enabled.');
       expect(request.headers['authorization'], 'Bearer synthetic-$owner');
       requests.add(request.url.path);
-      if (request.url.path == '/rest/v1/miau_backups') {
+      if (request.url.path == importPath) {
+        expect(request.method, 'POST');
+        expect(request.url.queryParameters, isEmpty);
+        final requestBody = jsonDecode(request.body) as CloudMap;
+        expect(
+          requestBody.keys,
+          unorderedEquals([
+            'expected_revision',
+            'expected_updated_at',
+            'expected_payload',
+            'confirm_import',
+          ]),
+        );
+        expect(requestBody['confirm_import'], isTrue);
+        final source = jsonEncode(canonicalCloud(requestBody));
+        if (replaceSessionOnImport) cloud.session = _session(owner);
+        if (receiptBody != null) return http.Response(receiptBody!, rpcStatus);
+        final previous = recordedSource;
+        if (previous != null) {
+          return previous == source
+              ? http.Response(
+                  '{"status":"already_imported","initial_revision":"$initialRevision"}',
+                  200,
+                )
+              : http.Response('{"code":"23505"}', 409);
+        }
+        if (!legacyExists ||
+            revision != requestBody['expected_revision'] ||
+            updatedAt != requestBody['expected_updated_at'] ||
+            !cloudEqual(legacy, requestBody['expected_payload'])) {
+          return http.Response('{"code":"40001"}', 500);
+        }
+        if (v2Exists) return http.Response('{"code":"23505"}', 409);
+        recordedSource = source;
+        currentV2 = {...legacy, 'version': 2};
+        v2Exists = true;
+        if (dropResponse) throw http.ClientException('Lost response');
+        return http.Response(
+          '{"status":"imported","initial_revision":"$initialRevision"}',
+          200,
+        );
+      }
+      expect(request.method, 'GET');
+      if (request.url.path == legacyPath) {
         expect(request.url.queryParameters, {
           'user_id': 'eq.$owner',
           'app_id': 'eq.$cloudApp',
         });
-        if (ownerChangesOnRead) {
-          cloud.session = _session(other);
-          cloud.session = _session(owner);
-        }
         if (!legacyExists) return http.Response('[]', 200);
         return http.Response(
           jsonEncode([
@@ -103,13 +140,14 @@ void main() {
               'user_id': rowOwner,
               'app_id': rowApp,
               'revision': revision,
+              'updated_at': updatedAt,
               'payload': legacy,
             },
           ]),
           200,
         );
       }
-      expect(request.url.path, '/rest/v1/miau_treino_backups_v2');
+      expect(request.url.path, v2Path);
       expect(request.url.queryParameters, {'user_id': 'eq.$owner'});
       if (localChangesOnV2) {
         await store.saveUserName('Alteração durante consulta');
@@ -119,8 +157,8 @@ void main() {
             ? jsonEncode([
                 {
                   'user_id': owner,
-                  'revision': 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
-                  'payload': {...legacy, 'version': 2},
+                  'revision': currentRevision,
+                  'payload': currentV2 ?? {...legacy, 'version': 2},
                 },
               ])
             : '[]',
@@ -147,47 +185,66 @@ void main() {
     expect(requests, isEmpty);
   });
 
-  test('preview combines independent history but cannot create V2', () async {
-    final before = await TrainingBackup.encode(store);
-    final plan = await planner.prepare();
-    expect(plan.owner, owner);
-    expect(plan.accountGeneration, cloud.accountRevision.value);
-    expect(plan.legacyRevision, 7);
-    expect(plan.legacyPayload, legacy);
-    final proposed = plan.proposedPayload;
-    expect(proposed['version'], 2);
-    final history = (proposed['data'] as Map)['history'] as List;
-    expect(history.map((row) => (row as Map)['id']), [
-      'measured-session',
-      'legacy-session',
-    ]);
-    final series = (history.first as Map)['performedSets'] as List;
-    expect((series.single as Map)['weight'], 7.5);
-    expect((series.single as Map)['reps'], 0);
-    expect((series.single as Map)['measured'], isTrue);
-    proposed['version'] = 1;
-    expect(plan.proposedPayload['version'], 2, reason: 'Preview is immutable.');
-    final confirmation = planner.confirm(plan);
+  test(
+    'confirmed plan sends the full CAS and reads V2 after receipt',
+    () async {
+      final before = await TrainingBackup.encode(store);
+      final plan = await planner.prepare();
+      expect(plan.owner, owner);
+      expect(plan.accountGeneration, cloud.isolatedSessionGeneration);
+      expect(plan.legacyRevision, 7);
+      expect(plan.legacyUpdatedAt, sourceTimestamp);
+      expect(plan.legacyPayload, legacy);
+      final proposed = plan.proposedPayload;
+      expect(proposed, {...legacy, 'version': 2});
+      (proposed['data'] as Map).clear();
+      expect(plan.proposedPayload, {...legacy, 'version': 2});
+
+      final confirmation = planner.confirm(plan);
+      expect(requests, [legacyPath, v2Path]);
+      final result = await planner.requestCreate(plan, confirmation);
+      expect(result.status, V1ImportStatus.imported);
+      expect(result.initialRevision, initialRevision);
+      expect(result.currentBackup?.payload, {...legacy, 'version': 2});
+      expect(requests, [legacyPath, v2Path, importPath, v2Path]);
+      expect(jsonDecode(recordedSource!), {
+        'expected_revision': 7,
+        'expected_updated_at': sourceTimestamp,
+        'expected_payload': legacy,
+        'confirm_import': true,
+      });
+      await expectLater(planner.requestCreate(plan, confirmation), failure);
+      expect(requests, hasLength(4));
+      expect(await TrainingBackup.encode(store), before);
+      expect(prefs.containsKey(TrainingStore.restoreJournalKey), isFalse);
+    },
+  );
+
+  test('RPC requires explicit confirmation and an enabled pilot', () async {
+    final source = (await cloud.fetchLegacyV1ForIsolatedImport(
+      expectedOwner: owner,
+      expectedGeneration: cloud.isolatedSessionGeneration,
+    ))!;
+    final disabled = MiauCloud(client, persistSession: false)
+      ..session = _session(owner);
     await expectLater(
-      planner.requestCreate(plan, confirmation),
-      throwsA(
-        isA<CloudFailure>().having(
-          (error) => error.code,
-          'code',
-          'v2_import_contract_missing',
-        ),
+      disabled.importLegacyV1Once(
+        source: source,
+        confirmImport: true,
+        recheckLocal: () async => fail('Disabled request checked local data'),
       ),
+      failure,
     );
-    expect(requests, [
-      '/rest/v1/miau_backups',
-      '/rest/v1/miau_treino_backups_v2',
-      '/rest/v1/miau_backups',
-      '/rest/v1/miau_treino_backups_v2',
-    ]);
-    await expectLater(planner.requestCreate(plan, confirmation), failure);
-    expect(requests, hasLength(4));
-    expect(await TrainingBackup.encode(store), before);
-    expect(prefs.containsKey(TrainingStore.restoreJournalKey), isFalse);
+    await expectLater(
+      cloud.importLegacyV1Once(
+        source: source,
+        confirmImport: false,
+        recheckLocal: () async =>
+            fail('Unconfirmed request checked local data'),
+      ),
+      failure,
+    );
+    expect(requests, [legacyPath]);
   });
 
   test('consent applies only to the exact issued plan', () async {
@@ -200,49 +257,113 @@ void main() {
     expect(() => another.confirm(first), failure);
   });
 
-  test(
-    'legacy revision or payload change invalidates confirmed plan',
-    () async {
-      for (final changeRevision in [true, false]) {
-        final plan = await planner.prepare();
-        final consent = planner.confirm(plan);
-        if (changeRevision) {
+  for (final changedField in ['revision', 'timestamp', 'payload']) {
+    test('CAS conflict when V1 changes only its $changedField', () async {
+      final plan = await planner.prepare();
+      final consent = planner.confirm(plan);
+      switch (changedField) {
+        case 'revision':
           revision++;
-        } else {
-          // Same revision is not sufficient if the response payload differs.
+        case 'timestamp':
+          updatedAt = '2026-12-25T18:01:02.123457+00:00';
+        case 'payload':
           final history = (legacy['data'] as Map)['history'] as List;
           (history.single as Map)['minutes'] = 21;
-        }
-        final count = requests.length;
-        await expectLater(planner.requestCreate(plan, consent), failure);
-        expect(requests, hasLength(count + 1));
-        expect(requests.last, '/rest/v1/miau_backups');
       }
+      await expectLater(
+        planner.requestCreate(plan, consent),
+        failsWithCode('40001'),
+      );
+      expect(requests, [legacyPath, v2Path, importPath]);
+      expect(recordedSource, isNull);
+    });
+  }
+
+  test(
+    'a concurrent V2 initialization is a conflict without fallback',
+    () async {
+      final plan = await planner.prepare();
+      v2Exists = true;
+      await expectLater(
+        planner.requestCreate(plan, planner.confirm(plan)),
+        failsWithCode('23505'),
+      );
+      expect(requests, [legacyPath, v2Path, importPath]);
+      await expectLater(planner.prepare(), failure);
+      expect(requests, [legacyPath, v2Path, importPath, legacyPath, v2Path]);
     },
   );
 
   test(
-    'already-existing V2 or denied route is not consent to reimport',
+    'lost response requires fresh consent and replay respects absent V2',
     () async {
-      var plan = await planner.prepare();
-      v2Exists = true;
+      final before = await TrainingBackup.encode(store);
+      final plan = await planner.prepare();
+      final consent = planner.confirm(plan);
+      dropResponse = true;
       await expectLater(
-        planner.requestCreate(plan, planner.confirm(plan)),
-        failure,
+        planner.requestCreate(plan, consent),
+        failsWithCode('v1_import_unconfirmed'),
       );
-      await expectLater(planner.prepare(), failure);
+      expect(v2Exists, isTrue);
+      expect(requests, [legacyPath, v2Path, importPath]);
+      await expectLater(planner.requestCreate(plan, consent), failure);
+      expect(requests, hasLength(3));
+      // Another device deletes V2 and edits V1 after the import committed.
       v2Exists = false;
-      plan = await planner.prepare();
-      v2Status = 403;
-      await expectLater(
-        planner.requestCreate(plan, planner.confirm(plan)),
-        failure,
-      );
-      expect(requests.last, '/rest/v1/miau_treino_backups_v2');
-      await expectLater(planner.prepare(), failure);
-      expect(requests.last, '/rest/v1/miau_treino_backups_v2');
+      legacyExists = false;
+      final replay = await planner.requestCreate(plan, planner.confirm(plan));
+      expect(replay.status, V1ImportStatus.alreadyImported);
+      expect(replay.initialRevision, initialRevision);
+      expect(replay.currentBackup, isNull);
+      expect(v2Exists, isFalse);
+      expect(requests, [legacyPath, v2Path, importPath, importPath, v2Path]);
+      expect(await TrainingBackup.encode(store), before);
     },
   );
+
+  test('replay reads current V2 independently of the initial UUID', () async {
+    final plan = await planner.prepare();
+    await planner.requestCreate(plan, planner.confirm(plan));
+    currentRevision = laterRevision;
+    currentV2 = {...legacy, 'version': 2, 'userName': 'Nome mais recente'};
+    final replay = await planner.requestCreate(plan, planner.confirm(plan));
+    expect(replay.status, V1ImportStatus.alreadyImported);
+    expect(replay.initialRevision, initialRevision);
+    expect(replay.currentBackup?.revision, laterRevision);
+    expect(replay.currentBackup?.payload, currentV2);
+  });
+
+  test('malformed receipt and denied V2 read stop without fallback', () async {
+    final plan = await planner.prepare();
+    receiptBody = '{"status":"imported","initial_revision":"invalid"}';
+    await expectLater(
+      planner.requestCreate(plan, planner.confirm(plan)),
+      failsWithCode('v1_import_unconfirmed'),
+    );
+    expect(requests, [legacyPath, v2Path, importPath]);
+    receiptBody = '{"code":"PGRST202"}';
+    rpcStatus = 404;
+    await expectLater(
+      planner.requestCreate(plan, planner.confirm(plan)),
+      failure,
+    );
+    expect(requests, [legacyPath, v2Path, importPath, importPath]);
+    receiptBody = null;
+    v2Status = 403;
+    await expectLater(
+      planner.requestCreate(plan, planner.confirm(plan)),
+      failure,
+    );
+    expect(requests, [
+      legacyPath,
+      v2Path,
+      importPath,
+      importPath,
+      importPath,
+      v2Path,
+    ]);
+  });
 
   test('missing V1 and invalid revision are not importable', () async {
     legacyExists = false;
@@ -255,26 +376,21 @@ void main() {
     expect(requests.last, '/rest/v1/miau_backups');
   });
 
-  test(
-    'local mutation during V2 read invalidates plan before blocked create',
-    () async {
-      final plan = await planner.prepare();
-      final consent = planner.confirm(plan);
-      localChangesOnV2 = true;
-      await expectLater(
-        planner.requestCreate(plan, consent),
-        throwsA(
-          isA<CloudFailure>().having(
-            (error) => error.message,
-            'message',
-            contains('dados locais mudaram'),
-          ),
-        ),
-      );
-      expect(store.userName, 'Alteração durante consulta');
-      expect(requests, hasLength(4));
-    },
-  );
+  test('missing timestamp and invalid DTO block planning', () async {
+    updatedAt = null;
+    await expectLater(planner.prepare(), failure);
+    updatedAt = sourceTimestamp;
+    legacy['namePrompted'] = 'invalid';
+    await expectLater(planner.prepare(), failure);
+    expect(requests, [legacyPath, legacyPath]);
+  });
+
+  test('local mutation during V2 read stops the preview', () async {
+    localChangesOnV2 = true;
+    await expectLater(planner.prepare(), failure);
+    expect(store.userName, 'Alteração durante consulta');
+    expect(requests, [legacyPath, v2Path]);
+  });
 
   test('foreign V1 row or changed account generation fails closed', () async {
     rowOwner = other;
@@ -285,10 +401,26 @@ void main() {
     rowApp = cloudApp;
     final plan = await planner.prepare();
     final consent = planner.confirm(plan);
-    ownerChangesOnRead = true;
+    final count = requests.length;
+    cloud.session = _session(other);
+    cloud.session = _session(owner);
     await expectLater(planner.requestCreate(plan, consent), failure);
-    expect(requests.last, '/rest/v1/miau_backups');
+    expect(requests, hasLength(count));
   });
+
+  test(
+    'same-owner session replacement during RPC prevents receipt use',
+    () async {
+      final plan = await planner.prepare();
+      replaceSessionOnImport = true;
+      await expectLater(
+        planner.requestCreate(plan, planner.confirm(plan)),
+        failure,
+      );
+      expect(cloud.userId, owner);
+      expect(requests, [legacyPath, v2Path, importPath]);
+    },
+  );
 
   for (final legacyRead in [true, false]) {
     test(
@@ -313,7 +445,7 @@ void main() {
           persistSession: false,
           isolatedBackupPilot: true,
         )..session = _session(owner);
-        final generation = queuedCloud.accountRevision.value;
+        final generation = queuedCloud.isolatedSessionGeneration;
         final signIn = queuedCloud.signIn('$other@example.test', 'synthetic');
         await started.future;
         final pending = legacyRead
@@ -361,7 +493,7 @@ void main() {
           persistSession: false,
           isolatedBackupPilot: true,
         )..session = _session(owner);
-        final generation = queuedCloud.accountRevision.value;
+        final generation = queuedCloud.isolatedSessionGeneration;
         final pending = legacyRead
             ? queuedCloud.fetchLegacyV1ForIsolatedImport(
                 expectedOwner: owner,
@@ -380,7 +512,7 @@ void main() {
         await authStarted.future;
         finishRead.complete(http.Response('{}', 401));
         await Future<void>.delayed(Duration.zero);
-        expect(queuedCloud.accountRevision.value, generation);
+        expect(queuedCloud.isolatedSessionGeneration, generation);
 
         // Same owner and exact bearer again, but a different session epoch.
         queuedCloud.session = _session(other);
@@ -390,7 +522,7 @@ void main() {
         await checked;
         expect(queuedCloud.userId, owner);
         expect(queuedCloud.session?['access_token'], 'synthetic-$owner');
-        expect(queuedCloud.accountRevision.value, generation + 2);
+        expect(queuedCloud.isolatedSessionGeneration, generation + 3);
         expect(paths, [
           legacyRead
               ? '/rest/v1/miau_backups'
@@ -418,13 +550,35 @@ void main() {
   });
 
   test(
-    'conflicting local and legacy values cannot be silently selected',
+    'independent measured local history blocks import and is preserved',
     () async {
-      legacy['userName'] = 'Nome legado';
-      await store.saveUserName('Nome local');
-      await expectLater(planner.prepare(), failure);
-      expect(store.userName, 'Nome local');
-      expect(legacy['userName'], 'Nome legado');
+      await store.addRecord(
+        WorkoutRecord(
+          id: 'measured-session',
+          name: 'Treino local',
+          date: DateTime(2026, 2, 3),
+          minutes: 30,
+          performedSets: const [
+            PerformedSet(
+              exerciseId: 'e1',
+              name: 'Rosca',
+              focus: 'Braço',
+              ordinal: 1,
+              timed: false,
+              measured: true,
+              weight: 7.5,
+              reps: 0,
+            ),
+          ],
+        ),
+      );
+      final before = await TrainingBackup.encode(store);
+      await expectLater(
+        planner.prepare(),
+        failsWithCode('v1_import_local_conflict'),
+      );
+      expect(await TrainingBackup.encode(store), before);
+      expect(requests, [legacyPath, v2Path]);
     },
   );
 }
