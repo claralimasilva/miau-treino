@@ -13,7 +13,9 @@ create table public.miau_treino_backups_v2 (
   updated_at timestamptz not null default now()
 );
 alter table public.miau_treino_backups_v2 enable row level security;
-revoke all on public.miau_treino_backups_v2 from public, anon, authenticated;
+-- Supabase installations may grant service_role all privileges by default.
+-- BYPASSRLS must not imply a direct write path into the candidate relation.
+revoke all on public.miau_treino_backups_v2 from public, anon, authenticated, service_role;
 grant select, insert, update, delete on public.miau_treino_backups_v2 to authenticated;
 create policy treino_v2_owner on public.miau_treino_backups_v2
   for all to authenticated using ((select auth.uid()) = user_id)

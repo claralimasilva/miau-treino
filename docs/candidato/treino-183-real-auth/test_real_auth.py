@@ -202,8 +202,55 @@ def prepare_schema():
     assert raw.count(start) == raw.count(end) == 1
     sql((HERE/'auth_scope_candidate.sql').read_text())
     sql(raw[raw.index(start):raw.index(end)])
+    # The read-only hosted catalog confirmed V1 service_role CRUD/TRUNCATE,
+    # BYPASSRLS and non-forced RLS. Default ACL for newly created tables is
+    # intentionally adversarial here, not claimed to match hosted defaults.
+    sql("""
+        grant truncate on public.miau_backups to service_role;
+        alter default privileges for role postgres in schema public
+          grant select, insert, update, delete, truncate on tables to service_role;
+        create table public.fixture_default_acl_probe(id int);
+    """)
+    for privilege in ('SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE'):
+        for table in ('miau_backups', 'fixture_default_acl_probe'):
+            assert sql("select has_table_privilege('service_role','public."
+                       + table + "'," + literal(privilege) + ")") == 't'
+    sql('drop table public.fixture_default_acl_probe;')
     sql((HERE.parent/'treino-183-isolated-v2'/'ISOLATION_CANDIDATE.sql').read_text())
     sql((HERE.parent/'treino-183-import-once'/'IMPORT_ONCE_CANDIDATE.sql').read_text())
+    verify_service_acl()
+
+
+def verify_service_acl():
+    assert sql("select rolbypassrls from pg_roles where rolname='service_role'") == 't'
+    assert sql('begin; set local role service_role; '
+               'select count(*) from public.miau_backups; rollback;') == '0'
+    assert sql("select relrowsecurity and not relforcerowsecurity from pg_class "
+               "where oid='public.miau_backups'::regclass") == 't'
+    for privilege in ('SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE'):
+        # V1 must remain accessible to its existing service role.
+        assert sql("select has_table_privilege('service_role','public.miau_backups',"
+                   + literal(privilege) + ")") == 't'
+        assert sql("select has_table_privilege('service_role',"
+                   "'public.miau_treino_backups_v2'," + literal(privilege) + ")") == 'f'
+    # Direct table access, not merely a REST denial by pre_request. No real
+    # rows are required: each statement demands SQL permission even if empty.
+    # Every statement must fail specifically with insufficient_privilege.
+    # Unexpected success raises outside the nested exception handler.
+    for statement in (
+        'select * from public.miau_treino_backups_v2',
+        'insert into public.miau_treino_backups_v2(user_id,payload) '
+        "select null::uuid,'{}'::jsonb where false",
+        'update public.miau_treino_backups_v2 set payload=payload where false',
+        'delete from public.miau_treino_backups_v2 where false',
+        'truncate public.miau_treino_backups_v2',
+    ):
+        sql("begin; set local role service_role; do $acl$ begin "
+            "  begin execute " + literal(statement) + "; "
+            "  exception when insufficient_privilege then return; end; "
+            "  raise exception 'V2 direct service operation unexpectedly succeeded'; "
+            "end $acl$; rollback;")
+    print('PASS: adversarial default ACL, service bypassRLS direct V2 CRUD/TRUNCATE denied')
 
 
 def verify():
