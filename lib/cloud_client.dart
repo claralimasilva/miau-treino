@@ -455,10 +455,15 @@ class MiauCloud {
       );
   Future<void> _checkUnauthorized(
     http.Response response,
-    Map<String, String> h,
-  ) async {
+    Map<String, String> h, {
+    String? expectedOwner,
+    int? expectedGeneration,
+  }) async {
     if (response.statusCode != 401) return;
     await _serializeAuth(() async {
+      if (expectedOwner != null) {
+        _requireIsolatedOwner(expectedOwner, expectedGeneration!);
+      }
       if (h['Authorization'] == 'Bearer ${session?['access_token']}') {
         await _signOut();
       }
@@ -558,7 +563,12 @@ class MiauCloud {
         .get(_uri(owner), headers: h)
         .timeout(const Duration(seconds: 25));
     _requireIsolatedOwner(owner, generation);
-    await _checkUnauthorized(response, h);
+    await _checkUnauthorized(
+      response,
+      h,
+      expectedOwner: expectedOwner,
+      expectedGeneration: generation,
+    );
     _requireIsolatedOwner(owner, generation);
     if (response.statusCode != 200) {
       throw const CloudFailure('Não foi possível consultar o backup V1.');
@@ -613,7 +623,12 @@ class MiauCloud {
         .get(_isolatedUri(owner), headers: h)
         .timeout(const Duration(seconds: 25));
     if (expectedOwner != null) _requireIsolatedOwner(owner, generation);
-    await _checkUnauthorized(response, h);
+    await _checkUnauthorized(
+      response,
+      h,
+      expectedOwner: expectedOwner,
+      expectedGeneration: expectedGeneration,
+    );
     _requireIsolatedOwner(owner, generation);
     if (response.statusCode != 200) {
       throw const CloudFailure('Não foi possível consultar o backup V2.');

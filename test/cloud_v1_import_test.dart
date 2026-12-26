@@ -294,6 +294,69 @@ void main() {
     });
   }
 
+  for (final legacyRead in [true, false]) {
+    test('stale ${legacyRead ? 'V1' : 'V2'} 401 cannot sign out new epoch', () async {
+      final readStarted = Completer<void>();
+      final finishRead = Completer<http.Response>();
+      final authStarted = Completer<void>();
+      final finishAuth = Completer<http.Response>();
+      final paths = <String>[];
+      final queuedClient = MockClient((request) async {
+        paths.add(request.url.path);
+        if (request.method == 'GET') {
+          expect(request.headers['authorization'], 'Bearer synthetic-$owner');
+          readStarted.complete();
+          return finishRead.future;
+        }
+        expect(request.url.path, '/auth/v1/token');
+        authStarted.complete();
+        return finishAuth.future;
+      });
+      addTearDown(queuedClient.close);
+      final queuedCloud = MiauCloud(
+        queuedClient,
+        persistSession: false,
+        isolatedBackupPilot: true,
+      )..session = _session(owner);
+      final generation = queuedCloud.accountRevision.value;
+      final pending = legacyRead
+          ? queuedCloud.fetchLegacyV1ForIsolatedImport(
+              expectedOwner: owner,
+              expectedGeneration: generation,
+            )
+          : queuedCloud.fetchIsolatedBackup(
+              expectedOwner: owner,
+              expectedGeneration: generation,
+            );
+      final checked = expectLater(pending, failure);
+      await readStarted.future;
+
+      // Queue an auth operation in front of 401 handling, return the stale
+      // response while still in the original epoch, and drain microtasks.
+      final signIn = queuedCloud.signIn('$owner@example.test', 'synthetic');
+      await authStarted.future;
+      finishRead.complete(http.Response('{}', 401));
+      await Future<void>.delayed(Duration.zero);
+      expect(queuedCloud.accountRevision.value, generation);
+
+      // Same owner and exact bearer again, but a different session epoch.
+      queuedCloud.session = _session(other);
+      queuedCloud.session = _session(owner);
+      finishAuth.complete(http.Response(jsonEncode(_session(owner)), 200));
+      await signIn;
+      await checked;
+      expect(queuedCloud.userId, owner);
+      expect(queuedCloud.session?['access_token'], 'synthetic-$owner');
+      expect(queuedCloud.accountRevision.value, generation + 2);
+      expect(paths, [
+        legacyRead
+            ? '/rest/v1/miau_backups'
+            : '/rest/v1/miau_treino_backups_v2',
+        '/auth/v1/token',
+      ]);
+    });
+  }
+
   test('local change and existing recovery journal are preserved', () async {
     final plan = await planner.prepare();
     final confirmation = planner.confirm(plan);
