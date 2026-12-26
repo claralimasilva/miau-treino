@@ -162,6 +162,15 @@ def manifest(root):
         ('service', 'com.google.firebase.messaging.FirebaseMessagingService'),
         ('activity', 'com.google.android.gms.common.api.GoogleApiActivity'),
         ('provider', 'dev.fluttercommunity.plus.share.ShareFileProvider'),
+        # Exact additional library components observed in the disposable APK.
+        ('service', 'androidx.health.platform.client.impl.sdkservice.HealthDataSdkService'),
+        ('provider', 'io.flutter.plugins.imagepicker.ImagePickerFileProvider'),
+        ('service', 'com.google.android.gms.metadata.ModuleDependencies'),
+        ('service', 'com.baseflow.geolocator.GeolocatorLocationService'),
+        ('receiver', 'dev.fluttercommunity.plus.share.SharePlusPendingIntent'),
+        ('service', 'com.google.android.datatransport.runtime.backends.TransportBackendDiscovery'),
+        ('service', 'com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService'),
+        ('receiver', 'com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver'),
     ):
         ET.SubElement(app, tag, {ANDROID+'name': name, TOOLS+'node': 'remove'})
     ET.indent(tree, space='    ')
@@ -606,8 +615,12 @@ def verify_manifest(xml, resource_dump):
         raise RuntimeError('Refuse: unreviewed requested permission: '
                            + ', '.join(valid_names[:20]) + f'; omitted={omitted}')
     for declaration in m.findall('permission'):
+        # PermissionInfo.PROTECTION_SIGNATURE is exactly 2 (0x00000002).
+        # https://developer.android.com/reference/android/content/pm/PermissionInfo#PROTECTION_SIGNATURE
+        level = declaration.get(ANDROID+'protectionLevel')
+        signature_only = level == 'signature' or bool(re.fullmatch(r'0x0{0,7}2', level or ''))
         if (declaration.get(ANDROID+'name') != APP_ID+'.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
-                or declaration.get(ANDROID+'protectionLevel') != 'signature'):
+                or not signature_only):
             raise RuntimeError('Refuse: unreviewed permission declaration')
     launcher_count = 0
     seen = set()

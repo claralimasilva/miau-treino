@@ -6,7 +6,8 @@ from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
 from prepare_local_qa import (ANDROID, APP_ID, LABEL, NATIVE_NAMESPACE, QA_RULE_NAME,
-    BACKUP_DOMAINS, TOOLS, manifest, manifest_inventory, verify_manifest, verify_backup_rules, scan_bytes, credential_name)
+    BACKUP_DOMAINS, LOCAL_PERMISSION_ALLOWLIST, LOCAL_RECEIVERS, TOOLS, manifest,
+    manifest_inventory, verify_manifest, verify_backup_rules, scan_bytes, credential_name)
 
 
 def valid():
@@ -114,8 +115,75 @@ class ManifestGate(unittest.TestCase):
                                           ANDROID+'protectionLevel': 'signature'})
         self.assertEqual(check(good), 'res/xml/'+QA_RULE_NAME+'.xml')
         good.find('permission').set(ANDROID+'protectionLevel', '0x00000002')
+        self.assertEqual(check(good), 'res/xml/'+QA_RULE_NAME+'.xml')
+        good.find('permission').set(ANDROID+'protectionLevel', '0x00000012')
         with self.assertRaisesRegex(RuntimeError, 'unreviewed permission declaration'):
             check(good)
+
+    def test_observed_inventory_exact_removals_and_signature_bits(self):
+        observed = (
+            ('service', 'androidx.health.platform.client.impl.sdkservice.HealthDataSdkService'),
+            ('provider', 'io.flutter.plugins.imagepicker.ImagePickerFileProvider'),
+            ('service', 'com.google.android.gms.metadata.ModuleDependencies'),
+            ('service', 'com.baseflow.geolocator.GeolocatorLocationService'),
+            ('receiver', 'dev.fluttercommunity.plus.share.SharePlusPendingIntent'),
+            ('service', 'com.google.android.datatransport.runtime.backends.TransportBackendDiscovery'),
+            ('service', 'com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService'),
+            ('receiver', 'com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver'),
+        )
+        source = valid()
+        tree = ET.ElementTree(source)
+        with patch.object(ET, 'parse', return_value=tree), \
+             patch.object(ET.ElementTree, 'write'), \
+             patch.object(Path, 'exists', return_value=False), \
+             patch.object(Path, 'mkdir'):
+            manifest(Path('/fixture'))
+        for tag, name in observed:
+            matching = [node for node in source.find('application').findall(tag)
+                        if node.get(ANDROID+'name') == name]
+            self.assertEqual(len(matching), 1)
+            self.assertEqual(matching[0].attrib, {
+                ANDROID+'name': name, TOOLS+'node': 'remove'})
+        # Model the observed six safe permission names and four retained components.
+        merged = valid()
+        for node in merged.findall('uses-permission'):
+            merged.remove(node)
+        for name in sorted(LOCAL_PERMISSION_ALLOWLIST):
+            ET.SubElement(merged, 'uses-permission', {ANDROID+'name': name})
+        reminder = NATIVE_NAMESPACE+'WorkoutReminderReceiver'
+        receiver = ET.SubElement(merged.find('application'), 'receiver',
+                                 {ANDROID+'name': reminder, ANDROID+'exported': 'false'})
+        intent = ET.SubElement(receiver, 'intent-filter')
+        for action in sorted(LOCAL_RECEIVERS[reminder]):
+            ET.SubElement(intent, 'action', {ANDROID+'name': action})
+        declaration = ET.SubElement(merged, 'permission', {
+            ANDROID+'name': APP_ID+'.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'})
+        for level in ('signature', '0x2', '0x02', '0x00000002'):
+            with self.subTest(level=level):
+                declaration.set(ANDROID+'protectionLevel', level)
+                self.assertEqual(check(merged), 'res/xml/'+QA_RULE_NAME+'.xml')
+        for level in ('0x0', '0x1', '0x3', '0x12', '0x00000012', '0x80000002',
+                      '0x000000002', '0x2 ', '2', 'signature|privileged',
+                      'signatureOrSystem', 'normal', ''):
+            with self.subTest(level=level):
+                declaration.set(ANDROID+'protectionLevel', level)
+                with self.assertRaisesRegex(RuntimeError, 'unreviewed permission declaration'):
+                    check(merged)
+        declaration.set(ANDROID+'protectionLevel', '0x2')
+        for tag, name in observed:
+            for exported in ('true', 'false'):
+                node = ET.SubElement(merged.find('application'), tag,
+                                     {ANDROID+'name': name, ANDROID+'exported': exported})
+                with self.subTest(name=name, exported=exported):
+                    with self.assertRaisesRegex(RuntimeError, 'unreviewed merged component'):
+                        check(merged)
+                merged.find('application').remove(node)
+        extra = ET.SubElement(merged, 'permission', {ANDROID+'name': 'com.example.extra',
+                                                    ANDROID+'protectionLevel': '0x2'})
+        with self.assertRaisesRegex(RuntimeError, 'unreviewed permission declaration'):
+            check(merged)
+        merged.remove(extra)
+        self.assertEqual(check(merged), 'res/xml/'+QA_RULE_NAME+'.xml')
 
     def test_fcm_receive_removed_but_merged_permission_still_denied(self):
         name = 'com.google.android.c2dm.permission.RECEIVE'
