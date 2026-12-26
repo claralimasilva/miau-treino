@@ -464,7 +464,7 @@ def resolve_backup_xml(reference, dump):
             package = x.group(1)
             active = None
             continue
-        x = re.match(r'^\s*resource (0x[0-9a-fA-F]+) (\S+)', line)
+        x = re.match(r'^\s*resource (0[xX][0-9a-fA-F]+) (\S+)', line)
         if x:
             active = None
             if package == APP_ID and x.group(2) == expected_name:
@@ -476,9 +476,25 @@ def resolve_backup_xml(reference, dump):
     if len(matches) != 1:
         raise RuntimeError('Refuse: backup rule not unique in QA resources')
     resource_id, configurations = matches[0]
-    if reference not in ('@' + expected_name, '@' + APP_ID + ':' + expected_name,
-                         '@' + resource_id):
-        raise RuntimeError('Refuse: manifest data rules do not name exact QA resource')
+    if not re.fullmatch(r'0x[0-9a-f]{1,8}', resource_id):
+        raise RuntimeError('Refuse: backup resource ID exceeds 32 bits')
+    # apkanalyzer's binary XML ResourceIdResolver.NO_RESOLUTION renders
+    # unresolved references as @ref/0x%x (AOSP tools/base commit 6a81855).
+    # https://android.googlesource.com/platform/tools/base/+/6a81855c2fa102ae4532ad9a645e40177770a26a%5E%21/
+    # Accept only the identical bounded numeric ID or the exact QA name,
+    # never an attribute reference, another resource, or a re-resolved alias.
+    numeric = re.fullmatch(r'@(?:(ref)/)?(0[xX][0-9a-fA-F]{1,8})', reference or '')
+    named_match = reference in ('@' + expected_name, '@' + APP_ID + ':' + expected_name)
+    if numeric:
+        kind = 'apkanalyzer_ref' if numeric.group(1) else 'numeric_ref'
+        same_id = int(numeric.group(2), 16) == int(resource_id, 16)
+    else:
+        kind = 'canonical_name' if named_match else 'unknown'
+        same_id = False
+    if not (named_match or same_id):
+        # No raw reference or resource value in the diagnostic.
+        raise RuntimeError('Refuse: manifest data rules do not name exact QA resource'
+                           + f'; reference_kind={kind}; exact_numeric_id={same_id}')
     if len(configurations) != 1:
         raise RuntimeError('Refuse: backup resource has nondefault alternatives')
     m = re.fullmatch(r'\(\) \(file\) (res/[A-Za-z0-9_./-]+\.xml) type=XML',

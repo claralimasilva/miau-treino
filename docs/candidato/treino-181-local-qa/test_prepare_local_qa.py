@@ -238,6 +238,39 @@ class ManifestGate(unittest.TestCase):
 
 
 class BackupAndMarkerGate(unittest.TestCase):
+    def test_backup_reference_exact_identity_and_sdk_numeric_encoding(self):
+        root = valid()
+        expected = 'res/xml/'+QA_RULE_NAME+'.xml'
+        app = root.find('application')
+        for ref in ('@xml/'+QA_RULE_NAME, '@'+APP_ID+':xml/'+QA_RULE_NAME,
+                    '@0x7f120001', '@ref/0x7f120001', '@ref/0X7F120001'):
+            with self.subTest(ref=ref):
+                app.set(ANDROID+'dataExtractionRules', ref)
+                self.assertEqual(check(root), expected)
+        # Rendered IDs can omit leading zeros; only integer equality is accepted.
+        app.set(ANDROID+'dataExtractionRules', '@ref/0x7120001')
+        self.assertEqual(check(root, RES.replace('0x7f120001', '0X07120001')), expected)
+        for ref in ('@ref/0x7f120002', '@0x7f120002', '@attr/0x7f120001',
+                    '?0x7f120001', '@ref/0x07f120001', '@ref/0x7f120001 ',
+                    '@other.package:xml/'+QA_RULE_NAME, '@xml/other',
+                    'fixture secret not a reference'):
+            with self.subTest(ref=ref):
+                app.set(ANDROID+'dataExtractionRules', ref)
+                with self.assertRaisesRegex(RuntimeError, 'do not name exact QA resource') as err:
+                    check(root)
+                self.assertNotIn('fixture secret', str(err.exception))
+        app.set(ANDROID+'dataExtractionRules', '@ref/0x7f120001')
+        for dump in (
+            RES.replace('type=XML', 'type=XML\n      (v31) (file) res/xml/other.xml type=XML'),
+            RES.replace('() (file)', '(v31) (file)'),
+            RES.replace('() (file) res/xml/'+QA_RULE_NAME+'.xml type=XML', '() @0x7f120002'),
+            RES.replace(APP_ID, 'other.package'),
+            RES.replace('0x7f120001', '0x17f120001'),
+            RES + RES,
+        ):
+            with self.assertRaises(RuntimeError):
+                check(root, dump)
+
     def test_rule_config_alternatives_and_aliases_denied(self):
         root = valid()
         for dump in (
