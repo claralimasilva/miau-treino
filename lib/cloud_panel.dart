@@ -204,7 +204,8 @@ class _CloudPanelState extends State<CloudPanel> {
     final pending = _uncertainImport;
     try {
       await _checkImportFixture(cloud, owner);
-      final planner = pending?.$1 ?? V1ImportPlanner(cloud: cloud, store: store);
+      final planner =
+          pending?.$1 ?? V1ImportPlanner(cloud: cloud, store: store);
       final plan = pending?.$2 ?? await planner.prepare();
       if (!mounted || !identical(widget.store, store)) return;
       if (!identical(planner.cloud, cloud) ||
@@ -217,7 +218,9 @@ class _CloudPanelState extends State<CloudPanel> {
       await _checkImportFixture(cloud, owner);
       if (!mounted || !identical(widget.store, store)) return;
       final accepted = await _confirm(
-        pending == null ? 'Importar backup V1?' : 'Verificar recibo da importação?',
+        pending == null
+            ? 'Importar backup V1?'
+            : 'Verificar recibo da importação?',
         'Revisão V1: ${plan.legacyRevision}.\n'
         'Atualização: ${plan.legacyUpdatedAt}.\n'
         'A cópia V1 e os dados deste aparelho serão mantidos. '

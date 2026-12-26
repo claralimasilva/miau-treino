@@ -25,7 +25,8 @@ const _action = ValueKey<String>('fixture-v1-import');
 Map<String, dynamic> _session() => {
   'user': {'id': _owner, 'email': 'fixture@example.test'},
   'access_token': 'synthetic-fixture',
-  'local_expiry': DateTime.now().add(const Duration(hours: 1))
+  'local_expiry': DateTime.now()
+      .add(const Duration(hours: 1))
       .millisecondsSinceEpoch,
 };
 
@@ -60,12 +61,14 @@ void main() {
     trainingCloudBusy = false;
     store = TrainingStore();
     await store.load();
-    await store.addRecord(WorkoutRecord(
-      id: 'fixture-workout',
-      name: 'Treino de teste',
-      date: DateTime.utc(2026, 12, 22),
-      minutes: 25,
-    ));
+    await store.addRecord(
+      WorkoutRecord(
+        id: 'fixture-workout',
+        name: 'Treino de teste',
+        date: DateTime.utc(2026, 12, 22),
+        minutes: 25,
+      ),
+    );
     prefs = await SharedPreferences.getInstance();
     original = await trainingCloudPayload(store);
     localBefore = await TrainingBackup.encode(store);
@@ -88,26 +91,34 @@ void main() {
           'user_id': 'eq.$_owner',
           'app_id': 'eq.$cloudApp',
         });
-        return http.Response(jsonEncode([
-          {
-            'user_id': _owner,
-            'app_id': cloudApp,
-            'revision': 7,
-            'updated_at': _timestamp,
-            'payload': original,
-          },
-        ]), 200);
+        return http.Response(
+          jsonEncode([
+            {
+              'user_id': _owner,
+              'app_id': cloudApp,
+              'revision': 7,
+              'updated_at': _timestamp,
+              'payload': original,
+            },
+          ]),
+          200,
+        );
       }
       if (path == _v2) {
         expect(request.method, 'GET');
         expect(request.url.queryParameters, {'user_id': 'eq.$_owner'});
-        return http.Response(committed && !absentAfterCommit ? jsonEncode([
-          {
-            'user_id': _owner,
-            'revision': _revision,
-            'payload': {...original, 'version': 2},
-          },
-        ]) : '[]', 200);
+        return http.Response(
+          committed && !absentAfterCommit
+              ? jsonEncode([
+                  {
+                    'user_id': _owner,
+                    'revision': _revision,
+                    'payload': {...original, 'version': 2},
+                  },
+                ])
+              : '[]',
+          200,
+        );
       }
       expect(path, _rpc);
       expect(request.method, 'POST');
@@ -126,13 +137,19 @@ void main() {
         loseReceipt = false;
         throw http.ClientException('Fixture canceled the response');
       }
-      return http.Response(jsonEncode({
-        'status': replay ? 'already_imported' : 'imported',
-        'initial_revision': _revision,
-      }), 200);
+      return http.Response(
+        jsonEncode({
+          'status': replay ? 'already_imported' : 'imported',
+          'initial_revision': _revision,
+        }),
+        200,
+      );
     });
-    cloud = MiauCloud(transport, persistSession: false,
-        isolatedBackupPilot: true)..session = _session();
+    cloud = MiauCloud(
+      transport,
+      persistSession: false,
+      isolatedBackupPilot: true,
+    )..session = _session();
   });
 
   tearDown(() {
@@ -142,13 +159,20 @@ void main() {
   });
 
   Future<void> open(WidgetTester tester, MiauCloud fixture) async {
-    await tester.pumpWidget(MaterialApp(home: Scaffold(
-      body: SingleChildScrollView(child: CloudPanel.importFixture(
-        store: store,
-        onRestored: () async => fail('import must not restore local state'),
-        cloud: fixture,
-      )),
-    )));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: CloudPanel.importFixture(
+              store: store,
+              onRestored: () async =>
+                  fail('import must not restore local state'),
+              cloud: fixture,
+            ),
+          ),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Conta Miau e backup'));
     await tester.pumpAndSettle();
@@ -156,9 +180,12 @@ void main() {
 
   Future<void> prepare(WidgetTester tester, {bool replay = false}) async {
     await tester.tap(find.byKey(_action));
-    await _waitFor(tester, find.text(
-      replay ? 'Verificar recibo da importação?' : 'Importar backup V1?',
-    ));
+    await _waitFor(
+      tester,
+      find.text(
+        replay ? 'Verificar recibo da importação?' : 'Importar backup V1?',
+      ),
+    );
     expect(find.textContaining('Revisão V1: 7.'), findsOneWidget);
     expect(find.textContaining(_timestamp), findsOneWidget);
   }
@@ -168,21 +195,27 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('fixture is disabled without both compile and client pilot gates', (tester) async {
-    final disabled = _enabled
-        ? (MiauCloud(transport, persistSession: false)..session = _session())
-        : cloud;
-    await open(tester, disabled);
-    expect(find.text('Importação de teste indisponível.'), findsOneWidget);
-    expect(find.byKey(_action), findsNothing);
-    expect(find.text('Sincronizar agora'), findsNothing);
-    expect(requests, isEmpty);
-  });
+  testWidgets(
+    'fixture is disabled without both compile and client pilot gates',
+    (tester) async {
+      final disabled = _enabled
+          ? (MiauCloud(transport, persistSession: false)..session = _session())
+          : cloud;
+      await open(tester, disabled);
+      expect(find.text('Importação de teste indisponível.'), findsOneWidget);
+      expect(find.byKey(_action), findsNothing);
+      expect(find.text('Sincronizar agora'), findsNothing);
+      expect(requests, isEmpty);
+    },
+  );
 
-  testWidgets('persisting client is rejected even with pilot enabled', (tester) async {
-    await open(tester, MiauCloud(
-      transport, isolatedBackupPilot: true,
-    )..session = _session());
+  testWidgets('persisting client is rejected even with pilot enabled', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      MiauCloud(transport, isolatedBackupPilot: true)..session = _session(),
+    );
     expect(find.text('Importação de teste indisponível.'), findsOneWidget);
     expect(find.byKey(_action), findsNothing);
     expect(requests, isEmpty);
@@ -194,11 +227,15 @@ void main() {
     final previous = trainingCloudClient.session;
     trainingCloudClient.session = _session();
     addTearDown(() => trainingCloudClient.session = previous);
-    await tester.pumpWidget(MaterialApp(home: Scaffold(
-      body: SingleChildScrollView(child: CloudPanel(
-        store: store, onRestored: () async {},
-      )),
-    )));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: CloudPanel(store: store, onRestored: () async {}),
+          ),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Conta Miau e backup'));
     await tester.pumpAndSettle();
@@ -206,7 +243,9 @@ void main() {
     expect(find.byKey(_action), findsNothing);
   });
 
-  testWidgets('actual panel cancel, then explicit user confirmation', (tester) async {
+  testWidgets('actual panel cancel, then explicit user confirmation', (
+    tester,
+  ) async {
     await open(tester, cloud);
     expect(find.byKey(_action), findsOneWidget);
     expect(find.text('Sincronizar agora'), findsNothing);
@@ -224,8 +263,12 @@ void main() {
     await confirm(tester);
     expect(find.textContaining('Importação concluída.'), findsOneWidget);
     expect(requests, [
-      'GET $_legacy', 'GET $_v2', 'GET $_legacy', 'GET $_v2',
-      'POST $_rpc', 'GET $_v2',
+      'GET $_legacy',
+      'GET $_v2',
+      'GET $_legacy',
+      'GET $_v2',
+      'POST $_rpc',
+      'GET $_v2',
     ]);
     expect(bodies, hasLength(1));
     await tester.runAsync(() async {
@@ -236,7 +279,9 @@ void main() {
     });
   }, skip: !_enabled);
 
-  testWidgets('local change after preview blocks without overwrite', (tester) async {
+  testWidgets('local change after preview blocks without overwrite', (
+    tester,
+  ) async {
     await open(tester, cloud);
     await prepare(tester);
     late String changed;
@@ -246,7 +291,10 @@ void main() {
       expect(changed, isNot(localBefore));
     });
     await confirm(tester);
-    expect(find.text('Os dados locais mudaram. Prepare outro plano.'), findsOneWidget);
+    expect(
+      find.text('Os dados locais mudaram. Prepare outro plano.'),
+      findsOneWidget,
+    );
     expect(requests, ['GET $_legacy', 'GET $_v2']);
     expect(bodies, isEmpty);
     await tester.runAsync(() async {
@@ -254,7 +302,9 @@ void main() {
     });
   }, skip: !_enabled);
 
-  testWidgets('logout or same-account replacement invalidates displayed plan', (tester) async {
+  testWidgets('logout or same-account replacement invalidates displayed plan', (
+    tester,
+  ) async {
     await open(tester, cloud);
     await prepare(tester);
     await tester.runAsync(cloud.signOut);
@@ -266,14 +316,19 @@ void main() {
     expect(bodies, isEmpty);
   }, skip: !_enabled);
 
-  testWidgets('local ownership conflict and server revocation do not write', (tester) async {
+  testWidgets('local ownership conflict and server revocation do not write', (
+    tester,
+  ) async {
     await open(tester, cloud);
     await tester.runAsync(() async {
       await prefs.setString(trainingOwnerKey, 'another-local-owner');
     });
     await tester.tap(find.byKey(_action));
     await tester.pumpAndSettle();
-    expect(find.text('Os dados locais estão associados a outra conta.'), findsOneWidget);
+    expect(
+      find.text('Os dados locais estão associados a outra conta.'),
+      findsOneWidget,
+    );
     expect(requests, isEmpty);
     await tester.runAsync(() async {
       await prefs.remove(trainingOwnerKey);
@@ -282,17 +337,25 @@ void main() {
     await tester.tap(find.byKey(_action));
     await tester.pumpAndSettle();
     expect(find.text('Importar backup V1?'), findsNothing);
-    expect(find.text('Não foi possível consultar o backup V1.'), findsOneWidget);
+    expect(
+      find.text('Não foi possível consultar o backup V1.'),
+      findsOneWidget,
+    );
     expect(requests, ['GET $_legacy']);
     expect(bodies, isEmpty);
   }, skip: !_enabled);
 
-  testWidgets('historical receipt does not claim a current V2 backup', (tester) async {
+  testWidgets('historical receipt does not claim a current V2 backup', (
+    tester,
+  ) async {
     await open(tester, cloud);
     await prepare(tester);
     absentAfterCommit = true; // V2 was deleted before the receipt lookup
     await confirm(tester);
-    expect(find.text('Recibo verificado. Não há backup V2 atual.'), findsOneWidget);
+    expect(
+      find.text('Recibo verificado. Não há backup V2 atual.'),
+      findsOneWidget,
+    );
     expect(bodies, hasLength(1));
     expect(requests, ['GET $_legacy', 'GET $_v2', 'POST $_rpc', 'GET $_v2']);
     await tester.runAsync(() async {
@@ -300,30 +363,37 @@ void main() {
     });
   }, skip: !_enabled);
 
-  testWidgets('lost receipt requires a new explicit confirmation of same plan', (tester) async {
-    await open(tester, cloud);
-    await prepare(tester);
-    loseReceipt = true;
-    await confirm(tester);
-    expect(find.textContaining('resultado da importação é incerto'), findsOneWidget);
-    expect(bodies, hasLength(1));
-    final count = requests.length;
-    await prepare(tester, replay: true);
-    expect(requests, hasLength(count));
-    await tester.tap(find.widgetWithText(TextButton, 'Cancelar'));
-    await tester.pumpAndSettle();
-    expect(bodies, hasLength(1));
+  testWidgets(
+    'lost receipt requires a new explicit confirmation of same plan',
+    (tester) async {
+      await open(tester, cloud);
+      await prepare(tester);
+      loseReceipt = true;
+      await confirm(tester);
+      expect(
+        find.textContaining('resultado da importação é incerto'),
+        findsOneWidget,
+      );
+      expect(bodies, hasLength(1));
+      final count = requests.length;
+      await prepare(tester, replay: true);
+      expect(requests, hasLength(count));
+      await tester.tap(find.widgetWithText(TextButton, 'Cancelar'));
+      await tester.pumpAndSettle();
+      expect(bodies, hasLength(1));
 
-    await prepare(tester, replay: true);
-    expect(requests, hasLength(count));
-    await confirm(tester);
-    expect(find.textContaining('Importação já registrada.'), findsOneWidget);
-    expect(bodies, hasLength(2));
-    expect(bodies[1], bodies[0]);
-    expect(requests.skip(count), ['POST $_rpc', 'GET $_v2']);
-    await tester.runAsync(() async {
-      expect(await TrainingBackup.encode(store), localBefore);
-      expect(prefs.getString(trainingOwnerKey), isNull);
-    });
-  }, skip: !_enabled);
+      await prepare(tester, replay: true);
+      expect(requests, hasLength(count));
+      await confirm(tester);
+      expect(find.textContaining('Importação já registrada.'), findsOneWidget);
+      expect(bodies, hasLength(2));
+      expect(bodies[1], bodies[0]);
+      expect(requests.skip(count), ['POST $_rpc', 'GET $_v2']);
+      await tester.runAsync(() async {
+        expect(await TrainingBackup.encode(store), localBefore);
+        expect(prefs.getString(trainingOwnerKey), isNull);
+      });
+    },
+    skip: !_enabled,
+  );
 }
