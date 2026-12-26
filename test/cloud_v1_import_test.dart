@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -253,6 +254,45 @@ void main() {
     await expectLater(planner.requestCreate(plan, consent), failure);
     expect(requests.last, '/rest/v1/miau_backups');
   });
+
+  for (final legacyRead in [true, false]) {
+    test('queued ${legacyRead ? 'V1' : 'V2'} read rejects changed owner', () async {
+      final started = Completer<void>();
+      final finishSignIn = Completer<http.Response>();
+      final paths = <String>[];
+      final queuedClient = MockClient((request) async {
+        paths.add(request.url.path);
+        expect(request.url.path, '/auth/v1/token',
+            reason: 'No backup GET may start under a different owner.');
+        started.complete();
+        return finishSignIn.future;
+      });
+      addTearDown(queuedClient.close);
+      final queuedCloud = MiauCloud(
+        queuedClient,
+        persistSession: false,
+        isolatedBackupPilot: true,
+      )..session = _session(owner);
+      final generation = queuedCloud.accountRevision.value;
+      final signIn = queuedCloud.signIn('$other@example.test', 'synthetic');
+      await started.future;
+      final pending = legacyRead
+          ? queuedCloud.fetchLegacyV1ForIsolatedImport(
+              expectedOwner: owner,
+              expectedGeneration: generation,
+            )
+          : queuedCloud.fetchIsolatedBackup(
+              expectedOwner: owner,
+              expectedGeneration: generation,
+            );
+      final checked = expectLater(pending, failure);
+      finishSignIn.complete(http.Response(jsonEncode(_session(other)), 200));
+      await signIn;
+      await checked;
+      expect(queuedCloud.userId, other);
+      expect(paths, ['/auth/v1/token']);
+    });
+  }
 
   test('local change and existing recovery journal are preserved', () async {
     final plan = await planner.prepare();

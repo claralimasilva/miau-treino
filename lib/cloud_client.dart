@@ -531,16 +531,33 @@ class MiauCloud {
     }
   }
 
+  // Bind the queued authentication operation itself to the plan. An account
+  // change while waiting for the auth queue must not refresh the new owner.
+  Future<Map<String, String>> _isolatedImportHeaders(
+    String expectedOwner,
+    int expectedGeneration,
+  ) => _serializeAuth(() async {
+    _requireIsolatedOwner(expectedOwner, expectedGeneration);
+    final h = await _headers();
+    _requireIsolatedOwner(expectedOwner, expectedGeneration);
+    return h;
+  });
+
   /// Candidate-only strict legacy read for an explicit V1 import plan.
   /// Existing V1 sync continues to use [fetch] unchanged.
-  Future<CloudSnapshot?> fetchLegacyV1ForIsolatedImport() async {
+  Future<CloudSnapshot?> fetchLegacyV1ForIsolatedImport({
+    required String expectedOwner,
+    required int expectedGeneration,
+  }) async {
     _requireIsolatedPilot();
-    final h = await headers();
+    final h = await _isolatedImportHeaders(expectedOwner, expectedGeneration);
     final owner = _requestOwner(h);
-    final generation = _accountRevision.value;
+    final generation = expectedGeneration;
+    _requireIsolatedOwner(expectedOwner, generation);
     final response = await client
         .get(_uri(owner), headers: h)
         .timeout(const Duration(seconds: 25));
+    _requireIsolatedOwner(owner, generation);
     await _checkUnauthorized(response, h);
     _requireIsolatedOwner(owner, generation);
     if (response.statusCode != 200) {
@@ -576,14 +593,26 @@ class MiauCloud {
 
   /// Experimental, called only by the test harness. A missing or denied
   /// route is a failure, never permission to fall back to the legacy row.
-  Future<IsolatedCloudSnapshot?> fetchIsolatedBackup() async {
+  Future<IsolatedCloudSnapshot?> fetchIsolatedBackup({
+    String? expectedOwner,
+    int? expectedGeneration,
+  }) async {
     _requireIsolatedPilot();
-    final h = await headers();
+    if ((expectedOwner == null) != (expectedGeneration == null)) {
+      throw const CloudFailure('Identidade da importação incompleta.');
+    }
+    final h = expectedOwner == null
+        ? await headers()
+        : await _isolatedImportHeaders(expectedOwner, expectedGeneration!);
     final owner = _requestOwner(h);
-    final generation = _accountRevision.value;
+    final generation = expectedGeneration ?? _accountRevision.value;
+    if (expectedOwner != null) {
+      _requireIsolatedOwner(expectedOwner, generation);
+    }
     final response = await client
         .get(_isolatedUri(owner), headers: h)
         .timeout(const Duration(seconds: 25));
+    if (expectedOwner != null) _requireIsolatedOwner(owner, generation);
     await _checkUnauthorized(response, h);
     _requireIsolatedOwner(owner, generation);
     if (response.statusCode != 200) {

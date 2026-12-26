@@ -100,14 +100,20 @@ class V1ImportPlanner {
     final local = await _localSnapshot();
     _requireAccount(owner, generation);
 
-    final legacy = await cloud.fetchLegacyV1ForIsolatedImport();
+    final legacy = await cloud.fetchLegacyV1ForIsolatedImport(
+      expectedOwner: owner,
+      expectedGeneration: generation,
+    );
     _requireAccount(owner, generation);
     if (legacy == null) {
       throw const CloudFailure('Não existe backup V1 para importar.');
     }
     final legacyPayload = _snapshot(legacy.payload);
 
-    final v2 = await cloud.fetchIsolatedBackup();
+    final v2 = await cloud.fetchIsolatedBackup(
+      expectedOwner: owner,
+      expectedGeneration: generation,
+    );
     _requireAccount(owner, generation);
     if (v2 != null) {
       throw const CloudFailure('Já existe backup V2. Não será substituído.');
@@ -171,7 +177,10 @@ class V1ImportPlanner {
       throw const CloudFailure('Os dados locais mudaram. Prepare outro plano.');
     }
     _requireAccount(plan.owner, plan.accountGeneration);
-    final legacy = await cloud.fetchLegacyV1ForIsolatedImport();
+    final legacy = await cloud.fetchLegacyV1ForIsolatedImport(
+      expectedOwner: plan.owner,
+      expectedGeneration: plan.accountGeneration,
+    );
     _requireAccount(plan.owner, plan.accountGeneration);
     if (legacy == null ||
         legacy.revision != plan.legacyRevision ||
@@ -179,7 +188,10 @@ class V1ImportPlanner {
       throw const CloudFailure('O backup V1 mudou. Prepare outro plano.');
     }
 
-    final v2 = await cloud.fetchIsolatedBackup();
+    final v2 = await cloud.fetchIsolatedBackup(
+      expectedOwner: plan.owner,
+      expectedGeneration: plan.accountGeneration,
+    );
     _requireAccount(plan.owner, plan.accountGeneration);
     if (v2 != null) {
       throw const CloudFailure('Já existe backup V2. Não será substituído.');
