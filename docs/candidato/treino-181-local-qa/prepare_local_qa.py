@@ -10,6 +10,7 @@ import io
 import re
 import subprocess
 import tarfile
+import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -37,6 +38,24 @@ LOCAL_RECEIVERS = {
         'android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED',
     },
     NATIVE_NAMESPACE + 'RestAlarmReceiver': set(),
+}
+QA_RULE_NAME = 'treino_qa_no_transfer'
+BACKUP_DOMAINS = {
+    'root', 'file', 'database', 'sharedpref', 'external',
+    'device_root', 'device_file', 'device_database', 'device_sharedpref',
+}
+# Fixed public identifiers and credential *types*, never real credential values.
+RUNTIME_MARKERS = {
+    'production database project': b'gpdlrimrskohvgcanuod',
+    'production account callback': b'miau-conta.vercel.app',
+    'production web origin': b'miau-treino.vercel.app',
+    'official update endpoint': b'api.github.com/repos/claralimasilva/miau-treino/releases',
+    'official release endpoint': b'github.com/claralimasilva/miau-treino/releases',
+    'official version feed': b'claralimasilva.github.io/miau-treino/version.json',
+    'Supabase publishable key marker': b'sb_publishable_',
+    'Supabase secret marker': b'sb_secret_',
+    'private key marker': b'BEGIN PRIVATE KEY',
+    'RSA private key marker': b'BEGIN RSA PRIVATE KEY',
 }
 REMOVED_COMPONENTS = {
     '.GymiauPushService', '.MiauMediaAccessService', '.FitnessPermissionActivity',
@@ -97,7 +116,19 @@ def manifest(root):
     app.set(ANDROID+'label', LABEL)
     app.set(ANDROID+'allowBackup', 'false')
     app.set(ANDROID+'fullBackupContent', 'false')
-    app.attrib.pop(ANDROID+'dataExtractionRules', None)
+    app.set(ANDROID+'dataExtractionRules', '@xml/' + QA_RULE_NAME)
+    rules = root / ('android/app/src/main/res/xml/' + QA_RULE_NAME + '.xml')
+    if rules.exists():
+        raise RuntimeError('QA backup resource unexpectedly exists')
+    rules.parent.mkdir(parents=True, exist_ok=True)
+    extraction = ET.Element('data-extraction-rules')
+    for kind in ('cloud-backup', 'device-transfer'):
+        attrs = {'disableIfNoEncryptionCapabilities': 'true'} if kind == 'cloud-backup' else {}
+        group = ET.SubElement(extraction, kind, attrs)
+        for domain in sorted(BACKUP_DOMAINS):
+            ET.SubElement(group, 'exclude', {'domain': domain, 'path': '.'})
+    ET.indent(extraction)
+    ET.ElementTree(extraction).write(rules, encoding='utf-8', xml_declaration=True)
     app.set(ANDROID+'debuggable', 'false')
     for queries in list(m.findall('queries')):
         m.remove(queries)
@@ -288,12 +319,18 @@ def archived_overlay(source, target):
     edit(target, 'android/app/build.gradle.kts', gradle)
     manifest(target)
     edit(target, 'android/app/src/main/kotlin/com/clara/miautreino/MainActivity.kt', native_main)
+    # The reviewed QA native channel no longer uses this network implementation.
+    # Removing it from the disposable compile avoids shipping stale endpoints.
+    (target / 'android/app/src/main/kotlin/com/clara/miautreino/AndroidUpdateManifestSource.kt').unlink()
     edit(target, 'lib/reports_screen.dart', reports_dart)
     edit(target, 'lib/share_workout_card.dart', sharing_dart)
     edit(target, 'lib/main.dart', main_dart)
     edit(target, 'lib/cloud_client.dart', cloud_client)
     edit(target, 'lib/miau_oauth_config.dart', lambda s: once(
-        s, "const trainingOAuthEnabled = bool.fromEnvironment('MIAU_OAUTH_ENABLED');",
+        once(once(s, 'https://miau-treino.vercel.app/', 'https://offline.invalid/'),
+             'https://miau-conta.vercel.app/callback/miau-treino',
+             'https://offline.invalid/callback'),
+        "const trainingOAuthEnabled = bool.fromEnvironment('MIAU_OAUTH_ENABLED');",
         'const trainingOAuthEnabled = false;'))
     edit(target, 'lib/cloud_auto.dart', lambda s: once(
         s, 'final trainingCloudClient = MiauCloud(http.Client());',
@@ -327,11 +364,121 @@ class _LocalQaBackupState extends State<DataBackupCard> {
   );
 }
 """)
+    verify_source(target)
     (target / 'QA_LOCAL_PREPARED').write_text(BASE + '\n' + APP_ID + '\n')
     print('PREPARED ONLY (not built):', target)
 
 
-def verify_manifest(xml):
+
+def scan_bytes(data, label):
+    lowered = data.lower()
+    for name, marker in RUNTIME_MARKERS.items():
+        # Scan UTF-8/ASCII and Android resource UTF-16 strings. Never print
+        # the match bytes or a credential; identify the marker type/member.
+        if marker.lower() in lowered or marker.decode('ascii').encode('utf-16-le') in data:
+            raise RuntimeError('Refuse: ' + label + ' contains ' + name)
+
+
+def credential_name(name):
+    base = name.rsplit('/', 1)[-1].lower()
+    return (base == '.env' or base.startswith('.env.')
+            or base in {'google-services.json', 'service-account.json', 'credentials.json',
+                        'application_default_credentials.json', 'id_rsa', 'id_ed25519'}
+            or base.endswith(('.jks', '.keystore', '.p12', '.pfx', '.pem', '.key')))
+
+
+def verify_source(root):
+    for prefix in ('lib', 'android/app/src/main'):
+        for p in (root / prefix).rglob('*'):
+            if not p.is_file():
+                continue
+            label = str(p.relative_to(root))
+            if credential_name(label):
+                raise RuntimeError('Refuse: credential-shaped QA source file ' + label)
+            if p.suffix in {'.dart', '.kt', '.java', '.xml', '.json', '.properties', '.kts'}:
+                scan_bytes(p.read_bytes(), label)
+
+
+def scan_apk(apk):
+    with zipfile.ZipFile(apk) as archive:
+        total = 0
+        seen = set()
+        for member in archive.infolist():
+            name = member.filename
+            if (name in seen or '\\' in name or name.startswith('/')
+                    or '..' in name.split('/') or member.flag_bits & 1
+                    or (member.external_attr >> 16) & 0o170000 == 0o120000):
+                raise RuntimeError('Refuse: unsafe APK ZIP member')
+            seen.add(name)
+            if credential_name(name):
+                raise RuntimeError('Refuse: credential-shaped APK file ' + name)
+            total += member.file_size
+            if total > 512 * 1024 * 1024 or member.file_size > 128 * 1024 * 1024:
+                raise RuntimeError('Refuse: APK scan size bound')
+            if not member.is_dir():
+                scan_bytes(archive.read(member), name)
+
+
+def resolve_backup_xml(reference, dump):
+    # aapt2 resource dump: require one entry named xml/<QA_RULE_NAME> in
+    # the QA package and exactly one default file, no config alternatives.
+    expected_name = 'xml/' + QA_RULE_NAME
+    package = None
+    matches = []
+    active = None
+    for line in dump.splitlines():
+        x = re.match(r'^\s*Package name=([^\s]+)', line)
+        if x:
+            package = x.group(1)
+            active = None
+            continue
+        x = re.match(r'^\s*resource (0x[0-9a-fA-F]+) (\S+)', line)
+        if x:
+            active = None
+            if package == APP_ID and x.group(2) == expected_name:
+                active = (x.group(1).lower(), [])
+                matches.append(active)
+            continue
+        if active is not None and line.lstrip().startswith('('):
+            active[1].append(line.strip())
+    if len(matches) != 1:
+        raise RuntimeError('Refuse: backup rule not unique in QA resources')
+    resource_id, configurations = matches[0]
+    if reference not in ('@' + expected_name, '@' + APP_ID + ':' + expected_name,
+                         '@' + resource_id):
+        raise RuntimeError('Refuse: manifest data rules do not name exact QA resource')
+    if len(configurations) != 1:
+        raise RuntimeError('Refuse: backup resource has nondefault alternatives')
+    m = re.fullmatch(r'\(\) \(file\) (res/[A-Za-z0-9_./-]+\.xml) type=XML',
+                     configurations[0])
+    if not m or '..' in m.group(1).split('/'):
+        raise RuntimeError('Refuse: backup resource is an alias or unsafe path')
+    return m.group(1)
+
+
+def verify_backup_rules(xml):
+    root = ET.fromstring(xml)
+    if root.tag != 'data-extraction-rules' or root.attrib:
+        raise RuntimeError('Refuse: invalid data extraction rules')
+    groups = list(root)
+    if [g.tag for g in groups] != ['cloud-backup', 'device-transfer']:
+        raise RuntimeError('Refuse: both backup modes must be excluded')
+    for group in groups:
+        attrs = {'disableIfNoEncryptionCapabilities': 'true'} if group.tag == 'cloud-backup' else {}
+        if group.attrib != attrs or len(group) != len(BACKUP_DOMAINS):
+            raise RuntimeError('Refuse: incomplete backup mode exclusions')
+        domains = set()
+        for item in group:
+            if (item.tag != 'exclude' or len(item) or set(item.attrib) != {'domain', 'path'}
+                    or item.get('path') != '.' or item.get('domain') in domains):
+                raise RuntimeError('Refuse: non-exclusion or ambiguous backup rule')
+            domains.add(item.get('domain'))
+        if domains != BACKUP_DOMAINS:
+            raise RuntimeError('Refuse: incomplete backup domains')
+
+
+
+def verify_manifest(xml, resource_dump):
     m = ET.fromstring(xml)
     if m.get('package') != APP_ID:
         raise RuntimeError('Refuse: APK package does not match isolated QA')
@@ -343,7 +490,7 @@ def verify_manifest(xml):
         raise RuntimeError('Refuse: APK label does not match isolated QA')
     if (app.get(ANDROID+'allowBackup') != 'false'
             or app.get(ANDROID+'fullBackupContent') != 'false'
-            or app.get(ANDROID+'dataExtractionRules') is not None
+            or app.get(ANDROID+'dataExtractionRules') is None
             or app.get(ANDROID+'debuggable') not in (None, 'false')):
         raise RuntimeError('Refuse: Android backup/restore/debug not blocked')
     if app.get(ANDROID+'name') not in (None, 'android.app.Application'):
@@ -391,16 +538,7 @@ def verify_manifest(xml):
             raise RuntimeError('Refuse: unreviewed merged component')
     if launcher_count != 1:
         raise RuntimeError('Refuse: one QA launcher required')
-    print('PASS: isolated package / label / backup / exact permission and component allowlists')
-
-
-def verify_signer(certs, expected):
-    if not re.fullmatch(r'[a-f0-9]{64}', expected):
-        raise RuntimeError('Refuse: expected disposable signer SHA256 invalid')
-    signers = re.findall(r'^Signer #([0-9]+) certificate SHA-256 digest: ([a-fA-F0-9]{64})$',
-                         certs, re.MULTILINE)
-    if len(signers) != 1 or signers[0][0] != '1' or signers[0][1].lower() != expected:
-        raise RuntimeError('Refuse: APK must have exactly the preselected disposable signer')
+    return resolve_backup_xml(app.get(ANDROID+'dataExtractionRules'), resource_dump)
 
 
 def cli():
@@ -413,6 +551,9 @@ def cli():
     a.add_argument('apk', type=Path)
     a.add_argument('--apkanalyzer', required=True)
     a.add_argument('--apksigner', required=True)
+    a.add_argument('--aapt2', required=True)
+    a.add_argument('--java', required=True)
+    a.add_argument('--apksig-jar', required=True)
     a.add_argument('--expected-signer-sha256', required=True)
     args = p.parse_args()
     if args.command == 'prepare':
@@ -422,11 +563,24 @@ def cli():
         # caller-supplied XML that could refer to a different artifact.
         xml = subprocess.check_output([args.apkanalyzer, 'manifest', 'print',
                                        str(args.apk)], text=True)
-        verify_manifest(xml)
-        certs = subprocess.check_output([args.apksigner, 'verify', '--print-certs',
-                                         str(args.apk)], text=True)
-        verify_signer(certs, args.expected_signer_sha256)
-        print('APK SHA256:', hashlib.sha256(args.apk.read_bytes()).hexdigest())
+        digest = hashlib.sha256(args.apk.read_bytes()).hexdigest()
+        dump = subprocess.check_output([args.aapt2, 'dump', 'resources', str(args.apk)], text=True)
+        entry = verify_manifest(xml, dump)
+        with zipfile.ZipFile(args.apk) as archive:
+            if archive.namelist().count(entry) != 1:
+                raise RuntimeError('Refuse: decoded backup rules absent or ambiguous in APK')
+        rule_xml = subprocess.check_output([args.apkanalyzer, 'resources', 'xml',
+                                            '--file', entry, str(args.apk)], text=True)
+        verify_backup_rules(rule_xml)
+        scan_apk(args.apk)
+        subprocess.run([args.apksigner, 'verify', str(args.apk)], check=True)
+        verifier = Path(__file__).with_name('VerifyLocalQaSignature.java')
+        subprocess.run([args.java, '-cp', args.apksig_jar, str(verifier),
+                        str(args.apk), args.expected_signer_sha256], check=True)
+        if hashlib.sha256(args.apk.read_bytes()).hexdigest() != digest:
+            raise RuntimeError('Refuse: APK changed during verification')
+        print('PASS: exact package, permissions, components, backup rules and APK marker scan')
+        print('APK SHA256:', digest)
 
 
 if __name__ == '__main__':

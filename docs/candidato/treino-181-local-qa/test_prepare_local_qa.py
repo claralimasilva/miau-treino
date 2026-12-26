@@ -2,14 +2,16 @@
 import unittest
 import xml.etree.ElementTree as ET
 
-from prepare_local_qa import ANDROID, APP_ID, LABEL, NATIVE_NAMESPACE, verify_manifest, verify_signer
+from prepare_local_qa import (ANDROID, APP_ID, LABEL, NATIVE_NAMESPACE, QA_RULE_NAME,
+    BACKUP_DOMAINS, verify_manifest, verify_backup_rules, scan_bytes, credential_name)
 
 
 def valid():
     return ET.fromstring(f'''<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{APP_ID}">
       <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
       <application android:label="{LABEL}" android:allowBackup="false"
-          android:fullBackupContent="false" android:debuggable="false">
+          android:fullBackupContent="false" android:debuggable="false"
+          android:dataExtractionRules="@xml/{QA_RULE_NAME}">
         <activity android:name="{NATIVE_NAMESPACE}MainActivity" android:exported="true">
           <intent-filter><action android:name="android.intent.action.MAIN"/>
             <category android:name="android.intent.category.LAUNCHER"/></intent-filter>
@@ -21,13 +23,20 @@ def valid():
     </manifest>''')
 
 
-def check(root):
-    verify_manifest(ET.tostring(root, encoding='unicode'))
+RES = f'''Package name={APP_ID} id=0x7f
+  type xml id=0x12 entryCount=1
+    resource 0x7f120001 xml/{QA_RULE_NAME}
+      () (file) res/xml/{QA_RULE_NAME}.xml type=XML
+'''
+
+
+def check(root, dump=RES):
+    return verify_manifest(ET.tostring(root, encoding='unicode'), dump)
 
 
 class ManifestGate(unittest.TestCase):
     def test_valid(self):
-        check(valid())
+        self.assertEqual(check(valid()), 'res/xml/'+QA_RULE_NAME+'.xml')
 
     def test_backup_restore_rejected(self):
         for attr, value in [('allowBackup', 'true'), ('fullBackupContent', '@xml/backup'),
@@ -83,21 +92,53 @@ class ManifestGate(unittest.TestCase):
             check(m)
 
 
-class SignerGate(unittest.TestCase):
-    def test_exact_one_disposable_fingerprint(self):
-        expected = 'a' * 64
-        good = ('Signer #1 certificate DN: CN=Android Debug\n'
-                'Signer #1 certificate SHA-256 digest: ' + expected + '\n')
-        verify_signer(good, expected)
-        for certs, wanted in [
-            (good, 'b' * 64),
-            (good + 'Signer #2 certificate SHA-256 digest: ' + expected + '\n', expected),
-            ('Signer #1 certificate DN: CN=Android Debug\n', expected),
-            (good, 'a'),
-        ]:
-            with self.subTest(certs=certs, wanted=wanted):
-                with self.assertRaises(RuntimeError):
-                    verify_signer(certs, wanted)
+class BackupAndMarkerGate(unittest.TestCase):
+    def test_rule_config_alternatives_and_aliases_denied(self):
+        root = valid()
+        for dump in (
+            RES.replace('type=XML', 'type=XML\n      (v31) (file) res/xml/other.xml type=XML'),
+            RES.replace('() (file)', '(v31) (file)'),
+            RES.replace('() (file) res/xml/'+QA_RULE_NAME+'.xml type=XML', '() @0x7f120002'),
+            RES.replace(APP_ID, 'other.package'),
+            RES.replace('res/xml/', 'res/../'),
+        ):
+            with self.assertRaises(RuntimeError):
+                check(root, dump)
+        m = valid()
+        m.find('application').set(ANDROID+'dataExtractionRules', '@xml/other')
+        with self.assertRaises(RuntimeError):
+            check(m)
+
+    def test_all_domains_both_modes(self):
+        root = ET.Element('data-extraction-rules')
+        for kind in ('cloud-backup', 'device-transfer'):
+            attrs = {'disableIfNoEncryptionCapabilities': 'true'} if kind == 'cloud-backup' else {}
+            group = ET.SubElement(root, kind, attrs)
+            for domain in sorted(BACKUP_DOMAINS):
+                ET.SubElement(group, 'exclude', {'domain': domain, 'path': '.'})
+        verify_backup_rules(ET.tostring(root))
+        for mutation in ('remove_transfer', 'remove_domain', 'include', 'bad_path'):
+            m = ET.fromstring(ET.tostring(root))
+            if mutation == 'remove_transfer':
+                m.remove(m.find('device-transfer'))
+            elif mutation == 'remove_domain':
+                m.find('device-transfer').remove(m.find('device-transfer/exclude'))
+            elif mutation == 'include':
+                m.find('cloud-backup/exclude').tag = 'include'
+            else:
+                m.find('device-transfer/exclude').set('path', 'one-file')
+            with self.assertRaises(RuntimeError):
+                verify_backup_rules(ET.tostring(m))
+
+    def test_marker_scan_without_values(self):
+        scan_bytes(b'https://offline.invalid and synthetic content', 'fixture')
+        for value in (b'gpdlrimrskohvgcanuod', 'miau-conta.vercel.app'.encode('utf-16-le'),
+                      b'sb_secret_FAKE_FIXTURE', b'BEGIN PRIVATE KEY'):
+            with self.assertRaises(RuntimeError):
+                scan_bytes(value, 'fixture')
+        for name in ('assets/.env.prod', 'assets/google-services.json', 'assets/key.p12'):
+            self.assertTrue(credential_name(name))
+        self.assertFalse(credential_name('assets/fonts/license.txt'))
 
 
 if __name__ == '__main__':
