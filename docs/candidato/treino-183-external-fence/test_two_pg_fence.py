@@ -208,13 +208,22 @@ def restore(target,file):
                stdin=source,check=True,timeout=45)
 
 def check_fenced_raw(target,rev):
+    # The valid V2 body already succeeded on the open fixture with a matching
+    # CAS. Probe the actual current row, not a stale revision or a downgrade.
+    def snapshot_row():
+        return json.loads(sql(target,f"select json_build_array(revision,payload)::text "
+            f"from public.miau_backups where user_id='{U1}' and app_id='{APP}'"))
+    before=snapshot_row()
+    assert before==[rev,payload()], "fence probe requires the exact current V2 row"
     for role in ("authenticated","service_role"):
-        for method,body in (("PATCH",{"payload":payload(1)}),("DELETE",None)):
+        for method,body in (("PATCH",{"payload":payload()}),("DELETE",None)):
             try:
                 response=raw(target,method,path(rev),body,role=role)
             except (OSError,http.client.HTTPException):
-                continue
-            assert response[0]>=400, f"direct API {method} accepted after fence"
+                pass
+            else:
+                assert response[0]>=400, f"direct API {method} accepted after fence"
+            assert snapshot_row()==before, f"direct API {role} {method} changed the fenced row"
     for role in LOGIN_ROLES:
         assert psql(target,"select 1",user=role,check=False).returncode!=0
 
