@@ -15,6 +15,7 @@ class ActiveSession {
     this.exerciseExpanded = false,
     this.id,
     this.performedSets,
+    this.setDrafts = const {},
     this.weeklyPlan,
     this.lastActivity,
     this.restEndsAt,
@@ -36,6 +37,7 @@ class ActiveSession {
   final bool exerciseExpanded;
   final String? id;
   final List<PerformedSet>? performedSets;
+  final Map<String, PerformedSet> setDrafts;
   final WeeklyPlanSnapshot? weeklyPlan;
 
   /// When the last set was marked. Used to offer saving only up to that
@@ -52,8 +54,8 @@ class ActiveSession {
 
   bool get hasProgress => completed.any((sets) => sets > 0);
 
-  String encode() => jsonEncode({
-    'version': 1,
+  String encode({bool includeAlarm = true}) => jsonEncode({
+    'version': 2,
     'workout': workout.toJson(),
     'started': started.toIso8601String(),
     'completed': completed,
@@ -64,6 +66,8 @@ class ActiveSession {
     if (id != null) 'id': id,
     if (performedSets != null)
       'performedSets': performedSets!.map((set) => set.toJson()).toList(),
+    if (setDrafts.isNotEmpty)
+      'setDrafts': setDrafts.values.map((set) => set.toJson()).toList(),
     if (weeklyPlan != null) 'weeklyPlan': weeklyPlan!.toJson(),
     if (lastActivity != null) 'lastActivity': lastActivity!.toIso8601String(),
     if (restEndsAt != null) 'restEndsAt': restEndsAt!.toIso8601String(),
@@ -71,7 +75,8 @@ class ActiveSession {
       'restExerciseId': restExerciseId,
     if (restEndsAt != null)
       'restDeadlineMs': restEndsAt!.millisecondsSinceEpoch,
-    if (restNotificationId != null) 'restNotificationId': restNotificationId,
+    if (includeAlarm && restNotificationId != null)
+      'restNotificationId': restNotificationId,
     if (beforeCheck.isNotEmpty) 'beforeCheck': beforeCheck,
     if (startedExerciseIds.isNotEmpty)
       'startedExerciseIds': startedExerciseIds.toList(),
@@ -87,7 +92,10 @@ class ActiveSession {
     if (source == null) return null;
     try {
       final json = jsonDecode(source);
-      if (json is! Map<String, dynamic> || json['version'] != 1) return null;
+      if (json is! Map<String, dynamic> ||
+          (json['version'] != 1 && json['version'] != 2)) {
+        return null;
+      }
       final rawWorkout = json['workout'];
       final started = DateTime.tryParse('${json['started']}');
       final rawCompleted = json['completed'];
@@ -99,7 +107,10 @@ class ActiveSession {
       final workout = Workout.fromJson(rawWorkout);
       final completed = rawCompleted.whereType<int>().toList();
       if (workout.exercises.isEmpty ||
-          completed.length != workout.exercises.length) {
+          completed.length != workout.exercises.length ||
+          workout.exercises.any((exercise) => exercise.completionCount <= 0) ||
+          workout.exercises.map((exercise) => exercise.id).toSet().length !=
+              workout.exercises.length) {
         return null;
       }
       final index = json['exerciseIndex'];
@@ -138,6 +149,11 @@ class ActiveSession {
           }
         }
       }
+      final drafts = {
+        for (final draft
+            in PerformedSet.read(json['setDrafts']) ?? <PerformedSet>[])
+          draft.exerciseId: draft,
+      };
       return ActiveSession(
         workout: workout,
         started: started,
@@ -153,6 +169,14 @@ class ActiveSession {
         showDetails: json['showDetails'] == true,
         exerciseExpanded: json['exerciseExpanded'] == true,
         performedSets: PerformedSet.read(json['performedSets']),
+        setDrafts: {
+          for (final (i, exercise) in workout.exercises.indexed)
+            if (drafts[exercise.id] case final draft?
+                when draft.ordinal == completed[i] + 1 &&
+                    completed[i] < exercise.completionCount &&
+                    draft.timed == exercise.isTimed)
+              exercise.id: draft,
+        },
         weeklyPlan: WeeklyPlanSnapshot.read(json['weeklyPlan']),
         lastActivity: DateTime.tryParse('${json['lastActivity']}'),
         restEndsAt: DateTime.tryParse('${json['restEndsAt']}'),
@@ -174,6 +198,8 @@ class ActiveSession {
     } on FormatException {
       return null;
     } on TypeError {
+      return null;
+    } on RangeError {
       return null;
     }
   }

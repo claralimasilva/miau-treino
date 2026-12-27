@@ -6,6 +6,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import 'models.dart';
+import 'performed_set_history.dart';
 import 'training_report.dart';
 import 'workout_rating.dart';
 import 'workout_attendance.dart';
@@ -142,6 +143,91 @@ Future<Uint8List> buildReportPdf(
               1: pw.FlexColumnWidth(1.5),
               2: pw.FlexColumnWidth(1.2),
               3: pw.FlexColumnWidth(1.2),
+            },
+          ),
+      ],
+    ),
+  );
+  return pdf.save();
+}
+
+String _setSource(PerformedSet set) => !set.hasValues
+    ? 'Sem valores'
+    : set.measured
+    ? 'Registrado'
+    : 'Legado (origem não confirmada)';
+
+Uint8List buildSetReportCsv(Iterable<PerformedSetEntry> entries) {
+  final csv = StringBuffer(
+    '\ufeffID da sessão;ID da ficha;Treino;Data da sessão;'
+    'ID do exercício;Exercício;Série;Tipo;Carga (kg);Repetições;Tempo (s);'
+    'Velocidade (km/h);Origem\r\n',
+  );
+  for (final (:record, :set) in entries) {
+    csv
+      ..write(
+        [
+          _csvName(record.id ?? ''),
+          _csvName(record.workoutId ?? ''),
+          _csvName(record.name),
+          record.date.toIso8601String(),
+          _csvName(set.exerciseId),
+          _csvName(set.name),
+          set.ordinal,
+          set.timed ? 'Tempo' : 'Repetições',
+          if (set.weight case final weight?) _decimal(weight) else '',
+          set.reps ?? '',
+          set.seconds ?? '',
+          if (set.speed case final speed?) _decimal(speed) else '',
+          _csvName(_setSource(set)),
+        ].join(';'),
+      )
+      ..write('\r\n');
+  }
+  return Uint8List.fromList(utf8.encode(csv.toString()));
+}
+
+Future<Uint8List> buildSetReportPdf(
+  List<PerformedSetEntry> entries, {
+  required String periodLabel,
+}) {
+  final pdf = pw.Document(title: 'Séries realizadas', author: 'Miau Treino');
+  pdf.addPage(
+    pw.MultiPage(
+      pageFormat: PdfPageFormat.a4,
+      margin: const pw.EdgeInsets.all(34),
+      maxPages: entries.length + 2,
+      footer: _footer,
+      build: (_) => [
+        _heading('Séries realizadas', 'Período: $periodLabel'),
+        pw.SizedBox(height: 12),
+        if (entries.isEmpty)
+          pw.Text('Nenhuma série disponível para este filtro.')
+        else
+          _detailTable(
+            headers: const ['Sessão', 'Exercício', 'Série', 'Valores'],
+            rows: [
+              for (final (:record, :set) in entries)
+                [
+                  '${_date.format(record.date.toLocal())} '
+                      '${_time.format(record.date.toLocal())}\n'
+                      '${_pdfLabel(record.name, maxRunes: 80)}',
+                  _pdfLabel(set.name, maxRunes: 100),
+                  '${set.ordinal}',
+                  [
+                    if (set.weight case final weight?) '$weight kg',
+                    if (set.reps case final reps?) '$reps rep.',
+                    if (set.seconds case final seconds?) '$seconds s',
+                    if (set.speed case final speed?) '$speed km/h',
+                    if (!set.hasValues || !set.measured) _setSource(set),
+                  ].join('\n'),
+                ],
+            ],
+            widths: const {
+              0: pw.FlexColumnWidth(2),
+              1: pw.FlexColumnWidth(2),
+              2: pw.FlexColumnWidth(0.8),
+              3: pw.FlexColumnWidth(2),
             },
           ),
       ],

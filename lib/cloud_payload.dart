@@ -6,10 +6,29 @@ import 'training_store.dart';
 typedef CloudMap = Map<String, dynamic>;
 
 Future<CloudMap> trainingCloudPayload(TrainingStore store) async =>
-    jsonDecode(await TrainingBackup.encode(store)) as CloudMap;
+    jsonDecode(await TrainingBackup.encode(store, forCloud: true)) as CloudMap;
+
+bool _containsActiveDraft(Object? value) {
+  if (value is Map) {
+    return value.keys.any(
+          (key) => key == 'activeSession' || key == 'setDrafts',
+        ) ||
+        value.values.any(_containsActiveDraft);
+  }
+  return value is List && value.any(_containsActiveDraft);
+}
 
 TrainingBackup validateTrainingCloud(CloudMap payload) {
+  final version = payload['version'];
+  if ((version != 1 && version != 2) || _containsActiveDraft(payload)) {
+    throw const FormatException(
+      'Versão ou sessão de backup na nuvem incompatível.',
+    );
+  }
   final backup = TrainingBackup.decode(jsonEncode(payload));
+  if (version == 1 && TrainingBackup.requiresV2Metrics(backup.data)) {
+    throw const FormatException('Dados por série exigem backup V2.');
+  }
   final history = (payload['data'] as Map)['history'] as List;
   final identities = <String>{};
   for (final row in history) {
@@ -34,9 +53,64 @@ Object? canonicalCloud(Object? value) {
 bool cloudEqual(Object? a, Object? b) =>
     jsonEncode(canonicalCloud(a)) == jsonEncode(canonicalCloud(b));
 
+/// Envelope negotiation does not change the user's data or require a restore.
+bool cloudDataEqual(CloudMap a, CloudMap b) =>
+    cloudEqual({...a}..remove('version'), {...b}..remove('version'));
+
+/// A V2 backup remains V2 after its last measured record is removed. A base
+/// or remote already using V2 is evidence of the negotiated envelope version.
+CloudMap preserveCloudVersion(
+  CloudMap payload, {
+  CloudMap? remote,
+  CloudMap? base,
+}) {
+  validateTrainingCloud(payload);
+  if (remote != null) validateTrainingCloud(remote);
+  if (base != null) validateTrainingCloud(base);
+  final version =
+      payload['version'] == 2 ||
+          remote?['version'] == 2 ||
+          base?['version'] == 2
+      ? 2
+      : 1;
+  return {...payload, 'version': version};
+}
+
 String recordIdentity(CloudMap row) => row['id'] is String
     ? jsonEncode(['id', row['id']])
     : jsonEncode(['legacy', row['workoutId'] ?? row['name'], row['date']]);
+
+bool _actualSetValues(Object? raw) =>
+    raw is List &&
+    raw.whereType<Map>().any(
+      (set) =>
+          set['measured'] == true || set['reps'] == 0 || set['seconds'] == 0,
+    );
+
+bool _actualHistoryRow(Object? row) =>
+    row is Map && _actualSetValues(row['performedSets']);
+
+/// A direct cloud restore must never discard already recorded actual values.
+/// The merge UI can instead reconcile conflicts explicitly.
+bool preservesLocalActualSets(CloudMap local, CloudMap incoming) {
+  validateTrainingCloud(local);
+  validateTrainingCloud(incoming);
+  final rows = (local['data'] as Map)['history'] as List;
+  final next = {
+    for (final row in ((incoming['data'] as Map)['history'] as List))
+      recordIdentity(CloudMap.from(row as Map)): row,
+  };
+  for (final row in rows.whereType<Map>()) {
+    if (!_actualHistoryRow(row)) continue;
+    final match = next[recordIdentity(CloudMap.from(row))];
+    if (match is! Map ||
+        !cloudEqual(row['performedSets'], match['performedSets']) ||
+        (row['id'] is! String && !cloudEqual(row, match))) {
+      return false;
+    }
+  }
+  return true;
+}
 
 class TrainingMerge {
   TrainingMerge(this.local, this.remote, {this.base});
@@ -46,12 +120,21 @@ class TrainingMerge {
 
   final conflicts = <String>[];
 
+  bool get _hasV2Envelope =>
+      local['version'] == 2 || remote['version'] == 2 || base?['version'] == 2;
+
   CloudMap resolve(Set<String> useRemote) {
     conflicts.clear();
-    validateTrainingCloud(local);
-    validateTrainingCloud(remote);
-    if (base != null) validateTrainingCloud(base!);
-    final result = _mergeMap('', local, remote, base, useRemote);
+    final normalized = preserveCloudVersion(local, remote: remote, base: base);
+    final version = normalized['version'];
+    final previous = base;
+    final result = _mergeMap(
+      '',
+      normalized,
+      {...remote, 'version': version},
+      previous == null ? null : {...previous, 'version': version},
+      useRemote,
+    );
     validateTrainingCloud(result);
     return result;
   }
@@ -64,6 +147,56 @@ class TrainingMerge {
     Set<String> useRemote,
   ) {
     if (cloudEqual(l, r)) return l;
+    // An ancestor-level equality shortcut can otherwise accept a legacy
+    // snapshot wholesale and discard measured series before reaching them.
+    if (_hasV2Envelope) {
+      if (path == '/data' && l is Map && r is Map) {
+        return _mergeMap(
+          path,
+          CloudMap.from(l),
+          CloudMap.from(r),
+          b == null ? null : CloudMap.from(b as Map),
+          useRemote,
+        );
+      }
+      if (path == '/data/history' && l is List && r is List) {
+        return _mergeRows(path, l, r, b as List?, useRemote);
+      }
+      final historyRow =
+          path.startsWith('/data/history/') &&
+          !path.substring('/data/history/'.length).contains('/');
+      if (historyRow && (_actualHistoryRow(l) || _actualHistoryRow(r))) {
+        if (l is Map && r is Map) {
+          // Only a stable record ID justifies combining measurements with
+          // other fields. The legacy date/name identity is not proof.
+          if (l['id'] is String && l['id'] == r['id']) {
+            return _mergeMap(
+              path,
+              CloudMap.from(l),
+              CloudMap.from(r),
+              b == null ? null : CloudMap.from(b as Map),
+              useRemote,
+            );
+          }
+          conflicts.add(path);
+          return useRemote.contains(path) ? r : l;
+        }
+        if (b != null &&
+            ((r == null && _actualHistoryRow(l) && remote['version'] == 1) ||
+                (l == null && _actualHistoryRow(r) && local['version'] == 1))) {
+          // A legacy envelope on either side cannot prove that an actual
+          // history record was deliberately deleted. Require a choice.
+          conflicts.add(path);
+          return useRemote.contains(path) ? r : l;
+        }
+      }
+      if (path.endsWith('/performedSets')) {
+        final leftActual = _actualSetValues(l);
+        final rightActual = _actualSetValues(r);
+        if (leftActual && !rightActual) return l;
+        if (rightActual && !leftActual) return r;
+      }
+    }
     if ((path == '/workoutReminder' ||
             path.endsWith('/performedSets') ||
             path.endsWith('/weeklyPlan')) &&

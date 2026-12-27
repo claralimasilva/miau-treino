@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miau_treino/models.dart';
+import 'package:miau_treino/performed_set_history.dart';
 import 'package:miau_treino/report_exports.dart';
 import 'package:miau_treino/training_report.dart';
 import 'package:miau_treino/training_store.dart';
@@ -9,6 +10,147 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   final today = DateTime(2026, 12, 9, 8, 30);
+
+  test('carga real segue IDs e data, inclusive após renomear', () {
+    WorkoutRecord record(
+      String workout,
+      int day,
+      String name,
+      double load, {
+      bool measured = true,
+      String exerciseId = 'ex',
+    }) => WorkoutRecord(
+      workoutId: workout,
+      name: 'Ficha',
+      date: DateTime(2026, 12, day),
+      minutes: 20,
+      performedSets: [
+        PerformedSet(
+          exerciseId: exerciseId,
+          name: name,
+          focus: '',
+          ordinal: 1,
+          timed: false,
+          weight: load,
+          measured: measured,
+        ),
+      ],
+    );
+    final history = [
+      record('ficha', 4, 'Nome antigo', 8.25),
+      record('ficha', 5, 'Nome novo', 0),
+      record('ficha', 6, 'Nome novo', 12, measured: false),
+      record('outra', 7, 'Nome novo', 13),
+      record('ficha', 7, 'Nome novo', 14, exerciseId: 'outro'),
+      record('ficha', 10, 'Nome novo', 15),
+    ];
+    final last = latestMeasuredLoad(
+      history,
+      workoutId: 'ficha',
+      exerciseId: 'ex',
+      before: today,
+    )!;
+    expect(last.set.weight, 0);
+    expect(last.record.date.day, 5);
+  });
+
+  test('cronômetro registra parcial, zero e ausência', () {
+    final deadline = today.add(const Duration(seconds: 30));
+    int? measured(DateTime completed, [DateTime? end]) => measuredTimedSeconds(
+      deadline: end,
+      completedAt: completed,
+      plannedSeconds: 30,
+    );
+    expect(measured(today, deadline), 0);
+    expect(measured(today.add(const Duration(seconds: 7)), deadline), 7);
+    expect(measured(deadline.add(const Duration(seconds: 3)), deadline), 30);
+    expect(measured(today), isNull);
+  });
+
+  test('exporta séries filtradas, legados e PDF paginado', () async {
+    final data = TrainingData(
+      workouts: const [],
+      history: [
+        WorkoutRecord(id: 'legacy', name: 'Antiga', date: today, minutes: 20),
+        WorkoutRecord(
+          id: 'outside',
+          workoutId: 'ficha',
+          name: 'Fora',
+          date: today.subtract(const Duration(days: 8)),
+          minutes: 20,
+          performedSets: const [
+            PerformedSet(
+              exerciseId: 'ex',
+              name: 'Antigo',
+              focus: '',
+              ordinal: 1,
+              timed: false,
+              weight: 42,
+            ),
+          ],
+        ),
+        WorkoutRecord(
+          id: 'real',
+          workoutId: 'ficha',
+          name: 'Ficha',
+          date: today,
+          minutes: 20,
+          performedSets: [
+            for (var ordinal = 1; ordinal <= 90; ordinal++)
+              PerformedSet(
+                exerciseId: 'ex',
+                name: '=Nome novo',
+                focus: '',
+                ordinal: ordinal,
+                timed: false,
+                measured: true,
+                reps: 0,
+                weight: ordinal == 1 ? 8.25 : null,
+              ),
+            const PerformedSet(
+              exerciseId: 'bike',
+              name: 'Bike',
+              focus: '',
+              ordinal: 1,
+              timed: true,
+              measured: true,
+              seconds: 7,
+              speed: 0,
+            ),
+          ],
+        ),
+      ],
+    );
+    final report = TrainingReport(
+      TrainingData.decode(data.encode()),
+      now: today,
+      period: TrainingPeriod.week,
+    );
+    final rows = report.setsForExercise(('ficha', 'ex'));
+    expect(rows, hasLength(90));
+    expect(report.records, hasLength(2));
+    final csv = utf8.decode(buildSetReportCsv(rows));
+    expect(csv, contains('";1;Repetições;8,25;0;;'));
+    expect(csv, contains('";2;Repetições;;0;;'));
+    expect(csv, contains("\"'=Nome novo\""));
+    expect(csv, isNot(contains('outside')));
+    expect(csv, isNot(contains('Bike')));
+    final timedCsv = utf8.decode(
+      buildSetReportCsv(report.setsForExercise(('ficha', 'bike'))),
+    );
+    expect(timedCsv, contains(';Tempo;;;7;0,0;'));
+    final detailed = utf8.decode(
+      buildSetReportCsv(
+        TrainingReport(data, now: today).setsForExercise(('ficha', 'ex')),
+      ),
+    );
+    expect(detailed, contains('Legado (origem não confirmada)'));
+    final pdf = latin1.decode(
+      await buildSetReportPdf(rows, periodLabel: report.periodLabel),
+    );
+    expect(pdf, startsWith('%PDF'));
+    expect(RegExp(r'/Type\s*/Page\b').allMatches(pdf).length, greaterThan(1));
+  });
 
   test('exporta duração e velocidade sem séries para exercício por tempo', () {
     const data = TrainingData(

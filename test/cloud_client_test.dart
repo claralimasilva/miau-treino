@@ -24,6 +24,137 @@ Map<String, dynamic> sessionFor(String id) => {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  group('isolated V2 backup transport (disabled in app)', () {
+    const owner = '11111111-1111-1111-1111-111111111111';
+    const other = '22222222-2222-2222-2222-222222222222';
+    const rev1 = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    const rev2 = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+    late TrainingStore store;
+    late CloudMap v2;
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      store = TrainingStore();
+      await store.load();
+      v2 = {...await trainingCloudPayload(store), 'version': 2};
+    });
+    tearDown(() => store.dispose());
+
+    http.Response row(String revision, {String user = owner}) {
+      return http.Response(
+        jsonEncode([
+          {'user_id': user, 'revision': revision, 'payload': v2},
+        ]),
+        200,
+      );
+    }
+
+    MiauCloud pilot(http.Client client) {
+      return MiauCloud(client, persistSession: false, isolatedBackupPilot: true)
+        ..session = sessionFor(owner);
+    }
+
+    final failure = throwsA(isA<CloudFailure>());
+
+    test('disabled pilot performs no network call', () async {
+      final client = MockClient((_) async => fail('must not access any route'));
+      addTearDown(client.close);
+      final cloud = MiauCloud(client, persistSession: false)
+        ..session = sessionFor(owner);
+      await expectLater(cloud.fetchIsolatedBackup(), failure);
+    });
+
+    test('exact route, explicit creation and opaque CAS', () async {
+      var revision = rev1;
+      var count = 0;
+      final client = MockClient((request) async {
+        count++;
+        expect(request.url.path, '/rest/v1/miau_treino_backups_v2');
+        expect(request.headers['authorization'], 'Bearer access-$owner');
+        if (request.method == 'GET') {
+          expect(request.url.queryParameters, {'user_id': 'eq.$owner'});
+          return count == 1 ? http.Response('[]', 200) : row(revision);
+        }
+        if (request.method == 'POST') {
+          expect(request.url.queryParameters, isEmpty);
+          expect(jsonDecode(request.body), {'user_id': owner, 'payload': v2});
+          return row(rev1);
+        }
+        expect(request.method, 'PATCH');
+        expect(request.url.queryParameters, {
+          'user_id': 'eq.$owner',
+          'revision': 'eq.$rev1',
+        });
+        expect(jsonDecode(request.body), {'payload': v2});
+        if (revision != rev1) return http.Response('[]', 200);
+        revision = rev2;
+        return row(rev2);
+      });
+      addTearDown(client.close);
+      final cloud = pilot(client);
+      expect(await cloud.fetchIsolatedBackup(), isNull);
+      await expectLater(
+        cloud.uploadIsolatedBackup(v2, expectedRevision: null),
+        failure,
+      );
+      expect(count, 1);
+      final created = await cloud.uploadIsolatedBackup(
+        v2,
+        expectedRevision: null,
+        confirmCreate: true,
+      );
+      expect(created.revision, rev1);
+      final fetched = (await cloud.fetchIsolatedBackup())!;
+      final saved = await cloud.uploadIsolatedBackup(
+        v2,
+        expectedRevision: fetched.revision,
+      );
+      expect(saved.revision, rev2);
+      await expectLater(
+        cloud.uploadIsolatedBackup(v2, expectedRevision: rev1),
+        failure,
+      );
+      expect(count, 5);
+    });
+
+    test('403 or missing route is not an empty backup', () async {
+      for (final code in [403, 404]) {
+        final client = MockClient((request) async {
+          expect(request.url.path, '/rest/v1/miau_treino_backups_v2');
+          return http.Response('[]', code);
+        });
+        addTearDown(client.close);
+        final cloud = pilot(client);
+        await expectLater(cloud.fetchIsolatedBackup(), failure);
+      }
+    });
+
+    test('reject V1, foreign owner and account generation changes', () async {
+      late MiauCloud cloud;
+      var calls = 0;
+      final client = MockClient((request) async {
+        calls++;
+        expect(request.url.path, '/rest/v1/miau_treino_backups_v2');
+        if (calls == 1) return row(rev1, user: other);
+        cloud.session = sessionFor(other);
+        cloud.session = sessionFor(owner);
+        return row(rev1);
+      });
+      addTearDown(client.close);
+      cloud = pilot(client);
+      await expectLater(
+        cloud.uploadIsolatedBackup({
+          ...v2,
+          'version': 1,
+        }, expectedRevision: rev1),
+        failure,
+      );
+      expect(calls, 0);
+      await expectLater(cloud.fetchIsolatedBackup(), failure);
+      await expectLater(cloud.fetchIsolatedBackup(), failure);
+      expect(calls, 2);
+    });
+  });
+
   test('password recovery never replaces the local session', () async {
     final calls = <String>[];
     final client = MockClient((request) async {
@@ -241,6 +372,239 @@ void main() {
   });
 
   test(
+    'V2 snapshot rejects legacy fetch/delete flow and stale CAS writes',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final store = TrainingStore();
+      addTearDown(store.dispose);
+      await store.load();
+      var remote = await trainingCloudPayload(store);
+      var revision = 3;
+      final methods = <String>[];
+      final server = MockClient((request) async {
+        methods.add(request.method);
+        expect(request.url.queryParameters['app_id'], 'eq.miau-treino');
+        expect(request.url.queryParameters['user_id'], 'eq.a');
+        if (request.method == 'GET') {
+          return http.Response(
+            jsonEncode([
+              {'revision': revision, 'payload': remote},
+            ]),
+            200,
+          );
+        }
+        if (request.url.queryParameters['revision'] != 'eq.$revision') {
+          return http.Response('[]', 200);
+        }
+        if (request.method == 'PATCH') {
+          remote =
+              (jsonDecode(request.body) as Map<String, dynamic>)['payload']
+                  as CloudMap;
+          revision++;
+          return http.Response(
+            jsonEncode([
+              {
+                'user_id': 'a',
+                'app_id': 'miau-treino',
+                'revision': revision,
+                'payload': remote,
+              },
+            ]),
+            200,
+          );
+        }
+        fail('A stale or incompatible client must not delete the V2 backup');
+      });
+      addTearDown(server.close);
+      final modern = MiauCloud(server, persistSession: false)
+        ..session = sessionFor('a');
+      final legacyTransport = MiauCloud(server, persistSession: false)
+        ..session = sessionFor('a');
+      // Mirrors the audited older V1 decoder: reject every other envelope
+      // before returning a revision to manual/automatic sync or delete.
+      Future<CloudSnapshot?> legacyFetch() async {
+        final snapshot = await legacyTransport.fetch();
+        if (snapshot != null && snapshot.payload['version'] != 1) {
+          throw const FormatException('Formato de backup incompatível.');
+        }
+        return snapshot;
+      }
+
+      final old = (await legacyFetch())!;
+      expect(old.revision, 3);
+      await store.addRecord(
+        WorkoutRecord(
+          id: 'measured',
+          name: 'A',
+          date: DateTime(2026, 12, 24),
+          minutes: 2,
+          performedSets: const [
+            PerformedSet(
+              exerciseId: 'a1',
+              name: 'A',
+              focus: '',
+              ordinal: 1,
+              timed: false,
+              measured: true,
+              reps: 0,
+            ),
+          ],
+        ),
+      );
+      final next = await trainingCloudPayload(store);
+      expect(next['version'], 2);
+      expect(await modern.upload(next, expectedRevision: old.revision), 4);
+      final received = (await modern.fetch())!;
+      expect(
+        validateTrainingCloud(
+          received.payload,
+        ).data.history.single.performedSets!.single.reps,
+        0,
+      );
+
+      await expectLater(
+        legacyTransport.upload(old.payload, expectedRevision: old.revision),
+        throwsA(isA<CloudFailure>()),
+      );
+      await expectLater(
+        legacyTransport.delete(old.revision),
+        throwsA(isA<CloudFailure>()),
+      );
+      expect(revision, 4);
+      // Both official old sync and delete use fetch before attempting a write.
+      final before = methods.length;
+      await expectLater(() async {
+        final current = await legacyFetch();
+        if (current != null) await legacyTransport.delete(current.revision);
+      }(), throwsFormatException);
+      expect(methods.skip(before), ['GET']);
+
+      final noMetrics = jsonDecode(jsonEncode(received.payload)) as CloudMap;
+      noMetrics['data']['history'] = [];
+      noMetrics['version'] = 1;
+      final upgraded = preserveCloudVersion(
+        noMetrics,
+        remote: received.payload,
+      );
+      expect(
+        await modern.upload(upgraded, expectedRevision: received.revision),
+        5,
+      );
+      expect(remote['version'], 2);
+      expect(validateTrainingCloud(remote).data.history, isEmpty);
+      await expectLater(legacyFetch(), throwsFormatException);
+    },
+  );
+
+  test(
+    'automatic V2 sync confirms full payload on the existing backup route',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final store = TrainingStore();
+      addTearDown(store.dispose);
+      await store.load();
+      final base = await trainingCloudPayload(store);
+      final prefs = await SharedPreferences.getInstance();
+      final now = DateTime(2026, 12, 24);
+      await prefs.setBool(trainingAutoKey, true);
+      await prefs.setString(trainingOwnerKey, 'a');
+      await prefs.setString('miau_treino_cloud_base_a', jsonEncode(base));
+      await store.addRecord(
+        WorkoutRecord(
+          id: 'actual-local',
+          name: 'A',
+          date: now,
+          minutes: 5,
+          performedSets: const [
+            PerformedSet(
+              exerciseId: 'a1',
+              name: 'A',
+              focus: '',
+              ordinal: 1,
+              timed: false,
+              weight: 12.5,
+              reps: 0,
+              measured: true,
+            ),
+          ],
+        ),
+      );
+      final local = await trainingCloudPayload(store);
+      final remote = jsonDecode(jsonEncode(base)) as CloudMap;
+      remote['data']['history'] = [
+        WorkoutRecord(
+          id: 'legacy-remote',
+          name: 'B',
+          date: DateTime(2026, 12, 23),
+          minutes: 3,
+        ).toJson(),
+      ];
+      final methods = <String>[];
+      var corruptReceipt = false;
+      late CloudMap received;
+      final client = MockClient((request) async {
+        methods.add(request.method);
+        expect(request.url.path, '/rest/v1/miau_backups');
+        expect(request.url.queryParameters['user_id'], 'eq.a');
+        expect(request.url.queryParameters['app_id'], 'eq.miau-treino');
+        if (request.method == 'GET') {
+          return http.Response(
+            jsonEncode([
+              {'revision': 3, 'payload': remote},
+            ]),
+            200,
+          );
+        }
+        expect(request.method, 'PATCH');
+        expect(request.url.queryParameters['revision'], 'eq.3');
+        received =
+            (jsonDecode(request.body) as Map<String, dynamic>)['payload']
+                as CloudMap;
+        return http.Response(
+          jsonEncode([
+            {
+              'user_id': 'a',
+              'app_id': 'miau-treino',
+              'revision': 4,
+              'payload': corruptReceipt ? remote : received,
+            },
+          ]),
+          200,
+        );
+      });
+      addTearDown(client.close);
+      final cloud = MiauCloud(client, persistSession: false)
+        ..session = sessionFor('a');
+
+      corruptReceipt = true;
+      await automaticTrainingSync(store, () => true, client: cloud, now: now);
+      expect(methods, ['GET', 'PATCH']);
+      expect(cloudEqual(await trainingCloudPayload(store), local), isTrue);
+      expect(prefs.getInt(trainingLastSyncKey), isNull);
+      expect(prefs.getString('miau_treino_cloud_base_a'), jsonEncode(base));
+      methods.clear();
+      corruptReceipt = false;
+      await automaticTrainingSync(store, () => true, client: cloud, now: now);
+      expect(methods, ['GET', 'PATCH']);
+      expect(received['version'], 2);
+      expect(store.data.history.map((record) => record.id), [
+        'actual-local',
+        'legacy-remote',
+      ]);
+      expect(store.data.history.first.performedSets!.single.weight, 12.5);
+      expect(store.data.history.first.performedSets!.single.reps, 0);
+      expect(prefs.getInt(trainingLastSyncKey), now.millisecondsSinceEpoch);
+      expect(
+        cloudEqual(
+          jsonDecode(prefs.getString('miau_treino_cloud_base_a')!),
+          received,
+        ),
+        isTrue,
+      );
+    },
+  );
+
+  test(
     'upload is scoped to the current user, app and expected revision',
     () async {
       SharedPreferences.setMockInitialValues({});
@@ -318,6 +682,64 @@ void main() {
       expect(requests, 2);
       expect(prefs.getInt(trainingLastSyncKey), due.millisecondsSinceEpoch);
       expect(store.data.history.single.id, 'local');
+    },
+  );
+
+  test(
+    'automatic sync never assumes legacy deletion of an actual row',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final store = TrainingStore();
+      addTearDown(store.dispose);
+      await store.load();
+      final now = DateTime(2026, 12, 24);
+      await store.addRecord(
+        WorkoutRecord(
+          id: 'actual',
+          name: 'A',
+          date: now,
+          minutes: 5,
+          performedSets: const [
+            PerformedSet(
+              exerciseId: 'a1',
+              name: 'A',
+              focus: '',
+              ordinal: 1,
+              timed: false,
+              measured: true,
+              reps: 0,
+            ),
+          ],
+        ),
+      );
+      final base = await trainingCloudPayload(store);
+      await store.deleteRecord(store.data.history.single);
+      final local = await trainingCloudPayload(store);
+      expect(base['version'], 2);
+      expect(local['version'], 1);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(trainingAutoKey, true);
+      await prefs.setString(trainingOwnerKey, 'a');
+      await prefs.setString('miau_treino_cloud_base_a', jsonEncode(base));
+      final methods = <String>[];
+      final client = MockClient((request) async {
+        methods.add(request.method);
+        expect(request.method, 'GET');
+        return http.Response(
+          jsonEncode([
+            {'revision': 3, 'payload': base},
+          ]),
+          200,
+        );
+      });
+      addTearDown(client.close);
+      final cloud = MiauCloud(client, persistSession: false)
+        ..session = sessionFor('a');
+      await automaticTrainingSync(store, () => true, client: cloud, now: now);
+      expect(methods, ['GET']);
+      expect(cloudEqual(await trainingCloudPayload(store), local), isTrue);
+      expect(prefs.getString('miau_treino_cloud_base_a'), jsonEncode(base));
+      expect(prefs.getInt(trainingLastSyncKey), isNull);
     },
   );
 

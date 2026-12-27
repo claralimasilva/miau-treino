@@ -12,6 +12,8 @@ import 'browser_download.dart';
 
 import 'models.dart';
 import 'report_exports.dart';
+import 'performed_set_history.dart';
+import 'performed_set_widgets.dart';
 import 'training_report.dart';
 import 'training_store.dart';
 import 'workout_attendance.dart';
@@ -27,12 +29,29 @@ class ReportsScreen extends StatefulWidget {
   State<ReportsScreen> createState() => _ReportsScreenState();
 }
 
+class _PerformedReportSession {
+  _PerformedReportSession(this.record, this.key);
+
+  final WorkoutRecord record;
+  final Object key;
+  final exercises = <String, List<PerformedSet>>{};
+  int get setCount =>
+      exercises.values.fold(0, (count, sets) => count + sets.length);
+}
+
 class _ReportsScreenState extends State<ReportsScreen>
     with WidgetsBindingObserver {
   late final AppSettings _settings = widget.settings ?? AppSettings();
   bool _showWorkouts = true;
   TrainingPeriod _period = TrainingPeriod.all;
   int _visibleRecords = 40;
+  int _visibleSets = 40;
+  final _expandedSetSessions = <Object>{};
+  final _expandedSetExercises = <(Object, String)>{};
+  TrainingReport? _setGroupsReport;
+  ExerciseHistoryKey? _setGroupsFilter;
+  List<_PerformedReportSession> _cachedSetGroups = const [];
+  ExerciseHistoryKey? _exerciseKey;
   TrainingData? _cachedData;
   DateTime? _cachedDay;
   TrainingPeriod? _cachedPeriod;
@@ -141,6 +160,134 @@ class _ReportsScreenState extends State<ReportsScreen>
     return _cachedReport!;
   }
 
+  List<_PerformedReportSession> _performedSessionGroups(
+    TrainingReport report,
+    ExerciseHistoryKey? filter,
+    List<PerformedSetEntry> sets,
+  ) {
+    if (identical(_setGroupsReport, report) && _setGroupsFilter == filter) {
+      return _cachedSetGroups;
+    }
+    final ids = <String>{};
+    final duplicateIds = <String>{};
+    for (final record in widget.store.data.history) {
+      final id = record.id;
+      if (id != null && id.isNotEmpty && !ids.add(id)) duplicateIds.add(id);
+    }
+    // Record identity, never the plan name or date, groups the displayed
+    // series. A legacy/no-ID record uses its own object as a fallback key
+    // rather than collapsing two otherwise indistinguishable sessions.
+    final grouped = <WorkoutRecord, _PerformedReportSession>{};
+    for (final entry in sets) {
+      final record = entry.record;
+      final id = record.id;
+      final key = id != null && id.isNotEmpty && !duplicateIds.contains(id)
+          ? id
+          : record;
+      final session = grouped.putIfAbsent(
+        record,
+        () => _PerformedReportSession(record, key),
+      );
+      session.exercises
+          .putIfAbsent(entry.set.exerciseId, () => [])
+          .add(entry.set);
+    }
+    for (final session in grouped.values) {
+      for (final exerciseSets in session.exercises.values) {
+        exerciseSets.sort((a, b) => a.ordinal.compareTo(b.ordinal));
+      }
+    }
+    _setGroupsReport = report;
+    _setGroupsFilter = filter;
+    return _cachedSetGroups = List.unmodifiable(grouped.values);
+  }
+
+  Widget _performedSessionCard(_PerformedReportSession session) {
+    final expanded = _expandedSetSessions.contains(session.key);
+    return Card(
+      margin: const EdgeInsets.only(top: 10),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ListTile(
+            key: ValueKey<Object>(('report-set-session', session.key)),
+            title: Text(
+              '${DateFormat('dd/MM/yyyy HH:mm').format(session.record.date.toLocal())} · ${session.record.name}',
+            ),
+            subtitle: Text(
+              '${session.exercises.length} exercícios · ${session.setCount} séries',
+            ),
+            trailing: Icon(
+              expanded ? Icons.expand_less : Icons.expand_more,
+              semanticLabel: expanded ? 'Recolher sessão' : 'Expandir sessão',
+            ),
+            onTap: () => setState(() {
+              if (expanded) {
+                _expandedSetSessions.remove(session.key);
+              } else {
+                _expandedSetSessions.add(session.key);
+              }
+            }),
+          ),
+          if (expanded)
+            for (final exercise in session.exercises.entries) ...[
+              const Divider(height: 1),
+              _performedExerciseDrawer(
+                session.key,
+                exercise.key,
+                exercise.value,
+              ),
+            ],
+        ],
+      ),
+    );
+  }
+
+  Widget _performedExerciseDrawer(
+    Object sessionKey,
+    String exerciseId,
+    List<PerformedSet> sets,
+  ) {
+    final key = (sessionKey, exerciseId);
+    final expanded = _expandedSetExercises.contains(key);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ListTile(
+          key: ValueKey<Object>((
+            'report-set-exercise',
+            sessionKey,
+            exerciseId,
+          )),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+          title: Text(sets.last.name),
+          subtitle: Text('${sets.length} séries'),
+          trailing: Icon(
+            expanded ? Icons.expand_less : Icons.expand_more,
+            semanticLabel: expanded
+                ? 'Recolher exercício'
+                : 'Expandir exercício',
+          ),
+          onTap: () => setState(() {
+            if (expanded) {
+              _expandedSetExercises.remove(key);
+            } else {
+              _expandedSetExercises.add(key);
+            }
+          }),
+        ),
+        if (expanded)
+          for (final set in sets)
+            ListTile(
+              contentPadding: const EdgeInsets.fromLTRB(32, 0, 16, 0),
+              title: Text('Série ${set.ordinal}'),
+              subtitle: Text(performedSetDetails(set)),
+            ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: widget.store,
@@ -148,6 +295,24 @@ class _ReportsScreenState extends State<ReportsScreen>
       final report = _workoutReport();
       final plan = _cachedPlan!;
       final muscles = plan.muscleCounts;
+      final exercise = report.exerciseOptions.containsKey(_exerciseKey)
+          ? _exerciseKey
+          : null;
+      final sets = _showWorkouts
+          ? report.setsForExercise(exercise)
+          : const <PerformedSetEntry>[];
+      final setGroups = _showWorkouts
+          ? _performedSessionGroups(report, exercise, sets)
+          : const <_PerformedReportSession>[];
+      final visibleSetGroups = <_PerformedReportSession>[];
+      var visibleSetCount = 0;
+      // Keep the existing batch of series, but never split one session in
+      // the middle of its exercise drawers.
+      for (final group in setGroups) {
+        if (visibleSetCount >= _visibleSets) break;
+        visibleSetGroups.add(group);
+        visibleSetCount += group.setCount;
+      }
       final attendanceDates = _showAllAttendance
           ? (report.attendanceDays.keys.toList()
               ..sort((a, b) => b.compareTo(a)))
@@ -167,15 +332,25 @@ class _ReportsScreenState extends State<ReportsScreen>
                   _attendance != null ||
                   _attendanceUnavailable,
               onSelected: (file) => _export(context, file, _showWorkouts),
-              itemBuilder: (_) => const [
-                PopupMenuItem(
+              itemBuilder: (_) => [
+                const PopupMenuItem(
                   value: _ReportFile.csv,
                   child: Text('Exportar CSV'),
                 ),
-                PopupMenuItem(
+                const PopupMenuItem(
                   value: _ReportFile.pdf,
                   child: Text('Exportar PDF'),
                 ),
+                if (_showWorkouts) ...[
+                  const PopupMenuItem(
+                    value: _ReportFile.setCsv,
+                    child: Text('Exportar séries em CSV'),
+                  ),
+                  const PopupMenuItem(
+                    value: _ReportFile.setPdf,
+                    child: Text('Exportar séries em PDF'),
+                  ),
+                ],
               ],
             ),
           ],
@@ -232,6 +407,7 @@ class _ReportsScreenState extends State<ReportsScreen>
                     setState(() {
                       _period = period;
                       _visibleRecords = 40;
+                      _visibleSets = 40;
                       _visibleAttendance = 10;
                     });
                   }
@@ -391,6 +567,48 @@ class _ReportsScreenState extends State<ReportsScreen>
                   ),
                 ),
               ],
+              const SizedBox(height: 18),
+              Text(
+                'Séries realizadas',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<ExerciseHistoryKey>(
+                key: ValueKey(exercise),
+                initialValue: exercise,
+                decoration: const InputDecoration(labelText: 'Exercício'),
+                isExpanded: true,
+                items: [
+                  const DropdownMenuItem(child: Text('Todos os exercícios')),
+                  for (final option in report.exerciseOptions.entries)
+                    DropdownMenuItem(
+                      value: option.key,
+                      child: Text(
+                        '${option.value.set.name} · ${option.value.record.name}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: (value) => setState(() {
+                  _exerciseKey = value;
+                  _visibleSets = 40;
+                }),
+              ),
+              if (sets.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: Text('Nenhuma série disponível para este filtro.'),
+                ),
+              for (final session in visibleSetGroups)
+                _performedSessionCard(session),
+              if (sets.length > visibleSetCount)
+                OutlinedButton(
+                  onPressed: () =>
+                      setState(() => _visibleSets = visibleSetCount + 40),
+                  child: Text(
+                    'Ver mais séries (${sets.length - visibleSetCount})',
+                  ),
+                ),
               if (report.records.isNotEmpty) ...[
                 const SizedBox(height: 14),
                 Text(
@@ -486,10 +704,23 @@ class _ReportsScreenState extends State<ReportsScreen>
     bool showWorkouts,
   ) async {
     try {
-      if (showWorkouts && _attendanceUnavailable) {
+      final report = _workoutReport();
+      final key = report.exerciseOptions.containsKey(_exerciseKey)
+          ? _exerciseKey
+          : null;
+      if (showWorkouts &&
+          _attendanceUnavailable &&
+          (file == _ReportFile.csv || file == _ReportFile.pdf)) {
         throw StateError('Faltas indisponíveis');
       }
       final bytes = switch ((showWorkouts, file)) {
+        (_, _ReportFile.setCsv) => buildSetReportCsv(
+          report.setsForExercise(key),
+        ),
+        (_, _ReportFile.setPdf) => await buildSetReportPdf(
+          report.setsForExercise(key),
+          periodLabel: report.periodLabel,
+        ),
         (true, _ReportFile.csv) => buildReportCsv(
           _workoutReport(),
           gender: widget.store.gender,
@@ -506,8 +737,11 @@ class _ReportsScreenState extends State<ReportsScreen>
         ),
       };
       if (!context.mounted) return;
-      final type = showWorkouts ? 'treinos-realizados' : 'fichas-de-treino';
-      final name = 'miau-treino-$type.${file.name}';
+      final type = switch (file) {
+        _ReportFile.setCsv || _ReportFile.setPdf => 'series-realizadas',
+        _ => showWorkouts ? 'treinos-realizados' : 'fichas-de-treino',
+      };
+      final name = 'miau-treino-$type.${file.extension}';
       if (kIsWeb) {
         downloadBrowserFile(bytes, name, file.mimeType);
         return;
@@ -574,12 +808,15 @@ class _PlanWorkout extends StatelessWidget {
 }
 
 enum _ReportFile {
-  csv('text/csv'),
-  pdf('application/pdf');
+  csv('text/csv', 'csv'),
+  pdf('application/pdf', 'pdf'),
+  setCsv('text/csv', 'csv'),
+  setPdf('application/pdf', 'pdf');
 
-  const _ReportFile(this.mimeType);
+  const _ReportFile(this.mimeType, this.extension);
 
   final String mimeType;
+  final String extension;
 }
 
 class _ReportMetric extends StatelessWidget {

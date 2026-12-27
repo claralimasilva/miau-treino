@@ -220,9 +220,19 @@ void main() {
         expect(find.byType(AlertDialog), findsNothing);
         expect(footer.hitTestable(), findsOneWidget);
         await tapOnCard('Fechar ficha');
-        await tapOnCard('Ajustar duração e velocidade');
-        expect(find.text('Ajustar treino'), findsOneWidget);
-        await tapOnCard('Fechar ajustes');
+        // Real measurements now belong to a series, not the planned ficha.
+        await tapOnCard('Dados da série');
+        expect(find.byType(AlertDialog), findsOneWidget);
+        expect(find.text('Dados da série 1'), findsOneWidget);
+        expect(find.text('Tempo realizado (s)'), findsOneWidget);
+        expect(find.text('Velocidade real (km/h)'), findsOneWidget);
+        await tapOnCard('Cancelar');
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(player, findsOneWidget);
+        expect(tester.element(card), same(exerciseCardElement));
+        expect(tester.getCenter(footer), initialFooterPosition);
+        expect(tester.getCenter(appBar), initialHeaderPosition);
+        expect(footer.hitTestable(), findsOneWidget);
         expect(bridge.cancels, 0);
 
         await tester.tap(footer);
@@ -252,13 +262,28 @@ void main() {
         await tester.tap(find.byTooltip('Próximo exercício'));
         await settleFrame();
         expect(find.text('Exercício seguinte'), findsOneWidget);
-        expect(find.textContaining('repetições'), findsOneWidget);
+        final strength = find.byKey(const ValueKey('session-strength-values'));
+        expect(strength, findsOneWidget);
+        expect(
+          find.descendant(of: strength, matching: find.text('0 kg · 12 rep.')),
+          findsOneWidget,
+        );
+        expect(find.text('0 kg · 12 rep.'), findsOneWidget);
+        expect(find.text('Dados da série'), findsNothing);
         expect(find.text('Série 1 de 3'), findsOneWidget);
         expect(illustration, findsOneWidget);
         expect(separator, findsOneWidget);
-        await tapOnCard('Alterar carga');
-        expect(find.text('Repetições'), findsOneWidget);
-        expect(find.text('Carga'), findsOneWidget);
+        await tester.ensureVisible(strength);
+        await settleFrame();
+        expect(strength.hitTestable(), findsOneWidget);
+        await tester.tap(strength.hitTestable());
+        await settleFrame();
+        expect(find.byType(AlertDialog), findsOneWidget);
+        expect(find.text('Dados da série 1'), findsOneWidget);
+        expect(find.text('Repetições realizadas'), findsOneWidget);
+        expect(find.text('Carga real (kg)'), findsOneWidget);
+        await tapOnCard('Cancelar');
+        expect(find.byType(AlertDialog), findsNothing);
         expect(find.text('Iniciar exercício').hitTestable(), findsOneWidget);
         expect(find.byTooltip('Pausar música').hitTestable(), findsOneWidget);
         expect(bridge.commands, isEmpty);

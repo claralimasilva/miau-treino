@@ -26,6 +26,8 @@ import 'training_theme.dart';
 import 'training_browser_theme.dart';
 import 'whats_new.dart';
 import 'reports_screen.dart';
+import 'performed_set_history.dart';
+import 'performed_set_widgets.dart';
 import 'share_workout_card.dart';
 import 'app_settings.dart';
 import 'fitness_screen.dart';
@@ -1907,6 +1909,12 @@ class _HistoryScreen extends StatelessWidget {
                       color: context.workoutInk.withValues(alpha: 0.62),
                     ),
                   ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () => showPerformedExercises(context, item),
+                  icon: const Icon(Icons.list_alt_rounded),
+                  label: const Text('Exercícios realizados'),
+                ),
                 const SizedBox(height: 4),
                 LayoutBuilder(
                   builder: (context, constraints) {
@@ -3074,37 +3082,52 @@ Future<void> _showWorkoutSheet(
   final start = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
-    builder: (sheetContext) => SafeArea(
-      child: FractionallySizedBox(
-        heightFactor: .75,
-        child: Column(
-          children: [
-            ListTile(title: Text(workout.name)),
-            Expanded(
-              child: ListView(
-                children: [
-                  for (final exercise in workout.exercises)
-                    ListTile(
-                      title: Text(exercise.name),
-                      subtitle: Text(
-                        exercise.isTimed
-                            ? exercise.timedSummary
-                            : '${exercise.sets} × ${exercise.reps} · ${exercise.weight} kg',
-                      ),
-                    ),
-                ],
-              ),
+    builder: (sheetContext) => ListenableBuilder(
+      listenable: store,
+      builder: (_, _) {
+        final current = store.data.workouts
+            .where((item) => item.id == workout.id)
+            .firstOrNull;
+        if (current == null) return const SizedBox.shrink();
+        return SafeArea(
+          child: FractionallySizedBox(
+            heightFactor: .75,
+            child: Column(
+              children: [
+                ListTile(title: Text(current.name)),
+                Expanded(
+                  child: ListView(
+                    children: [
+                      for (final exercise in current.exercises)
+                        ListTile(
+                          title: Text(exercise.name),
+                          subtitle: Text(
+                            exercise.isTimed
+                                ? exercise.timedSummary
+                                : '${exercise.sets} × ${exercise.reps} · ${_weightText(exercise.weight)} kg',
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () =>
+                      _showWorkoutEditor(sheetContext, store, current),
+                  icon: const Icon(Icons.tune_rounded),
+                  label: const Text('Ajustar treino'),
+                ),
+                FilledButton(
+                  onPressed: current.exercises.isEmpty
+                      ? null
+                      : () => Navigator.pop(sheetContext, true),
+                  child: const Text('Iniciar treino'),
+                ),
+                const SizedBox(height: 12),
+              ],
             ),
-            FilledButton(
-              onPressed: workout.exercises.isEmpty
-                  ? null
-                  : () => Navigator.pop(sheetContext, true),
-              child: const Text('Iniciar treino'),
-            ),
-            const SizedBox(height: 12),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     ),
   );
   if (start == true && context.mounted) {
@@ -3830,6 +3853,7 @@ class _SessionScreenState extends State<_SessionScreen>
   late Workout _workout;
   late List<int> _completed;
   final _performedSets = <PerformedSet>[];
+  final _setDrafts = <String, PerformedSet>{};
   final _timedDeadlines = <String, DateTime>{};
   final _startedExerciseIds = <String>{};
   late final String _notificationRunId;
@@ -3910,6 +3934,7 @@ class _SessionScreenState extends State<_SessionScreen>
       _workout = resume.workout;
       _completed = [...resume.completed];
       _performedSets.addAll(resume.performedSets ?? const []);
+      _setDrafts.addAll(resume.setDrafts);
       _timedDeadlines.addAll(resume.timedDeadlines);
       _startedExerciseIds.addAll(resume.startedExerciseIds);
       _startedExerciseIds.addAll(resume.timedDeadlines.keys);
@@ -3969,6 +3994,7 @@ class _SessionScreenState extends State<_SessionScreen>
     id: _sessionId,
     completed: [..._completed],
     performedSets: [..._performedSets],
+    setDrafts: Map.of(_setDrafts),
     weeklyPlan: widget.weeklyPlan,
     exerciseIndex: _exerciseIndex,
     showList: _showList,
@@ -4379,87 +4405,91 @@ class _SessionScreenState extends State<_SessionScreen>
     return _exercise.showsSets ? 'Concluir série' : 'Concluir exercício';
   }
 
-  void _updateCurrentExercise({double? weight, int? reps}) {
-    if (_sessionActionBlocked) return;
-    final exercises = [..._workout.exercises];
-    exercises[_exerciseIndex] = _exercise.copyWith(weight: weight, reps: reps);
-    setState(() => _workout = _workout.copyWith(exercises: exercises));
-    unawaited(
-      widget.store
-          .saveSessionLoad(
-            _workout.id,
-            _exercise.id,
-            weight: weight,
-            reps: reps,
+  // A tap on the visible strength values edits the next set only. No
+  // measurement is persisted until the user explicitly completes that set.
+  PerformedSet _visibleStrengthSet(Exercise exercise) => previewStrengthSet(
+    exercise,
+    ordinal: _done + 1,
+    completedSets: _performedSets,
+    draft: _setDrafts[exercise.id],
+  );
+
+  String _strengthSummary(Exercise exercise) {
+    if (_restingOnCurrent || _done >= exercise.completionCount) {
+      final ordinal = _currentSetIndex + 1;
+      final completed = _performedSets
+          .where(
+            (set) =>
+                set.exerciseId == exercise.id &&
+                !set.timed &&
+                set.ordinal == ordinal,
           )
-          .catchError(_sessionSaveWarning),
+          .firstOrNull;
+      return completed == null
+          ? 'Valores não informados'
+          : performedSetDetails(completed);
+    }
+    return performedSetDetails(_visibleStrengthSet(exercise));
+  }
+
+  Future<void> _editSetData() async {
+    if (_sessionActionBlocked ||
+        _restingOnCurrent ||
+        _done >= _exercise.completionCount) {
+      return;
+    }
+    final exercise = _exercise;
+    final ordinal = _done + 1;
+    final entry = editPerformedSet(
+      context,
+      exercise: exercise,
+      ordinal: ordinal,
+      draft: exercise.isTimed
+          ? _setDrafts[exercise.id]
+          : _visibleStrengthSet(exercise),
+      suggestion: exercise.isTimed
+          ? null
+          : latestMeasuredLoad(
+              widget.store.data.history,
+              workoutId: _workout.id,
+              exerciseId: exercise.id,
+              before: _started,
+            ),
     );
+    _sessionOverlay = entry.then<void>((_) {});
+    final draft = await entry;
+    _sessionOverlay = null;
+    if (!mounted ||
+        draft == null ||
+        _finished ||
+        _finishing ||
+        _exercise.id != exercise.id ||
+        _done + 1 != ordinal) {
+      return;
+    }
+    setState(() => _setDrafts[exercise.id] = draft);
     _persist();
   }
 
-  Future<void> _editSessionWeight() async {
-    if (_restExtension != null || _finishing) return;
-    final exerciseId = _exercise.id;
-    var draft = _weightText(_exercise.weight);
-    String? error;
-    final weight = await showDialog<double>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Alterar carga (kg)'),
-          content: TextFormField(
-            initialValue: draft,
-            autofocus: true,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(hintText: 'Ex.: 7,5', errorText: error),
-            onChanged: (value) => draft = value,
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () {
-                final next = _parseExerciseWeight(draft);
-                if (next == null) {
-                  setDialogState(() => error = 'Informe uma carga válida.');
-                  return;
-                }
-                Navigator.pop(dialogContext, next);
-              },
-              child: const Text('Salvar'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (!mounted ||
-        _finishing ||
-        weight == null ||
-        _exercise.id != exerciseId) {
-      return;
-    }
-    _updateCurrentExercise(weight: weight);
-  }
-
   Future<void> _editCurrentWorkout() async {
-    if (_restExtension != null) return;
+    if (_sessionActionBlocked) return;
     final editor = _showWorkoutEditor(context, widget.store, _workout);
     _sessionOverlay = editor;
     await editor;
     _sessionOverlay = null;
     if (!mounted || _finishing) return;
-    final updated = widget.store.data.workouts.firstWhere(
+    final edited = widget.store.data.workouts.firstWhere(
       (workout) => workout.id == _workout.id,
       orElse: () => _workout,
     );
     final previous = _workout.exercises;
     final current = previous[_exerciseIndex];
-    final previousById = {
-      for (final (index, exercise) in previous.indexed)
-        exercise.id: (exercise: exercise, completed: _completed[index]),
-    };
+    final reconciliation = reconcileSessionWorkout(
+      _workout,
+      _completed,
+      edited,
+    );
+    final updated = reconciliation.workout;
     final nextById = {
       for (final exercise in updated.exercises) exercise.id: exercise,
     };
@@ -4477,22 +4507,33 @@ class _SessionScreenState extends State<_SessionScreen>
       final next = nextById[old.id];
       if (next == null || old.durationSeconds != next.durationSeconds) {
         _timedDeadlines.remove(old.id);
+        _setDrafts.remove(old.id);
+        _startedExerciseIds.remove(old.id);
       }
       if (next == null || old.isTimed != next.isTimed) {
+        _setDrafts.remove(old.id);
         _startedExerciseIds.remove(old.id);
         _beforeCheck.remove(old.id);
       }
     }
-    final completed = [
-      for (final exercise in updated.exercises)
-        switch (previousById[exercise.id]) {
-          final old? when old.exercise.isTimed == exercise.isTimed => math.min(
-            old.completed,
-            exercise.completionCount,
-          ),
-          _ => 0,
-        },
-    ];
+    final completed = reconciliation.completed;
+    for (final (index, exercise) in updated.exercises.indexed) {
+      final draft = _setDrafts[exercise.id];
+      if (draft != null &&
+          (draft.ordinal != completed[index] + 1 ||
+              completed[index] >= exercise.completionCount)) {
+        _setDrafts.remove(exercise.id);
+      }
+      if (completed[index] >= exercise.completionCount) {
+        _timedDeadlines.remove(exercise.id);
+      }
+      final before = _beforeCheck[exercise.id];
+      if (before != null &&
+          (completed[index] < exercise.completionCount ||
+              before >= exercise.completionCount)) {
+        _beforeCheck.remove(exercise.id);
+      }
+    }
     final currentIndex = updated.exercises.indexWhere(
       (exercise) => exercise.id == current.id,
     );
@@ -4515,6 +4556,15 @@ class _SessionScreenState extends State<_SessionScreen>
       }
     });
     _persist();
+    if (reconciliation.deferred && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Séries já realizadas foram mantidas. Alterações incompatíveis da ficha valem no próximo treino.',
+          ),
+        ),
+      );
+    }
   }
 
   int? get _nextPending {
@@ -4554,8 +4604,8 @@ class _SessionScreenState extends State<_SessionScreen>
   void _recordSet(
     Exercise exercise,
     int ordinal, {
-    required bool detailed,
-    bool timerCompleted = false,
+    PerformedSet? draft,
+    int? seconds,
   }) {
     _performedSets.removeWhere(
       (set) =>
@@ -4570,18 +4620,11 @@ class _SessionScreenState extends State<_SessionScreen>
         focus: exercise.focus,
         ordinal: ordinal,
         timed: exercise.isTimed,
-        weight: detailed && !exercise.isTimed ? exercise.weight : null,
-        reps: detailed && !exercise.isTimed ? exercise.reps : null,
-        seconds: detailed && exercise.isTimed && timerCompleted
-            ? exercise.durationSeconds
-            : null,
-        speed:
-            detailed &&
-                exercise.isTimed &&
-                timerCompleted &&
-                exercise.speedKmh > 0
-            ? exercise.speedKmh
-            : null,
+        measured: draft?.hasValues == true || seconds != null,
+        weight: draft?.weight,
+        reps: draft?.reps,
+        seconds: draft?.seconds ?? seconds,
+        speed: draft?.speed,
       ),
     );
   }
@@ -4594,17 +4637,20 @@ class _SessionScreenState extends State<_SessionScreen>
       return;
     }
     if (!_lastSetOfWorkout) {
-      _markSet();
+      _markSet(confirmVisibleValues: true);
       return;
     }
     final exerciseId = _exercise.id;
     final done = _done;
+    final completedAt = _now();
+    final values = _exercise.isTimed ? '' : '\n${_strengthSummary(_exercise)}';
     final confirmation = showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Concluir o treino?'),
-        content: const Text(
-          'Você concluiu a última série? Confirme para encerrar o treino.',
+        content: Text(
+          'Você concluiu a última série? Confirme para encerrar o treino.'
+          '$values',
         ),
         actions: [
           TextButton(
@@ -4630,10 +4676,10 @@ class _SessionScreenState extends State<_SessionScreen>
         !_lastSetOfWorkout) {
       return;
     }
-    _markSet();
+    _markSet(completedAt: completedAt, confirmVisibleValues: true);
   }
 
-  void _markSet() {
+  void _markSet({DateTime? completedAt, bool confirmVisibleValues = false}) {
     if (_sessionActionBlocked ||
         _waitingToStart ||
         _setTransitionBlocked ||
@@ -4652,15 +4698,22 @@ class _SessionScreenState extends State<_SessionScreen>
         ? 0
         : _exercise.restSeconds;
     final timerDeadline = _timedDeadlines.remove(_exercise.id);
-    final now = _now();
+    final visible = confirmVisibleValues && !_exercise.isTimed
+        ? _visibleStrengthSet(_exercise)
+        : null;
+    final now = completedAt ?? _now();
     _lastActivity = now;
     setState(() {
       _actionRevision++;
       _recordSet(
         _exercise,
         _done + 1,
-        detailed: true,
-        timerCompleted: timerDeadline != null && !timerDeadline.isAfter(now),
+        draft: _setDrafts.remove(_exercise.id) ?? visible,
+        seconds: measuredTimedSeconds(
+          deadline: timerDeadline,
+          completedAt: now,
+          plannedSeconds: _exercise.durationSeconds,
+        ),
       );
       _completed[_exerciseIndex] = _done + 1;
       _restEndsAt = null;
@@ -5077,33 +5130,55 @@ class _SessionScreenState extends State<_SessionScreen>
   void _toggleExercise(int index, bool checked) {
     if (_sessionActionBlocked) return;
     final exercise = _workout.exercises[index];
+    if (checked == (_completed[index] >= exercise.completionCount)) return;
     setState(() {
       _actionRevision++;
       if (checked) {
         _lastActivity = _now();
         _timedDeadlines.remove(exercise.id);
+        final draft = _setDrafts.remove(exercise.id);
         _beforeCheck[exercise.id] = _completed[index];
         for (
           var ordinal = _completed[index] + 1;
           ordinal <= exercise.completionCount;
           ordinal++
         ) {
-          _recordSet(exercise, ordinal, detailed: false);
+          _recordSet(
+            exercise,
+            ordinal,
+            draft: draft?.ordinal == ordinal ? draft : null,
+          );
         }
         _completed[index] = exercise.completionCount;
       } else {
-        _completed[index] = (_beforeCheck.remove(exercise.id) ?? 0)
+        final beforeCheck = _beforeCheck.remove(exercise.id);
+        final completed = (beforeCheck ?? 0)
             .clamp(0, exercise.completionCount - 1)
             .toInt();
-        if (_completed[index] == 0) {
+        _completed[index] = completed;
+        if (completed == 0) {
           _startedExerciseIds.remove(exercise.id);
           _timedDeadlines.remove(exercise.id);
+        }
+        if (beforeCheck != null) {
+          // The checklist only promotes the draft of the first pending set.
+          final draft = _performedSets
+              .where(
+                (set) =>
+                    set.exerciseId == exercise.id &&
+                    set.timed == exercise.isTimed &&
+                    set.ordinal == completed + 1 &&
+                    set.measured &&
+                    set.hasValues,
+              )
+              .firstOrNull;
+          if (draft != null) _setDrafts[exercise.id] = draft;
         }
         _performedSets.removeWhere(
           (set) =>
               set.exerciseId == exercise.id &&
               set.timed == exercise.isTimed &&
-              set.ordinal > _completed[index],
+              set.ordinal > completed,
         );
       }
       if (!checked &&
@@ -5167,7 +5242,10 @@ class _SessionScreenState extends State<_SessionScreen>
       _actionRevision++;
       _completed[_exerciseIndex] = 0;
       _startedExerciseIds.remove(id);
-      _performedSets.removeWhere((set) => set.exerciseId == id);
+      _performedSets.removeWhere(
+        (set) => set.exerciseId == id && set.timed == _exercise.isTimed,
+      );
+      _setDrafts.remove(id);
       _timedDeadlines.remove(id);
       _beforeCheck.remove(id);
       _waitForWorkoutFinish = false;
@@ -5350,8 +5428,6 @@ class _SessionScreenState extends State<_SessionScreen>
       );
     }
     final exercise = _exercise;
-    final weight = exercise.weight;
-    final reps = exercise.reps;
     final resting = _restingOnCurrent;
     final waiting = _waitingToStart;
     final actionRevision = _actionRevision;
@@ -5633,12 +5709,45 @@ class _SessionScreenState extends State<_SessionScreen>
                                         condensed: tight,
                                         inline: inlineTimer,
                                       ),
-                                    if (!exercise.isTimed)
-                                      Text(
-                                        '$reps repetições   ·   ${_weightText(weight)} kg',
-                                        textAlign: TextAlign.center,
-                                        style: theme.textTheme.titleMedium,
+                                    if (!exercise.isTimed) ...[
+                                      Semantics(
+                                        button: true,
+                                        enabled:
+                                            !_sessionActionBlocked &&
+                                            !resting &&
+                                            _done < exercise.completionCount,
+                                        child: InkWell(
+                                          key: const ValueKey(
+                                            'session-strength-values',
+                                          ),
+                                          onTap:
+                                              !_sessionActionBlocked &&
+                                                  !resting &&
+                                                  _done <
+                                                      exercise.completionCount
+                                              ? _editSetData
+                                              : null,
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              vertical: 8,
+                                            ),
+                                            child: Text(
+                                              _strengthSummary(exercise),
+                                              textAlign: TextAlign.center,
+                                              style:
+                                                  theme.textTheme.titleMedium,
+                                            ),
+                                          ),
+                                        ),
                                       ),
+                                      if (!resting &&
+                                          _done < exercise.completionCount)
+                                        Text(
+                                          'Toque para ajustar. Concluir registra estes valores.',
+                                          textAlign: TextAlign.center,
+                                          style: theme.textTheme.bodySmall,
+                                        ),
+                                    ],
                                     if (exercise.showsSets) ...[
                                       SizedBox(height: gap(8)),
                                       Wrap(
@@ -5764,27 +5873,32 @@ class _SessionScreenState extends State<_SessionScreen>
                                     SizedBox(height: gap(12)),
                                     Wrap(
                                       alignment: WrapAlignment.center,
-                                      spacing: tight ? 4 : 8,
+                                      spacing: 8,
+                                      runSpacing: 8,
                                       children: [
-                                        OutlinedButton.icon(
-                                          style: tight
-                                              ? OutlinedButton.styleFrom(
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                        horizontal: 10,
-                                                      ),
-                                                )
-                                              : null,
-                                          onPressed: _toggleDetails,
-                                          icon: const Icon(Icons.tune_rounded),
-                                          label: Text(
-                                            _showDetails
-                                                ? 'Fechar ajustes'
-                                                : exercise.isTimed
-                                                ? 'Ajustar duração e velocidade'
-                                                : 'Alterar carga',
+                                        if (exercise.isTimed)
+                                          OutlinedButton.icon(
+                                            style: tight
+                                                ? OutlinedButton.styleFrom(
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 10,
+                                                        ),
+                                                  )
+                                                : null,
+                                            onPressed:
+                                                resting ||
+                                                    _finished ||
+                                                    _finishing ||
+                                                    _done >=
+                                                        exercise.completionCount
+                                                ? null
+                                                : _editSetData,
+                                            icon: const Icon(
+                                              Icons.edit_note_rounded,
+                                            ),
+                                            label: const Text('Dados da série'),
                                           ),
-                                        ),
                                         OutlinedButton.icon(
                                           style: tight
                                               ? OutlinedButton.styleFrom(
@@ -5824,87 +5938,17 @@ class _SessionScreenState extends State<_SessionScreen>
                                         ),
                                       ),
                                     ],
-                                    if (_showDetails) ...[
-                                      SizedBox(height: gap(12)),
-                                      if (!exercise.isTimed)
-                                        Container(
-                                          padding: const EdgeInsets.all(14),
-                                          decoration: BoxDecoration(
-                                            color: exerciseFill,
-                                            borderRadius: BorderRadius.circular(
-                                              20,
-                                            ),
-                                          ),
-                                          child: Column(
-                                            children: [
-                                              Row(
-                                                children: [
-                                                  Expanded(
-                                                    child: _SessionValue(
-                                                      label: 'Repetições',
-                                                      value: '$reps',
-                                                      onMinus: reps > 1
-                                                          ? () =>
-                                                                _updateCurrentExercise(
-                                                                  reps:
-                                                                      reps - 1,
-                                                                )
-                                                          : null,
-                                                      onPlus: () =>
-                                                          _updateCurrentExercise(
-                                                            reps: reps + 1,
-                                                          ),
-                                                    ),
-                                                  ),
-                                                  Container(
-                                                    width: 1,
-                                                    height: 54,
-                                                    color: context.workoutTint,
-                                                  ),
-                                                  Expanded(
-                                                    child: _SessionValue(
-                                                      label: 'Carga',
-                                                      value: _weightText(
-                                                        weight,
-                                                      ),
-                                                      suffix: 'kg',
-                                                      onEdit:
-                                                          _editSessionWeight,
-                                                      onMinus: weight > 0
-                                                          ? () =>
-                                                                _updateCurrentExercise(
-                                                                  weight: math
-                                                                      .max(
-                                                                        0.0,
-                                                                        weight -
-                                                                            0.5,
-                                                                      ),
-                                                                )
-                                                          : null,
-                                                      onPlus: () =>
-                                                          _updateCurrentExercise(
-                                                            weight:
-                                                                weight + 0.5,
-                                                          ),
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                              SizedBox(height: gap(12)),
-                                              Text(
-                                                'Descanso: ${exercise.restSeconds}s',
-                                                style: TextStyle(
-                                                  color: context.workoutInk
-                                                      .withValues(alpha: 0.65),
-                                                  fontSize: 13,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
+                                    if (exercise.isTimed)
+                                      if (_setDrafts[exercise.id]
+                                          case final draft?
+                                          when !resting && draft.hasValues)
+                                        Text(performedSetDetails(draft)),
+                                    if (sheetExpanded || _showDetails) ...[
                                       SizedBox(height: gap(12)),
                                       OutlinedButton.icon(
-                                        onPressed: _editCurrentWorkout,
+                                        onPressed: _sessionActionBlocked
+                                            ? null
+                                            : _editCurrentWorkout,
                                         icon: const Icon(Icons.tune_rounded),
                                         label: const Text('Ajustar treino'),
                                       ),
@@ -6025,8 +6069,7 @@ class _SessionScreenState extends State<_SessionScreen>
   String _exerciseSheetSummary(Exercise exercise) {
     final details = exercise.isTimed
         ? exercise.timedSummary
-        : '${exercise.sets} séries de ${exercise.reps} repetições\n'
-              '${_weightText(exercise.weight)} kg · ${exercise.restSeconds}s de descanso';
+        : '${exercise.sets} séries · ${exercise.restSeconds}s de descanso';
     return 'Exercício ${_exerciseIndex + 1} de ${_workout.exercises.length}\n'
         '${exercise.focus}\n$details';
   }
@@ -6236,72 +6279,6 @@ class _SessionPawState extends State<_SessionPaw>
       },
     );
   }
-}
-
-class _SessionValue extends StatelessWidget {
-  const _SessionValue({
-    required this.label,
-    required this.value,
-    required this.onMinus,
-    required this.onPlus,
-    this.suffix = '',
-    this.onEdit,
-  });
-  final String label;
-  final String value;
-  final String suffix;
-  final VoidCallback? onMinus;
-  final VoidCallback onPlus;
-  final VoidCallback? onEdit;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      if (onEdit == null)
-        Text(
-          suffix.isEmpty ? value : '$value $suffix',
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 19),
-        )
-      else
-        Tooltip(
-          message: 'Digitar carga',
-          child: InkWell(
-            onTap: onEdit,
-            child: Text(
-              '$value $suffix',
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 19),
-            ),
-          ),
-        ),
-      Text(
-        label,
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          fontSize: 12,
-          color: context.workoutInk.withValues(alpha: 0.62),
-        ),
-      ),
-      Wrap(
-        alignment: WrapAlignment.center,
-        children: [
-          IconButton(
-            tooltip: 'Diminuir $label',
-            onPressed: onMinus,
-            icon: const Icon(Icons.remove_circle_outline_rounded),
-            color: context.workoutPrimary,
-          ),
-          IconButton(
-            tooltip: 'Aumentar $label',
-            onPressed: onPlus,
-            icon: const Icon(Icons.add_circle_outline_rounded),
-            color: context.workoutPrimary,
-          ),
-        ],
-      ),
-    ],
-  );
 }
 
 double? _parseExerciseWeight(String input) {
