@@ -1,6 +1,6 @@
 # Ensaio Android local do histórico real (#181)
 
-**Candidato descartável; não é uma versão oficial, não é um APK pronto e não é autorização para mesclar/publicar.** O PR #181, SHA `858ae034815455c6a58ef4a5f7545f15302c9e0f`, mantém a sincronização normal no legado. A flag `isolatedBackupPilot=false` bloqueia os endpoints V2 isolados, mas não bloqueia POST/PATCH V1: métricas reais promovem o envelope para V2 no mesmo caminho normal. Não instalar o APK usual deste SHA em aparelho com a conta/backup reais.
+**Candidato descartável; não é uma versão oficial, não é um APK pronto e não é autorização para mesclar/publicar.** O PR #181, SHA `a81d6838470a6cc2e1941a6109aef50c45c3ef38`, mantém a sincronização normal no legado. A flag `isolatedBackupPilot=false` bloqueia os endpoints V2 isolados, mas não bloqueia POST/PATCH V1: métricas reais promovem o envelope para V2 no mesmo caminho normal. Não instalar o APK usual deste SHA em aparelho com a conta/backup reais.
 
 ## Preparar uma cópia fora do checkout
 

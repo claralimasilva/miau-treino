@@ -35,9 +35,9 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           guard="$GITHUB_WORKSPACE/docs/candidato/treino-181-local-qa"
           python -m unittest discover -s "$guard" -p 'test_*.py'
-          git worktree add --detach "$RUNNER_TEMP/treino-181-source" 858ae034815455c6a58ef4a5f7545f15302c9e0f
+          git worktree add --detach "$RUNNER_TEMP/treino-181-source" a81d6838470a6cc2e1941a6109aef50c45c3ef38
           python "$guard/prepare_local_qa.py" prepare "$RUNNER_TEMP/treino-181-source" "$RUNNER_TEMP/treino-local-qa"
-          test "$(head -n 1 "$RUNNER_TEMP/treino-local-qa/QA_LOCAL_PREPARED")" = 858ae034815455c6a58ef4a5f7545f15302c9e0f
+          test "$(head -n 1 "$RUNNER_TEMP/treino-local-qa/QA_LOCAL_PREPARED")" = a81d6838470a6cc2e1941a6109aef50c45c3ef38
       - name: SDK and synthetic signer probe
         shell: bash
         run: |
@@ -119,7 +119,7 @@ jobs:
           cd "$RUNNER_TEMP/treino-local-delivery"
           sha256sum Miau-Treino-QA-LOCAL.apk > SHA256SUMS
           printf 'source=%s\nworkflow=%s\ntree=%s\nsigner=%s\nrun=%s\nattempt=%s\nsigning_mode=explicit_qa_gradle_jks\n' \
-            858ae034815455c6a58ef4a5f7545f15302c9e0f "$GITHUB_SHA" "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD^{tree})" \
+            a81d6838470a6cc2e1941a6109aef50c45c3ef38 "$GITHUB_SHA" "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD^{tree})" \
             "$(cat "$RUNNER_TEMP/treino-local-signer.txt")" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > evidence.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

@@ -15,7 +15,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-BASE = '858ae034815455c6a58ef4a5f7545f15302c9e0f'
+BASE = 'a81d6838470a6cc2e1941a6109aef50c45c3ef38'
 APP_ID = 'com.clara.miautreino.localqa'
 LABEL = 'Miau Treino QA LOCAL'
 ANDROID = '{http://schemas.android.com/apk/res/android}'
