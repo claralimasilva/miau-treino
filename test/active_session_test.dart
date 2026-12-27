@@ -107,6 +107,94 @@ void main() {
     expect(edited.exercises.any((exercise) => exercise.id == 'c'), isFalse);
   });
 
+  test('next strength set uses latest confirmed values of this exercise only', () {
+    const exercise = Exercise(
+      id: 'a',
+      name: 'Treino',
+      focus: 'Braços',
+      weight: 20,
+      reps: 10,
+      sets: 4,
+    );
+    PerformedSet set(
+      int ordinal, {
+      String id = 'a',
+      double? weight,
+      int? reps,
+      bool measured = true,
+      bool timed = false,
+    }) => PerformedSet(
+      exerciseId: id,
+      name: 'Treino',
+      focus: 'Braços',
+      ordinal: ordinal,
+      timed: timed,
+      measured: measured,
+      weight: weight,
+      reps: reps,
+      seconds: timed ? 20 : null,
+    );
+    final first = set(1, weight: 21, reps: 11);
+    final measuredZero = set(3, weight: 0);
+    final completed = [
+      measuredZero,
+      set(2, weight: 20, reps: 10, measured: false),
+      first,
+      set(3, id: 'b', weight: 35, reps: 20),
+      set(3, timed: true),
+      set(4, weight: 99, reps: 99),
+    ];
+    final before = completed.map((value) => value.toJson()).toList();
+    final planned = previewStrengthSet(
+      exercise,
+      ordinal: 1,
+      completedSets: completed,
+    );
+    expect((planned.weight, planned.reps), (20, 10));
+    final second = previewStrengthSet(
+      exercise,
+      ordinal: 2,
+      completedSets: completed,
+    );
+    expect((second.weight, second.reps, second.ordinal), (21, 11, 2));
+    final third = previewStrengthSet(
+      exercise,
+      ordinal: 3,
+      completedSets: completed,
+    );
+    expect((third.weight, third.reps), (21, 11));
+    final fourth = previewStrengthSet(
+      exercise,
+      ordinal: 4,
+      completedSets: completed,
+    );
+    expect(fourth.weight, 0);
+    expect(fourth.reps, isNull);
+    final draft = set(4, weight: 21.5, reps: 0);
+    expect(
+      previewStrengthSet(
+        exercise,
+        ordinal: 4,
+        completedSets: completed,
+        draft: draft,
+      ),
+      same(draft),
+    );
+    final intentionallyBlank = set(4);
+    expect(
+      previewStrengthSet(
+        exercise,
+        ordinal: 4,
+        completedSets: completed,
+        draft: intentionallyBlank,
+      ),
+      same(intentionallyBlank),
+    );
+    expect(completed.map((value) => value.toJson()).toList(), before);
+    expect(exercise.weight, 20);
+    expect(exercise.reps, 10);
+  });
+
   test('performed sets and weekly plan survive session recovery', () {
     final session = ActiveSession(
       workout: _workout,
@@ -917,8 +1005,8 @@ void main() {
         id: 'squat',
         name: 'Agachamento de teste',
         focus: 'Pernas',
-        sets: 2,
-        weight: 5,
+        sets: 3,
+        weight: 20,
         reps: 12,
         restSeconds: 12,
       );
@@ -944,13 +1032,6 @@ void main() {
         expect(indicator, findsOneWidget);
       }
 
-      Future<void> enterSet(String load, String reps) async {
-        await tap(find.byKey(const ValueKey('session-strength-values')));
-        await tester.enterText(find.byType(TextFormField).at(0), load);
-        await tester.enterText(find.byType(TextFormField).at(1), reps);
-        await tap(find.text('Salvar dados'));
-      }
-
       List<(int, double?, int?)> values(List<PerformedSet> sets) => [
         for (final set in sets) (set.ordinal, set.weight, set.reps),
       ];
@@ -965,32 +1046,67 @@ void main() {
         await tap(find.text('Começar treino'));
         await tap(find.text(exercise.name));
         await tap(find.text('Iniciar exercício'));
-        await enterSet('12,5', '9');
+        expect(find.text('20 kg · 12 rep.'), findsOneWidget);
+        await tap(find.byKey(const ValueKey('session-strength-values')));
+        await tap(find.byTooltip('Aumentar Carga'));
+        await tap(find.byTooltip('Aumentar Carga'));
+        final firstFields = find.byType(TextFormField);
+        expect(
+          double.parse(
+            tester
+                .widget<TextFormField>(firstFields.at(0))
+                .controller!
+                .text
+                .replaceAll(',', '.'),
+          ),
+          21,
+        );
+        await tester.enterText(firstFields.at(1), '9');
+        await tap(find.text('Salvar dados'));
 
         final id = snapshot().id;
         expect(id, isNotNull);
         await minimize();
         await tester.tap(find.widgetWithText(NavigationDestination, 'GymCats'));
         await tester.pump();
-        expect(values(snapshot().setDrafts.values.toList()), [(1, 12.5, 9)]);
+        expect(values(snapshot().setDrafts.values.toList()), [(1, 21.0, 9)]);
         expect(snapshot().performedSets, isEmpty);
         expect(_history(prefs), isEmpty);
         await tap(indicator);
-        expect(find.text('12,5 kg · 9 rep.'), findsOneWidget);
+        expect(find.text('21 kg · 9 rep.'), findsOneWidget);
         await tap(find.text('Concluir série'));
-        expect(values(snapshot().performedSets!), [(1, 12.5, 9)]);
+        expect(values(snapshot().performedSets!), [(1, 21.0, 9)]);
         expect(snapshot().setDrafts, isEmpty);
 
         await minimize();
         await tap(find.widgetWithText(NavigationDestination, 'Histórico'));
         await tester.pump(const Duration(seconds: 13));
         await tap(indicator);
-        expect(find.text('Série 2 de 2'), findsOneWidget);
-        await enterSet('0', '7');
+        expect(find.text('Série 2 de 3'), findsOneWidget);
+        expect(find.text('21 kg · 9 rep.'), findsOneWidget);
+        await tap(find.byKey(const ValueKey('session-strength-values')));
+        final fields = find.byType(TextFormField);
+        expect(
+          double.parse(
+            tester
+                .widget<TextFormField>(fields.at(0))
+                .controller!
+                .text
+                .replaceAll(',', '.'),
+          ),
+          21,
+        );
+        expect(
+          tester.widget<TextFormField>(fields.at(1)).controller!.text,
+          '9',
+        );
+        await tester.enterText(fields.at(0), '0');
+        await tester.enterText(fields.at(1), '7');
+        await tap(find.text('Salvar dados'));
         await minimize();
         final saved = snapshot();
         expect(saved.id, id);
-        expect(values(saved.performedSets!), [(1, 12.5, 9)]);
+        expect(values(saved.performedSets!), [(1, 21.0, 9)]);
         expect(values(saved.setDrafts.values.toList()), [(2, 0.0, 7)]);
 
         // Recreate the app from the snapshot saved while minimized.
@@ -1000,6 +1116,13 @@ void main() {
         await tap(kIsWeb ? indicator : find.text('Continuar treino'));
         expect(find.text('0 kg · 7 rep.'), findsOneWidget);
 
+        await tap(find.text('Concluir série'));
+        expect(values(snapshot().performedSets!), [(1, 21.0, 9), (2, 0.0, 7)]);
+        await tester.pump(const Duration(seconds: 13));
+        await tester.pumpAndSettle();
+        expect(find.text('Série 3 de 3'), findsOneWidget);
+        expect(find.text('0 kg · 7 rep.'), findsOneWidget);
+        expect(snapshot().setDrafts, isEmpty);
         await tap(find.text('Concluir treino'));
         await tap(find.text('Confirmar conclusão'));
         await tap(find.text('Salvar no histórico'));
@@ -1011,8 +1134,12 @@ void main() {
         final record = persisted.history.single;
         expect(record.id, id);
         expect(record.completedWorkout, isTrue);
-        expect(values(record.performedSets!), [(1, 12.5, 9), (2, 0.0, 7)]);
-        expect(persisted.workouts.single.exercises.single.weight, 5);
+        expect(values(record.performedSets!), [
+          (1, 21.0, 9),
+          (2, 0.0, 7),
+          (3, 0.0, 7),
+        ]);
+        expect(persisted.workouts.single.exercises.single.weight, 20);
         expect(persisted.workouts.single.exercises.single.reps, 12);
         expect(prefs.getString(TrainingStore.activeSessionKey), isNull);
         await tester.pumpWidget(const SizedBox.shrink());

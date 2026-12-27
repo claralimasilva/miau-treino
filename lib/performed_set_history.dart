@@ -38,6 +38,57 @@ PerformedSetEntry? latestMeasuredLoad(
   return latest;
 }
 
+/// Preview the pending strength series in the current session. A confirmed
+/// draft for this ordinal takes precedence. Otherwise use the last measured
+/// series of this same exercise, preserving zero and intentional blanks.
+/// Merely showing this preview does not create or modify a history entry.
+PerformedSet previewStrengthSet(
+  Exercise exercise, {
+  required int ordinal,
+  required Iterable<PerformedSet> completedSets,
+  PerformedSet? draft,
+}) {
+  if (exercise.isTimed || ordinal < 1) {
+    throw ArgumentError('Expected a pending strength series.');
+  }
+  if (draft != null &&
+      draft.exerciseId == exercise.id &&
+      draft.ordinal == ordinal &&
+      !draft.timed) {
+    return draft;
+  }
+  PerformedSet? previous;
+  for (final set in completedSets) {
+    if (set.exerciseId != exercise.id ||
+        set.timed ||
+        !set.measured ||
+        set.ordinal < 1 ||
+        set.ordinal >= ordinal ||
+        (set.weight == null && set.reps == null)) {
+      continue;
+    }
+    if (previous == null || set.ordinal > previous.ordinal) previous = set;
+  }
+  return PerformedSet(
+    exerciseId: exercise.id,
+    name: exercise.name,
+    focus: exercise.focus,
+    ordinal: ordinal,
+    timed: false,
+    measured: true,
+    weight: previous != null
+        ? previous.weight
+        : exercise.weight.isFinite && exercise.weight >= 0
+        ? exercise.weight
+        : null,
+    reps: previous != null
+        ? previous.reps
+        : exercise.reps >= 0
+        ? exercise.reps
+        : null,
+  );
+}
+
 int? measuredTimedSeconds({
   required DateTime? deadline,
   required DateTime completedAt,

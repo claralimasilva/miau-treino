@@ -4407,24 +4407,12 @@ class _SessionScreenState extends State<_SessionScreen>
 
   // A tap on the visible strength values edits the next set only. No
   // measurement is persisted until the user explicitly completes that set.
-  PerformedSet _visibleStrengthSet(Exercise exercise) {
-    final draft = _setDrafts[exercise.id];
-    if (draft != null && draft.ordinal == _done + 1 && !draft.timed) {
-      return draft;
-    }
-    return PerformedSet(
-      exerciseId: exercise.id,
-      name: exercise.name,
-      focus: exercise.focus,
-      ordinal: _done + 1,
-      timed: false,
-      measured: true,
-      weight: exercise.weight.isFinite && exercise.weight >= 0
-          ? exercise.weight
-          : null,
-      reps: exercise.reps >= 0 ? exercise.reps : null,
-    );
-  }
+  PerformedSet _visibleStrengthSet(Exercise exercise) => previewStrengthSet(
+    exercise,
+    ordinal: _done + 1,
+    completedSets: _performedSets,
+    draft: _setDrafts[exercise.id],
+  );
 
   String _strengthSummary(Exercise exercise) {
     if (_restingOnCurrent || _done >= exercise.completionCount) {
@@ -4456,7 +4444,9 @@ class _SessionScreenState extends State<_SessionScreen>
       context,
       exercise: exercise,
       ordinal: ordinal,
-      draft: _setDrafts[exercise.id],
+      draft: exercise.isTimed
+          ? _setDrafts[exercise.id]
+          : _visibleStrengthSet(exercise),
       suggestion: exercise.isTimed
           ? null
           : latestMeasuredLoad(
