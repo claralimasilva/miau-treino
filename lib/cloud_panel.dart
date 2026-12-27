@@ -10,6 +10,7 @@ import 'package:intl/intl.dart';
 import 'cloud_client.dart';
 import 'cloud_auto.dart';
 import 'cloud_payload.dart';
+import 'data_backup.dart';
 import 'cloud_v1_import.dart';
 import 'training_store.dart';
 import 'google_mark.dart';
@@ -584,6 +585,11 @@ class _CloudPanelState extends State<CloudPanel> {
       CloudMap next = local;
       if (restoreOnly) {
         if (remote == null) throw const CloudFailure('Não há backup na nuvem.');
+        if (!preservesLocalActualSets(local, remote.payload)) {
+          throw const CloudFailure(
+            'O backup da nuvem não contém todas as séries reais deste aparelho. Use Sincronizar agora para mesclar os dados.',
+          );
+        }
         if (!await _confirm(
           'Restaurar backup?',
           'Substituir os dados locais pela cópia na nuvem?',
@@ -675,7 +681,11 @@ class _CloudPanelState extends State<CloudPanel> {
         );
       }
       if (mounted && !cloudDataEqual(local, next)) await widget.onRestored();
-      _message = restoreOnly ? 'Backup restaurado.' : 'Dados sincronizados.';
+      _message = next['version'] == 2
+          ? '${restoreOnly ? 'Backup restaurado.' : 'Dados sincronizados.'} Atualize o GymCats nos outros aparelhos para preservar as séries reais.'
+          : restoreOnly
+          ? 'Backup restaurado.'
+          : 'Dados sincronizados.';
     } finally {
       widget.store.cloudApplying = false;
     }
@@ -775,6 +785,16 @@ class _CloudPanelState extends State<CloudPanel> {
       trailing: widget.compact ? const SettingsChevron.expand() : null,
       children: [
         Padding(padding: const EdgeInsets.all(12), child: Text(_message)),
+        if (!_fixtureMode &&
+            !widget.authOnly &&
+            TrainingBackup.requiresV2Metrics(widget.store.data))
+          const ListTile(
+            leading: Icon(Icons.info_outline),
+            title: Text('Backup com séries reais'),
+            subtitle: Text(
+              'Atualize o GymCats no celular e no navegador antes de sincronizar. Mantenha também uma cópia em arquivo.',
+            ),
+          ),
         if (!_fixtureMode && !widget.authOnly && _lastSync != null)
           ListTile(
             title: const Text('Última sincronização'),

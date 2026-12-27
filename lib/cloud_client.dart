@@ -915,7 +915,24 @@ class MiauCloud {
         'O backup mudou em outro dispositivo. Nenhum dado foi sobrescrito.',
       );
     }
-    return (rows.single as Map)['revision'] as int;
+    final row = rows.single as Map;
+    final revision = row['revision'] as int;
+    if (payload['version'] == 2) {
+      // PostgREST returns the committed row (Prefer: return=representation).
+      // Do not report a V2 upload as confirmed if actual series are absent.
+      final returned = row['payload'];
+      if (row['user_id'] != owner ||
+          row['app_id'] != cloudApp ||
+          revision <= 0 ||
+          (expectedRevision != null && revision <= expectedRevision) ||
+          returned is! Map ||
+          !cloudEqual(payload, returned)) {
+        throw const CloudFailure(
+          'Não foi possível confirmar o backup completo. Os dados locais foram mantidos.',
+        );
+      }
+    }
+    return revision;
   }
 
   Future<void> deleteAccount(String password) async {

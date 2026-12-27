@@ -80,6 +80,37 @@ String recordIdentity(CloudMap row) => row['id'] is String
     ? jsonEncode(['id', row['id']])
     : jsonEncode(['legacy', row['workoutId'] ?? row['name'], row['date']]);
 
+bool _actualSetValues(Object? raw) =>
+    raw is List &&
+    raw.whereType<Map>().any(
+      (set) => set['measured'] == true || set['reps'] == 0 || set['seconds'] == 0,
+    );
+
+bool _actualHistoryRow(Object? row) =>
+    row is Map && _actualSetValues(row['performedSets']);
+
+/// A direct cloud restore must never discard already recorded actual values.
+/// The merge UI can instead reconcile conflicts explicitly.
+bool preservesLocalActualSets(CloudMap local, CloudMap incoming) {
+  validateTrainingCloud(local);
+  validateTrainingCloud(incoming);
+  final rows = (local['data'] as Map)['history'] as List;
+  final next = {
+    for (final row in ((incoming['data'] as Map)['history'] as List))
+      recordIdentity(CloudMap.from(row as Map)): row,
+  };
+  for (final row in rows.whereType<Map>()) {
+    if (!_actualHistoryRow(row)) continue;
+    final match = next[recordIdentity(CloudMap.from(row))];
+    if (match is! Map ||
+        !cloudEqual(row['performedSets'], match['performedSets']) ||
+        (row['id'] is! String && !cloudEqual(row, match))) {
+      return false;
+    }
+  }
+  return true;
+}
+
 class TrainingMerge {
   TrainingMerge(this.local, this.remote, {this.base});
   final CloudMap local;
@@ -87,6 +118,11 @@ class TrainingMerge {
   final CloudMap? base;
 
   final conflicts = <String>[];
+
+  bool get _hasV2Envelope =>
+      local['version'] == 2 ||
+      remote['version'] == 2 ||
+      base?['version'] == 2;
 
   CloudMap resolve(Set<String> useRemote) {
     conflicts.clear();
@@ -112,6 +148,55 @@ class TrainingMerge {
     Set<String> useRemote,
   ) {
     if (cloudEqual(l, r)) return l;
+    // An ancestor-level equality shortcut can otherwise accept a legacy
+    // snapshot wholesale and discard measured series before reaching them.
+    if (_hasV2Envelope) {
+      if (path == '/data' && l is Map && r is Map) {
+        return _mergeMap(
+          path,
+          CloudMap.from(l),
+          CloudMap.from(r),
+          b == null ? null : CloudMap.from(b as Map),
+          useRemote,
+        );
+      }
+      if (path == '/data/history' && l is List && r is List) {
+        return _mergeRows(path, l, r, b as List?, useRemote);
+      }
+      final historyRow =
+          path.startsWith('/data/history/') &&
+          !path.substring('/data/history/'.length).contains('/');
+      if (historyRow && (_actualHistoryRow(l) || _actualHistoryRow(r))) {
+        if (l is Map && r is Map) {
+          // Only a stable record ID justifies combining measurements with
+          // other fields. The legacy date/name identity is not proof.
+          if (l['id'] is String && l['id'] == r['id']) {
+            return _mergeMap(
+              path,
+              CloudMap.from(l),
+              CloudMap.from(r),
+              b == null ? null : CloudMap.from(b as Map),
+              useRemote,
+            );
+          }
+          conflicts.add(path);
+          return useRemote.contains(path) ? r : l;
+        }
+        if (r == null &&
+            _actualHistoryRow(l) &&
+            remote['version'] == 1 &&
+            b != null) {
+          conflicts.add(path);
+          return useRemote.contains(path) ? r : l;
+        }
+      }
+      if (path.endsWith('/performedSets')) {
+        final leftActual = _actualSetValues(l);
+        final rightActual = _actualSetValues(r);
+        if (leftActual && !rightActual) return l;
+        if (rightActual && !leftActual) return r;
+      }
+    }
     if ((path == '/workoutReminder' ||
             path.endsWith('/performedSets') ||
             path.endsWith('/weeklyPlan')) &&
