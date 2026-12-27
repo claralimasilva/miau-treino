@@ -209,11 +209,12 @@ def restore(target,file):
 
 def check_fenced_raw(target,rev):
     for role in ("authenticated","service_role"):
-        try:
-            response=raw(target,"DELETE",path(rev),role=role)
-        except (OSError,http.client.HTTPException):
-            continue
-        assert response[0]>=400, "direct API write accepted after fence"
+        for method,body in (("PATCH",{"payload":payload(1)}),("DELETE",None)):
+            try:
+                response=raw(target,method,path(rev),body,role=role)
+            except (OSError,http.client.HTTPException):
+                continue
+            assert response[0]>=400, f"direct API {method} accepted after fence"
     for role in LOGIN_ROLES:
         assert psql(target,"select 1",user=role,check=False).returncode!=0
 
@@ -323,10 +324,18 @@ def main():
         assert current_revision_sql("origin")==last
         check_fenced_raw("origin",last)
         stop_rest("origin")
-        try: enter("origin",epoch,"DELETE",path(last),role="service_role")
-        except Fenced: pass
-        else: raise AssertionError("old gateway accepted service DELETE")
+        for role in ("authenticated","service_role"):
+            for method,body in (("PATCH",{"payload":payload(1)}),("DELETE",None)):
+                try: enter("origin",epoch,method,path(last),body,role=role)
+                except Fenced: pass
+                else: raise AssertionError(f"old gateway accepted {role} {method} on origin")
         restore("restore",work/"old.dump")
+        assert sql("restore","select count(*) from pg_roles where rolname in "
+                   "('authenticator','fixture_db_writer','fixture_service_writer') and rolcanlogin")=="0", \
+            "pg_restore reopened login on fenced writer role"
+        for role in LOGIN_ROLES:
+            assert psql("restore","select 1",user=role,check=False).returncode!=0, \
+                f"pg_restore reopened DB access for {role}"
         fence_db("restore")
         assert current_revision_sql("restore")==old
         # Ledger remains independent of restored database; sacrifice failed block.
@@ -354,6 +363,11 @@ def main():
         check_fenced_raw("origin",last)
         restored=current("restore")
         assert lo<=restored["revision"]<=hi and restored["payload"]==payload()
+        for role in ("authenticated","service_role"):
+            for method,body in (("PATCH",{"payload":payload(1)}),("DELETE",None)):
+                try: enter("restore",epoch,method,path(restored["revision"]),body,role=role)
+                except Fenced: pass
+                else: raise AssertionError(f"old gateway accepted {role} {method} on restore")
         for stale in (old,aborted,after,newer,last,bad_lo,bad_hi):
             for role in ("authenticated","service_role"):
                 assert enter("restore",next_epoch,"PATCH",path(stale),{"payload":payload(1)},role)==(200,[])
