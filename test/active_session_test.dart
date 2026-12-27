@@ -107,93 +107,96 @@ void main() {
     expect(edited.exercises.any((exercise) => exercise.id == 'c'), isFalse);
   });
 
-  test('next strength set uses latest confirmed values of this exercise only', () {
-    const exercise = Exercise(
-      id: 'a',
-      name: 'Treino',
-      focus: 'Braços',
-      weight: 20,
-      reps: 10,
-      sets: 4,
-    );
-    PerformedSet set(
-      int ordinal, {
-      String id = 'a',
-      double? weight,
-      int? reps,
-      bool measured = true,
-      bool timed = false,
-    }) => PerformedSet(
-      exerciseId: id,
-      name: 'Treino',
-      focus: 'Braços',
-      ordinal: ordinal,
-      timed: timed,
-      measured: measured,
-      weight: weight,
-      reps: reps,
-      seconds: timed ? 20 : null,
-    );
-    final first = set(1, weight: 21, reps: 11);
-    final measuredZero = set(3, weight: 0);
-    final completed = [
-      measuredZero,
-      set(2, weight: 20, reps: 10, measured: false),
-      first,
-      set(3, id: 'b', weight: 35, reps: 20),
-      set(3, timed: true),
-      set(4, weight: 99, reps: 99),
-    ];
-    final before = completed.map((value) => value.toJson()).toList();
-    final planned = previewStrengthSet(
-      exercise,
-      ordinal: 1,
-      completedSets: completed,
-    );
-    expect((planned.weight, planned.reps), (20, 10));
-    final second = previewStrengthSet(
-      exercise,
-      ordinal: 2,
-      completedSets: completed,
-    );
-    expect((second.weight, second.reps, second.ordinal), (21, 11, 2));
-    final third = previewStrengthSet(
-      exercise,
-      ordinal: 3,
-      completedSets: completed,
-    );
-    expect((third.weight, third.reps), (21, 11));
-    final fourth = previewStrengthSet(
-      exercise,
-      ordinal: 4,
-      completedSets: completed,
-    );
-    expect(fourth.weight, 0);
-    expect(fourth.reps, isNull);
-    final draft = set(4, weight: 21.5, reps: 0);
-    expect(
-      previewStrengthSet(
+  test(
+    'next strength set uses latest confirmed values of this exercise only',
+    () {
+      const exercise = Exercise(
+        id: 'a',
+        name: 'Treino',
+        focus: 'Braços',
+        weight: 20,
+        reps: 10,
+        sets: 4,
+      );
+      PerformedSet set(
+        int ordinal, {
+        String id = 'a',
+        double? weight,
+        int? reps,
+        bool measured = true,
+        bool timed = false,
+      }) => PerformedSet(
+        exerciseId: id,
+        name: 'Treino',
+        focus: 'Braços',
+        ordinal: ordinal,
+        timed: timed,
+        measured: measured,
+        weight: weight,
+        reps: reps,
+        seconds: timed ? 20 : null,
+      );
+      final first = set(1, weight: 21, reps: 11);
+      final measuredZero = set(3, weight: 0);
+      final completed = [
+        measuredZero,
+        set(2, weight: 20, reps: 10, measured: false),
+        first,
+        set(3, id: 'b', weight: 35, reps: 20),
+        set(3, timed: true),
+        set(4, weight: 99, reps: 99),
+      ];
+      final before = completed.map((value) => value.toJson()).toList();
+      final planned = previewStrengthSet(
+        exercise,
+        ordinal: 1,
+        completedSets: completed,
+      );
+      expect((planned.weight, planned.reps), (20, 10));
+      final second = previewStrengthSet(
+        exercise,
+        ordinal: 2,
+        completedSets: completed,
+      );
+      expect((second.weight, second.reps, second.ordinal), (21, 11, 2));
+      final third = previewStrengthSet(
+        exercise,
+        ordinal: 3,
+        completedSets: completed,
+      );
+      expect((third.weight, third.reps), (21, 11));
+      final fourth = previewStrengthSet(
         exercise,
         ordinal: 4,
         completedSets: completed,
-        draft: draft,
-      ),
-      same(draft),
-    );
-    final intentionallyBlank = set(4);
-    expect(
-      previewStrengthSet(
-        exercise,
-        ordinal: 4,
-        completedSets: completed,
-        draft: intentionallyBlank,
-      ),
-      same(intentionallyBlank),
-    );
-    expect(completed.map((value) => value.toJson()).toList(), before);
-    expect(exercise.weight, 20);
-    expect(exercise.reps, 10);
-  });
+      );
+      expect(fourth.weight, 0);
+      expect(fourth.reps, isNull);
+      final draft = set(4, weight: 21.5, reps: 0);
+      expect(
+        previewStrengthSet(
+          exercise,
+          ordinal: 4,
+          completedSets: completed,
+          draft: draft,
+        ),
+        same(draft),
+      );
+      final intentionallyBlank = set(4);
+      expect(
+        previewStrengthSet(
+          exercise,
+          ordinal: 4,
+          completedSets: completed,
+          draft: intentionallyBlank,
+        ),
+        same(intentionallyBlank),
+      );
+      expect(completed.map((value) => value.toJson()).toList(), before);
+      expect(exercise.weight, 20);
+      expect(exercise.reps, 10);
+    },
+  );
 
   test('performed sets and weekly plan survive session recovery', () {
     final session = ActiveSession(

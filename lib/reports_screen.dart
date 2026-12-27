@@ -35,10 +35,8 @@ class _PerformedReportSession {
   final WorkoutRecord record;
   final Object key;
   final exercises = <String, List<PerformedSet>>{};
-  int get setCount => exercises.values.fold(
-    0,
-    (count, sets) => count + sets.length,
-  );
+  int get setCount =>
+      exercises.values.fold(0, (count, sets) => count + sets.length);
 }
 
 class _ReportsScreenState extends State<ReportsScreen>
@@ -119,9 +117,8 @@ class _ReportsScreenState extends State<ReportsScreen>
         );
         _cachedReport = null;
       });
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Falta removida.')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Falta removida.')));
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -235,7 +232,11 @@ class _ReportsScreenState extends State<ReportsScreen>
           if (expanded)
             for (final exercise in session.exercises.entries) ...[
               const Divider(height: 1),
-              _performedExerciseDrawer(session.key, exercise.key, exercise.value),
+              _performedExerciseDrawer(
+                session.key,
+                exercise.key,
+                exercise.value,
+              ),
             ],
         ],
       ),
@@ -253,13 +254,19 @@ class _ReportsScreenState extends State<ReportsScreen>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ListTile(
-          key: ValueKey<Object>(('report-set-exercise', sessionKey, exerciseId)),
+          key: ValueKey<Object>((
+            'report-set-exercise',
+            sessionKey,
+            exerciseId,
+          )),
           contentPadding: const EdgeInsets.symmetric(horizontal: 24),
           title: Text(sets.last.name),
           subtitle: Text('${sets.length} séries'),
           trailing: Icon(
             expanded ? Icons.expand_less : Icons.expand_more,
-            semanticLabel: expanded ? 'Recolher exercício' : 'Expandir exercício',
+            semanticLabel: expanded
+                ? 'Recolher exercício'
+                : 'Expandir exercício',
           ),
           onTap: () => setState(() {
             if (expanded) {
@@ -458,9 +465,8 @@ class _ReportsScreenState extends State<ReportsScreen>
               ] else ...[
                 LayoutBuilder(
                   builder: (context, constraints) {
-                    final minimumCardWidth = MediaQuery.textScalerOf(
-                      context,
-                    ).scale(160);
+                    final minimumCardWidth = MediaQuery.textScalerOf(context)
+                        .scale(160);
                     final cardWidth =
                         constraints.maxWidth < minimumCardWidth * 2 + 10
                         ? constraints.maxWidth
@@ -595,9 +601,8 @@ class _ReportsScreenState extends State<ReportsScreen>
                 _performedSessionCard(session),
               if (sets.length > visibleSetCount)
                 OutlinedButton(
-                  onPressed: () => setState(
-                    () => _visibleSets = visibleSetCount + 40,
-                  ),
+                  onPressed: () =>
+                      setState(() => _visibleSets = visibleSetCount + 40),
                   child: Text(
                     'Ver mais séries (${sets.length - visibleSetCount})',
                   ),
