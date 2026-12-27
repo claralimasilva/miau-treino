@@ -65,9 +65,14 @@ void main() {
     expect(deletion.conflicts, hasLength(1));
     final choice = deletion.conflicts.single;
     final keepRemote = deletion.resolve({choice});
-    expect(validateTrainingCloud(keepRemote).data.history.single.id, 'measured');
     expect(
-      validateTrainingCloud(keepRemote).data.history.single.performedSets!.single.reps,
+      validateTrainingCloud(keepRemote).data.history.single.id,
+      'measured',
+    );
+    expect(
+      validateTrainingCloud(
+        keepRemote,
+      ).data.history.single.performedSets!.single.reps,
       0,
     );
     expect(next['version'], 2);
@@ -78,93 +83,89 @@ void main() {
     expect(preserveCloudVersion(base, remote: remote)['version'], 1);
   });
 
-  test('legacy overwrite cannot silently strip actual sets on a new client', () async {
-    SharedPreferences.setMockInitialValues({});
-    final store = TrainingStore();
-    addTearDown(store.dispose);
-    await store.load();
-    await store.addRecord(
-      WorkoutRecord(
-        id: 'actual',
-        name: 'Treino A',
-        date: DateTime(2026, 12, 24),
-        minutes: 10,
-        performedSets: const [
-          PerformedSet(
-            exerciseId: 'a1',
-            name: 'Agachamento',
-            focus: '',
-            ordinal: 1,
-            timed: false,
-            measured: true,
-            weight: 10.5,
-            reps: 0,
-          ),
-        ],
-      ),
-    );
-    final base = await trainingCloudPayload(store);
-    CloudMap clone(CloudMap source) =>
-        jsonDecode(jsonEncode(source)) as CloudMap;
-    final remote = clone(base);
-    remote['version'] = 1;
-    remote['data']['history'][0].remove('performedSets');
-    remote['data']['history'][0]['minutes'] = 12;
-    final local = clone(base);
-    final merged = TrainingMerge(local, remote, base: base);
-    final next = merged.resolve({});
-    expect(merged.conflicts, isEmpty);
-    final record = validateTrainingCloud(next).data.history.single;
-    expect(next['version'], 2);
-    expect(record.minutes, 12);
-    expect(record.performedSets!.single.measured, isTrue);
-    expect(record.performedSets!.single.reps, 0);
-    expect(record.performedSets!.single.weight, 10.5);
-    expect(preservesLocalActualSets(local, remote), isFalse);
-    expect(preservesLocalActualSets(local, next), isTrue);
+  test(
+    'legacy overwrite cannot silently strip actual sets on a new client',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final store = TrainingStore();
+      addTearDown(store.dispose);
+      await store.load();
+      await store.addRecord(
+        WorkoutRecord(
+          id: 'actual',
+          name: 'Treino A',
+          date: DateTime(2026, 12, 24),
+          minutes: 10,
+          performedSets: const [
+            PerformedSet(
+              exerciseId: 'a1',
+              name: 'Agachamento',
+              focus: '',
+              ordinal: 1,
+              timed: false,
+              measured: true,
+              weight: 10.5,
+              reps: 0,
+            ),
+          ],
+        ),
+      );
+      final base = await trainingCloudPayload(store);
+      CloudMap clone(CloudMap source) =>
+          jsonDecode(jsonEncode(source)) as CloudMap;
+      final remote = clone(base);
+      remote['version'] = 1;
+      remote['data']['history'][0].remove('performedSets');
+      remote['data']['history'][0]['minutes'] = 12;
+      final local = clone(base);
+      final merged = TrainingMerge(local, remote, base: base);
+      final next = merged.resolve({});
+      expect(merged.conflicts, isEmpty);
+      final record = validateTrainingCloud(next).data.history.single;
+      expect(next['version'], 2);
+      expect(record.minutes, 12);
+      expect(record.performedSets!.single.measured, isTrue);
+      expect(record.performedSets!.single.reps, 0);
+      expect(record.performedSets!.single.weight, 10.5);
+      expect(preservesLocalActualSets(local, remote), isFalse);
+      expect(preservesLocalActualSets(local, next), isTrue);
 
-    final deleted = clone(remote);
-    deleted['data']['history'] = [];
-    final deletion = TrainingMerge(local, deleted, base: base);
-    final kept = deletion.resolve({});
-    expect(deletion.conflicts, hasLength(1));
-    expect(validateTrainingCloud(kept).data.history.single.id, 'actual');
-    expect(preservesLocalActualSets(local, deleted), isFalse);
+      final deleted = clone(remote);
+      deleted['data']['history'] = [];
+      final deletion = TrainingMerge(local, deleted, base: base);
+      final kept = deletion.resolve({});
+      expect(deletion.conflicts, hasLength(1));
+      expect(validateTrainingCloud(kept).data.history.single.id, 'actual');
+      expect(preservesLocalActualSets(local, deleted), isFalse);
 
-    // A legacy device may also be the local side when reopening the app
-    // against an existing V2 snapshot. Do not erase a known actual field.
-    final remoteV2 = clone(base);
-    final legacyLocal = clone(remote);
-    final reversed = TrainingMerge(legacyLocal, remoteV2, base: base);
-    expect(
-      validateTrainingCloud(reversed.resolve({}))
-          .data
-          .history
-          .single
-          .performedSets!
-          .single
-          .reps,
-      0,
-    );
-    expect(reversed.conflicts, isEmpty);
+      // A legacy device may also be the local side when reopening the app
+      // against an existing V2 snapshot. Do not erase a known actual field.
+      final remoteV2 = clone(base);
+      final legacyLocal = clone(remote);
+      final reversed = TrainingMerge(legacyLocal, remoteV2, base: base);
+      expect(
+        validateTrainingCloud(
+          reversed.resolve({}),
+        ).data.history.single.performedSets!.single.reps,
+        0,
+      );
+      expect(reversed.conflicts, isEmpty);
 
-    // A date/name fallback without an immutable record ID is not sufficient
-    // evidence to attach actual sets to a changed record.
-    final unlinked = clone(base);
-    unlinked['data']['history'][0].remove('id');
-    final ambiguous = clone(unlinked);
-    ambiguous['version'] = 1;
-    ambiguous['data']['history'][0].remove('performedSets');
-    ambiguous['data']['history'][0]['minutes'] = 12;
-    final uncertain = TrainingMerge(unlinked, ambiguous, base: unlinked);
-    final resolution = uncertain.resolve({});
-    expect(uncertain.conflicts, hasLength(1));
-    expect(
-      validateTrainingCloud(resolution).data.history.single.minutes,
-      10,
-    );
-    expect(preservesLocalActualSets(unlinked, ambiguous), isFalse);
-  });
+      // A date/name fallback without an immutable record ID is not sufficient
+      // evidence to attach actual sets to a changed record.
+      final unlinked = clone(base);
+      unlinked['data']['history'][0].remove('id');
+      final ambiguous = clone(unlinked);
+      ambiguous['version'] = 1;
+      ambiguous['data']['history'][0].remove('performedSets');
+      ambiguous['data']['history'][0]['minutes'] = 12;
+      final uncertain = TrainingMerge(unlinked, ambiguous, base: unlinked);
+      final resolution = uncertain.resolve({});
+      expect(uncertain.conflicts, hasLength(1));
+      expect(validateTrainingCloud(resolution).data.history.single.minutes, 10);
+      expect(preservesLocalActualSets(unlinked, ambiguous), isFalse);
+    },
+  );
 
   test(
     'cloud rejects live session drafts and V1 disguised as measured data',

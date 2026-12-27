@@ -83,7 +83,8 @@ String recordIdentity(CloudMap row) => row['id'] is String
 bool _actualSetValues(Object? raw) =>
     raw is List &&
     raw.whereType<Map>().any(
-      (set) => set['measured'] == true || set['reps'] == 0 || set['seconds'] == 0,
+      (set) =>
+          set['measured'] == true || set['reps'] == 0 || set['seconds'] == 0,
     );
 
 bool _actualHistoryRow(Object? row) =>
@@ -120,9 +121,7 @@ class TrainingMerge {
   final conflicts = <String>[];
 
   bool get _hasV2Envelope =>
-      local['version'] == 2 ||
-      remote['version'] == 2 ||
-      base?['version'] == 2;
+      local['version'] == 2 || remote['version'] == 2 || base?['version'] == 2;
 
   CloudMap resolve(Set<String> useRemote) {
     conflicts.clear();
@@ -183,12 +182,8 @@ class TrainingMerge {
           return useRemote.contains(path) ? r : l;
         }
         if (b != null &&
-            ((r == null &&
-                    _actualHistoryRow(l) &&
-                    remote['version'] == 1) ||
-                (l == null &&
-                    _actualHistoryRow(r) &&
-                    local['version'] == 1))) {
+            ((r == null && _actualHistoryRow(l) && remote['version'] == 1) ||
+                (l == null && _actualHistoryRow(r) && local['version'] == 1))) {
           // A legacy envelope on either side cannot prove that an actual
           // history record was deliberately deleted. Require a choice.
           conflicts.add(path);
