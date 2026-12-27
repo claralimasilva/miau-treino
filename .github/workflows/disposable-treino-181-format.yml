@@ -1,0 +1,132 @@
+name: Treino 181 disposable format
+
+on:
+  push:
+    branches: [qa/treino-181-format-20261227-fix]
+
+permissions:
+  contents: read
+
+jobs:
+  format:
+    if: github.repository == 'claralimasilva/miau-treino' && github.event.repository.id == 1489238750 && github.ref == 'refs/heads/qa/treino-181-format-20261227-fix'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify isolated input
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '772fa97631436935f802c0f3f0437af86758156a'
+          test "$(git rev-parse 'HEAD^^{tree}')" = 'acb9442bf4890e32a3bd2a82566981cfd8a194cb'
+          test "$(git rev-parse 'HEAD^:lib/cloud_payload.dart')" = 'e4b37260850521e4029ff1dd5c9e0139d89910db'
+          test "$(git rev-parse 'HEAD^:lib/cloud_panel.dart')" = 'b649bbe72ac4df0f3e3ee2e6daa8e67e3acdd5d9'
+          test "$(git rev-parse 'HEAD^:lib/cloud_client.dart')" = 'c42b0213fc08e63c7c25ff9a835d2e85c667249b'
+          test "$(git rev-parse 'HEAD^:test/cloud_merge_test.dart')" = 'fab0d8ac53a0cf53f07c39d210e4aef2b6493120'
+          test "$(git rev-parse 'HEAD^:test/cloud_client_test.dart')" = '0e86f760e2af5e7b4a2046f22e4aadbc29580a59'
+          test "$(git rev-parse 'HEAD^:pubspec.yaml')" = 'ebdbbb87857d26424e9f0a93e6c38aef876b95dd'
+          test "$(git rev-parse 'HEAD^:pubspec.lock')" = 'adec26672446987d6f341840424819d68d1c8c16'
+          test "$(git diff-tree --no-commit-id --name-only -r HEAD^ HEAD)" = '.github/workflows/disposable-treino-181-format.yml'
+          test -z "$(git status --porcelain --untracked-files=all)"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          cache: false
+      - name: Resolve the locked package language versions
+        run: flutter pub get --enforce-lockfile
+      - name: Verify and discard only Flutter analyzer scaffold migration
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse 'HEAD:analysis_options.yaml')" = '33bf29e79864bb43217e8466f4d43cb518833653'
+          python3 - <<'PY'
+          import pathlib
+          import re
+          import subprocess
+          status = subprocess.check_output(['git', 'status', '--porcelain=v1', '-z', '--untracked-files=all'])
+          if status == b'':
+              raise SystemExit(0)
+          if status != b' M analysis_options.yaml\0':
+              raise SystemExit('Unexpected post-pub-get working tree change')
+          # Flutter 3.50.3 AnalysisOptionsMigration appends exclusions for
+          # present platform scaffolds. Do not accept arbitrary YAML edits.
+          before = subprocess.check_output(['git', 'show', 'HEAD:analysis_options.yaml']).decode().splitlines(keepends=True)
+          after = pathlib.Path('analysis_options.yaml').read_text().splitlines(keepends=True)
+          index = before.index('    - android/**\n') + 1
+          head, tail = before[:index], before[index:]
+          if after[:index] != head or after[-len(tail):] != tail:
+              raise SystemExit('Unexpected analyzer migration structure')
+          additions = after[index:len(after)-len(tail)]
+          allowed = {'ios/**', 'web/**', 'windows/**', 'macos/**', 'linux/**'}
+          seen = set()
+          for line in additions:
+              match = re.fullmatch(r"    - (['\"]?)([a-z]+/\*\*)\1\n", line)
+              if not match:
+                  raise SystemExit('Unexpected analyzer exclusion syntax')
+              value = match.group(2)
+              if value not in allowed or value in seen or not pathlib.Path(value.split('/')[0]).is_dir():
+                  raise SystemExit('Unexpected analyzer exclusion')
+              seen.add(value)
+          if not seen:
+              raise SystemExit('Analyzer file changed without expected exclusions')
+          diff = subprocess.check_output(['git', 'diff', '--no-ext-diff', '--no-textconv', '--', 'analysis_options.yaml'])
+          if len(diff) > 2048:
+              raise SystemExit('Analyzer migration diff exceeds expected size')
+          print(diff.decode(), end='')
+          PY
+          git restore --source=HEAD -- analysis_options.yaml
+          test -z "$(git status --porcelain --untracked-files=all)"
+      - name: Produce a verified formatter-only patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "$(git status --porcelain --untracked-files=all)"
+          paths=(lib/cloud_payload.dart lib/cloud_panel.dart lib/cloud_client.dart test/cloud_merge_test.dart test/cloud_client_test.dart)
+          out="$RUNNER_TEMP/treino-181-format"
+          mkdir -p "$out"
+          {
+            printf 'input_commit=%s\n' "$(git rev-parse HEAD^)"
+            printf 'workflow_commit=%s\n' "$(git rev-parse HEAD)"
+            printf 'workflow_tree=%s\n' "$(git rev-parse HEAD^{tree})"
+            printf 'input_tree=%s\n' "$(git rev-parse 'HEAD^^{tree}')"
+            printf 'lock_blob=%s\n' "$(git rev-parse 'HEAD^:pubspec.lock')"
+            printf 'formatter='
+            dart --version 2>&1
+            for p in "${paths[@]}"; do
+              printf 'before %s %s\n' "$(git rev-parse "HEAD^:$p")" "$p"
+            done
+          } > "$out/metadata.txt"
+          flutter --version --machine > "$out/flutter-version.json"
+          python3 - "$out/flutter-version.json" <<'PY'
+          import json
+          import sys
+          with open(sys.argv[1], encoding='utf-8') as f:
+              version = json.load(f)
+          assert version['frameworkVersion'] == '3.50.3'
+          PY
+          dart format "${paths[@]}"
+          # Do not permit any unrelated tracked or nonignored file change.
+          python3 - <<'PY'
+          import subprocess
+          allowed = {b'lib/cloud_payload.dart', b'lib/cloud_panel.dart', b'lib/cloud_client.dart', b'test/cloud_merge_test.dart', b'test/cloud_client_test.dart'}
+          status = subprocess.check_output(['git', 'status', '--porcelain=v1', '-z', '--untracked-files=all'])
+          for entry in status.split(b'\0'):
+              if entry and (not entry.startswith(b' M ') or entry[3:] not in allowed):
+                  raise SystemExit(f'unexpected change: {entry!r}')
+          PY
+          git diff --check
+          dart format --output=none --set-exit-if-changed "${paths[@]}"
+          for p in "${paths[@]}"; do
+            printf 'after %s %s\n' "$(git hash-object -- "$p")" "$p" >> "$out/metadata.txt"
+          done
+          git diff --no-ext-diff --no-textconv --full-index --binary HEAD -- "${paths[@]}" > "$out/format.patch"
+          (cd "$out" && sha256sum metadata.txt flutter-version.json format.patch > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: treino-181-format-772fa976-fix
+          path: ${{ runner.temp }}/treino-181-format/
+          if-no-files-found: error
+          retention-days: 3
