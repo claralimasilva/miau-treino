@@ -117,8 +117,9 @@ class _ReportsScreenState extends State<ReportsScreen>
         );
         _cachedReport = null;
       });
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Falta removida.')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Falta removida.')));
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -465,8 +466,9 @@ class _ReportsScreenState extends State<ReportsScreen>
               ] else ...[
                 LayoutBuilder(
                   builder: (context, constraints) {
-                    final minimumCardWidth = MediaQuery.textScalerOf(context)
-                        .scale(160);
+                    final minimumCardWidth = MediaQuery.textScalerOf(
+                      context,
+                    ).scale(160);
                     final cardWidth =
                         constraints.maxWidth < minimumCardWidth * 2 + 10
                         ? constraints.maxWidth
