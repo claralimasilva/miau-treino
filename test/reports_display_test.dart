@@ -80,6 +80,154 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('séries agrupadas por sessão e exercício expandem independentemente', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final store = TrainingStore();
+    addTearDown(store.dispose);
+    PerformedSet strength(int ordinal, double weight, int reps) => PerformedSet(
+      exerciseId: 'same-exercise',
+      name: 'Exercício comum',
+      focus: 'Pernas',
+      ordinal: ordinal,
+      timed: false,
+      measured: true,
+      weight: weight,
+      reps: reps,
+    );
+    await withClock(Clock.fixed(DateTime(2026, 12, 26, 12)), () async {
+      await tester.runAsync(() async {
+        await initializeDateFormatting('pt_BR');
+        await store.load();
+        await store.addRecord(
+          WorkoutRecord(
+            id: 'old-session',
+            workoutId: 'same-workout',
+            name: 'Treino repetido',
+            date: DateTime(2026, 12, 24, 9),
+            minutes: 20,
+            performedSets: [strength(1, 10, 12)],
+          ),
+        );
+        await store.addRecord(
+          WorkoutRecord(
+            id: 'new-session',
+            workoutId: 'same-workout',
+            name: 'Treino repetido',
+            date: DateTime(2026, 12, 26, 9),
+            minutes: 25,
+            performedSets: [
+              strength(2, 22, 8),
+              const PerformedSet(
+                exerciseId: 'timed-exercise',
+                name: 'Movimento por tempo',
+                focus: 'Cardio',
+                ordinal: 1,
+                timed: true,
+                measured: true,
+                seconds: 45,
+                speed: 5.5,
+              ),
+              strength(1, 21.5, 9),
+            ],
+          ),
+        );
+      });
+      final before = [
+        for (final record in store.data.history) record.toJson(),
+      ];
+      await tester.pumpWidget(MaterialApp(home: ReportsScreen(store: store)));
+      await tester.pumpAndSettle();
+
+      final oldSession = find.byKey(
+        const ValueKey<Object>(('report-set-session', 'old-session')),
+      );
+      final newSession = find.byKey(
+        const ValueKey<Object>(('report-set-session', 'new-session')),
+      );
+      final oldExercise = find.byKey(
+        const ValueKey<Object>(('report-set-exercise', 'old-session', 'same-exercise')),
+      );
+      final newExercise = find.byKey(
+        const ValueKey<Object>(('report-set-exercise', 'new-session', 'same-exercise')),
+      );
+      final timedExercise = find.byKey(
+        const ValueKey<Object>(('report-set-exercise', 'new-session', 'timed-exercise')),
+      );
+      Future<void> tap(Finder finder) async {
+        await tester.ensureVisible(finder);
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
+      await tester.scrollUntilVisible(newSession, 120);
+      expect(newSession, findsOneWidget);
+      expect(oldSession, findsOneWidget);
+      expect(find.text('26/12/2026 09:00 · Treino repetido'), findsOneWidget);
+      expect(find.text('24/12/2026 09:00 · Treino repetido'), findsOneWidget);
+      expect(oldExercise, findsNothing);
+      expect(newExercise, findsNothing);
+      expect(timedExercise, findsNothing);
+
+      await tap(newSession);
+      expect(newExercise, findsOneWidget);
+      expect(timedExercise, findsOneWidget);
+      expect(oldExercise, findsNothing);
+      expect(find.text('21,5 kg · 9 rep.'), findsNothing);
+      await tap(newExercise);
+      expect(find.text('21,5 kg · 9 rep.'), findsOneWidget);
+      expect(find.text('22 kg · 8 rep.'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('21,5 kg · 9 rep.')).dy,
+        lessThan(tester.getTopLeft(find.text('22 kg · 8 rep.')).dy),
+      );
+      expect(find.text('45 s · 5,5 km/h'), findsNothing);
+      await tap(timedExercise);
+      expect(find.text('45 s · 5,5 km/h'), findsOneWidget);
+      expect(find.text('21,5 kg · 9 rep.'), findsOneWidget);
+
+      await tap(oldSession);
+      expect(oldExercise, findsOneWidget);
+      expect(find.text('10 kg · 12 rep.'), findsNothing);
+      await tap(oldExercise);
+      expect(find.text('10 kg · 12 rep.'), findsOneWidget);
+      expect(find.text('21,5 kg · 9 rep.'), findsOneWidget);
+
+      // Closing one session must not touch other sessions or open drawers.
+      await tap(newSession);
+      expect(newExercise, findsNothing);
+      expect(timedExercise, findsNothing);
+      expect(find.text('10 kg · 12 rep.'), findsOneWidget);
+      await tap(newSession);
+      expect(find.text('21,5 kg · 9 rep.'), findsOneWidget);
+      expect(find.text('45 s · 5,5 km/h'), findsOneWidget);
+      await tap(oldExercise);
+      expect(find.text('10 kg · 12 rep.'), findsNothing);
+      expect(find.text('21,5 kg · 9 rep.'), findsOneWidget);
+
+      // The existing exercise filter still finds both sessions independently.
+      await tap(find.text('Todos os exercícios'));
+      await tap(find.text('Exercício comum · Treino repetido').last);
+      expect(newSession, findsOneWidget);
+      expect(oldSession, findsOneWidget);
+      expect(timedExercise, findsNothing);
+      expect(find.text('45 s · 5,5 km/h'), findsNothing);
+      await tap(oldExercise);
+      expect(find.text('10 kg · 12 rep.'), findsOneWidget);
+      expect(find.text('21,5 kg · 9 rep.'), findsOneWidget);
+      expect(
+        [for (final record in store.data.history) record.toJson()],
+        before,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   testWidgets('relatórios usam tema escuro e cabem com fonte ampliada', (
     tester,
   ) async {
