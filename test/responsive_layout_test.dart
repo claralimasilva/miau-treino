@@ -83,18 +83,27 @@ void main() {
     await tester.tap(find.byTooltip('Detalhes do treino'));
     await tester.pumpAndSettle();
 
-    final data = find.text('Dados da série');
+    final data = find.byKey(const ValueKey('session-strength-values'));
+    expect(
+      find.descendant(of: data, matching: find.text('10 kg · 12 rep.')),
+      findsOneWidget,
+    );
+    expect(find.text('10 kg · 12 rep.'), findsOneWidget);
+    expect(find.text('Dados da série'), findsNothing);
     await tester.ensureVisible(data);
     await tester.pumpAndSettle();
+    expect(data.hitTestable(), findsOneWidget);
     await tester.tap(data.hitTestable());
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsOneWidget);
+    final reps = find.widgetWithText(TextFormField, 'Repetições realizadas');
+    expect(tester.widget<TextFormField>(reps).controller!.text, '12');
+    await tester.enterText(reps, '0');
     final increase = find.byTooltip('Aumentar Repetições');
     await tester.ensureVisible(increase);
     await tester.pumpAndSettle();
     await tester.tap(increase.hitTestable());
     await tester.pump();
-    final reps = find.widgetWithText(TextFormField, 'Repetições realizadas');
     expect(tester.widget<TextFormField>(reps).controller!.text, '1');
     final decrease = find.byTooltip('Diminuir Repetições');
     await tester.ensureVisible(decrease);

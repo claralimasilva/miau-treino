@@ -262,11 +262,22 @@ void main() {
         await tester.tap(find.byTooltip('Próximo exercício'));
         await settleFrame();
         expect(find.text('Exercício seguinte'), findsOneWidget);
-        expect(find.textContaining('repetições'), findsOneWidget);
+        final strength = find.byKey(const ValueKey('session-strength-values'));
+        expect(strength, findsOneWidget);
+        expect(
+          find.descendant(of: strength, matching: find.text('0 kg · 12 rep.')),
+          findsOneWidget,
+        );
+        expect(find.text('0 kg · 12 rep.'), findsOneWidget);
+        expect(find.text('Dados da série'), findsNothing);
         expect(find.text('Série 1 de 3'), findsOneWidget);
         expect(illustration, findsOneWidget);
         expect(separator, findsOneWidget);
-        await tapOnCard('Dados da série');
+        await tester.ensureVisible(strength);
+        await settleFrame();
+        expect(strength.hitTestable(), findsOneWidget);
+        await tester.tap(strength.hitTestable());
+        await settleFrame();
         expect(find.byType(AlertDialog), findsOneWidget);
         expect(find.text('Dados da série 1'), findsOneWidget);
         expect(find.text('Repetições realizadas'), findsOneWidget);
