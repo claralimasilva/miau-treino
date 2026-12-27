@@ -21,7 +21,7 @@ A mescla percorre o histórico V2 mesmo quando um lado é igual à base.
 Para fichas de histórico com ID estável comum, séries reais prevalecem
 sobre dados antigos ausentes ou não medidos. Sem ID estável, uma divergência
 requer escolha, não associação automática por data/nome. A exclusão de
-registro medido por uma cópia remota V1 com base conhecida também exige
+registro medido por uma cópia V1 local ou remota com base conhecida também exige
 escolha, e o automático não resolve conflitos. Uma restauração direta
 da nuvem que removeria ou modificaria séries reais locais é recusada:
 usar Sincronizar agora para abrir a reconciliação. A cópia local V2 em

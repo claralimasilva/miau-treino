@@ -182,10 +182,15 @@ class TrainingMerge {
           conflicts.add(path);
           return useRemote.contains(path) ? r : l;
         }
-        if (r == null &&
-            _actualHistoryRow(l) &&
-            remote['version'] == 1 &&
-            b != null) {
+        if (b != null &&
+            ((r == null &&
+                    _actualHistoryRow(l) &&
+                    remote['version'] == 1) ||
+                (l == null &&
+                    _actualHistoryRow(r) &&
+                    local['version'] == 1))) {
+          // A legacy envelope on either side cannot prove that an actual
+          // history record was deliberately deleted. Require a choice.
           conflicts.add(path);
           return useRemote.contains(path) ? r : l;
         }

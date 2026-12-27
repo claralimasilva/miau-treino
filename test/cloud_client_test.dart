@@ -681,6 +681,61 @@ void main() {
     },
   );
 
+  test('automatic sync never assumes legacy deletion of an actual row', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = TrainingStore();
+    addTearDown(store.dispose);
+    await store.load();
+    final now = DateTime(2026, 12, 24);
+    await store.addRecord(
+      WorkoutRecord(
+        id: 'actual',
+        name: 'A',
+        date: now,
+        minutes: 5,
+        performedSets: const [
+          PerformedSet(
+            exerciseId: 'a1',
+            name: 'A',
+            focus: '',
+            ordinal: 1,
+            timed: false,
+            measured: true,
+            reps: 0,
+          ),
+        ],
+      ),
+    );
+    final base = await trainingCloudPayload(store);
+    await store.deleteRecord(store.data.history.single);
+    final local = await trainingCloudPayload(store);
+    expect(base['version'], 2);
+    expect(local['version'], 1);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(trainingAutoKey, true);
+    await prefs.setString(trainingOwnerKey, 'a');
+    await prefs.setString('miau_treino_cloud_base_a', jsonEncode(base));
+    final methods = <String>[];
+    final client = MockClient((request) async {
+      methods.add(request.method);
+      expect(request.method, 'GET');
+      return http.Response(
+        jsonEncode([
+          {'revision': 3, 'payload': base},
+        ]),
+        200,
+      );
+    });
+    addTearDown(client.close);
+    final cloud = MiauCloud(client, persistSession: false)
+      ..session = sessionFor('a');
+    await automaticTrainingSync(store, () => true, client: cloud, now: now);
+    expect(methods, ['GET']);
+    expect(cloudEqual(await trainingCloudPayload(store), local), isTrue);
+    expect(prefs.getString('miau_treino_cloud_base_a'), jsonEncode(base));
+    expect(prefs.getInt(trainingLastSyncKey), isNull);
+  });
+
   test('automatic sync never recreates a deleted cloud backup', () async {
     SharedPreferences.setMockInitialValues({});
     final store = TrainingStore();

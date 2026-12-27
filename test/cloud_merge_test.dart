@@ -59,7 +59,17 @@ void main() {
     withoutMetrics['version'] = 1;
     final deletion = TrainingMerge(withoutMetrics, merged, base: merged);
     final next = deletion.resolve({});
-    expect(deletion.conflicts, isEmpty);
+    // An absent row in a V1 envelope cannot prove intentional deletion.
+    // The manual conflict dialog may choose the local deletion explicitly;
+    // choosing the remote row preserves the actual values.
+    expect(deletion.conflicts, hasLength(1));
+    final choice = deletion.conflicts.single;
+    final keepRemote = deletion.resolve({choice});
+    expect(validateTrainingCloud(keepRemote).data.history.single.id, 'measured');
+    expect(
+      validateTrainingCloud(keepRemote).data.history.single.performedSets!.single.reps,
+      0,
+    );
     expect(next['version'], 2);
     expect(validateTrainingCloud(next).data.history, isEmpty);
     expect(cloudDataEqual(withoutMetrics, next), isTrue);
