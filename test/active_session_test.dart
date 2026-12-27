@@ -1126,6 +1126,9 @@ void main() {
         expect(find.text('Série 3 de 3'), findsOneWidget);
         expect(find.text('0 kg · 7 rep.'), findsOneWidget);
         expect(snapshot().setDrafts, isEmpty);
+        // Rest expiry starts the 650 ms anti-double-tap guard. Wait for it
+        // before performing a deliberate tap to complete the final set.
+        await tester.pump(const Duration(milliseconds: 700));
         await tap(find.text('Concluir treino'));
         await tap(find.text('Confirmar conclusão'));
         await tap(find.text('Salvar no histórico'));
