@@ -200,10 +200,7 @@ void main() {
       final headerWidth = tester
           .getSize(find.widgetWithText(ListTile, 'Membro'))
           .width;
-      final source = Size(
-        fixture.width.toDouble(),
-        fixture.height.toDouble(),
-      );
+      final source = Size(fixture.width.toDouble(), fixture.height.toDouble());
       final naturalHeight = size.width * source.height / source.width;
       final cap = size.width * 4 / 3;
       expect(size.width, closeTo(headerWidth, .1));
