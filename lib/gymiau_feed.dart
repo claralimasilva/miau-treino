@@ -817,10 +817,12 @@ class _FeedCardState extends State<_FeedCard> {
         );
       }
       if (!snapshot.hasData) {
-        return SizedBox(
-          height: photoCap ?? 160,
-          child: const Center(child: CircularProgressIndicator()),
-        );
+        return photoCap == null
+            ? const SizedBox(
+                height: 160,
+                child: Center(child: CircularProgressIndicator()),
+              )
+            : _photoLoading(context, photoCap);
       }
       final provider = ResizeImage.resizeIfNeeded(
         workout ? null : 1000,
@@ -955,6 +957,20 @@ class _FeedCardState extends State<_FeedCard> {
   }
 }
 
+// One quiet placeholder for both downloading and decoding. Its geometry and
+// appearance stay the same when the bytes arrive.
+Widget _photoLoading(BuildContext context, double height) => SizedBox(
+  width: double.infinity,
+  height: height,
+  child: ColoredBox(
+    color: Theme.of(context).colorScheme.surfaceContainerHighest,
+    child: const Semantics(
+      label: 'Carregando foto de treino',
+      child: Center(child: Icon(Icons.photo_outlined, size: 36)),
+    ),
+  ),
+);
+
 Widget _postImage(
   ImageProvider provider, {
   required bool workout,
@@ -976,13 +992,7 @@ Widget _postImage(
     if (frame == null) {
       // Without dimensions in the feed response, keep the capped frame until
       // the first decode. Cached images render immediately at their own ratio.
-      return photoCap == null
-          ? child
-          : SizedBox(
-              width: double.infinity,
-              height: photoCap,
-              child: const Center(child: CircularProgressIndicator()),
-            );
+      return photoCap == null ? child : _photoLoading(context, photoCap);
     }
     final image = onOpen == null
         ? child

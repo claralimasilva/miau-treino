@@ -91,6 +91,22 @@ void main() {
           200,
         ),
       );
+      final frame = find.descendant(
+        of: find.widgetWithText(Card, 'Foto 0'),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Semantics &&
+              widget.properties.label == 'Ampliar foto de treino',
+        ),
+      );
+      for (var attempt = 0; attempt < 100; attempt++) {
+        await tester.pump();
+        if (frame.evaluate().isNotEmpty) break;
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+      }
+      expect(frame, findsOneWidget);
       await tester.pumpAndSettle();
       expect(tester.getTopLeft(second).dy, nextOffset);
       expect(
@@ -245,6 +261,10 @@ void main() {
   testWidgets('paginação mantém as linhas em erro transitório e limpa em 403', (
     tester,
   ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 800);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
     var appendStatus = 500;
     final transport = MockClient((request) async {
       final endpoint = request.url.path;
@@ -288,7 +308,12 @@ void main() {
           widget is Scrollable && widget.axisDirection == AxisDirection.down,
     );
     final loadMore = find.text('Carregar mais');
-    await tester.scrollUntilVisible(loadMore, 460, scrollable: scroller);
+    await tester.scrollUntilVisible(
+      loadMore,
+      460,
+      scrollable: scroller,
+      maxScrolls: 100,
+    );
     await tester.ensureVisible(loadMore);
     await tester.tap(loadMore);
     await tester.pumpAndSettle();
