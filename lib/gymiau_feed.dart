@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
+import 'package:flutter/foundation.dart'
+    show SynchronousFuture, defaultTargetPlatform, kIsWeb;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
@@ -789,7 +790,7 @@ class _FeedCardState extends State<_FeedCard> {
     final key = (widget.group, path);
     final cached = gymiauFeedMedia.peek(api.cloud, user, key);
     _image = cached?.fresh == true
-        ? Future.value(cached!.value)
+        ? SynchronousFuture(cached!.value)
         : gymiauFeedMedia.read(
             api.cloud,
             user,
@@ -798,24 +799,27 @@ class _FeedCardState extends State<_FeedCard> {
           );
   }
 
-  Widget _media(bool workout) => FutureBuilder<Uint8List>(
+  Widget _media(bool workout, {double? photoCap}) => FutureBuilder<Uint8List>(
     future: _image,
     builder: (context, snapshot) {
       if (widget.api.cloud.userId != widget.user) {
         return const SizedBox.shrink();
       }
       if (snapshot.hasError) {
-        return Center(
-          child: TextButton(
-            onPressed: () => setState(_download),
-            child: const Text('Imagem indisponível. Tentar novamente'),
+        return SizedBox(
+          height: photoCap,
+          child: Center(
+            child: TextButton(
+              onPressed: () => setState(_download),
+              child: const Text('Imagem indisponível. Tentar novamente'),
+            ),
           ),
         );
       }
       if (!snapshot.hasData) {
-        return const SizedBox(
-          height: 160,
-          child: Center(child: CircularProgressIndicator()),
+        return SizedBox(
+          height: photoCap ?? 160,
+          child: const Center(child: CircularProgressIndicator()),
         );
       }
       final provider = ResizeImage.resizeIfNeeded(
@@ -825,10 +829,12 @@ class _FeedCardState extends State<_FeedCard> {
       );
       final label = workout ? 'Card de treino' : 'Foto de treino';
       return Center(
+        heightFactor: photoCap == null ? null : 1,
         child: _postImage(
           provider,
           workout: workout,
           label: label,
+          photoCap: photoCap,
           onOpen: () {
             final cloud = widget.api.cloud;
             final user = widget.user;
@@ -904,7 +910,19 @@ class _FeedCardState extends State<_FeedCard> {
               padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               child: Text('Card de treino informado pelo autor'),
             ),
-          if (widget.detail)
+          if (!workout)
+            LayoutBuilder(
+              builder: (context, constraints) {
+                // Photos fill the post. Respect the natural aspect ratio
+                // unless it is taller than 3:4, then crop only the excess.
+                final height = constraints.maxWidth * 4 / 3;
+                return ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: height),
+                  child: _media(workout, photoCap: height),
+                );
+              },
+            )
+          else if (widget.detail)
             _media(workout)
           else
             LayoutBuilder(
@@ -941,16 +959,31 @@ Widget _postImage(
   ImageProvider provider, {
   required bool workout,
   required String label,
+  double? photoCap,
   VoidCallback? onOpen,
 }) => Image(
   image: provider,
-  fit: BoxFit.contain,
+  width: photoCap == null ? null : double.infinity,
+  fit: photoCap == null ? BoxFit.contain : BoxFit.cover,
+  alignment: Alignment.center,
   semanticLabel: label,
   excludeFromSemantics: onOpen != null,
-  errorBuilder: (_, _, _) =>
-      const Center(child: Text('Imagem indisponível. Atualize o feed.')),
+  errorBuilder: (_, _, _) => SizedBox(
+    height: photoCap,
+    child: const Center(child: Text('Imagem indisponível. Atualize o feed.')),
+  ),
   frameBuilder: (context, child, frame, _) {
-    if (frame == null) return child;
+    if (frame == null) {
+      // Without dimensions in the feed response, keep the capped frame until
+      // the first decode. Cached images render immediately at their own ratio.
+      return photoCap == null
+          ? child
+          : SizedBox(
+              width: double.infinity,
+              height: photoCap,
+              child: const Center(child: CircularProgressIndicator()),
+            );
+    }
     final image = onOpen == null
         ? child
         : Semantics(
