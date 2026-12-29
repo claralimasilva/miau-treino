@@ -192,7 +192,15 @@ void main() {
   }
 
   Future<void> confirm(WidgetTester tester) async {
-    await tester.tap(find.widgetWithText(FilledButton, 'Confirmar'));
+    final importButton = find.widgetWithText(
+      FilledButton,
+      'Importar backup V1',
+    );
+    await tester.tap(
+      importButton.evaluate().isNotEmpty
+          ? importButton
+          : find.widgetWithText(FilledButton, 'Verificar recibo'),
+    );
     await tester.pumpAndSettle();
   }
 

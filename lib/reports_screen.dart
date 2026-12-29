@@ -389,7 +389,7 @@ class _ReportsScreenState extends State<ReportsScreen>
                 'Acompanhe as sessões registradas no Histórico.',
                 style: TextStyle(
                   color: context._reportScheme.onSurface.withValues(
-                    alpha: 0.65,
+                    alpha: 0.78,
                   ),
                 ),
               ),
@@ -848,7 +848,7 @@ class _ReportMetric extends StatelessWidget {
         Text(
           label,
           style: TextStyle(
-            color: context._reportScheme.onSurface.withValues(alpha: 0.64),
+            color: context._reportScheme.onSurface.withValues(alpha: 0.78),
             fontSize: 12,
           ),
         ),
@@ -867,8 +867,8 @@ class _ReportMetric extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            color: context._reportScheme.onSurface.withValues(alpha: 0.58),
-            fontSize: 10,
+            color: context._reportScheme.onSurface.withValues(alpha: 0.78),
+            fontSize: 12,
           ),
         ),
       ],
@@ -910,7 +910,7 @@ class _ReportPanel extends StatelessWidget {
         Text(
           caption,
           style: TextStyle(
-            color: context._reportScheme.onSurface.withValues(alpha: 0.58),
+            color: context._reportScheme.onSurface.withValues(alpha: 0.78),
             fontSize: 12,
           ),
         ),
@@ -980,7 +980,7 @@ class _WeeklyBars extends StatelessWidget {
                 '$count',
                 style: TextStyle(
                   color: context._reportScheme.primary,
-                  fontSize: 11,
+                  fontSize: 12,
                   fontWeight: FontWeight.w800,
                 ),
               ),
@@ -1003,9 +1003,9 @@ class _WeeklyBars extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: context._reportScheme.onSurface.withValues(
-                    alpha: 0.58,
+                    alpha: 0.82,
                   ),
-                  fontSize: 10,
+                  fontSize: 12,
                 ),
               ),
             ],
@@ -1038,7 +1038,7 @@ class _MuscleRow extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             color: context._reportScheme.onSurface,
-            fontSize: 12,
+            fontSize: 13,
             fontWeight: FontWeight.w700,
           ),
         ),

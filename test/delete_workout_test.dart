@@ -54,13 +54,17 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Treinos'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Excluir treino'));
+    await tester.tap(find.byTooltip('Mais opções'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Excluir treino'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cancelar'));
     await tester.pumpAndSettle();
     expect(store.data.workouts, hasLength(1));
 
-    await tester.tap(find.byTooltip('Excluir treino'));
+    await tester.tap(find.byTooltip('Mais opções'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Excluir treino'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Excluir'));
     await tester.pumpAndSettle();

@@ -70,6 +70,7 @@ class _CloudPanelState extends State<CloudPanel> {
 
   (V1ImportPlanner, V1ImportPlan)? _uncertainImport;
   bool _busy = false;
+  String? _busyLabel;
   bool _loading = true;
   bool _automatic = false;
   DateTime? _lastSync;
@@ -134,12 +135,21 @@ class _CloudPanelState extends State<CloudPanel> {
         : null;
   }
 
-  Future<void> _run(Future<void> Function() action) async {
+  Future<void> _run(Future<void> Function() action, {String? label}) async {
     if (_busy || _loading || trainingCloudBusy || widget.store.cloudApplying) {
+      if (mounted && (trainingCloudBusy || widget.store.cloudApplying)) {
+        setState(
+          () => _message =
+              'Ação bloqueada enquanto a sincronização está em andamento. Aguarde concluir.',
+        );
+      }
       return;
     }
     trainingCloudBusy = true;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _busyLabel = label;
+    });
     try {
       await action();
       _readLastSync(await SharedPreferences.getInstance());
@@ -149,11 +159,20 @@ class _CloudPanelState extends State<CloudPanel> {
           : 'Não foi possível concluir. Seus dados locais foram preservados.';
     } finally {
       trainingCloudBusy = false;
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _busyLabel = null;
+        });
+      }
     }
   }
 
-  Future<bool> _confirm(String title, String text) async =>
+  Future<bool> _confirm(
+    String title,
+    String text, {
+    String confirmLabel = 'Confirmar',
+  }) async =>
       await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -166,7 +185,7 @@ class _CloudPanelState extends State<CloudPanel> {
             ),
             FilledButton(
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('Confirmar'),
+              child: Text(confirmLabel),
             ),
           ],
         ),
@@ -226,6 +245,9 @@ class _CloudPanelState extends State<CloudPanel> {
         'Atualização: ${plan.legacyUpdatedAt}.\n'
         'A cópia V1 e os dados deste aparelho serão mantidos. '
         'Se os dados ou a sessão mudarem, a importação será bloqueada.',
+        confirmLabel: pending == null
+            ? 'Importar backup V1'
+            : 'Verificar recibo',
       );
       if (!accepted || !mounted || !identical(widget.store, store)) {
         if (mounted) {
@@ -593,6 +615,7 @@ class _CloudPanelState extends State<CloudPanel> {
         if (!await _confirm(
           'Restaurar backup?',
           'Substituir os dados locais pela cópia na nuvem?',
+          confirmLabel: 'Restaurar backup',
         )) {
           return;
         }
@@ -601,6 +624,7 @@ class _CloudPanelState extends State<CloudPanel> {
         if (!await _confirm(
           'Enviar backup?',
           'Guardar uma cópia dos seus treinos nesta conta?',
+          confirmLabel: 'Enviar backup',
         )) {
           return;
         }
@@ -640,6 +664,7 @@ class _CloudPanelState extends State<CloudPanel> {
           if (!await _confirm(
             'Mesclar dispositivos?',
             'Combinar os registros existentes nesta conta e neste aparelho?',
+            confirmLabel: 'Mesclar dispositivos',
           )) {
             return;
           }
@@ -698,6 +723,7 @@ class _CloudPanelState extends State<CloudPanel> {
     if (!await _confirm(
       'Excluir backup do Miau Treino?',
       'Os dados locais e os backups dos outros aplicativos serão mantidos.',
+      confirmLabel: 'Excluir backup',
     )) {
       return;
     }
@@ -800,7 +826,22 @@ class _CloudPanelState extends State<CloudPanel> {
             title: const Text('Última sincronização'),
             subtitle: Text(DateFormat('dd/MM/yyyy HH:mm').format(_lastSync!)),
           ),
-        if (_busy || _loading) const LinearProgressIndicator(),
+        if (_busy ||
+            _loading ||
+            widget.store.cloudApplying ||
+            trainingCloudBusy) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Text(
+              _loading
+                  ? 'Verificando conta…'
+                  : _busyLabel ??
+                        'Sincronização em andamento. Outras ações ficam disponíveis ao concluir.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+          const LinearProgressIndicator(),
+        ],
         if (_loading)
           ...[]
         else if (_fixtureMode) ...[
@@ -813,7 +854,14 @@ class _CloudPanelState extends State<CloudPanel> {
                     : 'Verificar recibo da importação',
               ),
               subtitle: const Text('Somente no ambiente de teste.'),
-              onTap: _busy ? null : () => _run(_importV1Fixture),
+              onTap: _busy
+                  ? null
+                  : () => _run(
+                      _importV1Fixture,
+                      label: _uncertainImport == null
+                          ? 'Preparando importação V1…'
+                          : 'Verificando recibo da importação…',
+                    ),
             ),
         ] else if (_cloud.userId == null) ...[
           if (_cloud.oauth != null)
@@ -822,24 +870,38 @@ class _CloudPanelState extends State<CloudPanel> {
               child: FilledButton.icon(
                 icon: const GoogleMark(),
                 label: const Text('Continuar com Google'),
-                onPressed: _busy ? null : () => _run(openTrainingOAuth),
+                onPressed: _busy
+                    ? null
+                    : () => _run(
+                        openTrainingOAuth,
+                        label: 'Abrindo acesso com Google…',
+                      ),
               ),
             ),
           ListTile(
             title: const Text('Entrar'),
-            onTap: _busy ? null : () => _run(() => _login(false)),
+            onTap: _busy
+                ? null
+                : () => _run(() => _login(false), label: 'Entrando na conta…'),
           ),
           ListTile(
             title: const Text('Criar conta'),
-            onTap: _busy ? null : () => _run(() => _login(true)),
+            onTap: _busy
+                ? null
+                : () => _run(() => _login(true), label: 'Criando conta…'),
           ),
           ListTile(
             title: const Text('Esqueci minha senha'),
-            onTap: _busy ? null : () => _run(_recoverPassword),
+            onTap: _busy
+                ? null
+                : () => _run(_recoverPassword, label: 'Recuperando senha…'),
           ),
           ListTile(
             title: const Text('Confirmar e-mail'),
-            onTap: _busy ? null : () => _run(() => _confirmEmail()),
+            onTap: _busy
+                ? null
+                : () =>
+                      _run(() => _confirmEmail(), label: 'Confirmando e-mail…'),
           ),
         ] else if (widget.authOnly) ...[
           const ListTile(
@@ -849,7 +911,12 @@ class _CloudPanelState extends State<CloudPanel> {
         ] else if (widget.onboarding) ...[
           ListTile(
             title: const Text('Restaurar da nuvem'),
-            onTap: _busy ? null : () => _run(() => _sync(restoreOnly: true)),
+            onTap: _busy
+                ? null
+                : () => _run(
+                    () => _sync(restoreOnly: true),
+                    label: 'Restaurando backup…',
+                  ),
           ),
         ] else if (!_loading) ...[
           ListTile(
@@ -874,19 +941,33 @@ class _CloudPanelState extends State<CloudPanel> {
                     }
                     await prefs.setBool(trainingAutoKey, value);
                     _automatic = value;
-                  }),
+                  }, label: 'Atualizando preferência de sincronização…'),
           ),
-          ListTile(
-            title: const Text('Sincronizar agora'),
-            onTap: _busy ? null : () => _run(_sync),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: FilledButton.icon(
+              onPressed:
+                  _busy || widget.store.cloudApplying || trainingCloudBusy
+                  ? null
+                  : () => _run(_sync, label: 'Sincronizando dados…'),
+              icon: const Icon(Icons.sync_rounded),
+              label: const Text('Sincronizar agora'),
+            ),
           ),
           ListTile(
             title: const Text('Restaurar da nuvem'),
-            onTap: _busy ? null : () => _run(() => _sync(restoreOnly: true)),
+            onTap: _busy
+                ? null
+                : () => _run(
+                    () => _sync(restoreOnly: true),
+                    label: 'Restaurando backup…',
+                  ),
           ),
           ListTile(
             title: const Text('Excluir backup na nuvem'),
-            onTap: _busy ? null : () => _run(_deleteBackup),
+            onTap: _busy
+                ? null
+                : () => _run(_deleteBackup, label: 'Excluindo backup…'),
           ),
           ListTile(
             title: const Text('Sair da conta'),
@@ -896,6 +977,7 @@ class _CloudPanelState extends State<CloudPanel> {
                     if (!await _confirm(
                       'Sair da Conta Miau?',
                       'Seus dados locais e o backup remoto serão mantidos. Sincronize antes de trocar de aparelho.',
+                      confirmLabel: 'Sair da conta',
                     )) {
                       return;
                     }
@@ -905,11 +987,13 @@ class _CloudPanelState extends State<CloudPanel> {
                     await _cloud.signOut();
                     _message =
                         'Conta desconectada. Seus dados locais foram mantidos.';
-                  }),
+                  }, label: 'Saindo da conta…'),
           ),
           ListTile(
             title: const Text('Excluir Conta Miau'),
-            onTap: _busy ? null : () => _run(_deleteAccount),
+            onTap: _busy
+                ? null
+                : () => _run(_deleteAccount, label: 'Excluindo conta…'),
           ),
         ],
         ...widget.additionalChildren,

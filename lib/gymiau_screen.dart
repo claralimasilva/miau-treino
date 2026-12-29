@@ -652,9 +652,47 @@ class _GymiauScreenState extends State<GymiauScreen> {
             )
           else if (data != null && _account == _cloud.userId) ...[
             ListTile(
-              leading: InkWell(
-                onTap: _busy || data.name == null ? null : _changeAvatar,
-                child: GymiauAvatar(value: data.avatar),
+              leading: Semantics(
+                button: true,
+                enabled: !_busy && data.name != null,
+                label: 'Alterar foto de perfil',
+                child: Tooltip(
+                  message: 'Alterar foto de perfil',
+                  child: InkResponse(
+                    radius: 26,
+                    onTap: _busy || data.name == null ? null : _changeAvatar,
+                    child: SizedBox.square(
+                      dimension: 48,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          GymiauAvatar(value: data.avatar),
+                          if (data.name != null)
+                            Positioned(
+                              right: 0,
+                              bottom: 0,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context).colorScheme.primary,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(2),
+                                  child: Icon(
+                                    Icons.camera_alt_outlined,
+                                    size: 12,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onPrimary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ),
               title: Text(data.name ?? 'Escolha seu nome'),
               trailing: IconButton(
@@ -669,11 +707,6 @@ class _GymiauScreenState extends State<GymiauScreen> {
                 child: const Text('Definir nome'),
               )
             else ...[
-              TextButton.icon(
-                onPressed: _busy ? null : _changeAvatar,
-                icon: const Icon(Icons.add_a_photo_outlined),
-                label: const Text('Alterar foto de perfil'),
-              ),
               GymiauActions(
                 onCreate: _busy ? null : _create,
                 onJoin: _busy ? null : _join,
