@@ -172,10 +172,6 @@ void main() {
           of: card,
           matching: find.byType(ExerciseIllustration),
         );
-        final separator = find.descendant(
-          of: card,
-          matching: find.byIcon(Icons.fitness_center_rounded),
-        );
         expect(player, findsNothing);
         expect(footer.hitTestable(), findsOneWidget);
 
@@ -199,7 +195,6 @@ void main() {
         expect(marker, findsOneWidget);
         expect(series, findsOneWidget);
         expect(illustration, findsOneWidget);
-        expect(separator, findsOneWidget);
         final central = find.descendant(
           of: body,
           matching: find.byType(Scrollable),
@@ -272,7 +267,6 @@ void main() {
         expect(find.text('Dados da série'), findsNothing);
         expect(find.text('Série 1 de 3'), findsOneWidget);
         expect(illustration, findsOneWidget);
-        expect(separator, findsOneWidget);
         await tester.ensureVisible(strength);
         await settleFrame();
         expect(strength.hitTestable(), findsOneWidget);

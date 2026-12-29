@@ -24,7 +24,9 @@ void main() {
 
     await tester.tap(find.text('Treinos').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Excluir treino').first);
+    await tester.tap(find.byTooltip('Mais opções').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Excluir treino'));
     await tester.pumpAndSettle();
     expect(find.text('Excluir ficha?'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'Excluir'));
@@ -53,7 +55,9 @@ void main() {
 
     await tester.tap(find.text('Treinos').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Excluir treino'));
+    await tester.tap(find.byTooltip('Mais opções'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Excluir treino'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Excluir'));
     await tester.pumpAndSettle();
