@@ -964,9 +964,9 @@ Widget _photoLoading(BuildContext context, double height) => SizedBox(
   height: height,
   child: ColoredBox(
     color: Theme.of(context).colorScheme.surfaceContainerHighest,
-    child: const Semantics(
+    child: Semantics(
       label: 'Carregando foto de treino',
-      child: Center(child: Icon(Icons.photo_outlined, size: 36)),
+      child: const Center(child: Icon(Icons.photo_outlined, size: 36)),
     ),
   ),
 );
