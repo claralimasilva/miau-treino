@@ -84,7 +84,6 @@ void main() {
       await tester.pump();
       await tester.pump();
       final second = find.text('Foto 1');
-      final third = find.text('Foto 2', skipOffstage: false);
       final nextOffset = tester.getTopLeft(second).dy;
       portrait.complete(
         http.Response.bytes(
@@ -92,6 +91,22 @@ void main() {
           200,
         ),
       );
+      final frame = find.descendant(
+        of: find.widgetWithText(Card, 'Foto 0'),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Semantics &&
+              widget.properties.label == 'Ampliar foto de treino',
+        ),
+      );
+      for (var attempt = 0; attempt < 100; attempt++) {
+        await tester.pump();
+        if (frame.evaluate().isNotEmpty) break;
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+      }
+      expect(frame, findsOneWidget);
       await tester.pumpAndSettle();
       expect(tester.getTopLeft(second).dy, nextOffset);
       expect(
@@ -117,14 +132,139 @@ void main() {
         scrollable: scrollable,
       );
       await tester.pumpAndSettle();
-      expect(third, findsOneWidget);
+      expect(find.text('Foto 0'), findsOneWidget);
       expect(reads['$draft.png'], 1);
     },
   );
 
+  for (final fixture in [
+    (name: 'paisagem', width: 400, height: 200, viewport: 390.0),
+    (name: 'quadrada', width: 300, height: 300, viewport: 900.0),
+    (name: 'três por quatro', width: 300, height: 400, viewport: 390.0),
+    (name: 'vertical longa', width: 200, height: 500, viewport: 900.0),
+  ]) {
+    testWidgets('foto ${fixture.name} preenche o post até 3:4', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(fixture.viewport, 1500);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final png = img.encodePng(
+        img.Image(width: fixture.width, height: fixture.height)
+          ..clear(img.ColorRgb8(100, 160, 200)),
+      );
+      var mediaReads = 0;
+      final transport = MockClient((request) async {
+        if (request.url.path.endsWith('gymiau_group_view')) {
+          return groupHeader();
+        }
+        if (request.url.path.contains('/storage/')) {
+          mediaReads++;
+          return http.Response.bytes(png, 200);
+        }
+        return http.Response(
+          jsonEncode({
+            'posts': [
+              {
+                'id': draft,
+                'published_at': '2026-12-16T00:00:00Z',
+                'object_path': path,
+                'caption': 'Legenda preservada',
+                'kind': 'photo',
+                'author_name': 'Membro',
+                'mine': false,
+              },
+            ],
+          }),
+          200,
+        );
+      });
+      addTearDown(transport.close);
+      final cloud = MiauCloud(transport, persistSession: false)
+        ..session = session();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: GymiauFeed(
+            user: user,
+            group: const GymiauGroup(id: draft, name: 'Grupo', owner: true),
+            cloud: cloud,
+          ),
+        ),
+      );
+      final photo = find.byWidgetPredicate(
+        (widget) => widget is Image && widget.semanticLabel == 'Foto de treino',
+      );
+      final expand = find.descendant(
+        of: photo,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Semantics &&
+              widget.properties.label == 'Ampliar foto de treino',
+        ),
+      );
+      // Wait for the real decoded frame, not just the network response.
+      for (var attempt = 0; attempt < 100; attempt++) {
+        await tester.pump();
+        if (expand.evaluate().isNotEmpty) break;
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+      }
+      expect(expand, findsOneWidget);
+      await tester.pumpAndSettle();
+      final size = tester.getSize(photo);
+      final headerWidth = tester
+          .getSize(find.widgetWithText(ListTile, 'Membro'))
+          .width;
+      final source = Size(fixture.width.toDouble(), fixture.height.toDouble());
+      final naturalHeight = size.width * source.height / source.width;
+      final cap = size.width * 4 / 3;
+      expect(size.width, closeTo(headerWidth, .1));
+      expect(size.height, closeTo(naturalHeight.clamp(0.0, cap), .1));
+      final image = tester.widget<Image>(photo);
+      expect(image.fit, BoxFit.cover);
+      expect(image.alignment, Alignment.center);
+      final fitted = applyBoxFit(image.fit!, source, size);
+      expect(fitted.destination, size);
+      expect(fitted.source.width, closeTo(source.width, .01));
+      if (naturalHeight <= cap) {
+        expect(fitted.source.height, closeTo(source.height, .01));
+      } else {
+        expect(fitted.source.height, closeTo(source.width * 4 / 3, .01));
+      }
+      expect(find.text('Legenda preservada'), findsOneWidget);
+      expect(mediaReads, 1);
+
+      if (fixture.name == 'vertical longa') {
+        await tester.ensureVisible(expand);
+        await tester.tap(
+          find.descendant(of: expand, matching: find.byType(InkWell)),
+        );
+        await tester.pumpAndSettle();
+        final viewer = find.byType(InteractiveViewer);
+        final full = find.descendant(of: viewer, matching: photo);
+        expect(tester.widget<Image>(full).fit, BoxFit.contain);
+        expect(tester.widget<Image>(full).image, same(image.image));
+        expect(
+          tester.getSize(full).aspectRatio,
+          closeTo(source.aspectRatio, .001),
+        );
+        await tester.tap(find.byType(CloseButton));
+        await tester.pumpAndSettle();
+        expect(tester.getSize(photo), size);
+        expect(mediaReads, 1);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('paginação mantém as linhas em erro transitório e limpa em 403', (
     tester,
   ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 800);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
     var appendStatus = 500;
     final transport = MockClient((request) async {
       final endpoint = request.url.path;
@@ -168,7 +308,12 @@ void main() {
           widget is Scrollable && widget.axisDirection == AxisDirection.down,
     );
     final loadMore = find.text('Carregar mais');
-    await tester.scrollUntilVisible(loadMore, 460, scrollable: scroller);
+    await tester.scrollUntilVisible(
+      loadMore,
+      460,
+      scrollable: scroller,
+      maxScrolls: 100,
+    );
     await tester.ensureVisible(loadMore);
     await tester.tap(loadMore);
     await tester.pumpAndSettle();
