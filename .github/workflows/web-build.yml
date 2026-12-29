@@ -17,7 +17,7 @@ permissions:
   actions: read
 concurrency:
   group: flutter-web-${{ github.event.pull_request.number || 'main' }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   web-build:
     if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.event != 'pull_request')
@@ -74,27 +74,35 @@ jobs:
           fi
           echo "build=$build" >> "$GITHUB_OUTPUT"
           echo "chrome=$chrome" >> "$GITHUB_OUTPUT"
+      - name: Test Web artifact reuse policy
+        run: python -m unittest discover -s scripts -p 'test_ci_web_artifact.py'
+      - name: Reuse verified Web artifact for exactly this main checkout
+        id: reuse
+        if: steps.scope.outputs.build == 'true' && (github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && inputs.refresh_release_metadata && github.ref == 'refs/heads/main'))
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/ci_web_artifact.py
       - uses: subosito/flutter-action@v2
-        if: steps.scope.outputs.chrome == 'true'
+        if: steps.scope.outputs.chrome == 'true' && steps.reuse.outputs.reused != 'true'
         with:
           flutter-version: '3.50.3'
           cache: true
       - run: flutter pub get
-        if: steps.scope.outputs.chrome == 'true'
+        if: steps.scope.outputs.chrome == 'true' && steps.reuse.outputs.reused != 'true'
       - name: Validate Dart formatting and lockfile before Web checks
         if: github.event_name == 'pull_request' && steps.scope.outputs.chrome == 'true'
         run: bash scripts/ci_flutter_preflight.sh
       - name: Verify account, sync and backup on the browser platform
-        if: steps.scope.outputs.chrome == 'true'
+        if: steps.scope.outputs.chrome == 'true' && steps.reuse.outputs.reused != 'true'
         timeout-minutes: 5
         run: flutter test --no-pub --platform chrome test/cloud_session_persistence_test.dart test/cloud_client_test.dart test/browser_backup_test.dart test/cloud_merge_test.dart test/gymiau_media_test.dart test/gymiau_posts_test.dart test/gymiau_feed_test.dart test/gymiau_interactions_test.dart test/today_workout_preview_test.dart test/gymiau_feed_keyboard_test.dart test/gymiau_recent_comments_test.dart test/gymiau_reaction_list_test.dart
       - name: Prepare web icons
-        if: steps.scope.outputs.build == 'true'
+        if: steps.scope.outputs.build == 'true' && steps.reuse.outputs.reused != 'true'
         run: |
           python -m pip install Pillow
           python scripts/prepare_web.py icons
       - run: flutter build web --release --base-href /miau-treino/ --no-web-resources-cdn --dart-define=MIAU_WEB_BUILD=$(git rev-parse --short HEAD)
-        if: steps.scope.outputs.build == 'true'
+        if: steps.scope.outputs.build == 'true' && steps.reuse.outputs.reused != 'true'
       - name: Prepare latest published Android version metadata
         if: steps.scope.outputs.build == 'true'
         env:
@@ -105,10 +113,12 @@ jobs:
           python scripts/android_version_manifest.py published --releases "$RUNNER_TEMP/releases.json" --output build/web/version.json
           python -m unittest discover -s scripts -p 'test_android_version_manifest.py'
 
-      - name: Prepare offline cache and validate generated assets
+      - name: Prepare offline cache
+        if: steps.scope.outputs.build == 'true' && steps.reuse.outputs.reused != 'true'
+        run: python scripts/prepare_web.py manifest
+      - name: Validate generated assets
         if: steps.scope.outputs.build == 'true'
         run: |
-          python scripts/prepare_web.py manifest
           node --check build/web/miau-sw.js
           node --check build/web/pwa-register.js
           node --check build/web/gymiau-media.js
@@ -119,8 +129,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: steps.scope.outputs.build == 'true'
         with:
-          name: miau-treino-web
+          name: ${{ github.event_name == 'pull_request' && 'miau-treino-web' || format('miau-treino-web-{0}', github.event.workflow_run.head_sha || github.sha) }}
           path: build/web
+          include-hidden-files: true
           if-no-files-found: error
       - uses: actions/upload-pages-artifact@v3
         if: steps.scope.outputs.build == 'true' && (github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && inputs.refresh_release_metadata && github.ref == 'refs/heads/main'))
