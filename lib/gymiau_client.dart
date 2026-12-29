@@ -132,7 +132,10 @@ class GymiauClient {
       throw const CloudFailure('Sua sessão expirou. Entre novamente.');
     }
     if (response.statusCode == 403) {
-      throw const CloudFailure('Grupo ou publicação indisponível.');
+      throw const CloudFailure(
+        'Grupo ou publicação indisponível.',
+        code: 'gymiau_feed_access_denied',
+      );
     }
     if (response.statusCode != 200) {
       throw const CloudFailure('Não foi possível carregar. Tente novamente.');
@@ -171,7 +174,10 @@ class GymiauClient {
       throw const CloudFailure('Sua sessão expirou. Entre novamente.');
     }
     if (response.statusCode == 403) {
-      throw const CloudFailure('Você não tem mais acesso a este grupo.');
+      throw const CloudFailure(
+        'Você não tem mais acesso a este grupo.',
+        code: 'gymiau_feed_access_denied',
+      );
     }
     if (response.statusCode != 200) {
       throw const CloudFailure('Não foi possível carregar a classificação.');

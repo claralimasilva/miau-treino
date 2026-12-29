@@ -56,9 +56,23 @@ class _GymiauFeedState extends State<GymiauFeed> {
   bool _more = false;
   final _postIndices = <Key, int>{};
   String? _error;
+  bool _errorFromAppend = false;
   int _generation = 0;
 
   bool get _valid => _api.cloud.userId == widget.user;
+
+  void _clearAuthorizedState() {
+    _rows = [];
+    _more = false;
+    _generation++;
+    _indexPosts();
+    _verified = false;
+    _members = null;
+    _membersError = null;
+    _ranking = null;
+    _rankingLoaded = null;
+    _rankingError = null;
+  }
 
   Key _postKey(Map<String, dynamic> row) => ValueKey((
     widget.user,
@@ -105,16 +119,9 @@ class _GymiauFeedState extends State<GymiauFeed> {
     setState(() {
       _busy = true;
       _error = null;
+      _errorFromAppend = false;
       if (!_verified || !_valid) {
-        _rows = [];
-        _more = false;
-        _generation++;
-        _indexPosts();
-        _verified = false;
-        _members = null;
-        _membersError = null;
-        _ranking = null;
-        _rankingError = null;
+        _clearAuthorizedState();
       }
     });
     try {
@@ -167,11 +174,9 @@ class _GymiauFeedState extends State<GymiauFeed> {
         _more = page.length == 20;
       });
     } catch (error) {
-      final canKeepRows =
-          append &&
-          _valid &&
-          !(error is CloudFailure &&
-              error.code == GymiauPosts.feedAccessDenied);
+      final accessRevoked =
+          error is CloudFailure && error.code == GymiauPosts.feedAccessDenied;
+      final canKeepRows = _verified && _valid && !accessRevoked;
       if (!canKeepRows) {
         gymiauFeedViews.invalidate(_api.cloud, widget.user, _group.id);
         gymiauCommentViews.invalidate(_api.cloud, widget.user);
@@ -180,13 +185,9 @@ class _GymiauFeedState extends State<GymiauFeed> {
       if (mounted) {
         setState(() {
           if (!canKeepRows) {
-            _rows = [];
-            _indexPosts();
-            _verified = false;
-            _members = null;
-            _ranking = null;
-            _more = false;
+            _clearAuthorizedState();
           }
+          _errorFromAppend = canKeepRows && append;
           _error = error is CloudFailure
               ? error.message
               : 'Não foi possível carregar o feed.';
@@ -296,6 +297,22 @@ class _GymiauFeedState extends State<GymiauFeed> {
         _rankingLoaded = DateTime.now();
       });
     } catch (error) {
+      final accessRevoked =
+          error is CloudFailure && error.code == GymiauPosts.feedAccessDenied;
+      if (accessRevoked || !_valid) {
+        gymiauFeedViews.invalidate(_api.cloud, widget.user, _group.id);
+        gymiauCommentViews.invalidate(_api.cloud, widget.user);
+        gymiauFeedMedia.invalidate(_api.cloud, widget.user);
+        if (mounted) {
+          setState(() {
+            _clearAuthorizedState();
+            _error = error is CloudFailure
+                ? error.message
+                : 'Não foi possível carregar a classificação.';
+          });
+        }
+        return;
+      }
       if (mounted && generation == _generation) {
         setState(
           () => _rankingError = error is CloudFailure
@@ -464,8 +481,78 @@ class _GymiauFeedState extends State<GymiauFeed> {
         ],
       ),
       const SizedBox(height: 12),
+      if (_verified && _tab == 0 && _error != null && !_errorFromAppend)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Material(
+            key: const ValueKey('feed-refresh-warning'),
+            color: Theme.of(context).colorScheme.secondaryContainer,
+            borderRadius: BorderRadius.circular(14),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.wifi_off_rounded,
+                    size: 18,
+                    color: Theme.of(context).colorScheme.onSecondaryContainer,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _error!,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.onSecondaryContainer,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _busy || _membersBusy || _rankingBusy
+                        ? null
+                        : _errorFromAppend
+                        ? () => _load(append: true)
+                        : _reloadGroup,
+                    child: const Text('Tentar novamente'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
     ],
   );
+
+  Widget _rankingPlaceholderCard(ColorScheme scheme) {
+    final barColor = scheme.surfaceContainerHighest;
+    return Card(
+      child: ListTile(
+        leading: CircleAvatar(backgroundColor: barColor),
+        title: Align(
+          alignment: Alignment.centerLeft,
+          child: FractionallySizedBox(
+            widthFactor: 0.55,
+            child: Container(
+              height: 14,
+              decoration: BoxDecoration(
+                color: barColor,
+                borderRadius: BorderRadius.circular(7),
+              ),
+            ),
+          ),
+        ),
+        trailing: Container(
+          width: 44,
+          height: 16,
+          decoration: BoxDecoration(
+            color: barColor,
+            borderRadius: BorderRadius.circular(8),
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _rankingView() {
     final result = _ranking;
@@ -503,11 +590,29 @@ class _GymiauFeedState extends State<GymiauFeed> {
           '1 dia por participante, mesmo com vários check-ins. Horário de Brasília (UTC−3).',
         ),
         const Text('Registros declarados, não verificados.'),
-        if (_rankingBusy)
-          const Padding(
-            padding: EdgeInsets.all(24),
-            child: Center(child: CircularProgressIndicator()),
+        if (_rankingBusy) ...[
+          const SizedBox(height: 8),
+          Semantics(
+            label: 'Carregando classificação',
+            child: Column(
+              key: const ValueKey('ranking-loading-placeholder'),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const LinearProgressIndicator(),
+                const SizedBox(height: 8),
+                ExcludeSemantics(
+                  child: Column(
+                    children: [
+                      _rankingPlaceholderCard(scheme),
+                      _rankingPlaceholderCard(scheme),
+                      _rankingPlaceholderCard(scheme),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
+        ],
         if (_rankingError != null) ...[
           Text(_rankingError!),
           TextButton(
@@ -608,12 +713,12 @@ class _GymiauFeedState extends State<GymiauFeed> {
         child: Center(child: CircularProgressIndicator()),
       );
     }
-    if (_error != null) {
+    if (_error != null && (!_verified || _errorFromAppend)) {
       return Column(
         children: [
           Text(_error!, textAlign: TextAlign.center),
           TextButton(
-            onPressed: _verified && _more
+            onPressed: _verified && _errorFromAppend
                 ? () => _load(append: true)
                 : _reloadGroup,
             child: const Text('Tentar novamente'),
@@ -622,7 +727,7 @@ class _GymiauFeedState extends State<GymiauFeed> {
       );
     }
     if (_busy) return const SizedBox.shrink();
-    if (_rows.isEmpty) {
+    if (_rows.isEmpty && _error == null) {
       return Padding(
         padding: const EdgeInsets.all(24),
         child: Column(

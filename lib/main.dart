@@ -1028,7 +1028,7 @@ class _TodayScreen extends StatelessWidget {
               onOpenAccount: onOpenAccount,
               onOpenReminderSettings: onOpenReminderSettings,
             ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 12),
           if (workout == null)
             _InfoCard(
               icon: Icons.fitness_center_rounded,
@@ -1044,7 +1044,7 @@ class _TodayScreen extends StatelessWidget {
               onPreview: () => _showWorkoutSheet(context, store, workout),
               onAll: onTrainings,
             ),
-          const SizedBox(height: 17),
+          const SizedBox(height: 12),
           LayoutBuilder(
             builder: (context, constraints) {
               final singleColumn =
@@ -1076,7 +1076,7 @@ class _TodayScreen extends StatelessWidget {
               );
             },
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 16),
           Card(
             child: ListTile(
               leading: const Icon(Icons.emoji_events_rounded),
@@ -1276,24 +1276,24 @@ class _MetricCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(15),
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
     decoration: BoxDecoration(
       color: context.workoutCard,
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(18),
       border: Border.all(color: context.workoutTint),
     ),
     child: Row(
       children: [
         Container(
-          width: 38,
-          height: 38,
+          width: 32,
+          height: 32,
           decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.12),
+            color: color.withValues(alpha: 0.14),
             shape: BoxShape.circle,
           ),
-          child: Icon(icon, color: color, size: 21),
+          child: Icon(icon, color: color, size: 18),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 8),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1301,7 +1301,7 @@ class _MetricCard extends StatelessWidget {
               Text(
                 title,
                 style: const TextStyle(
-                  fontSize: 18,
+                  fontSize: 16,
                   fontWeight: FontWeight.w800,
                 ),
               ),
@@ -1309,7 +1309,7 @@ class _MetricCard extends StatelessWidget {
                 subtitle,
                 style: TextStyle(
                   fontSize: 11,
-                  color: context.workoutInk.withValues(alpha: 0.62),
+                  color: context.workoutInk.withValues(alpha: 0.72),
                 ),
               ),
             ],
@@ -1570,17 +1570,31 @@ class _TrainingsScreen extends StatelessWidget {
     builder: (context, _) => ListView(
       padding: const EdgeInsets.all(18),
       children: [
-        const _SectionTitle(
-          title: 'Sua ficha',
-          caption: 'Ajuste cada exercício para o seu momento.',
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            const _SectionTitle(
+              title: 'Sua ficha',
+              caption: 'Ajuste cada exercício para o seu momento.',
+            ),
+            FilledButton.icon(
+              onPressed: () => _addWorkout(context, store),
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Criar treino'),
+            ),
+          ],
         ),
         const SizedBox(height: 16),
         if (store.data.workouts.isEmpty)
-          const _InfoCard(
+          _InfoCard(
             icon: Icons.fitness_center_rounded,
             title: 'Nenhuma ficha ainda',
             message: 'Crie seu primeiro treino para começar.',
             action: 'Adicionar treino',
+            onTap: () => _addWorkout(context, store),
           ),
         ...store.data.workouts.map(
           (workout) => _WorkoutRow(
@@ -1590,17 +1604,6 @@ class _TrainingsScreen extends StatelessWidget {
             onEdit: () => _showWorkoutEditor(context, store, workout),
             onDelete: () =>
                 unawaited(_confirmDeleteWorkout(context, store, workout)),
-          ),
-        ),
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: () => _addWorkout(context, store),
-          icon: const Icon(Icons.add_rounded),
-          label: const Text('Criar treino'),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: context.workoutPrimary,
-            side: BorderSide(color: context.workoutPrimary),
-            padding: const EdgeInsets.symmetric(vertical: 14),
           ),
         ),
       ],
@@ -1668,10 +1671,10 @@ class _WorkoutRow extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          '${workout.exercises.length} exercícios',
+                          '${workout.exercises.length} ${workout.exercises.length == 1 ? 'exercício' : 'exercícios'}',
                           style: TextStyle(
                             fontSize: 12,
-                            color: context.workoutInk.withValues(alpha: 0.62),
+                            color: context.workoutInk.withValues(alpha: 0.72),
                           ),
                         ),
                       ],
@@ -1686,28 +1689,49 @@ class _WorkoutRow extends StatelessWidget {
                     ),
                   ),
                   if (onDelete != null)
-                    IconButton(
-                      onPressed: onDelete,
-                      tooltip: 'Excluir treino',
-                      icon: Icon(
-                        Icons.delete_outline_rounded,
-                        color: Theme.of(context).colorScheme.error,
-                      ),
+                    PopupMenuButton<String>(
+                      tooltip: 'Mais opções',
+                      onSelected: (value) {
+                        if (value == 'delete') onDelete!();
+                      },
+                      itemBuilder: (context) => [
+                        PopupMenuItem<String>(
+                          value: 'delete',
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.delete_outline_rounded,
+                                color: Theme.of(context).colorScheme.error,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Excluir treino',
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.error,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                 ],
               ),
-              const SizedBox(height: 11),
-              Text(
-                workout.exercises
-                    .map((exercise) => exercise.name)
-                    .join('  ·  '),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: context.workoutInk.withValues(alpha: 0.72),
+              if (workout.exercises.isNotEmpty) ...[
+                const SizedBox(height: 11),
+                Text(
+                  workout.exercises
+                      .map((exercise) => exercise.name)
+                      .join('  ·  '),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.35,
+                    color: context.workoutInk.withValues(alpha: 0.82),
+                  ),
                 ),
-              ),
+              ],
               const SizedBox(height: 12),
               SizedBox(
                 width: double.infinity,
@@ -5710,51 +5734,96 @@ class _SessionScreenState extends State<_SessionScreen>
                                         inline: inlineTimer,
                                       ),
                                     if (!exercise.isTimed) ...[
-                                      Semantics(
-                                        button: true,
-                                        enabled:
-                                            !_sessionActionBlocked &&
-                                            !resting &&
-                                            _done < exercise.completionCount,
-                                        child: InkWell(
-                                          key: const ValueKey(
-                                            'session-strength-values',
-                                          ),
-                                          onTap:
+                                      Builder(
+                                        builder: (context) {
+                                          final editable =
                                               !_sessionActionBlocked &&
-                                                  !resting &&
-                                                  _done <
-                                                      exercise.completionCount
-                                              ? _editSetData
-                                              : null,
-                                          child: Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              vertical: 8,
+                                              !resting &&
+                                              _done < exercise.completionCount;
+                                          final summary = _strengthSummary(
+                                            exercise,
+                                          );
+                                          return Semantics(
+                                            button: editable,
+                                            enabled: editable,
+                                            label: editable
+                                                ? 'Editar carga e repetições: $summary'
+                                                : summary,
+                                            child: Material(
+                                              color: editable
+                                                  ? exerciseFill
+                                                  : Colors.transparent,
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius:
+                                                    BorderRadius.circular(14),
+                                                side: editable
+                                                    ? BorderSide(
+                                                        color: accent
+                                                            .withValues(
+                                                              alpha: 0.35,
+                                                            ),
+                                                      )
+                                                    : BorderSide.none,
+                                              ),
+                                              clipBehavior: Clip.antiAlias,
+                                              child: InkWell(
+                                                key: const ValueKey(
+                                                  'session-strength-values',
+                                                ),
+                                                onTap: editable
+                                                    ? _editSetData
+                                                    : null,
+                                                child: Padding(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 14,
+                                                        vertical: 10,
+                                                      ),
+                                                  child: Row(
+                                                    mainAxisAlignment:
+                                                        MainAxisAlignment
+                                                            .center,
+                                                    children: [
+                                                      Flexible(
+                                                        child: Text(
+                                                          summary,
+                                                          textAlign:
+                                                              TextAlign.center,
+                                                          style: theme
+                                                              .textTheme
+                                                              .titleMedium,
+                                                        ),
+                                                      ),
+                                                      if (editable) ...[
+                                                        const SizedBox(
+                                                          width: 8,
+                                                        ),
+                                                        Icon(
+                                                          Icons.edit_outlined,
+                                                          size: 18,
+                                                          color: accent,
+                                                        ),
+                                                      ],
+                                                    ],
+                                                  ),
+                                                ),
+                                              ),
                                             ),
-                                            child: Text(
-                                              _strengthSummary(exercise),
-                                              textAlign: TextAlign.center,
-                                              style:
-                                                  theme.textTheme.titleMedium,
-                                            ),
-                                          ),
-                                        ),
+                                          );
+                                        },
                                       ),
-                                      if (!resting &&
-                                          _done < exercise.completionCount)
-                                        Text(
-                                          'Toque para ajustar. Concluir registra estes valores.',
-                                          textAlign: TextAlign.center,
-                                          style: theme.textTheme.bodySmall,
-                                        ),
                                     ],
                                     if (exercise.showsSets) ...[
                                       SizedBox(height: gap(8)),
                                       Wrap(
                                         key: const ValueKey('session-sets'),
                                         alignment: WrapAlignment.center,
-                                        spacing: gap(6),
-                                        runSpacing: gap(6),
+                                        spacing: gap(
+                                          exercise.completionCount > 6 ? 4 : 6,
+                                        ),
+                                        runSpacing: gap(
+                                          exercise.completionCount > 6 ? 4 : 6,
+                                        ),
                                         children: List.generate(
                                           exercise.completionCount,
                                           (index) {
@@ -5775,12 +5844,27 @@ class _SessionScreenState extends State<_SessionScreen>
                                               completed:
                                                   index < _done && !active,
                                             );
+                                            final count =
+                                                exercise.completionCount;
+                                            final dimension = count > 6
+                                                ? (tight
+                                                      ? 44.0
+                                                      : condensed
+                                                      ? 50.0
+                                                      : 54.0)
+                                                : count > 4
+                                                ? (tight
+                                                      ? 48.0
+                                                      : condensed
+                                                      ? 56.0
+                                                      : 62.0)
+                                                : (tight
+                                                      ? 56.0
+                                                      : condensed
+                                                      ? 66.0
+                                                      : 78.0);
                                             return SizedBox.square(
-                                              dimension: tight
-                                                  ? 56
-                                                  : condensed
-                                                  ? 66
-                                                  : 78,
+                                              dimension: dimension,
                                               child: FittedBox(child: marker),
                                             );
                                           },
@@ -5953,29 +6037,6 @@ class _SessionScreenState extends State<_SessionScreen>
                                         label: const Text('Ajustar treino'),
                                       ),
                                     ],
-                                    SizedBox(height: gap(20)),
-                                    ExcludeSemantics(
-                                      child: Row(
-                                        children: [
-                                          Expanded(
-                                            child: Divider(color: accent),
-                                          ),
-                                          Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 12,
-                                            ),
-                                            child: Icon(
-                                              Icons.fitness_center_rounded,
-                                              color: accent,
-                                              size: tight ? 22 : 28,
-                                            ),
-                                          ),
-                                          Expanded(
-                                            child: Divider(color: accent),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
                                   ],
                                 ),
                               ),
@@ -6027,9 +6088,11 @@ class _SessionScreenState extends State<_SessionScreen>
           );
     final timer = Text(
       _formatTime(remaining),
-      style: condensed
-          ? Theme.of(context).textTheme.headlineMedium
-          : Theme.of(context).textTheme.headlineLarge,
+      style:
+          (condensed
+                  ? Theme.of(context).textTheme.headlineMedium
+                  : Theme.of(context).textTheme.headlineLarge)
+              ?.copyWith(fontFeatures: const [ui.FontFeature.tabularFigures()]),
     );
     if (_waitingToStart) return Center(child: timer);
     final stateRevision = _actionRevision;
@@ -6055,14 +6118,31 @@ class _SessionScreenState extends State<_SessionScreen>
         deadline == null ? 'Iniciar cronômetro' : 'Reiniciar cronômetro',
       ),
     );
-    return Flex(
-      direction: inline && remaining > 0 ? Axis.horizontal : Axis.vertical,
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        timer,
-        if (remaining == 0) const Text('Tempo concluído'),
-        if (inline && remaining > 0) Flexible(child: start) else start,
-      ],
+    final completionLabel = Visibility(
+      visible: remaining == 0,
+      maintainSize: true,
+      maintainAnimation: true,
+      maintainState: true,
+      child: const Text('Tempo concluído', textAlign: TextAlign.center),
+    );
+    if (inline) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              timer,
+              Flexible(child: start),
+            ],
+          ),
+          completionLabel,
+        ],
+      );
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [timer, completionLabel, start],
     );
   });
 

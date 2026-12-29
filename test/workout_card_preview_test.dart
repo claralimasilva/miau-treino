@@ -123,7 +123,8 @@ void main() {
     expectNoWorkoutStarted();
     await closeSheet();
 
-    await tap(find.byTooltip('Excluir treino').first);
+    await tap(find.byTooltip('Mais opções').first);
+    await tap(find.text('Excluir treino'));
     expect(find.byType(AlertDialog), findsOneWidget);
     expectNoWorkoutStarted();
     Navigator.of(tester.element(find.byType(AlertDialog))).pop();
